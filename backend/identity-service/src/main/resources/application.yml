@@ -38,5 +38,14 @@ management:
     health:
       show-details: always
 
-# TODO tuần 2: cấu hình JWT RS256 (mục 9.1) — cặp khóa RSA, access token 15 phút,
-# refresh token 7 ngày; khóa công khai để api-gateway verify tại biên.
+# Mục 9.1: JWT ký RS256, access token 15 phút, refresh token 7 ngày (xoay vòng).
+srp:
+  jwt:
+    issuer: srp-identity
+    access-token-ttl: 15m
+    refresh-token-ttl: 7d
+    # Nội dung PEM: private-key dạng PKCS#8, public-key dạng X.509.
+    # Để trống ở máy dev → JwtConfig tự sinh cặp RSA 2048 lúc khởi động (token mất
+    # hiệu lực sau mỗi lần restart). Demo/prod bắt buộc nạp từ secret (mục 6.6.7).
+    private-key: ${JWT_PRIVATE_KEY:}
+    public-key: ${JWT_PUBLIC_KEY:}

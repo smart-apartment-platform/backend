@@ -31,6 +31,16 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-data-jpa</artifactId>
         </dependency>
+        <!-- BCrypt + SecurityFilterChain (muc 9.1) -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-security</artifactId>
+        </dependency>
+        <!-- NimbusJwtEncoder: ky JWT RS256 va phat hanh JWKS (muc 9.1) -->
+        <dependency>
+            <groupId>org.springframework.security</groupId>
+            <artifactId>spring-security-oauth2-jose</artifactId>
+        </dependency>
         <!-- refresh token + jti blacklist (muc 9.1) -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

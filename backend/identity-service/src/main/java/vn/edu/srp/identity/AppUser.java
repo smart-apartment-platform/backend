@@ -1,0 +1,82 @@
+package vn.edu.srp.identity;
+
+import jakarta.persistence.CollectionTable;
+import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
+import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.Table;
+
+import java.time.Instant;
+import java.util.LinkedHashSet;
+import java.util.Set;
+import java.util.UUID;
+
+/** Nguoi dung cua he thong (bang `identity.app_user` — xem V2__auth.sql). */
+@Entity
+@Table(name = "app_user")
+public class AppUser {
+
+    @Id
+    private UUID id;
+
+    @Column(nullable = false, unique = true)
+    private String username;
+
+    @Column(name = "password_hash", nullable = false)
+    private String passwordHash;
+
+    @Column(name = "full_name", nullable = false)
+    private String fullName;
+
+    private String email;
+
+    @Column(nullable = false)
+    private boolean enabled = true;
+
+    @Column(name = "created_at", nullable = false)
+    private Instant createdAt = Instant.now();
+
+    // Muc 9.2 chi co 4 vai tro co dinh nen luu thang ma vai tro; khong can entity
+    // `Role` rieng. EAGER vi moi lan doc user (dang nhap, refresh) deu can vai tro
+    // de dua vao claim `roles`.
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "user_role", joinColumns = @JoinColumn(name = "user_id"))
+    @Column(name = "role_code", nullable = false)
+    private Set<String> roles = new LinkedHashSet<>();
+
+    protected AppUser() {
+        // JPA
+    }
+
+    AppUser(String username, String passwordHash, String fullName, String email, Set<String> roles) {
+        this.id = UUID.randomUUID();
+        this.username = username;
+        this.passwordHash = passwordHash;
+        this.fullName = fullName;
+        this.email = email;
+        this.roles = new LinkedHashSet<>(roles);
+    }
+
+    public UUID getId() {
+        return id;
+    }
+
+    public String getUsername() {
+        return username;
+    }
+
+    public String getPasswordHash() {
+        return passwordHash;
+    }
+
+    public boolean isEnabled() {
+        return enabled;
+    }
+
+    public Set<String> getRoles() {
+        return roles;
+    }
+}

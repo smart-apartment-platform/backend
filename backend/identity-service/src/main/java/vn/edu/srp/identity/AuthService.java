@@ -1,0 +1,164 @@
+package vn.edu.srp.identity;
+
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtClaimsSet;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtEncoder;
+import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
+import org.springframework.security.oauth2.jwt.JwtException;
+import org.springframework.security.oauth2.jwt.JwsHeader;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import vn.edu.srp.identity.dto.LoginRequest;
+import vn.edu.srp.identity.dto.MeResponse;
+import vn.edu.srp.identity.dto.RefreshRequest;
+import vn.edu.srp.identity.dto.RegisterRequest;
+import vn.edu.srp.identity.dto.RegisterResponse;
+import vn.edu.srp.identity.dto.TokenResponse;
+
+import java.security.SecureRandom;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Arrays;
+import java.util.Base64;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+
+@Service
+public class AuthService {
+
+    // Muc 9.2: nguoi tu dang ky la cu dan — chi duoc xem du lieu cua chinh minh.
+    private static final String VAI_TRO_MAC_DINH = "RESIDENT";
+
+    // Muc 6.5: dung dung ten khoa da chot, api-gateway doc cung tien to nay.
+    private static final String KHOA_REFRESH = "refresh:";
+    private static final String KHOA_BLACKLIST = "jwt:blacklist:";
+
+    private final AppUserRepository users;
+    private final PasswordEncoder passwordEncoder;
+    private final JwtEncoder jwtEncoder;
+    private final JwtDecoder jwtDecoder;
+    private final StringRedisTemplate redis;
+    private final JwtProperties jwtProps;
+    private final SecureRandom random = new SecureRandom();
+
+    AuthService(AppUserRepository users, PasswordEncoder passwordEncoder, JwtEncoder jwtEncoder,
+                JwtDecoder jwtDecoder, StringRedisTemplate redis, JwtProperties jwtProps) {
+        this.users = users;
+        this.passwordEncoder = passwordEncoder;
+        this.jwtEncoder = jwtEncoder;
+        this.jwtDecoder = jwtDecoder;
+        this.redis = redis;
+        this.jwtProps = jwtProps;
+    }
+
+    @Transactional
+    public RegisterResponse register(RegisterRequest req) {
+        if (users.existsByUsername(req.username())) {
+            throw new ApiException(HttpStatus.CONFLICT, "username da ton tai");
+        }
+        if (req.email() != null && users.existsByEmail(req.email())) {
+            throw new ApiException(HttpStatus.CONFLICT, "email da ton tai");
+        }
+        AppUser user = users.save(new AppUser(
+                req.username(),
+                passwordEncoder.encode(req.password()),
+                req.fullName(),
+                req.email(),
+                Set.of(VAI_TRO_MAC_DINH)));
+        return new RegisterResponse(user.getId(), user.getUsername(), List.copyOf(user.getRoles()));
+    }
+
+    public TokenResponse login(LoginRequest req) {
+        AppUser user = users.findByUsername(req.username())
+                .filter(u -> u.isEnabled() && passwordEncoder.matches(req.password(), u.getPasswordHash()))
+                .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "sai tai khoan hoac mat khau"));
+        return phatHanhCapToken(user);
+    }
+
+    /** Muc 9.1: refresh token xoay vong — token cu bi xoa ngay, chi dung duoc mot lan. */
+    public TokenResponse refresh(RefreshRequest req) {
+        String khoa = KHOA_REFRESH + req.refreshToken();
+        String userId = redis.opsForValue().get(khoa);
+        if (userId == null) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "refresh token khong hop le hoac da het han");
+        }
+        redis.delete(khoa);
+        AppUser user = users.findById(UUID.fromString(userId))
+                .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "nguoi dung khong con ton tai"));
+        return phatHanhCapToken(user);
+    }
+
+    /**
+     * Muc 9.1: xoa refresh token va dua `jti` cua access token vao blacklist voi TTL
+     * bang han con lai — xu ly diem yeu co huu cua JWT (khong thu hoi duoc).
+     */
+    public void logout(RefreshRequest req, String authorizationHeader) {
+        redis.delete(KHOA_REFRESH + req.refreshToken());
+        if (authorizationHeader == null || !authorizationHeader.startsWith("Bearer ")) {
+            return;
+        }
+        try {
+            Jwt jwt = jwtDecoder.decode(authorizationHeader.substring("Bearer ".length()));
+            long conLai = Duration.between(Instant.now(), jwt.getExpiresAt()).getSeconds();
+            if (conLai > 0) {
+                redis.opsForValue().set(KHOA_BLACKLIST + jwt.getId(), "1", Duration.ofSeconds(conLai));
+            }
+        } catch (JwtException e) {
+            // Token het han hoac sai chu ky thi khong con gi de thu hoi; dang xuat van
+            // coi nhu thanh cong de thao tac nay luon idempotent.
+        }
+    }
+
+    /**
+     * Muc 9.1: gateway da verify JWT tai bien va chuyen claims xuong qua header, nen o
+     * day KHONG verify lai. `username` khong nam trong header nen phai doc tu database.
+     */
+    public MeResponse me(String userId, String rolesHeader) {
+        AppUser user = users.findById(docUuid(userId))
+                .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "nguoi dung khong ton tai"));
+        List<String> roles = Arrays.stream(rolesHeader.split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .toList();
+        return new MeResponse(userId, user.getUsername(), roles);
+    }
+
+    private TokenResponse phatHanhCapToken(AppUser user) {
+        Instant now = Instant.now();
+        Duration ttl = jwtProps.accessTokenTtl();
+        JwtClaimsSet claims = JwtClaimsSet.builder()
+                .issuer(jwtProps.issuer())
+                .issuedAt(now)
+                .expiresAt(now.plus(ttl))
+                .subject(user.getId().toString())
+                .id(UUID.randomUUID().toString())              // jti — dung cho blacklist khi dang xuat
+                .claim("username", user.getUsername())
+                .claim("roles", List.copyOf(user.getRoles()))  // mang chuoi, vi du ["RESIDENT"]
+                .build();
+        String accessToken = jwtEncoder.encode(JwtEncoderParameters.from(
+                JwsHeader.with(SignatureAlgorithm.RS256).build(), claims)).getTokenValue();
+
+        // Refresh token la chuoi ngau nhien duc (opaque), khong phai JWT: no chi la
+        // khoa tra cuu trong Redis nen thu hoi duoc tuc thi bang mot lenh DEL.
+        byte[] bytes = new byte[32];
+        random.nextBytes(bytes);
+        String refreshToken = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        redis.opsForValue().set(KHOA_REFRESH + refreshToken, user.getId().toString(), jwtProps.refreshTokenTtl());
+
+        return new TokenResponse(accessToken, refreshToken, "Bearer", ttl.toSeconds());
+    }
+
+    private static UUID docUuid(String userId) {
+        try {
+            return UUID.fromString(userId);
+        } catch (IllegalArgumentException e) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "X-User-Id khong hop le");
+        }
+    }
+}

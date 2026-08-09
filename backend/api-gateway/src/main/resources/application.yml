@@ -4,13 +4,35 @@ server:
 spring:
   application:
     name: api-gateway
+  data:
+    redis:
+      # Redis dung cho rate-limit va blacklist jti (muc 6.5)
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # Verify RS256 bang khoa cong khai lay qua JWKS cua identity-service (muc 9.1).
+          # Nap luoi khi co request dau tien nen Gateway khong phu thuoc thu tu khoi dong.
+          jwk-set-uri: ${SERVICE_IDENTITY_URI:http://localhost:8081}/.well-known/jwks.json
+          # Chi nhan token do chinh identity-service phat hanh
+          issuer-uri: srp-identity
   cloud:
     gateway:
       server:
         # Duong dan cau hinh moi tu Gateway 4.3 (spring.cloud.gateway.routes da deprecated)
         webflux:
-          # TODO tuần 2: verify JWT RS256 + forward X-User-Id/X-Roles (muc 9.1)
-          # TODO: rate-limit Redis (muc 3.1)
+          # Rate-limit ap cho MOI route, khong lap lai o tung route (muc 3.1).
+          # Token bucket chay bang script Lua tren Redis; vuot han muc -> 429.
+          # Mac dinh de thap cho de demo, chinh bang bien moi truong khi trien khai.
+          default-filters:
+            - name: RequestRateLimiter
+              args:
+                redis-rate-limiter.replenishRate: ${RATE_LIMIT_RPS:10}
+                redis-rate-limiter.burstCapacity: ${RATE_LIMIT_BURST:20}
+                redis-rate-limiter.requestedTokens: 1
+                key-resolver: "#{@userOrIpKeyResolver}"
           routes:
             # 5 dich vu nghiep vu phia sau Gateway (muc 4.1).
             # StripPrefix=2 bo /api/<ten> truoc khi chuyen tiep.

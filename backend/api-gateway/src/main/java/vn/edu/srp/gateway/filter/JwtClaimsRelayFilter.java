@@ -1,0 +1,92 @@
+package vn.edu.srp.gateway.filter;
+
+import java.util.List;
+import java.util.Optional;
+
+import org.springframework.cloud.gateway.filter.GatewayFilterChain;
+import org.springframework.cloud.gateway.filter.GlobalFilter;
+import org.springframework.core.Ordered;
+import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.stereotype.Component;
+import org.springframework.web.server.ServerWebExchange;
+
+import reactor.core.publisher.Mono;
+
+/**
+ * Chuyen claims xuong dich vu phia sau va chan token da bi thu hoi (muc 9.1).
+ *
+ * <p>Chay sau chuoi filter cua Spring Security nen o day JWT da duoc verify chu ky.
+ */
+@Component
+public class JwtClaimsRelayFilter implements GlobalFilter, Ordered {
+
+    private static final String USER_ID_HEADER = "X-User-Id";
+    private static final String ROLES_HEADER = "X-Roles";
+    /** Khoa thu hoi token khi dang xuat (muc 6.5). */
+    private static final String BLACKLIST_PREFIX = "jwt:blacklist:";
+
+    private final ReactiveStringRedisTemplate redis;
+
+    public JwtClaimsRelayFilter(ReactiveStringRedisTemplate redis) {
+        this.redis = redis;
+    }
+
+    @Override
+    public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
+        // CHONG GIA MAO — diem bao mat quan trong nhat cua filter nay:
+        // luon XOA X-User-Id/X-Roles do client gui len, ke ca tren request KHONG co token.
+        // Dich vu phia sau tin tuyet doi hai header nay, nen neu khong xoa thi bat ky ai cung
+        // tu xung ADMIN chi bang cach tu them header khi goi qua Gateway.
+        ServerWebExchange sanitized = exchange.mutate()
+                .request(r -> r.headers(this::removeClientClaims))
+                .build();
+
+        return exchange.getPrincipal()
+                .ofType(JwtAuthenticationToken.class)
+                .map(auth -> Optional.of(auth.getToken()))
+                // Boc Optional vi Mono<Void> hoan tat ma khong phat gia tri; dung switchIfEmpty
+                // o day se lam chain.filter() chay hai lan.
+                .defaultIfEmpty(Optional.empty())
+                .flatMap(token -> token
+                        .map(jwt -> forwardIfNotRevoked(jwt, sanitized, chain))
+                        .orElseGet(() -> chain.filter(sanitized)));
+    }
+
+    private void removeClientClaims(HttpHeaders headers) {
+        headers.remove(USER_ID_HEADER);
+        headers.remove(ROLES_HEADER);
+    }
+
+    /** Chu ky dung van chua du: token dang xuat roi thi jti nam trong blacklist Redis -> 401. */
+    private Mono<Void> forwardIfNotRevoked(Jwt jwt, ServerWebExchange exchange, GatewayFilterChain chain) {
+        return redis.hasKey(BLACKLIST_PREFIX + jwt.getId())
+                .flatMap(revoked -> Boolean.TRUE.equals(revoked)
+                        ? unauthorized(exchange)
+                        : chain.filter(withClaimHeaders(jwt, exchange)));
+    }
+
+    private ServerWebExchange withClaimHeaders(Jwt jwt, ServerWebExchange exchange) {
+        List<String> roles = jwt.getClaimAsStringList("roles");
+        return exchange.mutate()
+                .request(r -> r.headers(headers -> {
+                    headers.set(USER_ID_HEADER, jwt.getSubject());
+                    headers.set(ROLES_HEADER, roles == null ? "" : String.join(",", roles));
+                }))
+                .build();
+    }
+
+    private Mono<Void> unauthorized(ServerWebExchange exchange) {
+        exchange.getResponse().setStatusCode(HttpStatus.UNAUTHORIZED);
+        return exchange.getResponse().setComplete();
+    }
+
+    @Override
+    public int getOrder() {
+        // Chay truoc cac filter dinh tuyen de request roi Gateway da mang dung header.
+        return Ordered.HIGHEST_PRECEDENCE;
+    }
+}

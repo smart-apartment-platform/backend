@@ -4,7 +4,7 @@ Nền tảng quản trị chung cư thông minh cho Ban quản lý: quản lý c
 
 Kiến trúc là nguồn chân lý duy nhất: **[`docs/kien-truc-he-thong.md`](docs/kien-truc-he-thong.md)** (v2.0 — đã chốt). Mọi thay đổi kiến trúc phải qua một ADR mới, không sửa ngầm trong lúc code.
 
-> **Trạng thái hiện tại:** khung nền (tuần 1–2). 5 dịch vụ Java + gateway khởi động được, kết nối đủ 4 kho dữ liệu, gọi được xuyên gateway. **Chưa có nghiệp vụ, chưa có JWT, chưa có `ai-service`.**
+> **Trạng thái hiện tại:** hết tuần 2. 5 dịch vụ Java + gateway khởi động được, kết nối đủ 4 kho dữ liệu, **xác thực JWT RS256 + rate-limit đã hoạt động**. **Chưa có nghiệp vụ cư dân/hóa đơn, chưa có `ai-service`.**
 
 ---
 
@@ -150,6 +150,49 @@ Spring **không** tự đọc file `.env` — biến phải nằm trong môi tr�
 
 ---
 
+## Xác thực và phân quyền
+
+Gateway verify JWT **một lần** tại biên rồi chuyển claims xuống dịch vụ phía sau qua header `X-User-Id` / `X-Roles` ([mục 9.1](docs/kien-truc-he-thong.md#91-xác-thực-và-phân-quyền)). Dịch vụ phía sau không tự verify chữ ký.
+
+| Method | Đường dẫn qua gateway | Cần token | Ghi chú |
+|---|---|---|---|
+| POST | `/api/identity/auth/register` | không | tạo tài khoản, vai trò mặc định `RESIDENT` |
+| POST | `/api/identity/auth/login` | không | trả `accessToken` (15 phút) + `refreshToken` (7 ngày) |
+| POST | `/api/identity/auth/refresh` | không | **xoay vòng**: token cũ bị vô hiệu ngay |
+| POST | `/api/identity/auth/logout` | có | đưa `jti` vào blacklist Redis |
+| GET | `/api/identity/auth/me` | có | đọc `X-User-Id`/`X-Roles` do gateway đặt |
+| GET | `/api/identity/.well-known/jwks.json` | không | khóa công khai để verify |
+
+Thử nhanh (hạ tầng + identity + gateway đang chạy):
+
+```bash
+curl -X POST localhost:8080/api/identity/auth/login -H 'Content-Type: application/json' \
+     -d '{"username":"admin","password":"admin123"}'
+
+curl -H "Authorization: Bearer <accessToken>" localhost:8080/api/identity/auth/me
+```
+
+Tài khoản `admin` / `admin123` được seed sẵn trong `V2__auth.sql` — **DEV ONLY**, đổi trước khi demo.
+
+### Ba lớp bảo vệ đã kiểm chứng
+
+1. **Chặn tại biên** — gọi `/api/residence/**` không kèm token trả `401`; token hỏng cũng `401`.
+2. **Chống giả mạo header** — gateway **xóa** `X-User-Id`/`X-Roles` do client tự gửi trước khi đặt lại từ JWT. Đăng nhập bằng tài khoản `RESIDENT` rồi tự thêm `X-Roles: ADMIN` vẫn chỉ nhận về `RESIDENT`. Không có bước này thì bất kỳ ai cũng tự xưng ADMIN.
+3. **Thu hồi token** — sau `logout`, `jti` nằm trong `jwt:blacklist:{jti}` trên Redis; access token tuy còn hạn nhưng bị gateway chặn `401`. Đây là cách xử lý điểm yếu cố hữu của JWT.
+
+### Rate limit
+
+`RequestRateLimiter` của Spring Cloud Gateway chạy token bucket trên Redis, áp cho **mọi route** qua `default-filters`. Vượt hạn mức trả `429`.
+
+| Biến | Mặc định | Ý nghĩa |
+|---|---|---|
+| `RATE_LIMIT_RPS` | 10 | số request bù mỗi giây |
+| `RATE_LIMIT_BURST` | 20 | sức chứa tối đa của bình token |
+
+Khóa tính theo **user id** nếu đã đăng nhập, theo **địa chỉ IP** nếu chưa — nhánh IP là thứ chặn dò mật khẩu ở `/auth/login`. Vì trạng thái nằm trên Redis nên nhiều instance gateway dùng chung một hạn mức.
+
+---
+
 ## Cơ sở dữ liệu
 
 Một instance PostgreSQL, **5 schema và 5 user riêng biệt** ([mục 6.2](docs/kien-truc-he-thong.md#62-phân-chia-schema-postgresql)). Mỗi user chỉ có quyền trên schema của mình, nên việc vi phạm ranh giới dữ liệu thất bại ngay ở tầng database:
@@ -181,7 +224,6 @@ CI (`.github/workflows/ci.yml`) dùng `dorny/paths-filter` để chỉ build l�
 
 | Tuần | Việc | Tham chiếu |
 |---|---|---|
-| 2 | JWT RS256 tại `identity-service`, verify tại gateway, forward `X-User-Id`/`X-Roles`, rate-limit Redis | mục 9.1 |
 | 3–5 | Nghiệp vụ `residence-service` + publish Kafka; `access-service` consume dựng local read model | mục 5.2 |
 | 6–9 | `ai-service` (Python) và pipeline CV end-to-end | mục 7 |
 | 10–11 | `billing-service` | mục 4.3 |
