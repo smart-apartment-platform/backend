@@ -1,0 +1,66 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: api-gateway
+  cloud:
+    gateway:
+      server:
+        # Duong dan cau hinh moi tu Gateway 4.3 (spring.cloud.gateway.routes da deprecated)
+        webflux:
+          # TODO tuần 2: verify JWT RS256 + forward X-User-Id/X-Roles (muc 9.1)
+          # TODO: rate-limit Redis (muc 3.1)
+          routes:
+            # 5 dich vu nghiep vu phia sau Gateway (muc 4.1).
+            # StripPrefix=2 bo /api/<ten> truoc khi chuyen tiep.
+            - id: identity-service
+              uri: ${SERVICE_IDENTITY_URI:http://localhost:8081}
+              predicates:
+                - Path=/api/identity/**
+              filters:
+                - StripPrefix=2
+
+            - id: residence-service
+              uri: ${SERVICE_RESIDENCE_URI:http://localhost:8082}
+              predicates:
+                - Path=/api/residence/**
+              filters:
+                - StripPrefix=2
+
+            - id: access-service
+              uri: ${SERVICE_ACCESS_URI:http://localhost:8083}
+              predicates:
+                - Path=/api/access/**
+              filters:
+                - StripPrefix=2
+
+            - id: billing-service
+              uri: ${SERVICE_BILLING_URI:http://localhost:8084}
+              predicates:
+                - Path=/api/billing/**
+              filters:
+                - StripPrefix=2
+
+            - id: ai-service
+              uri: ${SERVICE_AI_URI:http://localhost:8000}
+              predicates:
+                - Path=/api/ai/**
+              filters:
+                - StripPrefix=2
+
+            # WebSocket di qua Gateway toi access-service (muc 5.1).
+            # Khong StripPrefix: dich vu dich lang nghe dung duong dan /ws.
+            - id: access-ws
+              uri: ${SERVICE_ACCESS_WS_URI:ws://localhost:8083}
+              predicates:
+                - Path=/ws/**
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: always

@@ -1,0 +1,7 @@
+# Giam context gui toi Docker daemon va tranh dung ket qua build tren may host
+target/
+*/target/
+.git
+.gitignore
+*.iml
+.idea/

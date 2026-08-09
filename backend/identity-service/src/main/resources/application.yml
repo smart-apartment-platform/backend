@@ -1,0 +1,42 @@
+server:
+  port: 8081
+
+spring:
+  application:
+    name: identity-service
+
+  # Mục 6.2: mỗi dịch vụ một schema + một user PostgreSQL riêng trên cùng instance
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:srp}?currentSchema=identity
+    username: ${DB_USER:identity_user}
+    password: ${DB_PASSWORD:identity_dev}
+
+  jpa:
+    hibernate:
+      ddl-auto: validate   # schema do Flyway quản lý, Hibernate chỉ đối chiếu
+    open-in-view: false
+    properties:
+      hibernate:
+        default_schema: identity
+
+  flyway:
+    schemas: identity
+    default-schema: identity
+
+  # Mục 9.1: refresh token (xoay vòng, 7 ngày) + blacklist jti khi đăng xuất
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: always
+
+# TODO tuần 2: cấu hình JWT RS256 (mục 9.1) — cặp khóa RSA, access token 15 phút,
+# refresh token 7 ngày; khóa công khai để api-gateway verify tại biên.

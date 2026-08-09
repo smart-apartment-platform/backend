@@ -1,0 +1,189 @@
+# Smart Residence Platform
+
+Nền tảng quản trị chung cư thông minh cho Ban quản lý: quản lý cư dân / căn hộ / phương tiện / khách thăm / hóa đơn dịch vụ, kiểm soát ra vào tại cổng bằng Computer Vision (nhận diện khuôn mặt + biển số), AI Agent trả lời bằng ngôn ngữ tự nhiên, và dashboard vận hành thời gian thực.
+
+Kiến trúc là nguồn chân lý duy nhất: **[`docs/kien-truc-he-thong.md`](docs/kien-truc-he-thong.md)** (v2.0 — đã chốt). Mọi thay đổi kiến trúc phải qua một ADR mới, không sửa ngầm trong lúc code.
+
+> **Trạng thái hiện tại:** khung nền (tuần 1–2). 5 dịch vụ Java + gateway khởi động được, kết nối đủ 4 kho dữ liệu, gọi được xuyên gateway. **Chưa có nghiệp vụ, chưa có JWT, chưa có `ai-service`.**
+
+---
+
+## Công nghệ
+
+| Thành phần | Phiên bản | Vai trò |
+|---|---|---|
+| Java | 21 (LTS) | Runtime 5 dịch vụ backend |
+| Spring Boot | 3.5.16 | Khung ứng dụng |
+| Spring Cloud | 2025.0.3 (Gateway 4.3.5) | API Gateway |
+| Maven | 3.9.16 (qua wrapper `./mvnw`) | Build multi-module |
+| PostgreSQL + pgvector | 17 / 0.8.6 | Nguồn chân lý nghiệp vụ + embedding khuôn mặt |
+| MongoDB | 8 | Nhật ký và sự kiện AI |
+| Redis | 8 | Dữ liệu truy cập thường xuyên, pub/sub |
+| Kafka | 4.1.0 (KRaft) | Trao đổi sự kiện giữa dịch vụ |
+| Flyway | theo BOM Spring Boot | Migration schema, mỗi dịch vụ tự quản |
+
+---
+
+## Cấu trúc thư mục
+
+```
+smart-apartment-platform/
+├── backend/                    # Maven multi-module
+│   ├── pom.xml                 # POM cha
+│   ├── mvnw, mvnw.cmd          # Maven Wrapper (script-only)
+│   ├── Dockerfile              # dùng chung, chọn dịch vụ qua ARG MODULE
+│   ├── common-lib/             # DTO sự kiện + Transactional Outbox (mục 5.5)
+│   ├── api-gateway/            # cổng 8080
+│   ├── identity-service/       # cổng 8081 — schema `identity`
+│   ├── residence-service/      # cổng 8082 — schema `residence`
+│   ├── access-service/         # cổng 8083 — schema `access`
+│   └── billing-service/        # cổng 8084 — schema `billing`
+├── infra/
+│   ├── postgres/init.sql       # 5 schema + 5 user riêng (mục 6.2)
+│   ├── kafka/create-topics.sh  # 8 topic (mục 5.3)
+│   └── nginx/                  # TLS + static React (mục 10.3)
+├── docs/kien-truc-he-thong.md
+├── docker-compose.infra.yml    # chỉ hạ tầng
+├── docker-compose.yml          # toàn bộ hệ thống
+└── .github/workflows/ci.yml
+```
+
+Chưa có trong repo: `ai-service/` (Python, cổng 8000) và `frontend/` (React).
+
+---
+
+## Yêu cầu máy
+
+- **RAM tối thiểu 16GB** nếu chạy toàn bộ 11 container ([mục 10.2](docs/kien-truc-he-thong.md#102--yêu-cầu-máy-phát-triển)). Máy 8GB bắt buộc dùng Cách 1 bên dưới.
+- **Java 21** — kiểm tra bằng `java -version`. Spring Boot 3.5 không chạy đúng trên JDK quá mới; nếu máy có nhiều JDK, đặt `JAVA_HOME` trỏ Java 21 trước khi build.
+- Docker Desktop.
+
+---
+
+## Cách 1 — Hạ tầng trong Docker, dịch vụ Java chạy từ IDE *(khuyến nghị)*
+
+Nhẹ RAM nhất, hot-reload nhanh nhất khi đang code.
+
+```bash
+cp .env.example .env          # sửa nếu port bị trùng, xem mục "Đụng port" bên dưới
+docker compose -f docker-compose.infra.yml up -d
+```
+
+Chờ tới khi tất cả `healthy`:
+
+```bash
+docker compose -f docker-compose.infra.yml ps
+```
+
+Rồi chạy từng dịch vụ (từ IDE, hoặc dòng lệnh):
+
+```bash
+cd backend
+./mvnw -pl identity-service  -am spring-boot:run
+./mvnw -pl residence-service -am spring-boot:run
+./mvnw -pl access-service    -am spring-boot:run
+./mvnw -pl billing-service   -am spring-boot:run
+./mvnw -pl api-gateway       -am spring-boot:run
+```
+
+> `-am` là bắt buộc với 3 dịch vụ phụ thuộc `common-lib` — nếu thiếu, Maven không tìm được `common-lib:0.1.0-SNAPSHOT`.
+
+Kiểm chứng — gọi **xuyên gateway** tới từng dịch vụ:
+
+```bash
+curl -s localhost:8080/api/identity/actuator/health
+curl -s localhost:8080/api/residence/actuator/health
+curl -s localhost:8080/api/access/actuator/health
+curl -s localhost:8080/api/billing/actuator/health
+```
+
+Cả 4 phải trả `{"status":"UP", ...}`. Đó chính là chốt chặn cuối tuần 2 trong [lộ trình](docs/kien-truc-he-thong.md#111-kế-hoạch-16-tuần).
+
+## Cách 2 — Chạy toàn bộ bằng Docker
+
+```bash
+docker compose up -d --build     # lần đầu build 5 image Java, khá lâu
+curl -s localhost/api/residence/actuator/health
+```
+
+Ở chế độ này chỉ **nginx** mở cổng 80 ra host. Các dịch vụ Java không publish cổng nào — đúng nguyên tắc [mục 9.1](docs/kien-truc-he-thong.md#91-xác-thực-và-phân-quyền): chỉ gateway nằm sau nginx, dịch vụ nội bộ không expose ra ngoài.
+
+---
+
+## Bảng cổng
+
+| Dịch vụ | Trong mạng Docker | Trên host (Cách 1) |
+|---|---|---|
+| nginx | 80 | 80 |
+| api-gateway | 8080 | 8080 |
+| identity-service | 8081 | 8081 |
+| residence-service | 8082 | 8082 |
+| access-service | 8083 | 8083 |
+| billing-service | 8084 | 8084 |
+| ai-service *(chưa có)* | 8000 | 8000 |
+| PostgreSQL | 5432 | `POSTGRES_HOST_PORT` |
+| MongoDB | 27017 | `MONGO_HOST_PORT` |
+| Redis | 6379 | `REDIS_HOST_PORT` |
+| Kafka | `kafka:9092` | `KAFKA_HOST_PORT` → 29092 |
+
+Kafka có hai listener ([mục 10.3](docs/kien-truc-he-thong.md#103-cấu-hình-môi-trường)): `kafka:9092` cho container, `localhost:29092` cho dịch vụ chạy từ IDE. Cổng 9092 **cố tình không publish** ra host vì listener đó quảng bá tên `kafka:9092`, client trên host sẽ không phân giải được.
+
+### Đụng port với dự án khác
+
+Nếu máy đã có container khác giữ 5432 / 6379 / 27017, đổi trong `.env`:
+
+```dotenv
+POSTGRES_HOST_PORT=55432
+MONGO_HOST_PORT=57017
+REDIS_HOST_PORT=56379
+```
+
+Rồi khi chạy dịch vụ Java từ IDE, đặt biến môi trường tương ứng trong run config:
+
+```
+DB_PORT=55432
+REDIS_PORT=56379
+MONGO_URI=mongodb://localhost:57017/srp_logs
+```
+
+Spring **không** tự đọc file `.env` — biến phải nằm trong môi trường của tiến trình.
+
+---
+
+## Cơ sở dữ liệu
+
+Một instance PostgreSQL, **5 schema và 5 user riêng biệt** ([mục 6.2](docs/kien-truc-he-thong.md#62-phân-chia-schema-postgresql)). Mỗi user chỉ có quyền trên schema của mình, nên việc vi phạm ranh giới dữ liệu thất bại ngay ở tầng database:
+
+```
+$ psql -U residence_user -d srp -c "create table billing.hack(i int)"
+ERROR:  permission denied for schema billing
+```
+
+Schema do **Flyway** quản lý (`backend/<service>/src/main/resources/db/migration/`), Hibernate chạy `ddl-auto: validate` — chỉ đối chiếu, không tự sửa cấu trúc bảng.
+
+Mật khẩu trong `infra/postgres/init.sql` và `.env.example` là **DEV ONLY**. Môi trường demo/prod dùng IAM Role và secret manager ([mục 6.6.7](docs/kien-truc-he-thong.md#667-quản-lý-credential)).
+
+---
+
+## Build và kiểm thử
+
+```bash
+cd backend
+./mvnw clean verify           # build cả 7 module + chạy test
+./mvnw -pl access-service -am package -DskipTests
+```
+
+CI (`.github/workflows/ci.yml`) dùng `dorny/paths-filter` để chỉ build lại phần thay đổi ([mục 10.4](docs/kien-truc-he-thong.md#104-cicd)).
+
+---
+
+## Việc tiếp theo
+
+| Tuần | Việc | Tham chiếu |
+|---|---|---|
+| 2 | JWT RS256 tại `identity-service`, verify tại gateway, forward `X-User-Id`/`X-Roles`, rate-limit Redis | mục 9.1 |
+| 3–5 | Nghiệp vụ `residence-service` + publish Kafka; `access-service` consume dựng local read model | mục 5.2 |
+| 6–9 | `ai-service` (Python) và pipeline CV end-to-end | mục 7 |
+| 10–11 | `billing-service` | mục 4.3 |
+
+Các điểm cần xử lý đã ghi sẵn dưới dạng `TODO tuần N` trong `application.yml` và file migration của từng dịch vụ.

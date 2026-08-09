@@ -1,0 +1,44 @@
+server:
+  port: 8082
+
+spring:
+  application:
+    name: residence-service
+
+  # Mục 6.2: mỗi dịch vụ một schema + một user PostgreSQL riêng trên cùng instance
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:srp}?currentSchema=residence
+    username: ${DB_USER:residence_user}
+    password: ${DB_PASSWORD:residence_dev}
+
+  jpa:
+    hibernate:
+      ddl-auto: validate   # schema do Flyway quản lý, Hibernate chỉ đối chiếu
+    open-in-view: false
+    properties:
+      hibernate:
+        default_schema: residence
+
+  flyway:
+    schemas: residence
+    default-schema: residence
+
+  # Mục 5.5: OutboxPublisher đọc bảng outbox rồi đẩy sự kiện lên Kafka
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:29092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer   # payload JSON dạng String
+      acks: all   # mục 5.5 — không được mất sự kiện
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: always
+
+# TODO tuần 3: bảng residents/apartments/vehicles/visitors (mục 6.2) và
+# phát sự kiện resident.events qua outbox (mục 5.3).

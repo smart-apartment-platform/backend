@@ -1,0 +1,3 @@
+-- Mục 6.2: schema `identity` sẽ chứa users, roles, permissions, refresh_tokens.
+-- TODO tuần 2: tạo các bảng trên trong migration V2 (kèm RBAC — mục 9.2).
+-- Migration này cố ý để trống, chỉ để Flyway có baseline và tạo bảng lịch sử.

@@ -1,0 +1,60 @@
+# =============================================================================
+# Muc 10.4 — CI/CD: GitHub Actions voi path filter, chi build lai phan co thay doi.
+# =============================================================================
+name: CI
+
+on: [push, pull_request]
+
+jobs:
+
+  # --- Phat hien phan nao cua monorepo bi thay doi ----------------------------
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      backend:   ${{ steps.filter.outputs.backend }}
+      common:    ${{ steps.filter.outputs.common }}
+      identity:  ${{ steps.filter.outputs.identity }}
+      residence: ${{ steps.filter.outputs.residence }}
+      access:    ${{ steps.filter.outputs.access }}
+      billing:   ${{ steps.filter.outputs.billing }}
+      ai:        ${{ steps.filter.outputs.ai }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            backend:   ['backend/**']
+            common:    ['backend/common-lib/**', 'backend/pom.xml']
+            identity:  ['backend/identity-service/**']
+            residence: ['backend/residence-service/**']
+            access:    ['backend/access-service/**']
+            billing:   ['backend/billing-service/**']
+            ai:        ['ai-service/**']
+
+  # --- Build + test toan bo backend ------------------------------------------
+  # Giai doan nay giu don gian: mot job cho ca monorepo Java. Cac output
+  # identity/residence/access/billing/common o tren da san sang de tach thanh
+  # job rieng khi thoi gian build tro nen dang ke.
+  build-backend:
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - run: mvn -B -f backend/pom.xml verify
+
+  # --- ai-service (Python) ----------------------------------------------------
+  # Tat vinh vien o giai doan nay: chua co ai-service trong repo.
+  # Bo `if: false` khi thu muc ai-service duoc tao.
+  ai:
+    needs: changes
+    if: false
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "chua co ai-service"

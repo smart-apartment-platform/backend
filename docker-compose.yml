@@ -1,0 +1,182 @@
+# =============================================================================
+# Muc 10.3 — moi truong "Local full": toan bo he thong trong Docker.
+#
+#   docker compose up -d --build
+#
+# Ha tang (postgres/mongo/redis/kafka/kafka-init) duoc nap lai tu
+# docker-compose.infra.yml qua `include` — khong lap lai dinh nghia.
+#
+# CANH BAO RAM (Muc 10.2): 5 dich vu Java + 4 ha tang ~ 3.5GB. May duoi 16GB nen
+# dung Cach 1 trong README (chi chay ha tang, service Java chay tu IDE).
+#
+# !!! MAT KHAU TRONG FILE NAY LA DEV-ONLY — khong dung cho demo/EC2 !!!
+# =============================================================================
+name: srp
+
+include:
+  - docker-compose.infra.yml
+
+services:
+
+  # ---------------------------------------------------------------------------
+  # Muc 9.1: "Dich vu noi bo — khong expose port ra ngoai; chi Gateway nam tren
+  # mang public cua Docker". Vi vay o day CHI `nginx` publish port ra host (80).
+  # Ca api-gateway lan 4 dich vu nghiep vu deu KHONG co khoi `ports:` — chung chi
+  # goi duoc nhau qua network `srp-net` bang ten container.
+  # Muon go loi truc tiep mot dich vu, dung Cach 1 trong README (chay tu IDE).
+  # ---------------------------------------------------------------------------
+
+  api-gateway:
+    build:
+      context: ./backend
+      args:
+        MODULE: api-gateway
+    container_name: srp-api-gateway
+    environment:
+      # Gateway khong co database rieng; chi dinh tuyen + rate-limit qua Redis (Muc 3.1)
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      SERVICE_IDENTITY_URI: http://identity-service:8081
+      SERVICE_RESIDENCE_URI: http://residence-service:8082
+      SERVICE_ACCESS_URI: http://access-service:8083
+      SERVICE_BILLING_URI: http://billing-service:8084
+      # ai-service (Python, cong 8000) CHUA duoc dung o giai doan nay — chua cho san
+      SERVICE_AI_URI: http://ai-service:8000
+      SERVICE_ACCESS_WS_URI: ws://access-service:8083
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks: [srp-net]
+
+  identity-service:
+    build:
+      context: ./backend
+      args:
+        MODULE: identity-service
+    container_name: srp-identity-service
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: srp
+      DB_USER: identity_user
+      DB_PASSWORD: identity_dev        # DEV ONLY
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      MONGO_URI: mongodb://mongo:27017/srp_logs
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    networks: [srp-net]
+
+  residence-service:
+    build:
+      context: ./backend
+      args:
+        MODULE: residence-service
+    container_name: srp-residence-service
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: srp
+      DB_USER: residence_user
+      DB_PASSWORD: residence_dev       # DEV ONLY
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      MONGO_URI: mongodb://mongo:27017/srp_logs
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    networks: [srp-net]
+
+  access-service:
+    build:
+      context: ./backend
+      args:
+        MODULE: access-service
+    container_name: srp-access-service
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: srp
+      DB_USER: access_user
+      DB_PASSWORD: access_dev          # DEV ONLY
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      MONGO_URI: mongodb://mongo:27017/srp_logs
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    networks: [srp-net]
+
+  billing-service:
+    build:
+      context: ./backend
+      args:
+        MODULE: billing-service
+    container_name: srp-billing-service
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: srp
+      DB_USER: billing_user
+      DB_PASSWORD: billing_dev         # DEV ONLY
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      MONGO_URI: mongodb://mongo:27017/srp_logs
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    networks: [srp-net]
+
+  # --- ai-service (Python, cong 8000) -----------------------------------------
+  # CHUA dung o giai doan nay. Khi co, them service tai day:
+  #   ai-service:
+  #     build: ./ai-service
+  #     environment:
+  #       DB_HOST: postgres / DB_USER: ai_user / DB_PASSWORD: ai_dev
+  #       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+  #       MONGO_URI: mongodb://mongo:27017/srp_logs
+  #     networks: [srp-net]
+  # Schema `ai` + user `ai_user` da san sang trong infra/postgres/init.sql.
+  # SERVICE_AI_URI cua gateway da tro san toi http://ai-service:8000.
+
+  # --- Nginx: diem vao duy nhat ra host (Muc 3.1) -----------------------------
+  nginx:
+    image: nginx:1.29-alpine
+    container_name: srp-nginx
+    volumes:
+      - ./infra/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./infra/nginx/html:/usr/share/nginx/html:ro
+    ports:
+      - "80:80"
+    depends_on:
+      - api-gateway
+    networks: [srp-net]
