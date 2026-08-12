@@ -4,6 +4,8 @@ Nền tảng quản trị chung cư thông minh cho Ban quản lý: quản lý c
 
 Kiến trúc là nguồn chân lý duy nhất: **[`docs/kien-truc-he-thong.md`](docs/kien-truc-he-thong.md)** (v2.0 — đã chốt). Mọi thay đổi kiến trúc phải qua một ADR mới, không sửa ngầm trong lúc code.
 
+> 🆕 **Người mới vào dự án đọc [`ONBOARDING.md`](ONBOARDING.md)** — đường đi có thứ tự từ lúc clone đến khi gọi được API, kèm 7 lỗi hay gặp và quy ước làm việc.
+
 > **Trạng thái hiện tại:** hết tuần 2. 5 dịch vụ Java + gateway khởi động được, kết nối đủ 4 kho dữ liệu, **xác thực JWT RS256 + rate-limit đã hoạt động**. **Chưa có nghiệp vụ cư dân/hóa đơn, chưa có `ai-service`.**
 
 ---
@@ -78,14 +80,22 @@ Rồi chạy từng dịch vụ (từ IDE, hoặc dòng lệnh):
 
 ```bash
 cd backend
-./mvnw -pl identity-service  -am spring-boot:run
-./mvnw -pl residence-service -am spring-boot:run
-./mvnw -pl access-service    -am spring-boot:run
-./mvnw -pl billing-service   -am spring-boot:run
-./mvnw -pl api-gateway       -am spring-boot:run
+./mvnw -B install -DskipTests     # CHẠY MỘT LẦN — đưa common-lib vào ~/.m2
 ```
 
-> `-am` là bắt buộc với 3 dịch vụ phụ thuộc `common-lib` — nếu thiếu, Maven không tìm được `common-lib:0.1.0-SNAPSHOT`.
+Sau đó mỗi dịch vụ chạy ở một cửa sổ terminal riêng:
+
+```bash
+./mvnw -pl identity-service  spring-boot:run
+./mvnw -pl residence-service spring-boot:run
+./mvnw -pl access-service    spring-boot:run
+./mvnw -pl billing-service   spring-boot:run
+./mvnw -pl api-gateway       spring-boot:run
+```
+
+> **Đừng thêm `-am` vào `spring-boot:run`.** `-am` kéo cả POM cha vào reactor, Maven sẽ chạy goal `run` trên POM cha và hỏng với `Unable to find a suitable main class`. `-am` chỉ dùng với `package` / `install`.
+>
+> Bước `install` ở trên là bắt buộc cho `residence`, `access`, `billing` — ba dịch vụ này phụ thuộc `common-lib`; thiếu nó Maven báo không tìm thấy `common-lib:0.1.0-SNAPSHOT`. Chạy lại `install` mỗi khi sửa `common-lib`.
 
 Kiểm chứng — gọi **xuyên gateway** tới từng dịch vụ:
 
