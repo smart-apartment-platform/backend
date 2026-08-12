@@ -29,6 +29,16 @@ spring:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
 
+  # RFC 7807 cho cả các lỗi do Spring tự sinh (404, 405, body sai định dạng…),
+  # không chỉ các lỗi do ApiExceptionHandler bắt.
+  mvc:
+    problemdetails:
+      enabled: true
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+
 management:
   endpoints:
     web:

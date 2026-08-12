@@ -90,10 +90,10 @@ cd backend
 Kiểm chứng — gọi **xuyên gateway** tới từng dịch vụ:
 
 ```bash
-curl -s localhost:8080/api/identity/actuator/health
-curl -s localhost:8080/api/residence/actuator/health
-curl -s localhost:8080/api/access/actuator/health
-curl -s localhost:8080/api/billing/actuator/health
+curl -s localhost:8080/api/v1/identity/actuator/health
+curl -s localhost:8080/api/v1/residence/actuator/health
+curl -s localhost:8080/api/v1/access/actuator/health
+curl -s localhost:8080/api/v1/billing/actuator/health
 ```
 
 Cả 4 phải trả `{"status":"UP", ...}`. Đó chính là chốt chặn cuối tuần 2 trong [lộ trình](docs/kien-truc-he-thong.md#111-kế-hoạch-16-tuần).
@@ -102,7 +102,7 @@ Cả 4 phải trả `{"status":"UP", ...}`. Đó chính là chốt chặn cuối
 
 ```bash
 docker compose up -d --build     # lần đầu build 5 image Java, khá lâu
-curl -s localhost/api/residence/actuator/health
+curl -s localhost/api/v1/residence/actuator/health
 ```
 
 Ở chế độ này chỉ **nginx** mở cổng 80 ra host. Các dịch vụ Java không publish cổng nào — đúng nguyên tắc [mục 9.1](docs/kien-truc-he-thong.md#91-xác-thực-và-phân-quyền): chỉ gateway nằm sau nginx, dịch vụ nội bộ không expose ra ngoài.
@@ -155,27 +155,73 @@ Gateway verify JWT **một lần** tại biên rồi chuyển claims xuống d�
 
 | Method | Đường dẫn qua gateway | Cần token | Ghi chú |
 |---|---|---|---|
-| POST | `/api/identity/auth/register` | không | tạo tài khoản, vai trò mặc định `RESIDENT` |
-| POST | `/api/identity/auth/login` | không | trả `accessToken` (15 phút) + `refreshToken` (7 ngày) |
-| POST | `/api/identity/auth/refresh` | không | **xoay vòng**: token cũ bị vô hiệu ngay |
-| POST | `/api/identity/auth/logout` | có | đưa `jti` vào blacklist Redis |
-| GET | `/api/identity/auth/me` | có | đọc `X-User-Id`/`X-Roles` do gateway đặt |
-| GET | `/api/identity/.well-known/jwks.json` | không | khóa công khai để verify |
+| POST | `/api/v1/identity/auth/register` | không | tạo tài khoản, vai trò mặc định `RESIDENT` |
+| POST | `/api/v1/identity/auth/login` | không | trả `accessToken` (15 phút) + `refreshToken` (7 ngày) |
+| POST | `/api/v1/identity/auth/refresh` | không | **xoay vòng**: token cũ bị vô hiệu ngay |
+| POST | `/api/v1/identity/auth/logout` | có | đưa `jti` vào blacklist Redis |
+| GET | `/api/v1/identity/auth/me` | có | đọc `X-User-Id`/`X-Roles` do gateway đặt |
+| GET | `/api/v1/identity/.well-known/jwks.json` | không | khóa công khai để verify |
 
 Thử nhanh (hạ tầng + identity + gateway đang chạy):
 
 ```bash
-curl -X POST localhost:8080/api/identity/auth/login -H 'Content-Type: application/json' \
+curl -X POST localhost:8080/api/v1/identity/auth/login -H 'Content-Type: application/json' \
      -d '{"username":"admin","password":"admin123"}'
 
-curl -H "Authorization: Bearer <accessToken>" localhost:8080/api/identity/auth/me
+curl -H "Authorization: Bearer <accessToken>" localhost:8080/api/v1/identity/auth/me
 ```
 
 Tài khoản `admin` / `admin123` được seed sẵn trong `V2__auth.sql` — **DEV ONLY**, đổi trước khi demo.
 
+### Phân quyền theo vai trò
+
+Bốn vai trò ([mục 9.2](docs/kien-truc-he-thong.md#92-phân-quyền-theo-vai-trò)) tương ứng bảng chức năng của đề tài: `ADMIN` = System Administrator, `MANAGER` = Ban quản lý, `SECURITY` = Bảo vệ, `RESIDENT` = Cư dân.
+
+Gateway chặn theo **đường dẫn**, đã kiểm chứng bằng token thật của cả 4 vai trò:
+
+| Đường dẫn | ADMIN | MANAGER | SECURITY | RESIDENT |
+|---|:---:|:---:|:---:|:---:|
+| `/api/v1/billing/**` — hóa đơn, doanh thu | ✅ | ✅ | **⛔ 403** | ✅ |
+| `/api/v1/access/**`, `/ws/**` — ra vào, cảnh báo | ✅ | ✅ | ✅ | **⛔ 403** |
+| `/api/v1/identity/**` — quản trị tài khoản | ✅ | ⛔ | ⛔ | ⛔ |
+| `/api/v1/identity/auth/me`, `/auth/logout` | ✅ | ✅ | ✅ | ✅ |
+| `/api/v1/residence/**`, `/api/v1/ai/**` | ✅ | ✅ | ✅ | ✅ |
+
+Ô `SECURITY` × `billing` chính là cam kết ở [mục 8.2](docs/kien-truc-he-thong.md#82-nguyên-tắc-thiết-kế): bảo vệ hỏi doanh thu sẽ không nhận được câu trả lời — kể cả khi hỏi qua AI Agent, vì agent gọi API bằng chính token của người đang đăng nhập.
+
+JWT mang claim `roles: ["ADMIN"]`, còn Spring Security mặc định chỉ đọc `scope` với tiền tố `SCOPE_`. Gateway phải cấu hình `JwtGrantedAuthoritiesConverter` đọc claim `roles` và gắn tiền tố `ROLE_` — thiếu bước này thì `hasRole()` không bao giờ khớp và **mọi** request đều `403` dù token ghi đúng vai trò.
+
+> **Chưa làm — lọc theo bản ghi.** Hai dòng cuối bảng cho cả 4 vai trò vào cùng một đường dẫn vì khác biệt nằm ở *phạm vi bản ghi* (cư dân chỉ được thấy dữ liệu của chính mình), mà gateway không biết bản ghi thuộc về ai. Phần này phải làm trong từng dịch vụ, cùng lúc với endpoint nghiệp vụ tương ứng.
+
+### Định dạng lỗi
+
+Toàn hệ thống trả lỗi theo **RFC 7807** (`application/problem+json`), kể cả lỗi do chính gateway sinh ra:
+
+```json
+{
+  "type": "https://smart-apartment-platform/errors/forbidden",
+  "title": "Forbidden",
+  "status": 403,
+  "detail": "khong du quyen truy cap tai nguyen nay"
+}
+```
+
+Lỗi validation trả về **toàn bộ** các trường sai trong một lần, ở trường mở rộng `errors`:
+
+```json
+{ "status": 400, "detail": "du lieu gui len khong hop le",
+  "errors": { "username": "size must be between 3 and 50",
+              "password": "size must be between 8 and 2147483647",
+              "email": "must be a well-formed email address" } }
+```
+
+Phản hồi `429` kèm `Retry-After` và các header `X-RateLimit-*`.
+
+Tài liệu API: **`/api/v1/identity/swagger-ui/index.html`** (springdoc). Đang mở công khai cho tiện phát triển — phải đóng trước khi triển khai thật.
+
 ### Ba lớp bảo vệ đã kiểm chứng
 
-1. **Chặn tại biên** — gọi `/api/residence/**` không kèm token trả `401`; token hỏng cũng `401`.
+1. **Chặn tại biên** — gọi `/api/v1/residence/**` không kèm token trả `401`; token hỏng cũng `401`.
 2. **Chống giả mạo header** — gateway **xóa** `X-User-Id`/`X-Roles` do client tự gửi trước khi đặt lại từ JWT. Đăng nhập bằng tài khoản `RESIDENT` rồi tự thêm `X-Roles: ADMIN` vẫn chỉ nhận về `RESIDENT`. Không có bước này thì bất kỳ ai cũng tự xưng ADMIN.
 3. **Thu hồi token** — sau `logout`, `jti` nằm trong `jwt:blacklist:{jti}` trên Redis; access token tuy còn hạn nhưng bị gateway chặn `401`. Đây là cách xử lý điểm yếu cố hữu của JWT.
 

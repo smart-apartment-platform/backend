@@ -35,41 +35,42 @@ spring:
                 key-resolver: "#{@userOrIpKeyResolver}"
           routes:
             # 5 dich vu nghiep vu phia sau Gateway (muc 4.1).
-            # StripPrefix=2 bo /api/<ten> truoc khi chuyen tiep.
+            # StripPrefix=3 bo /api/v1/<ten> truoc khi chuyen tiep — phien ban nam o
+            # duong dan cong khai, dich vu phia sau khong biet den no.
             - id: identity-service
               uri: ${SERVICE_IDENTITY_URI:http://localhost:8081}
               predicates:
-                - Path=/api/identity/**
+                - Path=/api/v1/identity/**
               filters:
-                - StripPrefix=2
+                - StripPrefix=3
 
             - id: residence-service
               uri: ${SERVICE_RESIDENCE_URI:http://localhost:8082}
               predicates:
-                - Path=/api/residence/**
+                - Path=/api/v1/residence/**
               filters:
-                - StripPrefix=2
+                - StripPrefix=3
 
             - id: access-service
               uri: ${SERVICE_ACCESS_URI:http://localhost:8083}
               predicates:
-                - Path=/api/access/**
+                - Path=/api/v1/access/**
               filters:
-                - StripPrefix=2
+                - StripPrefix=3
 
             - id: billing-service
               uri: ${SERVICE_BILLING_URI:http://localhost:8084}
               predicates:
-                - Path=/api/billing/**
+                - Path=/api/v1/billing/**
               filters:
-                - StripPrefix=2
+                - StripPrefix=3
 
             - id: ai-service
               uri: ${SERVICE_AI_URI:http://localhost:8000}
               predicates:
-                - Path=/api/ai/**
+                - Path=/api/v1/ai/**
               filters:
-                - StripPrefix=2
+                - StripPrefix=3
 
             # WebSocket di qua Gateway toi access-service (muc 5.1).
             # Khong StripPrefix: dich vu dich lang nghe dung duong dan /ws.

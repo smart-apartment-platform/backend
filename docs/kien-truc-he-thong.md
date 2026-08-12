@@ -772,6 +772,15 @@ Người dùng ──► Gateway (xác thực JWT) ──► ai-service /agent/c
 | `SECURITY` | Kiểm soát ra vào, cảnh báo, lịch sử — **không** xem dữ liệu tài chính |
 | `RESIDENT` | Chỉ dữ liệu của chính mình |
 
+**Nơi thực thi.** Phân quyền được chặn ở hai tầng, không phải một:
+
+| Tầng | Chặn theo | Ví dụ |
+|---|---|---|
+| **Gateway** | Đường dẫn | `SECURITY` gọi `/api/v1/billing/**` → `403` trước khi request rời gateway |
+| **Dịch vụ** | Bản ghi | `RESIDENT` chỉ đọc được hóa đơn của căn hộ mình — gateway không biết bản ghi thuộc về ai nên không chặn được |
+
+Token mang claim `roles`; gateway cấu hình `JwtGrantedAuthoritiesConverter` đọc claim này với tiền tố `ROLE_` để `hasRole()` hoạt động. Tầng thứ hai làm cùng lúc với từng endpoint nghiệp vụ, không làm trước.
+
 ### 9.3. Bảo vệ dữ liệu sinh trắc học
 
 | Biện pháp | Chi tiết |

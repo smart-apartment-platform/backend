@@ -15,6 +15,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.server.ServerWebExchange;
 
 import reactor.core.publisher.Mono;
+import vn.edu.srp.gateway.ProblemResponse;
 
 /**
  * Chuyen claims xuong dich vu phia sau va chan token da bi thu hoi (muc 9.1).
@@ -79,14 +80,16 @@ public class JwtClaimsRelayFilter implements GlobalFilter, Ordered {
                 .build();
     }
 
+    /** Body theo RFC 7807 de client phan biet duoc "token bi thu hoi" voi "token het han". */
     private Mono<Void> unauthorized(ServerWebExchange exchange) {
-        exchange.getResponse().setStatusCode(HttpStatus.UNAUTHORIZED);
-        return exchange.getResponse().setComplete();
+        return ProblemResponse.write(exchange.getResponse(), HttpStatus.UNAUTHORIZED,
+                "token da bi thu hoi, dang nhap lai");
     }
 
     @Override
     public int getOrder() {
         // Chay truoc cac filter dinh tuyen de request roi Gateway da mang dung header.
-        return Ordered.HIGHEST_PRECEDENCE;
+        // +1 de RateLimitProblemFilter kip boc response truoc (thu tu xac dinh, khong phu thuoc may rui).
+        return Ordered.HIGHEST_PRECEDENCE + 1;
     }
 }
