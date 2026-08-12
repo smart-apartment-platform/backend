@@ -964,9 +964,8 @@ smart-residence-platform/
 │   ├── identity-service/
 │   ├── residence-service/
 │   ├── access-service/
-│   ├── billing-service/
+│   ├── billing-service/          # mỗi dịch vụ có Dockerfile riêng, context build là backend/
 │   ├── common-lib/               # DTO sự kiện, Transactional Outbox dùng chung
-│   ├── Dockerfile                # dùng chung, chọn module qua ARG MODULE
 │   ├── pom.xml                   # POM cha: quản lý version + danh sách module
 │   └── mvnw, mvnw.cmd            # Maven Wrapper (script-only, không kèm .jar)
 │

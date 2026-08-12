@@ -31,9 +31,8 @@ smart-apartment-platform/
 ├── backend/                    # Maven multi-module
 │   ├── pom.xml                 # POM cha
 │   ├── mvnw, mvnw.cmd          # Maven Wrapper (script-only)
-│   ├── Dockerfile              # dùng chung, chọn dịch vụ qua ARG MODULE
 │   ├── common-lib/             # DTO sự kiện + Transactional Outbox (mục 5.5)
-│   ├── api-gateway/            # cổng 8080
+│   ├── api-gateway/            # cổng 8080          — kèm Dockerfile riêng
 │   ├── identity-service/       # cổng 8081 — schema `identity`
 │   ├── residence-service/      # cổng 8082 — schema `residence`
 │   ├── access-service/         # cổng 8083 — schema `access`
@@ -217,6 +216,16 @@ cd backend
 ```
 
 CI (`.github/workflows/ci.yml`) dùng `dorny/paths-filter` để chỉ build lại phần thay đổi ([mục 10.4](docs/kien-truc-he-thong.md#104-cicd)).
+
+### Dockerfile
+
+Mỗi dịch vụ có `Dockerfile` riêng trong thư mục của mình. **Build context vẫn là `backend/`**, không phải thư mục dịch vụ — vì đây là Maven multi-module, bước build cần POM cha và `common-lib` nằm ngoài thư mục đó:
+
+```bash
+docker build -f backend/identity-service/Dockerfile -t srp/identity-service ./backend
+```
+
+Sai lầm dễ mắc: chạy `docker build ./backend/identity-service` — sẽ hỏng vì trong context đó không có `pom.xml` cha lẫn `common-lib`.
 
 ---
 

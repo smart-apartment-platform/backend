@@ -28,9 +28,8 @@ services:
 
   api-gateway:
     build:
-      context: ./backend
-      args:
-        MODULE: api-gateway
+      context: ./backend            # context la backend/ vi Maven multi-module can POM cha + common-lib
+      dockerfile: api-gateway/Dockerfile
     container_name: srp-api-gateway
     environment:
       # Gateway khong co database rieng; chi dinh tuyen + rate-limit qua Redis (Muc 3.1)
@@ -50,9 +49,8 @@ services:
 
   identity-service:
     build:
-      context: ./backend
-      args:
-        MODULE: identity-service
+      context: ./backend            # context la backend/ vi Maven multi-module can POM cha + common-lib
+      dockerfile: identity-service/Dockerfile
     container_name: srp-identity-service
     environment:
       DB_HOST: postgres
@@ -77,9 +75,8 @@ services:
 
   residence-service:
     build:
-      context: ./backend
-      args:
-        MODULE: residence-service
+      context: ./backend            # context la backend/ vi Maven multi-module can POM cha + common-lib
+      dockerfile: residence-service/Dockerfile
     container_name: srp-residence-service
     environment:
       DB_HOST: postgres
@@ -104,9 +101,8 @@ services:
 
   access-service:
     build:
-      context: ./backend
-      args:
-        MODULE: access-service
+      context: ./backend            # context la backend/ vi Maven multi-module can POM cha + common-lib
+      dockerfile: access-service/Dockerfile
     container_name: srp-access-service
     environment:
       DB_HOST: postgres
@@ -131,9 +127,8 @@ services:
 
   billing-service:
     build:
-      context: ./backend
-      args:
-        MODULE: billing-service
+      context: ./backend            # context la backend/ vi Maven multi-module can POM cha + common-lib
+      dockerfile: billing-service/Dockerfile
     container_name: srp-billing-service
     environment:
       DB_HOST: postgres
