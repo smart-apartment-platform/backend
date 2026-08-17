@@ -103,8 +103,14 @@ function DetailModal({ account, onClose, onEdit }: { account: Account; onClose: 
             <div style={{ fontSize: '0.72rem', color: 'rgba(255,255,255,0.65)', fontFamily: 'monospace', marginTop: '0.2rem' }}>{account.id}</div>
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '0.375rem', flexShrink: 0 }}>
-            <RoleBadge role={account.role} />
-            <StatusDot status={account.status} />
+            {/* White badges for cover — always readable on any gradient */}
+            <span style={{ background: 'rgba(255,255,255,0.25)', color: '#fff', border: '1px solid rgba(255,255,255,0.4)', padding: '0.2rem 0.65rem', borderRadius: '9999px', fontSize: '0.72rem', fontWeight: 700, letterSpacing: '0.04em' }}>
+              {account.role}
+            </span>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', background: 'rgba(255,255,255,0.2)', color: '#fff', border: '1px solid rgba(255,255,255,0.35)', padding: '0.2rem 0.65rem', borderRadius: '9999px', fontSize: '0.72rem', fontWeight: 600 }}>
+              <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#fff', display: 'inline-block' }} />
+              {account.status === 'ACTIVE' ? 'Active' : 'Locked'}
+            </span>
           </div>
         </div>
       </div>
