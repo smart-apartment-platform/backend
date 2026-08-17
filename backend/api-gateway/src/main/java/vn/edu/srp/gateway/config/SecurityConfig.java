@@ -39,6 +39,7 @@ public class SecurityConfig {
             // TODO truoc khi trien khai: bo hai dong duoi hoac chan bang RBAC.
             "/api/v1/identity/swagger-ui/**",
             "/api/v1/identity/v3/api-docs/**",
+            "/api/v1/*/actuator/**",
             "/actuator/**"
     };
 
