@@ -15,6 +15,7 @@ import reactor.core.publisher.Mono;
 import org.springframework.security.config.annotation.web.reactive.EnableWebFluxSecurity;
 import org.springframework.security.config.web.server.ServerHttpSecurity;
 import org.springframework.security.web.server.SecurityWebFilterChain;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.web.server.context.NoOpServerSecurityContextRepository;
 import vn.edu.srp.gateway.ProblemResponse;
@@ -88,10 +89,31 @@ public class SecurityConfig {
                         .pathMatchers("/api/v1/access/**").hasAnyRole("ADMIN", "MANAGER", "SECURITY")
                         .pathMatchers("/ws/**").hasAnyRole("ADMIN", "MANAGER", "SECURITY")
 
-                        // residence/** va ai/**: ca bon vai tro deu co phan viec, khac nhau o
-                        // PHAM VI BAN GHI chu khong o duong dan (cu dan chi thay du lieu cua
-                        // chinh minh). Loc theo ban ghi phai lam trong dich vu, khong lam duoc
-                        // o gateway vi gateway khong biet ban ghi thuoc ve ai.
+                        // --- residence/**: cu dan/can ho/ho gia dinh/phuong tien -------------
+                        // Tach theo PHUONG THUC, khong tach theo duong dan: ca ba vai tro duoi
+                        // day deu dung chung mot tap tai nguyen, khac nhau o PHAM VI BAN GHI.
+                        //
+                        // BAO VE khong co phan viec o day. Nghiep vu cong doc du lieu cu dan/xe
+                        // tu ban sao cuc bo cua access-service (muc 5.2, dong bo qua Kafka), chu
+                        // KHONG goi thang residence — nen SECURITY bi loai khoi ca hai dong.
+                        //
+                        // CU DAN chi duoc DOC. Tao/sua/xoa ban ghi cu dan, can ho, ho gia dinh
+                        // la viec cua ban quan ly; truoc day ca hai deu lot vi anyExchange()
+                        // chi doi "da dang nhap".
+                        .pathMatchers(HttpMethod.GET, "/api/v1/residence/**")
+                                .hasAnyRole("ADMIN", "MANAGER", "RESIDENT")
+                        .pathMatchers("/api/v1/residence/**").hasAnyRole("ADMIN", "MANAGER")
+
+                        // TODO khi lam residence-service: cu dan can GHI o hai cho — tu dang ky
+                        // phuong tien cua minh va dang ky khach den tham. Luc do tach rieng
+                        // /residence/vehicles va /residence/visitors cho RESIDENT ghi duoc.
+
+                        // LOC THEO BAN GHI VAN CHUA CO. Gateway khong biet ban ghi thuoc ve ai,
+                        // nen "cu dan chi thay du lieu cua chinh minh" bat buoc phai lam trong
+                        // residence-service. Hai dong tren moi chan duoc theo duong dan.
+
+                        // ai/**: agent dung token cua chinh nguoi hoi, quyen that duoc ap khi
+                        // agent goi nguoc lai cac API o tren (muc 8.2) -> o day chi can dang nhap.
                         .anyExchange().authenticated())
                 // Khoa cong khai lay qua JWKS, cau hinh o application.yml (nap luoi khi co request dau tien
                 // -> Gateway van khoi dong duoc khi identity-service chua len).
