@@ -6,7 +6,7 @@
 |---|---|
 | **Loại tài liệu** | Báo cáo hiện trạng chức năng |
 | **Cập nhật** | 2026-08-25 |
-| **Phạm vi** | `backend` @ `ccd530b` · `frontend` @ `8905456` |
+| **Phạm vi** | `backend` @ `fce2236` · `frontend` @ `1f133be` |
 | **Cách xác lập** | Đọc mã nguồn + chạy thật toàn hệ thống và gọi từng endpoint |
 
 Tài liệu này trả lời đúng một câu hỏi: **hôm nay chạy được cái gì.** Thiết kế đầy đủ nằm ở [`kien-truc-he-thong.md`](kien-truc-he-thong.md); cách dựng máy nằm ở [`../ONBOARDING.md`](../ONBOARDING.md). Mọi mục ở đây đều đã được gọi thử trên máy local, không có mục nào chỉ dựa vào việc "code có vẻ đúng".
@@ -22,10 +22,11 @@ Ký hiệu: **✅ chạy được** · **🟡 có khung, chưa có nghiệp vụ
 | Hạ tầng Docker (PostgreSQL+pgvector, MongoDB, Redis, Kafka) | ✅ |
 | API Gateway — định tuyến, xác thực JWT, phân quyền, rate-limit | ✅ |
 | identity-service — đăng ký / đăng nhập / refresh / đăng xuất / hồ sơ | ✅ |
-| residence-service, access-service, billing-service | 🟡 khung + bảng `outbox`, chưa có endpoint |
+| residence-service — danh bạ cư dân | ✅ CRUD + sự kiện Kafka qua Outbox |
+| residence-service — căn hộ / hộ / phương tiện · access · billing | 🟡 khung + bảng `outbox`, chưa có endpoint |
 | ai-service (Python) | ❌ chưa có trong repo |
-| Frontend — `/login`, `/accounts`, `/profile` | ✅ chạy hoàn toàn trên dữ liệu thật |
-| Frontend — 6 màn hình nghiệp vụ còn lại | 🟡 giao diện đầy đủ, **dữ liệu vẫn là mock** |
+| Frontend — `/login`, `/accounts`, `/profile`, `/residents` | ✅ chạy hoàn toàn trên dữ liệu thật |
+| Frontend — 5 màn hình nghiệp vụ còn lại | 🟡 giao diện đầy đủ, **dữ liệu vẫn là mock** |
 | Đăng nhập trên frontend | ✅ login/logout/gia hạn token thật, chặn route theo vai trò |
 
 **Luồng duy nhất chạy thông từ đầu đến cuối:** đăng nhập trên giao diện → nhận JWT → mọi lời gọi API kèm bearer token qua gateway → gateway kiểm tra quyền → tự gia hạn khi token hết hạn → đăng xuất thu hồi token ngay. Luồng này **đã có giao diện**. Mọi nghiệp vụ khác (cư dân, căn hộ, hóa đơn, camera) vẫn chạy trên dữ liệu mock.
@@ -134,7 +135,23 @@ Token bucket của Spring Cloud Gateway chạy bằng script Lua trên Redis (ng
 - Chưa đăng nhập → đếm theo `ip:<địa chỉ>`. Đây chính là nhánh chặn dò mật khẩu ở `/auth/login`.
 - Mặc định 10 req/s, burst 20 (`RATE_LIMIT_RPS`, `RATE_LIMIT_BURST`). Vượt hạn mức → **429**.
 
-### 3.7 Định dạng lỗi thống nhất ✅
+### 3.7 Chịu lỗi: timeout + ngắt mạch ✅
+
+Mặc định Spring Cloud Gateway chờ dịch vụ phía sau **vô hạn** — một dịch vụ treo sẽ giữ luồng của gateway mãi mãi và kéo sập cả cổng vào. Đã đặt:
+
+- `connect-timeout` 2 giây, `response-timeout` 10 giây
+- **Circuit breaker** (resilience4j) áp cho mọi route: ngắt mạch khi 50% trong 10 lần gọi gần nhất thất bại, mở hé lại sau 10 giây. Lời gọi chậm quá 5 giây cũng tính là thất bại.
+- Ngắt mạch → `/fallback` trả **503** theo RFC 7807, không phải treo hay 500.
+
+Đã kiểm chứng với billing-service đang tắt: trả 503 kèm `"dich vu tam thoi khong phan hoi"` thay vì chờ.
+
+### 3.8 Mã định danh request ✅
+
+`RequestIdFilter` gắn `X-Request-Id` cho mọi request, chuyển xuống dịch vụ phía sau và trả về trong header phản hồi. Tôn trọng mã có sẵn từ nginx/client để chuỗi không đứt; không có thì tự sinh UUID.
+
+Các dịch vụ đưa mã này vào MDC (`RequestIdLogFilter`) nên mọi dòng log đều mang nó — không có thứ này thì một sự cố đi qua gateway rồi hai ba dịch vụ gần như không thể ghép log lại.
+
+### 3.9 Định dạng lỗi thống nhất ✅
 
 Toàn bộ lỗi trả về theo **RFC 7807** (`application/problem+json`), gồm cả 401/403 do Spring Security tự sinh (mặc định trả body rỗng) và 429 của rate-limiter. Client chỉ phải xử lý một định dạng lỗi:
 
@@ -147,7 +164,7 @@ Toàn bộ lỗi trả về theo **RFC 7807** (`application/problem+json`), gồ
 }
 ```
 
-### 3.8 WebSocket ✅ (tầng bảo mật)
+### 3.10 WebSocket ✅ (tầng bảo mật)
 
 API `WebSocket` của trình duyệt không đặt được header `Authorization`. Gateway vì thế chấp nhận token qua query `?access_token=...` **chỉ trên `/ws/**`**; mọi đường dẫn khác vẫn bắt buộc dùng header.
 
@@ -176,6 +193,17 @@ Cổng 8081. Dịch vụ **duy nhất** hiện có nghiệp vụ thật.
 | `PATCH` | `/api/v1/identity/users/{id}` | `ADMIN` | Sửa họ tên, email, vai trò, khóa/mở, đặt lại mật khẩu |
 | `DELETE` | `/api/v1/identity/users/{id}` | `ADMIN` | Xóa tài khoản |
 | `GET` | `/api/v1/identity/.well-known/jwks.json` | công khai | Khóa công khai cho gateway và ai-service |
+
+### 4.5 residence-service — danh bạ cư dân ✅
+
+| Method | Đường dẫn qua gateway | Quyền | Chức năng |
+|---|---|---|---|
+| `GET` | `/api/v1/residence/residents` | `ADMIN`, `MANAGER` | Liệt kê. Gateway cho `RESIDENT` qua theo đường dẫn, nhưng **dịch vụ chặn thêm**: danh bạ đầy đủ chứa CCCD/điện thoại/email của cả tòa nhà |
+| `POST` | `/api/v1/residence/residents` | `ADMIN`, `MANAGER` | Thêm cư dân |
+| `PATCH` | `/api/v1/residence/residents/{id}` | `ADMIN`, `MANAGER` | Sửa một phần. **Không đổi được CCCD** — đổi CCCD nghĩa là một người khác |
+| `DELETE` | `/api/v1/residence/residents/{id}` | `ADMIN`, `MANAGER` | Xóa |
+
+Mỗi thay đổi ghi một sự kiện vào bảng `outbox` **trong cùng transaction** với dữ liệu, rồi `OutboxPublisher` đẩy lên topic `resident.events`. Bốn loại sự kiện: `registered`, `updated`, `deactivated` (chuyển đi), `reactivated` (quay lại), `deleted` (xóa hẳn). Đã kiểm chứng message thật trên Kafka.
 
 ### 4.2 Vòng đời token
 
@@ -214,7 +242,7 @@ Mật khẩu băm bằng **BCrypt**. Migration seed sẵn **một** tài khoản
 
 ---
 
-## 5. residence / access / billing 🟡
+## 5. access / billing 🟡 · residence một phần ✅
 
 Mỗi dịch vụ hiện chỉ có **một** file Java (lớp `Application`) và **một** migration tạo bảng `outbox`. **Chưa có entity, repository, controller hay endpoint nghiệp vụ nào.** Gọi vào chỉ nhận `404` từ Spring.
 
@@ -230,7 +258,7 @@ Cái đã sẵn sàng để dùng khi bắt đầu viết nghiệp vụ:
 
 ---
 
-## 6. Frontend — 3 màn hình ✅ thật, 6 màn hình 🟡 mock
+## 6. Frontend — 4 màn hình ✅ thật, 5 màn hình 🟡 mock
 
 React 19 + Vite 8 + TypeScript + react-router 7 + lucide-react. Repo riêng: `smart-apartment-platform/frontend`.
 
@@ -254,7 +282,7 @@ React 19 + Vite 8 + TypeScript + react-router 7 + lucide-react. Repo riêng: `sm
 | Route | Màn hình | Vai trò dự kiến | Đường dẫn API tương ứng | Luật gateway hiện có |
 |---|---|---|---|---|
 | `/accounts` | Quản lý tài khoản ✅ **dữ liệu thật** | `ADMIN` | `/api/v1/identity/users` | ✅ `hasRole(ADMIN)` |
-| `/residents` | Quản lý cư dân | `ADMIN`, `MANAGER` | `/api/v1/residence/**` | ✅ ghi: `ADMIN`+`MANAGER` · đọc: thêm `RESIDENT` · `SECURITY` bị chặn |
+| `/residents` | Quản lý cư dân ✅ **dữ liệu thật** | `ADMIN`, `MANAGER` | `/api/v1/residence/residents` | ✅ gateway chặn theo đường dẫn, dịch vụ chặn thêm theo vai trò |
 | `/apartments` | Quản lý căn hộ | `ADMIN`, `MANAGER` | `/api/v1/residence/**` | ✅ ghi: `ADMIN`+`MANAGER` · đọc: thêm `RESIDENT` · `SECURITY` bị chặn |
 | `/households` | Quản lý hộ gia đình | `ADMIN`, `MANAGER` | `/api/v1/residence/**` | ✅ ghi: `ADMIN`+`MANAGER` · đọc: thêm `RESIDENT` · `SECURITY` bị chặn |
 | `/vehicles` | Quản lý phương tiện | `ADMIN`, `MANAGER` | `/api/v1/residence/**` | ✅ ghi: `ADMIN`+`MANAGER` · đọc: thêm `RESIDENT` · `SECURITY` bị chặn |
@@ -377,7 +405,7 @@ Refresh token **xoay vòng** nên mọi lần gia hạn dùng chung một promis
 
 | Màn hình | Thiếu gì |
 |---|---|
-| `/residents` `/apartments` `/households` `/vehicles` | residence-service rỗng |
+| `/apartments` `/households` `/vehicles` | residence-service chưa có ba nghiệp vụ này |
 | `/billing` | billing-service rỗng |
 | `/cameras` | access-service rỗng |
 
@@ -396,16 +424,22 @@ Hệ thống chưa có chỗ lưu ảnh đại diện, nên header và `/profile
 | Trung bình | Chưa có TLS. Nginx mới chạy HTTP thuần trên cổng 80 | `infra/nginx/nginx.conf` |
 | Thấp | Mật khẩu `admin` và toàn bộ credential dev nằm trong `.env.example`, `docker-compose*.yml` | dev-only, đã ghi rõ |
 
-**Kiểm thử tự động: mới phủ phần quản trị tài khoản.** Backend có **26 test**:
+**Kiểm thử tự động: 41 test, nhưng phủ không đều.** Backend:
 
 | Bộ test | Số | Phủ gì |
 |---|---|---|
 | `UserServiceTest` | 12 | băm mật khẩu, trùng username, vai trò lạ, chống tự khóa/tự xóa, chống hết sạch quản trị viên |
 | `AuthServiceUpdateMeTest` | 7 | tự sửa hồ sơ, đổi mật khẩu bắt buộc xác nhận mật khẩu cũ, không tự nâng vai trò |
 | `UserControllerTest` | 7 | ràng buộc dữ liệu vào, mã trạng thái, định dạng lỗi RFC 7807 |
+| `ResidentServiceTest` | 14 | ràng buộc dữ liệu, quyền xem danh bạ, và **từng loại sự kiện outbox** |
 | `ApiGatewayApplicationTests` | 1 | nạp context |
 
-**Vẫn chưa có test nào** cho các luật phân quyền ở gateway, vòng đời token, hay outbox. Frontend không có test tự động — mọi kiểm chứng ở frontend đều làm thủ công bằng trình duyệt.
+**Phủ không đều — hai lỗ hổng cần biết:**
+
+- **residence-service không có test tầng controller nào.** 14 test đều ở tầng service, nên `ApiExceptionHandler` của dịch vụ này **chưa từng chạy trong test**. Cụ thể: `spring.mvc.problemdetails` chỉ là **một dòng YAML** — xóa nó đi thì cả 41 test vẫn xanh trong khi định dạng lỗi đã hỏng. Ràng buộc `@RequestHeader("X-Roles")` chặn rò rỉ CCCD cũng vậy: đổi thành `required = false` là chốt chặn biến mất mà build vẫn qua.
+- **Gateway chỉ có test nạp context.** `ProblemResponse` sinh 401 (thiếu token / token bị thu hồi), 403, 429 và 503 — **không mã nào được test**, dù đây là những lỗi client gặp nhiều nhất.
+
+**Vẫn chưa có test nào** cho các luật phân quyền ở gateway, vòng đời token, hay việc outbox thực sự đẩy được lên Kafka. Frontend không có test tự động — mọi kiểm chứng ở frontend đều làm thủ công bằng trình duyệt.
 
 `npm run build` của frontend **hiện đang hỏng**: 21 lỗi `TS6133` do import icon thừa và một biến không dùng. Chỉ chạy được `npm run dev`.
 
