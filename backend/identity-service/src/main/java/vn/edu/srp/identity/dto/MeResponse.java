@@ -2,5 +2,17 @@ package vn.edu.srp.identity.dto;
 
 import java.util.List;
 
-public record MeResponse(String userId, String username, List<String> roles) {
+/**
+ * Ho so cua nguoi dang dang nhap.
+ *
+ * <p>Khong co so dien thoai / can ho / anh dai dien: nhung thu do thuoc ve BAN GHI CU DAN
+ * ben residence-service (muc 6.2: schema `residence` giu residents, apartments, vehicles,
+ * visitors), khong phai thuoc tai khoan dang nhap. identity-service chi giu danh tinh.
+ */
+public record MeResponse(
+        String userId,
+        String username,
+        String fullName,
+        String email,
+        List<String> roles) {
 }

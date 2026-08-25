@@ -1,0 +1,140 @@
+package vn.edu.srp.identity;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.junit.jupiter.MockitoSettings;
+import org.mockito.quality.Strictness;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtEncoder;
+import vn.edu.srp.identity.dto.UpdateMeRequest;
+
+import java.time.Duration;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+/**
+ * Kiem thu {@code PATCH /auth/me} — nguoi dung tu sua ho so cua chinh minh.
+ *
+ * <p>Hai dieu quan trong nhat o day deu la lo hong neu lam sai: doi mat khau ma khong
+ * hoi mat khau cu, va cho phep tu doi vai tro cua chinh minh.
+ */
+@ExtendWith(MockitoExtension.class)
+@MockitoSettings(strictness = Strictness.LENIENT)
+class AuthServiceUpdateMeTest {
+
+    @Mock AppUserRepository users;
+    @Mock PasswordEncoder passwordEncoder;
+    @Mock JwtEncoder jwtEncoder;
+    @Mock JwtDecoder jwtDecoder;
+    @Mock StringRedisTemplate redis;
+
+    AuthService authService;
+    AppUser user;
+
+    @BeforeEach
+    void chuanBi() {
+        JwtProperties props = new JwtProperties("srp-identity", Duration.ofMinutes(15), Duration.ofDays(7), "", "");
+        authService = new AuthService(users, passwordEncoder, jwtEncoder, jwtDecoder, redis, props);
+        user = new AppUser("cudan01", "$2a$10$hashCu", "Nguyen Van A", "a@srp.local", Set.of("RESIDENT"));
+        when(users.findById(user.getId())).thenReturn(Optional.of(user));
+    }
+
+    private String id() {
+        return user.getId().toString();
+    }
+
+    @Test
+    @DisplayName("sua ho ten va email -> luu lai, tra ve ho so moi")
+    void suaHoSo() {
+        var kq = authService.updateMe(id(), "RESIDENT",
+                new UpdateMeRequest("Nguyen Van B", "b@srp.local", null, null));
+
+        assertThat(kq.fullName()).isEqualTo("Nguyen Van B");
+        assertThat(kq.email()).isEqualTo("b@srp.local");
+        assertThat(kq.username()).isEqualTo("cudan01");
+        assertThat(kq.roles()).containsExactly("RESIDENT");
+    }
+
+    @Test
+    @DisplayName("doi mat khau MA KHONG gui mat khau hien tai -> 401, khong ghi gi")
+    void doiMatKhauThieuXacNhan() {
+        assertThatThrownBy(() -> authService.updateMe(id(), "RESIDENT",
+                new UpdateMeRequest(null, null, null, "MatKhauMoi123")))
+                .isInstanceOf(ApiException.class)
+                .hasMessage("mat khau hien tai khong dung");
+
+        verify(passwordEncoder, never()).encode(anyString());
+        assertThat(user.getPasswordHash()).isEqualTo("$2a$10$hashCu");
+    }
+
+    @Test
+    @DisplayName("mat khau hien tai SAI -> 401, khong ghi gi")
+    void matKhauHienTaiSai() {
+        when(passwordEncoder.matches("doanBua", "$2a$10$hashCu")).thenReturn(false);
+
+        assertThatThrownBy(() -> authService.updateMe(id(), "RESIDENT",
+                new UpdateMeRequest(null, null, "doanBua", "MatKhauMoi123")))
+                .isInstanceOf(ApiException.class)
+                .extracting(e -> ((ApiException) e).getStatus())
+                .isEqualTo(HttpStatus.UNAUTHORIZED);
+
+        assertThat(user.getPasswordHash()).isEqualTo("$2a$10$hashCu");
+    }
+
+    @Test
+    @DisplayName("mat khau hien tai DUNG -> bam va thay hash moi")
+    void doiMatKhauThanhCong() {
+        when(passwordEncoder.matches("MatKhauCu123", "$2a$10$hashCu")).thenReturn(true);
+        when(passwordEncoder.encode("MatKhauMoi123")).thenReturn("$2a$10$hashMoi");
+
+        authService.updateMe(id(), "RESIDENT",
+                new UpdateMeRequest(null, null, "MatKhauCu123", "MatKhauMoi123"));
+
+        assertThat(user.getPasswordHash()).isEqualTo("$2a$10$hashMoi");
+    }
+
+    @Test
+    @DisplayName("email da thuoc ve nguoi khac -> 409")
+    void emailTrung() {
+        when(users.existsByEmail("daco@srp.local")).thenReturn(true);
+
+        assertThatThrownBy(() -> authService.updateMe(id(), "RESIDENT",
+                new UpdateMeRequest(null, "daco@srp.local", null, null)))
+                .isInstanceOf(ApiException.class)
+                .hasMessage("email da ton tai");
+    }
+
+    @Test
+    @DisplayName("giu nguyen email cua chinh minh -> khong bao trung")
+    void giuNguyenEmailCuaMinh() {
+        var kq = authService.updateMe(id(), "RESIDENT",
+                new UpdateMeRequest(null, "a@srp.local", null, null));
+
+        assertThat(kq.email()).isEqualTo("a@srp.local");
+    }
+
+    @Test
+    @DisplayName("vai tro lay tu header do gateway ghi, KHONG lay tu body")
+    void vaiTroKhongSuaDuocQuaDay() {
+        // UpdateMeRequest co y khong co truong roles/enabled — khong co duong nao tu nang quyen.
+        var kq = authService.updateMe(id(), "RESIDENT", new UpdateMeRequest("X", null, null, null));
+
+        assertThat(kq.roles()).containsExactly("RESIDENT");
+        assertThat(user.getRoles()).containsExactly("RESIDENT");
+    }
+}

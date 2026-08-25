@@ -19,6 +19,7 @@ import vn.edu.srp.identity.dto.RefreshRequest;
 import vn.edu.srp.identity.dto.RegisterRequest;
 import vn.edu.srp.identity.dto.RegisterResponse;
 import vn.edu.srp.identity.dto.TokenResponse;
+import vn.edu.srp.identity.dto.UpdateMeRequest;
 
 import java.security.SecureRandom;
 import java.time.Duration;
@@ -126,7 +127,51 @@ public class AuthService {
                 .map(String::trim)
                 .filter(s -> !s.isEmpty())
                 .toList();
-        return new MeResponse(userId, user.getUsername(), roles);
+        return toMe(user, roles);
+    }
+
+    /**
+     * Nguoi dung tu sua ho so cua chinh minh.
+     *
+     * <p>CO Y khong nhan vai tro va trang thai khoa: nhan vao day thi bat ky ai cung tu
+     * nang minh len ADMIN bang mot request. Doi hai thu do phai qua {@code /users/{id}}
+     * ma gateway chi mo cho ADMIN.
+     */
+    @Transactional
+    public MeResponse updateMe(String userId, String rolesHeader, UpdateMeRequest req) {
+        AppUser user = users.findById(docUuid(userId))
+                .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "nguoi dung khong ton tai"));
+
+        if (req.fullName() != null && !req.fullName().isBlank()) {
+            user.setFullName(req.fullName());
+        }
+        if (req.email() != null) {
+            String email = req.email().isBlank() ? null : req.email();
+            if (email != null && !email.equals(user.getEmail()) && users.existsByEmail(email)) {
+                throw new ApiException(HttpStatus.CONFLICT, "email da ton tai");
+            }
+            user.setEmail(email);
+        }
+        if (req.newPassword() != null) {
+            // Bat buoc xac nhan mat khau hien tai: khong co buoc nay thi ai muon token cua
+            // nguoi khac trong 15 phut la doi luon mat khau, chiem han tai khoan.
+            if (req.currentPassword() == null
+                    || !passwordEncoder.matches(req.currentPassword(), user.getPasswordHash())) {
+                throw new ApiException(HttpStatus.UNAUTHORIZED, "mat khau hien tai khong dung");
+            }
+            user.setPasswordHash(passwordEncoder.encode(req.newPassword()));
+        }
+
+        List<String> roles = Arrays.stream(rolesHeader.split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .toList();
+        return toMe(user, roles);
+    }
+
+    private static MeResponse toMe(AppUser user, List<String> roles) {
+        return new MeResponse(user.getId().toString(), user.getUsername(),
+                user.getFullName(), user.getEmail(), roles);
     }
 
     private TokenResponse phatHanhCapToken(AppUser user) {

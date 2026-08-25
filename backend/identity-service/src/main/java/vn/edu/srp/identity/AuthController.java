@@ -4,6 +4,7 @@ import jakarta.validation.Valid;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -16,6 +17,7 @@ import vn.edu.srp.identity.dto.RefreshRequest;
 import vn.edu.srp.identity.dto.RegisterRequest;
 import vn.edu.srp.identity.dto.RegisterResponse;
 import vn.edu.srp.identity.dto.TokenResponse;
+import vn.edu.srp.identity.dto.UpdateMeRequest;
 
 /** Duong dan o day la duong dan noi bo; qua gateway se co tien to /api/identity. */
 @RestController
@@ -56,5 +58,13 @@ public class AuthController {
     MeResponse me(@RequestHeader("X-User-Id") String userId,
                   @RequestHeader("X-Roles") String roles) {
         return authService.me(userId, roles);
+    }
+
+    /** Tu sua ho so cua chinh minh. Id lay tu header gateway ghi, KHONG lay tu body. */
+    @PatchMapping("/me")
+    MeResponse updateMe(@RequestHeader("X-User-Id") String userId,
+                        @RequestHeader("X-Roles") String roles,
+                        @Valid @RequestBody UpdateMeRequest req) {
+        return authService.updateMe(userId, roles, req);
     }
 }
