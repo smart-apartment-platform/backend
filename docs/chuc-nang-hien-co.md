@@ -6,7 +6,7 @@
 |---|---|
 | **Loại tài liệu** | Báo cáo hiện trạng chức năng |
 | **Cập nhật** | 2026-08-25 |
-| **Phạm vi** | `backend` @ `9cf18c3` · `frontend` @ `dd2588e` |
+| **Phạm vi** | `backend` @ `ccd530b` · `frontend` @ `8905456` |
 | **Cách xác lập** | Đọc mã nguồn + chạy thật toàn hệ thống và gọi từng endpoint |
 
 Tài liệu này trả lời đúng một câu hỏi: **hôm nay chạy được cái gì.** Thiết kế đầy đủ nằm ở [`kien-truc-he-thong.md`](kien-truc-he-thong.md); cách dựng máy nằm ở [`../ONBOARDING.md`](../ONBOARDING.md). Mọi mục ở đây đều đã được gọi thử trên máy local, không có mục nào chỉ dựa vào việc "code có vẻ đúng".
@@ -24,7 +24,8 @@ Ký hiệu: **✅ chạy được** · **🟡 có khung, chưa có nghiệp vụ
 | identity-service — đăng ký / đăng nhập / refresh / đăng xuất / hồ sơ | ✅ |
 | residence-service, access-service, billing-service | 🟡 khung + bảng `outbox`, chưa có endpoint |
 | ai-service (Python) | ❌ chưa có trong repo |
-| Frontend — 8 màn hình quản trị | 🟡 giao diện đầy đủ, **dữ liệu nghiệp vụ vẫn là mock** |
+| Frontend — `/login`, `/accounts`, `/profile` | ✅ chạy hoàn toàn trên dữ liệu thật |
+| Frontend — 6 màn hình nghiệp vụ còn lại | 🟡 giao diện đầy đủ, **dữ liệu vẫn là mock** |
 | Đăng nhập trên frontend | ✅ login/logout/gia hạn token thật, chặn route theo vai trò |
 
 **Luồng duy nhất chạy thông từ đầu đến cuối:** đăng nhập trên giao diện → nhận JWT → mọi lời gọi API kèm bearer token qua gateway → gateway kiểm tra quyền → tự gia hạn khi token hết hạn → đăng xuất thu hồi token ngay. Luồng này **đã có giao diện**. Mọi nghiệp vụ khác (cư dân, căn hộ, hóa đơn, camera) vẫn chạy trên dữ liệu mock.
@@ -169,6 +170,11 @@ Cổng 8081. Dịch vụ **duy nhất** hiện có nghiệp vụ thật.
 | `POST` | `/api/v1/identity/auth/refresh` | công khai | Đổi refresh token lấy cặp token mới |
 | `POST` | `/api/v1/identity/auth/logout` | đã đăng nhập | Xóa refresh token + blacklist `jti`. Trả `204` |
 | `GET` | `/api/v1/identity/auth/me` | đã đăng nhập | Hồ sơ người đang đăng nhập |
+| `PATCH` | `/api/v1/identity/auth/me` | đã đăng nhập | Tự sửa họ tên, email, đổi mật khẩu của chính mình |
+| `GET` | `/api/v1/identity/users` | `ADMIN` | Liệt kê tài khoản |
+| `POST` | `/api/v1/identity/users` | `ADMIN` | Tạo tài khoản (chọn được vai trò) |
+| `PATCH` | `/api/v1/identity/users/{id}` | `ADMIN` | Sửa họ tên, email, vai trò, khóa/mở, đặt lại mật khẩu |
+| `DELETE` | `/api/v1/identity/users/{id}` | `ADMIN` | Xóa tài khoản |
 | `GET` | `/api/v1/identity/.well-known/jwks.json` | công khai | Khóa công khai cho gateway và ai-service |
 
 ### 4.2 Vòng đời token
@@ -224,11 +230,11 @@ Cái đã sẵn sàng để dùng khi bắt đầu viết nghiệp vụ:
 
 ---
 
-## 6. Frontend ✅ *(giao diện)* / ❌ *(dữ liệu)*
+## 6. Frontend — 3 màn hình ✅ thật, 6 màn hình 🟡 mock
 
 React 19 + Vite 8 + TypeScript + react-router 7 + lucide-react. Repo riêng: `smart-apartment-platform/frontend`.
 
-> **Đã nối một phần.** Xác thực (đăng nhập, gia hạn, đăng xuất, phân quyền) gọi backend thật. Toàn bộ **dữ liệu nghiệp vụ** thì vẫn đến từ [`src/mocks/api.ts`](../frontend/src/mocks/api.ts) — mảng trong bộ nhớ kèm `setTimeout` giả độ trễ mạng — vì residence/access/billing chưa có endpoint nào. F5 là mất sạch thay đổi trên 7 màn hình nghiệp vụ.
+> **Đã nối một phần.** Xác thực, quản lý tài khoản và hồ sơ cá nhân gọi backend thật — **không còn tài khoản mock nào trong hệ thống**. Sáu màn hình nghiệp vụ còn lại (cư dân, căn hộ, hộ gia đình, phương tiện, hóa đơn, camera) vẫn lấy dữ liệu từ [`src/mocks/api.ts`](../frontend/src/mocks/api.ts) — mảng trong bộ nhớ kèm `setTimeout` giả độ trễ mạng — vì residence/access/billing chưa có endpoint nào. F5 là mất sạch thay đổi trên sáu màn hình đó.
 
 ### 6.1 Khung ứng dụng
 
@@ -247,14 +253,14 @@ React 19 + Vite 8 + TypeScript + react-router 7 + lucide-react. Repo riêng: `sm
 
 | Route | Màn hình | Vai trò dự kiến | Đường dẫn API tương ứng | Luật gateway hiện có |
 |---|---|---|---|---|
-| `/accounts` | Quản lý tài khoản | `ADMIN` | `/api/v1/identity/**` | ✅ `hasRole(ADMIN)` |
+| `/accounts` | Quản lý tài khoản ✅ **dữ liệu thật** | `ADMIN` | `/api/v1/identity/users` | ✅ `hasRole(ADMIN)` |
 | `/residents` | Quản lý cư dân | `ADMIN`, `MANAGER` | `/api/v1/residence/**` | ✅ ghi: `ADMIN`+`MANAGER` · đọc: thêm `RESIDENT` · `SECURITY` bị chặn |
 | `/apartments` | Quản lý căn hộ | `ADMIN`, `MANAGER` | `/api/v1/residence/**` | ✅ ghi: `ADMIN`+`MANAGER` · đọc: thêm `RESIDENT` · `SECURITY` bị chặn |
 | `/households` | Quản lý hộ gia đình | `ADMIN`, `MANAGER` | `/api/v1/residence/**` | ✅ ghi: `ADMIN`+`MANAGER` · đọc: thêm `RESIDENT` · `SECURITY` bị chặn |
 | `/vehicles` | Quản lý phương tiện | `ADMIN`, `MANAGER` | `/api/v1/residence/**` | ✅ ghi: `ADMIN`+`MANAGER` · đọc: thêm `RESIDENT` · `SECURITY` bị chặn |
 | `/billing` | Phí & Hóa đơn | `ADMIN`, `MANAGER`, `RESIDENT`¹ | `/api/v1/billing/**` | ✅ đúng 3 vai trò, `SECURITY` bị chặn |
 | `/cameras` | Camera an ninh | `ADMIN`, `MANAGER`, `SECURITY` | `/api/v1/access/**` | ✅ đúng 3 vai trò, `RESIDENT` bị chặn |
-| `/profile` | Hồ sơ cá nhân | mọi vai trò | `/api/v1/identity/auth/me` | ✅ "đã đăng nhập" |
+| `/profile` | Hồ sơ cá nhân ✅ **dữ liệu thật** | mọi vai trò | `/api/v1/identity/auth/me` | ✅ "đã đăng nhập" |
 
 ¹ `RESIDENT` chỉ được thấy hóa đơn của căn hộ mình — ràng buộc này thuộc tầng bản ghi, **chưa cài ở đâu cả**.
 
@@ -262,18 +268,25 @@ React 19 + Vite 8 + TypeScript + react-router 7 + lucide-react. Repo riêng: `sm
 
 ### 6.3 Chi tiết từng màn hình
 
-#### `/accounts` — Quản lý tài khoản · `ADMIN`
+#### `/accounts` — Quản lý tài khoản · `ADMIN` · ✅ **dữ liệu thật**
 
-Màn hình hoàn thiện nhất, có đủ 4 thao tác CRUD cộng thêm khóa tài khoản.
+Màn hình nghiệp vụ **duy nhất** chạy hoàn toàn trên PostgreSQL. Tạo tài khoản xong F5 vẫn còn.
 
-- **Xem chi tiết** — modal hiển thị ID, tên đăng nhập, vai trò, ngày tạo, trạng thái, kèm nút chuyển thẳng sang sửa.
-- **Thêm** — tên đăng nhập, mật khẩu, vai trò (4 lựa chọn).
-- **Sửa** — đổi vai trò và trạng thái.
-- **Xóa** — có modal xác nhận.
-- **Khóa / Mở khóa** — đổi `ACTIVE` ⇄ `LOCKED` ngay trên dòng.
-- **Chọn nhiều dòng** — checkbox từng dòng + checkbox chọn tất cả, hiện thanh "Đã chọn N".
-- **Tìm kiếm** theo tên đăng nhập · **Lọc** theo vai trò.
-- **4 thẻ thống kê**: Tổng tài khoản · Hoạt động · Bị khóa · Trực tuyến (24H) *(thẻ cuối là số cứng)*.
+- **Xem chi tiết** — ID, tên đăng nhập, họ tên, email, vai trò, ngày tạo, trạng thái.
+- **Thêm** — tên đăng nhập, mật khẩu (≥8), họ tên, email, vai trò.
+- **Sửa** — họ tên, email, vai trò, trạng thái. Tên đăng nhập **không sửa được**: mọi dịch vụ khác tham chiếu tài khoản qua id.
+- **Xóa** · **Khóa / Mở khóa** ngay trên dòng.
+- **Chọn nhiều dòng** · **Tìm kiếm** theo tên đăng nhập, họ tên **và** email · **Lọc** theo vai trò.
+- **3 thẻ thống kê** đếm từ dữ liệu thật.
+- **Xuất dữ liệu** — CSV của đúng những dòng đang hiển thị sau khi lọc (có BOM để Excel đọc đúng tiếng Việt).
+
+**Hai chốt chặn an toàn ở backend**, giao diện hiện đúng lý do khi bị từ chối:
+- Không ai tự khóa hoặc tự xóa tài khoản của chính mình.
+- Không được khóa, xóa hay hạ vai trò của **quản trị viên cuối cùng còn hoạt động** — nếu không, một thao tác nhầm là phải sửa thẳng database mới vào lại được.
+
+Nút khóa đổi giao diện trước cho mượt nhưng **hoàn tác** nếu máy chủ từ chối, để màn hình không hiển thị một trạng thái không tồn tại trong database.
+
+> Chưa có phân trang phía máy chủ: `GET /users` trả về toàn bộ danh sách. Khi số tài khoản lớn thì phải làm ở backend trước.
 
 #### `/residents` — Quản lý cư dân · `ADMIN`, `MANAGER`
 
@@ -317,11 +330,18 @@ Quản lý **danh mục thiết bị**, chưa có luồng video hay nhận diệ
 - **Thêm / Sửa** — tên camera, vị trí lắp đặt, địa chỉ IP, độ phân giải, hãng sản xuất, trạng thái.
 - **Xóa** · **Lọc** theo trạng thái · **3 thẻ thống kê**: Trực tuyến / Mất kết nối / Bảo trì.
 
-#### `/profile` — Hồ sơ cá nhân · mọi vai trò
+#### `/profile` — Hồ sơ cá nhân · mọi vai trò · ✅ **dữ liệu thật**
 
-- **Xem và cập nhật** họ tên, email, số điện thoại, căn hộ. ✅
-- **Đổi mật khẩu** — ❌ **chỉ là giao diện**: ô nhập không gắn state, không gọi API, thanh đo độ mạnh mật khẩu luôn hiển thị cố định "Khá mạnh".
-- **Hoạt động gần đây** — ❌ mảng dữ liệu cứng trong mã nguồn (3 dòng đăng nhập giả).
+- **Xem** họ tên, email, tên đăng nhập, vai trò của chính mình. ✅
+- **Sửa** họ tên và email → `PATCH /auth/me`. ✅
+- **Đổi mật khẩu** ✅ — bắt buộc kèm mật khẩu hiện tại và phải khớp; giao diện kiểm tra thêm hai lần nhập mới có trùng nhau không.
+
+Không sửa được vai trò ở đây: `UpdateMeRequest` cố ý không có trường `roles`/`enabled`, nếu không thì bất kỳ ai cũng tự nâng mình lên `ADMIN` bằng một request.
+
+Ba thứ đã bỏ so với bản đầu vì không có nguồn dữ liệu nào tạo ra chúng:
+- **Số điện thoại, căn hộ, ảnh đại diện** — thuộc **bản ghi cư dân** bên residence-service ([mục 6.2](kien-truc-he-thong.md)), không thuộc tài khoản đăng nhập. Trang ghi rõ một dòng thay vì để ô trống.
+- **Tab "Hoạt động"** — 3 dòng lịch sử đăng nhập viết cứng.
+- **Khối "Xác thực 2 bước (2FA)"** — hệ thống chưa có 2FA.
 
 ### 6.4 Điểm chung mọi màn hình danh sách
 
@@ -329,14 +349,12 @@ Bộ khung skeleton lúc đang tải · thông báo toast sau mỗi thao tác ·
 
 ### 6.5 Phần trang trí, chưa có chức năng ❌
 
-Để tránh hiểu nhầm khi demo — những thứ sau **hiện chỉ là giao diện**:
+Chỉ còn trên **sáu màn hình nghiệp vụ đang dùng mock**. `/accounts`, `/profile` và `/login` đã dọn sạch.
 
-- Thanh phân trang ở cuối bảng: hai mũi tên bị `disabled`, số trang cứng là `1`. Bảng luôn hiển thị toàn bộ bản ghi.
-- Nút **Xuất dữ liệu**: không gắn xử lý.
+- Thanh phân trang ở cuối bảng: hai mũi tên bị `disabled`, số trang cứng là `1`.
+- Nút **Xuất dữ liệu**: không gắn xử lý *(riêng `/accounts` đã xuất CSV thật)*.
 - Chuông thông báo và bánh răng cài đặt ở header: không gắn xử lý.
-- Số liệu "Trực tuyến (24H)" trên trang tài khoản và các mức tăng trưởng `+12%`, `+4%`: giá trị cứng.
-- Form **đổi mật khẩu** ở `/profile`: ô nhập không gắn state, thanh đo độ mạnh cố định.
-- Mục **Hoạt động gần đây** ở `/profile` và trong modal chi tiết tài khoản: mảng dữ liệu cứng.
+- Các mức tăng trưởng `+12%`, `+4%` trên thẻ thống kê: giá trị cứng.
 
 ### 6.6 Nối với backend
 
@@ -350,20 +368,22 @@ Bộ khung skeleton lúc đang tải · thông báo toast sau mỗi thao tác ·
 | Đọc hồ sơ phiên (khôi phục sau F5) | `GET /identity/auth/me` |
 | Gia hạn khi gặp 401 | `POST /identity/auth/refresh` |
 | Đăng xuất | `POST /identity/auth/logout` |
+| Tự sửa hồ sơ, đổi mật khẩu | `PATCH /identity/auth/me` |
+| Liệt kê / tạo / sửa / xóa tài khoản | `/identity/users` |
 
 Refresh token **xoay vòng** nên mọi lần gia hạn dùng chung một promise đang bay ([`api/client.ts`](../frontend/src/api/client.ts), biến `refreshing`). Không gom lại thì nhiều request cùng gặp 401 sẽ cùng gọi `/auth/refresh`, chỉ request đầu thành công và người dùng bị đá ra ngoài oan. Đã kiểm chứng: làm hỏng access token rồi bắn 5 request đồng thời → **đúng 1** lần gọi refresh, 5/5 thành công.
 
-**Chưa nối được** — 30 hàm trong `src/mocks/api.ts` hiện chưa hàm nào có endpoint để thay:
+**Chưa nối được** — các hàm còn lại trong `src/mocks/api.ts` chưa có endpoint để thay:
 
 | Màn hình | Thiếu gì |
 |---|---|
-| `/accounts` | identity-service chưa có CRUD tài khoản (liệt kê, tạo, đổi vai trò, khóa, xóa) |
-| `/profile` | `/auth/me` chưa trả họ tên, email; DB chưa có cột `phone`, `apartment`, `avatar`; chưa có `PATCH /auth/me` |
 | `/residents` `/apartments` `/households` `/vehicles` | residence-service rỗng |
 | `/billing` | billing-service rỗng |
 | `/cameras` | access-service rỗng |
 
-Vì `/auth/me` chưa có họ tên và ảnh, header hiển thị `username` và vẽ chữ cái đầu thay ảnh đại diện. `/profile` **vẫn đọc mock**, nên tên hiển thị ở đó khác với tên trên header — chỗ lệch này đóng lại khi làm `PATCH /auth/me`.
+Hệ thống chưa có chỗ lưu ảnh đại diện, nên header và `/profile` vẽ chữ cái đầu của tên đăng nhập thay cho ảnh.
+
+**Form đăng nhập tắt tự động điền** (`autocomplete="off"`, ô mật khẩu dùng `new-password`, tên trường đặt lạ): máy dev thường đã lưu mật khẩu `localhost` của dự án khác, Chrome điền đè vào ô tên đăng nhập và người dùng phải xóa đi mới gõ được. Đánh đổi: trình quản lý mật khẩu cũng không tự điền nữa.
 
 ## 7. Rủi ro đã biết
 
@@ -376,7 +396,16 @@ Vì `/auth/me` chưa có họ tên và ảnh, header hiển thị `username` và
 | Trung bình | Chưa có TLS. Nginx mới chạy HTTP thuần trên cổng 80 | `infra/nginx/nginx.conf` |
 | Thấp | Mật khẩu `admin` và toàn bộ credential dev nằm trong `.env.example`, `docker-compose*.yml` | dev-only, đã ghi rõ |
 
-**Kiểm thử tự động: gần như chưa có.** Toàn backend có đúng **một** test (`ApiGatewayApplicationTests` — chỉ nạp context). Không có test nào kiểm chứng các luật phân quyền, vòng đời token hay outbox. Frontend không có test.
+**Kiểm thử tự động: mới phủ phần quản trị tài khoản.** Backend có **26 test**:
+
+| Bộ test | Số | Phủ gì |
+|---|---|---|
+| `UserServiceTest` | 12 | băm mật khẩu, trùng username, vai trò lạ, chống tự khóa/tự xóa, chống hết sạch quản trị viên |
+| `AuthServiceUpdateMeTest` | 7 | tự sửa hồ sơ, đổi mật khẩu bắt buộc xác nhận mật khẩu cũ, không tự nâng vai trò |
+| `UserControllerTest` | 7 | ràng buộc dữ liệu vào, mã trạng thái, định dạng lỗi RFC 7807 |
+| `ApiGatewayApplicationTests` | 1 | nạp context |
+
+**Vẫn chưa có test nào** cho các luật phân quyền ở gateway, vòng đời token, hay outbox. Frontend không có test tự động — mọi kiểm chứng ở frontend đều làm thủ công bằng trình duyệt.
 
 `npm run build` của frontend **hiện đang hỏng**: 21 lỗi `TS6133` do import icon thừa và một biến không dùng. Chỉ chạy được `npm run dev`.
 
@@ -391,8 +420,9 @@ Vì `/auth/me` chưa có họ tên và ảnh, header hiển thị `username` và
 | Nghiệp vụ hóa đơn, thanh toán | billing-service còn trống |
 | `ai-service` (Python) — nhận diện khuôn mặt, biển số, AI Agent | chưa có trong repo |
 | Lọc dữ liệu theo phạm vi bản ghi | gateway không làm được, phải làm trong từng dịch vụ |
-| Quản trị vai trò qua API | hiện phải sửa thẳng database |
-| Frontend gọi API thật cho **dữ liệu nghiệp vụ** | xác thực đã nối xong; 7 màn hình còn lại chờ backend có endpoint |
+| Phân trang phía máy chủ cho `GET /users` | hiện trả về toàn bộ danh sách |
+| Nhật ký phiên đăng nhập | chưa có bảng nào ghi lại, nên không hiện được "hoạt động gần đây" |
+| Frontend gọi API thật cho **dữ liệu nghiệp vụ** | xác thực, tài khoản và hồ sơ đã nối xong; 6 màn hình còn lại chờ backend có endpoint |
 | TLS, triển khai AWS | mục 10.3 của tài liệu kiến trúc |
 
 ---
