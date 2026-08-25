@@ -6,7 +6,7 @@
 |---|---|
 | **Loại tài liệu** | Báo cáo hiện trạng chức năng |
 | **Cập nhật** | 2026-08-25 |
-| **Phạm vi** | `backend` @ `5e10ce1` · `frontend` @ `aa8d41f` |
+| **Phạm vi** | `backend` @ `d18a0ca` · `frontend` @ `dcbb337` |
 | **Cách xác lập** | Đọc mã nguồn + chạy thật toàn hệ thống và gọi từng endpoint |
 
 Tài liệu này trả lời đúng một câu hỏi: **hôm nay chạy được cái gì.** Thiết kế đầy đủ nằm ở [`kien-truc-he-thong.md`](kien-truc-he-thong.md); cách dựng máy nằm ở [`../ONBOARDING.md`](../ONBOARDING.md). Mọi mục ở đây đều đã được gọi thử trên máy local, không có mục nào chỉ dựa vào việc "code có vẻ đúng".
@@ -174,11 +174,28 @@ API `WebSocket` của trình duyệt không đặt được header `Authorizatio
 
 ---
 
-## 4. identity-service ✅
+## 4. Quy ước chung của API
+
+**Mọi endpoint liệt kê đều phân trang.** Trả về `{items, page, size, total, pages}` chứ không phải mảng trần — `total` là **tổng số bản ghi** thỏa điều kiện, không phải số bản ghi của trang hiện tại.
+
+| Tham số | Mặc định | Trần |
+|---|---|---|
+| `page` | 0 | — |
+| `size` | 20 | **200** |
+
+Trần 200 là cứng: client gửi `size=100000` cũng chỉ nhận 200. Kiểu `Trang`/`PhanTrang` nằm ở module **`common-web`** — tách khỏi `common-lib` vì `common-lib` kéo theo `spring-kafka`, mà identity-service không dùng Kafka.
+
+> Frontend hiện **kéo hết các trang** rồi tìm kiếm/lọc ở client. Đây là bước đệm; khi số bản ghi lớn phải chuyển lọc xuống backend trước.
+
+**Mọi lỗi theo RFC 7807**, kể cả lỗi do Spring tự sinh (404, 405, UUID sai định dạng, body hỏng). Lỗi ràng buộc dữ liệu trả kèm trường `errors` liệt kê **từng trường** sai.
+
+---
+
+## 5. identity-service ✅
 
 Cổng 8081. Dịch vụ **duy nhất** hiện có nghiệp vụ thật.
 
-### 4.1 Endpoint
+### 5.1 Endpoint
 
 | Method | Đường dẫn qua gateway | Quyền | Chức năng |
 |---|---|---|---|
@@ -194,7 +211,7 @@ Cổng 8081. Dịch vụ **duy nhất** hiện có nghiệp vụ thật.
 | `DELETE` | `/api/v1/identity/users/{id}` | `ADMIN` | Xóa tài khoản |
 | `GET` | `/api/v1/identity/.well-known/jwks.json` | công khai | Khóa công khai cho gateway và ai-service |
 
-### 4.5 residence-service — cư dân + căn hộ ✅
+### 5.5 residence-service — cư dân + căn hộ ✅
 
 | Method | Đường dẫn qua gateway | Quyền | Chức năng |
 |---|---|---|---|
@@ -210,11 +227,13 @@ Mã căn hộ theo định dạng `A1-101`, trùng với `resident.apartment_cod
 
 Phí hằng tháng lưu **đủ số VND**, không lưu "nghìn đồng"; giao diện tự chia khi hiển thị.
 
-> **Hai chỗ chưa chặt:** `apartment.status` là trường nhập tay còn danh sách người ở là suy ra — **không gì buộc chúng đồng bộ**, đặt căn `VACANT` rồi thêm cư dân vào là có dữ liệu tự mâu thuẫn. Và **không có khóa ngoại** từ `resident.apartment_code` tới `apartment.code` (cố ý, để việc nhập liệu không kẹt theo thứ tự), nên gõ nhầm mã căn hộ thì không ai chặn.
+**Trạng thái căn hộ được suy ra**, không nhập tay: chỉ `MAINTENANCE` là quyết định của con người, còn `OCCUPIED`/`VACANT` tính từ số người đang cư trú. Trước đây hai thứ này lệch nhau được — đặt căn `VACANT` rồi thêm cư dân vào là có dữ liệu tự mâu thuẫn.
+
+**Mã căn hộ của cư dân phải có trong danh mục.** Không đặt khóa ngoại ở database (cố ý, để việc nhập liệu không kẹt theo thứ tự) nhưng chặn ở tầng dịch vụ — gõ nhầm một ký tự là cư dân trỏ tới một căn không tồn tại rồi biến mất khỏi mọi thống kê.
 
 Mỗi thay đổi ghi một sự kiện vào bảng `outbox` **trong cùng transaction** với dữ liệu, rồi `OutboxPublisher` đẩy lên topic `resident.events` / `apartment.events`. Bốn loại sự kiện: `registered`, `updated`, `deactivated` (chuyển đi), `reactivated` (quay lại), `deleted` (xóa hẳn). Đã kiểm chứng message thật trên Kafka.
 
-### 4.2 Vòng đời token
+### 5.2 Vòng đời token
 
 | | Access token | Refresh token |
 |---|---|---|
@@ -229,7 +248,7 @@ Claim trong access token: `sub` (UUID người dùng), `username`, `roles`, `jti
 
 Ở máy dev, để trống `JWT_PRIVATE_KEY`/`JWT_PUBLIC_KEY` thì dịch vụ **tự sinh cặp RSA 2048 lúc khởi động** — token mất hiệu lực sau mỗi lần restart. Demo/production bắt buộc nạp từ secret.
 
-### 4.3 Dữ liệu
+### 5.3 Dữ liệu
 
 Schema `identity`, quản lý bằng Flyway (`V1__init.sql`, `V2__auth.sql`):
 
@@ -241,7 +260,7 @@ Schema `identity`, quản lý bằng Flyway (`V1__init.sql`, `V2__auth.sql`):
 
 Mật khẩu băm bằng **BCrypt**. Migration seed sẵn **một** tài khoản `admin` (vai trò `ADMIN`).
 
-### 4.4 Quy tắc nghiệp vụ đã cài
+### 5.4 Quy tắc nghiệp vụ đã cài
 
 - Trùng `username` hoặc `email` → **409**.
 - Người tự đăng ký luôn nhận vai trò `RESIDENT`; **chưa có endpoint đổi vai trò** — hiện phải sửa thẳng bảng `user_role`.
@@ -251,7 +270,7 @@ Mật khẩu băm bằng **BCrypt**. Migration seed sẵn **một** tài khoản
 
 ---
 
-## 5. access / billing 🟡 · residence một phần ✅
+## 6. access / billing 🟡 · residence một phần ✅
 
 Mỗi dịch vụ hiện chỉ có **một** file Java (lớp `Application`) và **một** migration tạo bảng `outbox`. **Chưa có entity, repository, controller hay endpoint nghiệp vụ nào.** Gọi vào chỉ nhận `404` từ Spring.
 
@@ -267,13 +286,13 @@ Cái đã sẵn sàng để dùng khi bắt đầu viết nghiệp vụ:
 
 ---
 
-## 6. Frontend — 5 màn hình ✅ thật, 4 màn hình 🟡 mock
+## 7. Frontend — 5 màn hình ✅ thật, 4 màn hình 🟡 mock
 
 React 19 + Vite 8 + TypeScript + react-router 7 + lucide-react. Repo riêng: `smart-apartment-platform/frontend`.
 
 > **Đã nối một phần.** Xác thực, quản lý tài khoản và hồ sơ cá nhân gọi backend thật — **không còn tài khoản mock nào trong hệ thống**. Sáu màn hình nghiệp vụ còn lại (cư dân, căn hộ, hộ gia đình, phương tiện, hóa đơn, camera) vẫn lấy dữ liệu từ [`src/mocks/api.ts`](../frontend/src/mocks/api.ts) — mảng trong bộ nhớ kèm `setTimeout` giả độ trễ mạng — vì residence/access/billing chưa có endpoint nào. F5 là mất sạch thay đổi trên sáu màn hình đó.
 
-### 6.1 Khung ứng dụng
+### 7.1 Khung ứng dụng
 
 - Sidebar 7 mục, đánh dấu mục đang mở theo route.
 - Chuyển **giao diện sáng / tối**, ghi nhớ bằng `localStorage`. ✅
@@ -284,7 +303,7 @@ React 19 + Vite 8 + TypeScript + react-router 7 + lucide-react. Repo riêng: `sm
 
 > Lớp chặn ở frontend chỉ để giao diện gọn, **không phải lớp bảo mật**. Ai sửa được `localStorage` thì mở được trang, nhưng mọi lời gọi API của họ vẫn nhận 403 từ gateway.
 
-### 6.2 Các màn hình và vai trò
+### 7.2 Các màn hình và vai trò
 
 > ⚠️ **Frontend hiện KHÔNG phân quyền.** Không có màn hình đăng nhập, không lưu token, không đọc vai trò. Mọi màn hình đều mở cho bất kỳ ai gõ đúng URL. Cột "Vai trò dự kiến" dưới đây là **thiết kế** — lấy từ [mục 9.2](kien-truc-he-thong.md#92-phân-quyền-theo-vai-trò) và luật đang chạy ở gateway — chứ **chưa** được cài đặt ở frontend.
 
@@ -303,7 +322,7 @@ React 19 + Vite 8 + TypeScript + react-router 7 + lucide-react. Repo riêng: `sm
 
 **Chưa có màn hình cho:** kiểm soát ra vào tại cổng, cảnh báo an ninh thời gian thực, dashboard vận hành, khách thăm, AI Agent hỏi đáp.
 
-### 6.3 Chi tiết từng màn hình
+### 7.3 Chi tiết từng màn hình
 
 #### `/accounts` — Quản lý tài khoản · `ADMIN` · ✅ **dữ liệu thật**
 
@@ -380,11 +399,11 @@ Ba thứ đã bỏ so với bản đầu vì không có nguồn dữ liệu nào
 - **Tab "Hoạt động"** — 3 dòng lịch sử đăng nhập viết cứng.
 - **Khối "Xác thực 2 bước (2FA)"** — hệ thống chưa có 2FA.
 
-### 6.4 Điểm chung mọi màn hình danh sách
+### 7.4 Điểm chung mọi màn hình danh sách
 
 Bộ khung skeleton lúc đang tải · thông báo toast sau mỗi thao tác · modal xác nhận trước khi xóa · đóng modal bằng `Esc` hoặc bấm ra ngoài · khóa cuộn nền khi modal mở.
 
-### 6.5 Phần trang trí, chưa có chức năng ❌
+### 7.5 Phần trang trí, chưa có chức năng ❌
 
 Chỉ còn trên **sáu màn hình nghiệp vụ đang dùng mock**. `/accounts`, `/profile` và `/login` đã dọn sạch.
 
@@ -393,7 +412,7 @@ Chỉ còn trên **sáu màn hình nghiệp vụ đang dùng mock**. `/accounts`
 - Chuông thông báo và bánh răng cài đặt ở header: không gắn xử lý.
 - Các mức tăng trưởng `+12%`, `+4%` trên thẻ thống kê: giá trị cứng.
 
-### 6.6 Nối với backend
+### 7.6 Nối với backend
 
 [`vite.config.ts`](../frontend/vite.config.ts) proxy `/api` và `/ws` sang gateway `localhost:8080`, giống hệt cách nginx làm ở production — frontend luôn gọi đường dẫn tương đối, trình duyệt thấy cùng origin, **gateway không cần mở CORS**.
 
@@ -422,7 +441,7 @@ Hệ thống chưa có chỗ lưu ảnh đại diện, nên header và `/profile
 
 **Form đăng nhập tắt tự động điền** (`autocomplete="off"`, ô mật khẩu dùng `new-password`, tên trường đặt lạ): máy dev thường đã lưu mật khẩu `localhost` của dự án khác, Chrome điền đè vào ô tên đăng nhập và người dùng phải xóa đi mới gõ được. Đánh đổi: trình quản lý mật khẩu cũng không tự điền nữa.
 
-## 7. Rủi ro đã biết
+## 8. Rủi ro đã biết
 
 | Mức | Vấn đề | Vị trí |
 |---|---|---|
@@ -433,7 +452,7 @@ Hệ thống chưa có chỗ lưu ảnh đại diện, nên header và `/profile
 | Trung bình | Chưa có TLS. Nginx mới chạy HTTP thuần trên cổng 80 | `infra/nginx/nginx.conf` |
 | Thấp | Mật khẩu `admin` và toàn bộ credential dev nằm trong `.env.example`, `docker-compose*.yml` | dev-only, đã ghi rõ |
 
-**Kiểm thử tự động: 52 test, nhưng phủ không đều.** Backend:
+**Kiểm thử tự động: 80 test.** Backend:
 
 | Bộ test | Số | Phủ gì |
 |---|---|---|
@@ -446,16 +465,21 @@ Hệ thống chưa có chỗ lưu ảnh đại diện, nên header và `/profile
 
 **Phủ không đều — hai lỗ hổng cần biết:**
 
-- **residence-service không có test tầng controller nào.** 14 test đều ở tầng service, nên `ApiExceptionHandler` của dịch vụ này **chưa từng chạy trong test**. Cụ thể: `spring.mvc.problemdetails` chỉ là **một dòng YAML** — xóa nó đi thì cả 41 test vẫn xanh trong khi định dạng lỗi đã hỏng. Ràng buộc `@RequestHeader("X-Roles")` chặn rò rỉ CCCD cũng vậy: đổi thành `required = false` là chốt chặn biến mất mà build vẫn qua.
-- **Gateway chỉ có test nạp context.** `ProblemResponse` sinh 401 (thiếu token / token bị thu hồi), 403, 429 và 503 — **không mã nào được test**, dù đây là những lỗi client gặp nhiều nhất.
+Hai lỗ hổng ghi ở bản trước **đã lấp**: residence-service giờ có test tầng controller (`ApiExceptionHandler` của nó trước đây chưa từng chạy trong test), và gateway có test cho 401/403/503.
+
+**Chính hai bộ test mới này bắt được hai lỗi thật:**
+- Token **thiếu** trả RFC 7807, nhưng token **sai** trả `401` với **body rỗng** — cùng một mã, hai dạng phản hồi. Nguyên nhân: `exceptionHandling` chỉ bắt trường hợp thiếu token, token sai rơi vào entry point mặc định của Spring Security.
+- `RequestIdFilter` là `GlobalFilter` nên **chỉ chạy cho request được định tuyến** — `/actuator/**` và `/fallback` của chính gateway không hề có mã request, mà đó lại đúng là chỗ cần lần vết khi có sự cố. Đã đổi thành `WebFilter`.
+
+**Vẫn còn thiếu:** test cho vòng đời token và cho việc outbox thực sự đẩy được lên Kafka.
 
 **Vẫn chưa có test nào** cho các luật phân quyền ở gateway, vòng đời token, hay việc outbox thực sự đẩy được lên Kafka. Frontend không có test tự động — mọi kiểm chứng ở frontend đều làm thủ công bằng trình duyệt.
 
-`npm run build` của frontend **hiện đang hỏng**: 21 lỗi `TS6133` do import icon thừa và một biến không dùng. Chỉ chạy được `npm run dev`.
+`npm run build` của frontend **đã xanh** (trước đây hỏng với 20 lỗi `TS6133`). Nhưng repo frontend **vẫn chưa có CI nào** chặn nếu nó hỏng lại.
 
 ---
 
-## 8. Chưa có
+## 9. Chưa có
 
 | Hạng mục | Ghi chú |
 |---|---|
@@ -464,14 +488,14 @@ Hệ thống chưa có chỗ lưu ảnh đại diện, nên header và `/profile
 | Nghiệp vụ hóa đơn, thanh toán | billing-service còn trống |
 | `ai-service` (Python) — nhận diện khuôn mặt, biển số, AI Agent | chưa có trong repo |
 | Lọc dữ liệu theo phạm vi bản ghi | gateway không làm được, phải làm trong từng dịch vụ |
-| Phân trang phía máy chủ cho `GET /users` | hiện trả về toàn bộ danh sách |
+| Tìm kiếm / lọc phía máy chủ | phân trang đã có, nhưng frontend vẫn kéo hết các trang rồi lọc ở client |
 | Nhật ký phiên đăng nhập | chưa có bảng nào ghi lại, nên không hiện được "hoạt động gần đây" |
 | Frontend gọi API thật cho **dữ liệu nghiệp vụ** | xác thực, tài khoản và hồ sơ đã nối xong; 6 màn hình còn lại chờ backend có endpoint |
 | TLS, triển khai AWS | mục 10.3 của tài liệu kiến trúc |
 
 ---
 
-## 9. Tự kiểm chứng nhanh
+## 10. Tự kiểm chứng nhanh
 
 Dựng hạ tầng và 3 dịch vụ theo [`../ONBOARDING.md`](../ONBOARDING.md), rồi:
 
