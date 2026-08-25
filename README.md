@@ -6,6 +6,8 @@ Kiến trúc là nguồn chân lý duy nhất: **[`docs/kien-truc-he-thong.md`](
 
 > 🆕 **Người mới vào dự án đọc [`ONBOARDING.md`](ONBOARDING.md)** — đường đi có thứ tự từ lúc clone đến khi gọi được API, kèm 7 lỗi hay gặp và quy ước làm việc.
 
+> 📋 **Muốn biết hôm nay chạy được cái gì đọc [`docs/chuc-nang-hien-co.md`](docs/chuc-nang-hien-co.md)** — từng chức năng kèm trạng thái, phần nào chỉ là giao diện, và lệnh tự kiểm chứng.
+
 > **Trạng thái hiện tại:** hết tuần 2. 5 dịch vụ Java + gateway khởi động được, kết nối đủ 4 kho dữ liệu, **xác thực JWT RS256 + rate-limit đã hoạt động**. **Chưa có nghiệp vụ cư dân/hóa đơn, chưa có `ai-service`.**
 
 ---
@@ -43,13 +45,17 @@ smart-apartment-platform/
 │   ├── postgres/init.sql       # 5 schema + 5 user riêng (mục 6.2)
 │   ├── kafka/create-topics.sh  # 8 topic (mục 5.3)
 │   └── nginx/                  # TLS + static React (mục 10.3)
-├── docs/kien-truc-he-thong.md
+├── docs/
+│   ├── kien-truc-he-thong.md   # thiết kế (nguồn chân lý)
+│   └── chuc-nang-hien-co.md    # hiện trạng: cái gì đã chạy được
 ├── docker-compose.infra.yml    # chỉ hạ tầng
 ├── docker-compose.yml          # toàn bộ hệ thống
 └── .github/workflows/ci.yml
 ```
 
-Chưa có trong repo: `ai-service/` (Python, cổng 8000) và `frontend/` (React).
+Chưa có trong repo: `ai-service/` (Python, cổng 8000).
+
+`frontend/` (React) nằm ở **repo riêng** [`smart-apartment-platform/frontend`](https://github.com/smart-apartment-platform/frontend). Clone vào `./frontend` để chạy chung — thư mục này đã nằm trong `.gitignore` của repo backend.
 
 ---
 
