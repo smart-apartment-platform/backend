@@ -9,14 +9,15 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import vn.edu.srp.common.web.Trang;
 import vn.edu.srp.residence.dto.CreateResidentRequest;
 import vn.edu.srp.residence.dto.ResidentResponse;
 import vn.edu.srp.residence.dto.UpdateResidentRequest;
 
-import java.util.List;
 import java.util.UUID;
 
 /**
@@ -42,8 +43,10 @@ public class ResidentController {
      * doc duoc — gateway moi chan toi muc duong dan, con muc ban ghi phai chan o day.
      */
     @GetMapping
-    List<ResidentResponse> list(@RequestHeader("X-Roles") String vaiTro) {
-        return residentService.list(vaiTro);
+    Trang<ResidentResponse> list(@RequestHeader("X-Roles") String vaiTro,
+                                 @RequestParam(required = false) Integer page,
+                                 @RequestParam(required = false) Integer size) {
+        return residentService.list(vaiTro, page, size);
     }
 
     @PostMapping

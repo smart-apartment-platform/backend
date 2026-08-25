@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>vn.edu.srp</groupId>
+        <artifactId>srp-backend</artifactId>
+        <version>0.1.0-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>common-web</artifactId>
+    <name>common-web</name>
+    <description>
+        Thu vien dung chung cho TANG WEB: dinh dang phan trang, va sau nay la xu ly loi
+        RFC 7807. Tach khoi common-lib vi common-lib keo theo spring-kafka va outbox —
+        identity-service khong dung Kafka nen khong nen phai nhan ca cum do chi de dung
+        mot kieu du lieu phan trang.
+    </description>
+
+    <dependencies>
+        <!-- Chi can Page/Pageable/Sort, khong can ca starter-data-jpa. -->
+        <dependency>
+            <groupId>org.springframework.data</groupId>
+            <artifactId>spring-data-commons</artifactId>
+        </dependency>
+    </dependencies>
+</project>

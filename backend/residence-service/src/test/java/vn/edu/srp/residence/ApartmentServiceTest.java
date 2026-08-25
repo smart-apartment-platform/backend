@@ -9,6 +9,8 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import vn.edu.srp.common.outbox.OutboxRecorder;
 import vn.edu.srp.residence.dto.CreateApartmentRequest;
@@ -49,6 +51,12 @@ class ApartmentServiceTest {
                 (short) 2, (short) 1, "OCCUPIED", 3_500_000L, null);
     }
 
+    /** Bao mot danh sach thanh Page de mock repository phan trang. */
+    private static Page<Apartment> trang(Apartment... items) {
+        return new org.springframework.data.domain.PageImpl<>(List.of(items),
+                PageRequest.of(0, 20), items.length);
+    }
+
     private static Resident cuDan(String hoTen, String maCan, String trangThai) {
         return new Resident(hoTen, "A1", maCan, "0901111111", null, "001234567890",
                 "FEMALE", trangThai, LocalDate.of(2022, 3, 15), null);
@@ -66,52 +74,56 @@ class ApartmentServiceTest {
         @Test
         @DisplayName("gop dung nguoi theo ma can ho")
         void gopTheoMaCan() {
-            when(apartments.findAllByOrderByCodeAsc()).thenReturn(List.of(a1101));
-            when(residents.findAllByOrderByCreatedAtDesc()).thenReturn(List.of(
+            when(apartments.findAllBy(any())).thenReturn(trang(a1101));
+            when(residents.findAllByStatus("ACTIVE")).thenReturn(List.of(
                     cuDan("Nguyen Thi Hoa", "A1-101", "ACTIVE"),
                     cuDan("Tran Van Binh", "A1-202", "ACTIVE")));
 
-            var kq = apartmentService.list();
+            var kq = apartmentService.list(null, null).items();
 
             assertThat(kq).hasSize(1);
             assertThat(kq.get(0).residentNames()).containsExactly("Nguyen Thi Hoa");
         }
 
         @Test
-        @DisplayName("KHONG tinh nguoi da chuyen di — day dung la loi cua ban mock cu")
-        void bpQuaNguoiDaChuyenDi() {
-            when(apartments.findAllByOrderByCodeAsc()).thenReturn(List.of(a1101));
-            when(residents.findAllByOrderByCreatedAtDesc()).thenReturn(List.of(
-                    cuDan("Nguoi Da Chuyen Di", "A1-101", "MOVED_OUT")));
+        @DisplayName("chi hoi nguoi ACTIVE — nguoi da chuyen di khong bao gio lot vao")
+        void chiHoiNguoiDangCuTru() {
+            when(apartments.findAllBy(any())).thenReturn(trang(a1101));
+            when(residents.findAllByStatus("ACTIVE")).thenReturn(List.of());
 
-            assertThat(apartmentService.list().get(0).residentNames()).isEmpty();
+            apartmentService.list(null, null);
+
+            // Loc o TRUY VAN chu khong loc trong bo nho: keo ca nguoi da chuyen di ve roi
+            // moi bo di la lang phi, va de sot neu ai do quen dieu kien loc.
+            verify(residents).findAllByStatus("ACTIVE");
+            verify(residents, never()).findAll();
         }
 
         @Test
         @DisplayName("can trong -> danh sach rong, khong null")
         void canTrong() {
-            when(apartments.findAllByOrderByCodeAsc()).thenReturn(List.of(a1101));
-            when(residents.findAllByOrderByCreatedAtDesc()).thenReturn(List.of());
+            when(apartments.findAllBy(any())).thenReturn(trang(a1101));
+            when(residents.findAllByStatus("ACTIVE")).thenReturn(List.of());
 
-            assertThat(apartmentService.list().get(0).residentNames()).isEmpty();
+            assertThat(apartmentService.list(null, null).items().get(0).residentNames()).isEmpty();
         }
 
         @Test
         @DisplayName("liet ke chi dung DUNG HAI truy van, khong N+1")
         void khongNCongMot() {
-            when(apartments.findAllByOrderByCodeAsc()).thenReturn(List.of(
+            when(apartments.findAllBy(any())).thenReturn(trang(
                     a1101,
                     new Apartment("A1-202", "A1", (short) 2, new BigDecimal("80.0"),
                             (short) 3, (short) 2, "OCCUPIED", 4_200_000L, null),
                     new Apartment("B2-305", "B2", (short) 3, new BigDecimal("90.0"),
                             (short) 3, (short) 2, "VACANT", 4_800_000L, null)));
-            when(residents.findAllByOrderByCreatedAtDesc()).thenReturn(List.of());
+            when(residents.findAllByStatus("ACTIVE")).thenReturn(List.of());
 
-            apartmentService.list();
+            apartmentService.list(null, null);
 
             // Ba can ho nhung chi mot lan hoi bang cu dan.
-            verify(residents).findAllByOrderByCreatedAtDesc();
-            verify(apartments).findAllByOrderByCodeAsc();
+            verify(residents).findAllByStatus("ACTIVE");
+            verify(apartments).findAllBy(any());
         }
     }
 
@@ -124,7 +136,7 @@ class ApartmentServiceTest {
         void ghiKemSuKien() {
             when(apartments.existsByCode("A1-101")).thenReturn(false);
             when(apartments.save(any(Apartment.class))).thenAnswer(i -> i.getArgument(0));
-            when(residents.findAllByOrderByCreatedAtDesc()).thenReturn(List.of());
+            when(residents.findAllByStatus("ACTIVE")).thenReturn(List.of());
 
             apartmentService.create(yeuCauTao("A1-101", "VACANT"));
 
@@ -166,7 +178,7 @@ class ApartmentServiceTest {
         @DisplayName("dang co nguoi cu tru -> 409, khong xoa")
         void dangCoNguoiO() {
             when(apartments.findById(a1101.getId())).thenReturn(Optional.of(a1101));
-            when(residents.findAllByOrderByCreatedAtDesc()).thenReturn(List.of(
+            when(residents.findAllByStatus("ACTIVE")).thenReturn(List.of(
                     cuDan("Nguyen Thi Hoa", "A1-101", "ACTIVE")));
 
             assertThatThrownBy(() -> apartmentService.delete(a1101.getId()))
@@ -181,8 +193,8 @@ class ApartmentServiceTest {
         @DisplayName("chi con nguoi da chuyen di -> cho xoa")
         void chiConNguoiDaChuyenDi() {
             when(apartments.findById(a1101.getId())).thenReturn(Optional.of(a1101));
-            when(residents.findAllByOrderByCreatedAtDesc()).thenReturn(List.of(
-                    cuDan("Nguoi Cu", "A1-101", "MOVED_OUT")));
+            // Truy van chi tra nguoi ACTIVE, nen nguoi da chuyen di khong xuat hien o day.
+            when(residents.findAllByStatus("ACTIVE")).thenReturn(List.of());
 
             apartmentService.delete(a1101.getId());
 
@@ -206,7 +218,7 @@ class ApartmentServiceTest {
     @DisplayName("cap nhat mot phan -> truong khong gui giu nguyen")
     void capNhatMotPhan() {
         when(apartments.findById(a1101.getId())).thenReturn(Optional.of(a1101));
-        when(residents.findAllByOrderByCreatedAtDesc()).thenReturn(List.of());
+        when(residents.findAllByStatus("ACTIVE")).thenReturn(List.of());
 
         var kq = apartmentService.update(a1101.getId(),
                 new UpdateApartmentRequest(null, null, null, null, null, "MAINTENANCE", null, "Sua dien"));

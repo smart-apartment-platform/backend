@@ -1,5 +1,7 @@
 package vn.edu.srp.residence;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.List;
@@ -8,7 +10,10 @@ import java.util.UUID;
 
 public interface ResidentRepository extends JpaRepository<Resident, UUID> {
 
-    List<Resident> findAllByOrderByCreatedAtDesc();
+    Page<Resident> findAllBy(Pageable pageable);
+
+    /** Khong phan trang — dung de suy ra nguoi o cua can ho, luon can toan bo. */
+    List<Resident> findAllByStatus(String status);
 
     Optional<Resident> findByIdCard(String idCard);
 

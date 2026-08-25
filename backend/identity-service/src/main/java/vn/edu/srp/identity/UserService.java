@@ -1,9 +1,12 @@
 package vn.edu.srp.identity;
 
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import vn.edu.srp.common.web.PhanTrang;
+import vn.edu.srp.common.web.Trang;
 import vn.edu.srp.identity.dto.CreateUserRequest;
 import vn.edu.srp.identity.dto.UpdateUserRequest;
 import vn.edu.srp.identity.dto.UserResponse;
@@ -36,8 +39,10 @@ public class UserService {
     }
 
     @Transactional(readOnly = true)
-    public List<UserResponse> list() {
-        return users.findAllByOrderByCreatedAtDesc().stream().map(UserService::toResponse).toList();
+    public Trang<UserResponse> list(Integer page, Integer size) {
+        return Trang.tu(
+                users.findAllBy(PhanTrang.doc(page, size, Sort.by(Sort.Direction.DESC, "createdAt"))),
+                UserService::toResponse);
     }
 
     @Transactional

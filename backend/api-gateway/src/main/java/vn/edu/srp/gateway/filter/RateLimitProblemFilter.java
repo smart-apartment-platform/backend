@@ -52,7 +52,6 @@ public class RateLimitProblemFilter implements GlobalFilter, Ordered {
 
     @Override
     public int getOrder() {
-        // +1: RequestIdFilter phai chay truoc de moi log ke ca log cua 429 deu co ma request.
-        return Ordered.HIGHEST_PRECEDENCE + 1;
+        return Ordered.HIGHEST_PRECEDENCE;
     }
 }

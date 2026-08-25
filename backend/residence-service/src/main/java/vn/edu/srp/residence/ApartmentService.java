@@ -1,9 +1,12 @@
 package vn.edu.srp.residence;
 
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.edu.srp.common.outbox.OutboxRecorder;
+import vn.edu.srp.common.web.PhanTrang;
+import vn.edu.srp.common.web.Trang;
 import vn.edu.srp.residence.dto.ApartmentResponse;
 import vn.edu.srp.residence.dto.CreateApartmentRequest;
 import vn.edu.srp.residence.dto.UpdateApartmentRequest;
@@ -37,18 +40,15 @@ public class ApartmentService {
     }
 
     @Transactional(readOnly = true)
-    public List<ApartmentResponse> list() {
-        // DUNG hai truy van, khong phai N+1: mot lan lay het can ho, mot lan lay het cu dan
+    public Trang<ApartmentResponse> list(Integer page, Integer size) {
+        // DUNG hai truy van, khong phai N+1: mot lan lay trang can ho, mot lan lay cu dan
         // dang cu tru roi gop trong bo nho. Hoi cu dan cho TUNG can ho se thanh 1 + N truy van.
-        List<Apartment> danhSach = apartments.findAllByOrderByCodeAsc();
-        Map<String, List<String>> nguoiOTheoCan = residents.findAllByOrderByCreatedAtDesc().stream()
-                .filter(r -> "ACTIVE".equals(r.getStatus()))
+        var trang = apartments.findAllBy(PhanTrang.doc(page, size, Sort.by("code")));
+        Map<String, List<String>> nguoiOTheoCan = residents.findAllByStatus("ACTIVE").stream()
                 .collect(Collectors.groupingBy(Resident::getApartmentCode,
                         Collectors.mapping(Resident::getFullName, Collectors.toList())));
 
-        return danhSach.stream()
-                .map(a -> toResponse(a, nguoiOTheoCan.getOrDefault(a.getCode(), List.of())))
-                .toList();
+        return Trang.tu(trang, a -> toResponse(a, nguoiOTheoCan.getOrDefault(a.getCode(), List.of())));
     }
 
     @Transactional
@@ -104,8 +104,8 @@ public class ApartmentService {
     }
 
     private List<String> nguoiDangO(String code) {
-        return residents.findAllByOrderByCreatedAtDesc().stream()
-                .filter(r -> code.equals(r.getApartmentCode()) && "ACTIVE".equals(r.getStatus()))
+        return residents.findAllByStatus("ACTIVE").stream()
+                .filter(r -> code.equals(r.getApartmentCode()))
                 .map(Resident::getFullName)
                 .toList();
     }
@@ -120,9 +120,24 @@ public class ApartmentService {
         return v == null || v.isBlank() ? null : v;
     }
 
+    /**
+     * Trang thai TRA VE luon dung voi thuc te.
+     *
+     * <p>Truoc day {@code status} la truong nhap tay trong khi danh sach nguoi o la suy ra,
+     * ma khong gi buoc chung dong bo — dat can VACANT roi them cu dan vao la co ngay du lieu
+     * tu mau thuan. Nay chi MAINTENANCE la quyet dinh cua con nguoi (may moc khong suy ra
+     * duoc "dang sua chua"); con co nguoi o hay khong thi dem la biet.
+     */
+    private static String trangThaiThuc(Apartment a, List<String> nguoiO) {
+        if ("MAINTENANCE".equals(a.getStatus())) {
+            return "MAINTENANCE";
+        }
+        return nguoiO.isEmpty() ? "VACANT" : "OCCUPIED";
+    }
+
     private static ApartmentResponse toResponse(Apartment a, List<String> nguoiO) {
         return new ApartmentResponse(a.getId(), a.getCode(), a.getBlock(), a.getFloor(),
-                a.getAreaSqm(), a.getBedrooms(), a.getBathrooms(), a.getStatus(),
+                a.getAreaSqm(), a.getBedrooms(), a.getBathrooms(), trangThaiThuc(a, nguoiO),
                 a.getMonthlyFee(), a.getNote(), nguoiO);
     }
 }

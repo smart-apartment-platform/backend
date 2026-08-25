@@ -1,9 +1,12 @@
 package vn.edu.srp.residence;
 
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.edu.srp.common.outbox.OutboxRecorder;
+import vn.edu.srp.common.web.PhanTrang;
+import vn.edu.srp.common.web.Trang;
 import vn.edu.srp.residence.dto.CreateResidentRequest;
 import vn.edu.srp.residence.dto.ResidentResponse;
 import vn.edu.srp.residence.dto.UpdateResidentRequest;
@@ -31,11 +34,28 @@ public class ResidentService {
     private static final Set<String> TRANG_THAI_HOP_LE = Set.of("ACTIVE", "MOVED_OUT");
 
     private final ResidentRepository residents;
+    private final ApartmentRepository apartments;
     private final OutboxRecorder outbox;
 
-    ResidentService(ResidentRepository residents, OutboxRecorder outbox) {
+    ResidentService(ResidentRepository residents, ApartmentRepository apartments, OutboxRecorder outbox) {
         this.residents = residents;
+        this.apartments = apartments;
         this.outbox = outbox;
+    }
+
+    /**
+     * Ma can ho phai co that trong danh muc.
+     *
+     * <p>Khong dat khoa ngoai o tang database (xem V3__apartment.sql) nhung van phai chan o
+     * day: go nham mot ky tu la cu dan tro toi mot can khong ton tai, roi bien mat khoi moi
+     * thong ke ma khong ai biet. Can ho la danh muc co dinh cua toa nha, cu dan den va di —
+     * nen doi can ho co truoc la dung thu tu nghiep vu.
+     */
+    private void kiemTraMaCanHo(String maCanHo) {
+        if (!apartments.existsByCode(maCanHo)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST,
+                    "can ho " + maCanHo + " khong co trong danh muc — them can ho truoc");
+        }
     }
 
     /** Vai tro duoc xem toan bo danh ba. Cu dan va bao ve khong nam trong so nay. */
@@ -46,11 +66,13 @@ public class ResidentService {
      *               nay neu client tu gui (JwtClaimsRelayFilter), nen tin duoc.
      */
     @Transactional(readOnly = true)
-    public List<ResidentResponse> list(String vaiTro) {
+    public Trang<ResidentResponse> list(String vaiTro, Integer page, Integer size) {
         if (docVaiTro(vaiTro).stream().noneMatch(DUOC_XEM_DANH_BA::contains)) {
             throw new ApiException(HttpStatus.FORBIDDEN, "khong du quyen xem danh ba cu dan");
         }
-        return residents.findAllByOrderByCreatedAtDesc().stream().map(ResidentService::toResponse).toList();
+        return Trang.tu(
+                residents.findAllBy(PhanTrang.doc(page, size, Sort.by(Sort.Direction.DESC, "createdAt"))),
+                ResidentService::toResponse);
     }
 
     // TODO khi tai khoan dang nhap co lien ket toi ban ghi cu dan: mo
@@ -68,6 +90,7 @@ public class ResidentService {
     public ResidentResponse create(CreateResidentRequest req) {
         kiemTraGioiTinh(req.gender());
         kiemTraTrangThai(req.status());
+        kiemTraMaCanHo(req.apartmentCode());
         if (residents.existsByIdCard(req.idCard())) {
             throw new ApiException(HttpStatus.CONFLICT, "CCCD nay da co trong danh ba");
         }
@@ -89,7 +112,10 @@ public class ResidentService {
 
         if (req.fullName() != null) r.setFullName(req.fullName());
         if (req.block() != null) r.setBlock(req.block());
-        if (req.apartmentCode() != null) r.setApartmentCode(req.apartmentCode());
+        if (req.apartmentCode() != null) {
+            kiemTraMaCanHo(req.apartmentCode());
+            r.setApartmentCode(req.apartmentCode());
+        }
         if (req.phone() != null) r.setPhone(rongThanhNull(req.phone()));
         if (req.email() != null) r.setEmail(rongThanhNull(req.email()));
         if (req.joinDate() != null) r.setJoinDate(req.joinDate());

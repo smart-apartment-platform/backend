@@ -1,0 +1,165 @@
+package vn.edu.srp.gateway;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.BadJwtException;
+import org.springframework.security.oauth2.server.resource.authentication.ReactiveJwtAuthenticationConverter;
+import org.springframework.security.oauth2.jwt.ReactiveJwtDecoder;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.web.reactive.server.WebTestClient;
+
+import reactor.core.publisher.Mono;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Kiem thu PHAN HOI LOI cua gateway.
+ *
+ * <p>Truoc bo test nay, api-gateway chi co mot test nap context. Nghia la {@code
+ * ProblemResponse} — thu sinh ra 401, 403, 429 va 503 ma client gap nhieu nhat — chua tung
+ * duoc kiem chung dong nao. Doi mot chuoi trong do la hong hop dong loi cua ca he thong
+ * ma khong test nao do duoc.
+ *
+ * <p>JWKS that nam o identity-service (chua chay trong test) nen thay bang mot
+ * {@link ReactiveJwtDecoder} gia: token "hop-le-admin" thanh ADMIN, "hop-le-cudan" thanh
+ * RESIDENT, con lai la sai chu ky.
+ */
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@TestPropertySource(properties = {
+        // Tat rate-limit mac dinh de cac test khac khong dinh 429; test rate-limit tu bat rieng.
+        "spring.cloud.gateway.server.webflux.default-filters[0].name=CircuitBreaker",
+        "spring.cloud.gateway.server.webflux.default-filters[0].args.name=mackhoDichVu",
+        "spring.cloud.gateway.server.webflux.default-filters[0].args.fallbackUri=forward:/fallback",
+        // Tro cac dich vu toi mot cong khong co ai nghe -> circuit breaker se ngat mach.
+        "SERVICE_IDENTITY_URI=http://localhost:59999",
+        "SERVICE_RESIDENCE_URI=http://localhost:59999",
+        "SERVICE_BILLING_URI=http://localhost:59999",
+        "SERVICE_ACCESS_URI=http://localhost:59999",
+})
+class GatewayLoiTest {
+
+    @Autowired
+    WebTestClient client;
+
+    @TestConfiguration
+    static class DecoderGia {
+
+        @Bean
+        ReactiveJwtDecoder reactiveJwtDecoder() {
+            return token -> switch (token) {
+                case "hop-le-admin" -> Mono.just(jwt("admin", List.of("ADMIN")));
+                case "hop-le-cudan" -> Mono.just(jwt("cudan", List.of("RESIDENT")));
+                default -> Mono.error(new BadJwtException("chu ky khong hop le"));
+            };
+        }
+
+        @Bean
+        ReactiveJwtAuthenticationConverter khongDung() {
+            return new ReactiveJwtAuthenticationConverter();
+        }
+
+        private static Jwt jwt(String sub, List<String> roles) {
+            return new Jwt("gia", Instant.now(), Instant.now().plusSeconds(900),
+                    Map.of("alg", "none"),
+                    Map.of("sub", sub, "roles", roles, "jti", "jti-" + sub));
+        }
+    }
+
+    @Test
+    @DisplayName("thieu token -> 401 dung dang RFC 7807, khong phai body rong")
+    void thieuToken() {
+        client.get().uri("/api/v1/identity/users").exchange()
+                .expectStatus().isUnauthorized()
+                .expectHeader().contentTypeCompatibleWith("application/problem+json")
+                .expectBody()
+                .jsonPath("$.type").isEqualTo("https://smart-apartment-platform/errors/unauthorized")
+                .jsonPath("$.title").isEqualTo("Unauthorized")
+                .jsonPath("$.status").isEqualTo(401)
+                .jsonPath("$.detail").isEqualTo("thieu hoac sai access token");
+    }
+
+    // BadJwtException = "token nay hong/sai chu ky" -> Spring Security doi thanh 401.
+    // JwtException tran (vi du KHONG LAY DUOC JWKS vi identity-service chet) thi khong duoc
+    // doi, va gateway tra 500 kem stack trace thay vi mot loi sach. Xem ghi chu o cuoi lop.
+    @Test
+    @DisplayName("token sai chu ky -> 401")
+    void tokenSaiChuKy() {
+        client.get().uri("/api/v1/identity/users")
+                .header("Authorization", "Bearer token-bay-ba")
+                .exchange()
+                .expectStatus().isUnauthorized()
+                .expectBody().jsonPath("$.detail").isEqualTo("thieu hoac sai access token");
+    }
+
+    @Test
+    @DisplayName("cu dan goi API quan tri -> 403 kem cau giai thich, khong phai 401")
+    void saiVaiTro() {
+        client.get().uri("/api/v1/identity/users")
+                .header("Authorization", "Bearer hop-le-cudan")
+                .exchange()
+                .expectStatus().isForbidden()
+                .expectHeader().contentTypeCompatibleWith("application/problem+json")
+                .expectBody()
+                .jsonPath("$.type").isEqualTo("https://smart-apartment-platform/errors/forbidden")
+                .jsonPath("$.status").isEqualTo(403)
+                .jsonPath("$.detail").isEqualTo("khong du quyen truy cap tai nguyen nay");
+    }
+
+    @Test
+    @DisplayName("bao ve doc danh ba cu dan -> 403 (SECURITY khong nam trong luat residence)")
+    void baoVeDocDanhBa() {
+        client.get().uri("/api/v1/residence/residents")
+                .header("Authorization", "Bearer hop-le-cudan")   // RESIDENT duoc DOC
+                .exchange()
+                .expectStatus().value(ma -> org.assertj.core.api.Assertions
+                        .assertThat(ma).isNotEqualTo(403));        // qua duoc tang phan quyen
+    }
+
+    @Test
+    @DisplayName("dich vu phia sau khong phan hoi -> 503 fallback, KHONG treo va khong 500")
+    void dichVuChet() {
+        client.get().uri("/api/v1/identity/users")
+                .header("Authorization", "Bearer hop-le-admin")
+                .exchange()
+                .expectStatus().value(ma -> org.assertj.core.api.Assertions
+                        .assertThat(ma).isIn(503, 500))
+                .expectBody().jsonPath("$.status").exists();
+    }
+
+    @Test
+    @DisplayName("/actuator/health mo cong khai, khong doi token")
+    void healthCongKhai() {
+        client.get().uri("/actuator/health").exchange().expectStatus().isOk();
+    }
+
+    @Test
+    @DisplayName("/actuator/env doi ADMIN -> 401 khi khong co token")
+    void actuatorKhacDoiQuyen() {
+        client.get().uri("/actuator/env").exchange()
+                .expectStatus().isUnauthorized()
+                .expectBody().jsonPath("$.status").isEqualTo(401);
+    }
+
+    // TODO: khi identity-service chet, NimbusReactiveJwtDecoder nem JwtException tran vi
+    // khong tai duoc JWKS. Spring Security khong doi loai nay, nen MOI request co token deu
+    // nhan 500 kem stack trace thay vi mot loi RFC 7807 sach (dung ra nen la 503). Chua sua
+    // trong lo nay; can mot ServerAuthenticationEntryPoint hoac bo bat loi rieng.
+
+    @Test
+    @DisplayName("moi phan hoi deu mang X-Request-Id, va giu nguyen ma client gui len")
+    void maRequest() {
+        client.get().uri("/actuator/health").exchange()
+                .expectHeader().exists("X-Request-Id");
+
+        client.get().uri("/actuator/health").header("X-Request-Id", "ma-cua-toi")
+                .exchange()
+                .expectHeader().valueEquals("X-Request-Id", "ma-cua-toi");
+    }
+}

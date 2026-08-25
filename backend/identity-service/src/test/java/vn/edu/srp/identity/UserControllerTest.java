@@ -10,6 +10,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import vn.edu.srp.common.web.Trang;
 import java.util.List;
 import java.util.UUID;
 
@@ -117,10 +118,12 @@ class UserControllerTest {
     @Test
     @DisplayName("liet ke -> 200 va tra ve mang JSON")
     void lietKe() throws Exception {
-        when(userService.list()).thenReturn(List.of());
+        when(userService.list(null, null)).thenReturn(new Trang<>(List.of(), 0, 20, 0, 0));
 
         mockMvc.perform(get("/users"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$").isArray());
+                .andExpect(jsonPath("$.items").isArray())
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.total").value(0));
     }
 }

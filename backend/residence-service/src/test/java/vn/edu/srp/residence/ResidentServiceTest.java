@@ -9,6 +9,8 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import vn.edu.srp.common.outbox.OutboxRecorder;
 import vn.edu.srp.residence.dto.CreateResidentRequest;
@@ -22,6 +24,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -37,6 +40,7 @@ import static org.mockito.Mockito.when;
 class ResidentServiceTest {
 
     @Mock ResidentRepository residents;
+    @Mock ApartmentRepository apartments;
     @Mock OutboxRecorder outbox;
     @InjectMocks ResidentService residentService;
 
@@ -44,6 +48,8 @@ class ResidentServiceTest {
 
     @BeforeEach
     void chuanBi() {
+        // Mac dinh: can ho co trong danh muc. Rieng test "ma can ho khong ton tai" tu doi lai.
+        lenient().when(apartments.existsByCode(any())).thenReturn(true);
         hoa = new Resident("Nguyen Thi Hoa", "A1", "A1-101", "0901111111", "hoa@srp.local",
                 "001234567890", "FEMALE", "ACTIVE", LocalDate.of(2022, 3, 15), null);
     }
@@ -100,6 +106,21 @@ class ResidentServiceTest {
             assertThatThrownBy(() -> residentService.create(yeuCauTao("001234567890", "MALE", "DANG_NGHI")))
                     .isInstanceOf(ApiException.class)
                     .hasMessageContaining("trang thai khong hop le");
+        }
+
+        @Test
+        @DisplayName("ma can ho khong co trong danh muc -> 400, khong ghi gi")
+        void maCanHoKhongTonTai() {
+            when(apartments.existsByCode("Z9-999")).thenReturn(false);
+
+            assertThatThrownBy(() -> residentService.create(new CreateResidentRequest(
+                    "X", "Z9", "Z9-999", null, null, "001234567890", "MALE", "ACTIVE",
+                    LocalDate.of(2024, 1, 1), null)))
+                    .isInstanceOf(ApiException.class)
+                    .hasMessageContaining("khong co trong danh muc");
+
+            verify(residents, never()).save(any());
+            verify(outbox, never()).record(any());
         }
 
         @Test
@@ -198,28 +219,29 @@ class ResidentServiceTest {
         @Test
         @DisplayName("ADMIN va MANAGER xem duoc")
         void duocXem() {
-            when(residents.findAllByOrderByCreatedAtDesc()).thenReturn(List.of(hoa));
+            when(residents.findAllBy(any())).thenReturn(
+                    new PageImpl<>(List.of(hoa), PageRequest.of(0, 20), 1));
 
-            assertThat(residentService.list("ADMIN")).hasSize(1);
-            assertThat(residentService.list("MANAGER,RESIDENT")).hasSize(1);
+            assertThat(residentService.list("ADMIN", null, null).items()).hasSize(1);
+            assertThat(residentService.list("MANAGER,RESIDENT", null, null).items()).hasSize(1);
         }
 
         @Test
         @DisplayName("cu dan KHONG duoc dump CCCD ca toa nha -> 403")
         void cuDanBiChan() {
-            assertThatThrownBy(() -> residentService.list("RESIDENT"))
+            assertThatThrownBy(() -> residentService.list("RESIDENT", null, null))
                     .isInstanceOf(ApiException.class)
                     .extracting(e -> ((ApiException) e).getStatus())
                     .isEqualTo(HttpStatus.FORBIDDEN);
 
-            verify(residents, never()).findAllByOrderByCreatedAtDesc();
+            verify(residents, never()).findAllBy(any());
         }
 
         @Test
         @DisplayName("header vai tro rong hoac null -> 403, khong mac dinh cho qua")
         void thieuVaiTro() {
-            assertThatThrownBy(() -> residentService.list(null)).isInstanceOf(ApiException.class);
-            assertThatThrownBy(() -> residentService.list("")).isInstanceOf(ApiException.class);
+            assertThatThrownBy(() -> residentService.list(null, null, null)).isInstanceOf(ApiException.class);
+            assertThatThrownBy(() -> residentService.list("", null, null)).isInstanceOf(ApiException.class);
         }
     }
 

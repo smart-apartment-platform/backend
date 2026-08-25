@@ -21,6 +21,7 @@
 
     <modules>
         <module>common-lib</module>
+        <module>common-web</module>
         <module>api-gateway</module>
         <module>identity-service</module>
         <module>residence-service</module>
@@ -45,6 +46,11 @@
             <dependency>
                 <groupId>vn.edu.srp</groupId>
                 <artifactId>common-lib</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>vn.edu.srp</groupId>
+                <artifactId>common-web</artifactId>
                 <version>${project.version}</version>
             </dependency>
         </dependencies>

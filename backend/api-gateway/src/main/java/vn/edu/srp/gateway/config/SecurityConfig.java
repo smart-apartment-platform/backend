@@ -118,6 +118,14 @@ public class SecurityConfig {
                 // Khoa cong khai lay qua JWKS, cau hinh o application.yml (nap luoi khi co request dau tien
                 // -> Gateway van khoi dong duoc khi identity-service chua len).
                 .oauth2ResourceServer(oauth2 -> oauth2
+                        // BAT BUOC dat rieng o day. exceptionHandling ben duoi chi bat truong
+                        // hop THIEU token; con token SAI (het han, sai chu ky) di theo duong
+                        // khac va roi vao BearerTokenServerAuthenticationEntryPoint mac dinh —
+                        // no tra 401 voi body RONG. Ket qua la cung mot ma 401 nhung hai dang
+                        // phan hoi khac nhau, client khong biet duong nao ma lan.
+                        .authenticationEntryPoint((exchange, ex) -> ProblemResponse.write(
+                                exchange.getResponse(), HttpStatus.UNAUTHORIZED,
+                                "thieu hoac sai access token"))
                         .bearerTokenConverter(bearerTokenConverter())
                         .jwt(jwt -> jwt.jwtAuthenticationConverter(rolesConverter())))
                 // Mac dinh Spring Security tra 401 voi body RONG. Doi sang RFC 7807 cho dong

@@ -9,14 +9,15 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import vn.edu.srp.common.web.Trang;
 import vn.edu.srp.identity.dto.CreateUserRequest;
 import vn.edu.srp.identity.dto.UpdateUserRequest;
 import vn.edu.srp.identity.dto.UserResponse;
 
-import java.util.List;
 import java.util.UUID;
 
 /**
@@ -40,8 +41,9 @@ public class UserController {
     }
 
     @GetMapping
-    List<UserResponse> list() {
-        return userService.list();
+    Trang<UserResponse> list(@RequestParam(required = false) Integer page,
+                             @RequestParam(required = false) Integer size) {
+        return userService.list(page, size);
     }
 
     @PostMapping

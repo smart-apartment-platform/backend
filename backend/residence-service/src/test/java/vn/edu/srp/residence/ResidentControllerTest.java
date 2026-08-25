@@ -1,0 +1,160 @@
+package vn.edu.srp.residence;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.test.context.ContextConfiguration;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import vn.edu.srp.common.web.Trang;
+
+import java.util.List;
+import java.util.UUID;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/**
+ * Kiem thu tang HTTP cua danh ba cu dan.
+ *
+ * <p>Bo test nay lap day mot lo hong da biet: ApiExceptionHandler cua residence-service
+ * truoc day CHUA TUNG chay trong test nao. Cu the, {@code spring.mvc.problemdetails} chi la
+ * mot dong YAML — xoa no di thi dinh dang loi hong ma toan bo test van xanh. Cac test o day
+ * kiem chung ca dang loi RFC 7807 lan cac loi Spring tu sinh.
+ */
+@WebMvcTest(ResidentController.class)
+// Chi dinh context tuong minh. Neu de mac dinh, slice test se nap lop
+// ResidenceServiceApplication — lop do co @EnableJpaRepositories/@EntityScan de nhan cac
+// bean Outbox tu common-lib, nen Spring se doi tao repository JPA trong khi slice web
+// khong he co DataSource, va context hong ngay tu dau.
+@ContextConfiguration(classes = { ResidentController.class, ApiExceptionHandler.class })
+class ResidentControllerTest {
+
+    @Autowired
+    MockMvc mockMvc;
+
+    @MockitoBean
+    ResidentService residentService;
+
+    private static final String HOP_LE = """
+            {"fullName":"Nguyen Van A","block":"A1","apartmentCode":"A1-101",
+             "phone":"0901111111","idCard":"001234567890","gender":"MALE",
+             "status":"ACTIVE","joinDate":"2024-01-01"}
+            """;
+
+    @Test
+    @DisplayName("CCCD 8 chu so -> 400 kem thong bao tieng Viet cua rang buoc")
+    void cccdSaiDinhDang() throws Exception {
+        mockMvc.perform(post("/residents").contentType(MediaType.APPLICATION_JSON)
+                        .content(HOP_LE.replace("001234567890", "12345678")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("du lieu gui len khong hop le"))
+                .andExpect(jsonPath("$.errors.idCard").value("CCCD phai co 12 chu so (hoac CMND 9 chu so)"));
+    }
+
+    @Test
+    @DisplayName("so dien thoai khong bat dau bang 0 -> 400")
+    void dienThoaiSaiDinhDang() throws Exception {
+        mockMvc.perform(post("/residents").contentType(MediaType.APPLICATION_JSON)
+                        .content(HOP_LE.replace("0901111111", "9901111111")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.phone").exists());
+    }
+
+    @Test
+    @DisplayName("PATCH ho ten toan khoang trang -> 400, khong ghi chuoi rong vao cot NOT NULL")
+    void tenToanKhoangTrang() throws Exception {
+        mockMvc.perform(patch("/residents/{id}", UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"fullName\":\"   \"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.fullName").value("khong duoc de trong"));
+    }
+
+    @Test
+    @DisplayName("thieu header X-Roles -> 400, khong am tham coi nguoi goi la vo danh")
+    void thieuHeaderVaiTro() throws Exception {
+        mockMvc.perform(get("/residents"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @DisplayName("liet ke -> tra dinh dang phan trang, khong phai mang tran")
+    void lietKePhanTrang() throws Exception {
+        when(residentService.list(eq("ADMIN"), any(), any()))
+                .thenReturn(new Trang<>(List.of(), 0, 20, 0, 0));
+
+        mockMvc.perform(get("/residents").header("X-Roles", "ADMIN"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items").isArray())
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.size").value(20))
+                .andExpect(jsonPath("$.total").value(0));
+    }
+
+    @Test
+    @DisplayName("truyen page va size -> chuyen dung xuong service")
+    void truyenThamSoPhanTrang() throws Exception {
+        when(residentService.list(any(), any(), any())).thenReturn(new Trang<>(List.of(), 2, 5, 0, 0));
+
+        mockMvc.perform(get("/residents").header("X-Roles", "ADMIN").param("page", "2").param("size", "5"))
+                .andExpect(status().isOk());
+
+        verify(residentService).list("ADMIN", 2, 5);
+    }
+
+    @Test
+    @DisplayName("cu dan doi xem danh ba -> giu nguyen 403 va cau giai thich cua service")
+    void cuDanBiChan() throws Exception {
+        when(residentService.list(any(), any(), any()))
+                .thenThrow(new ApiException(HttpStatus.FORBIDDEN, "khong du quyen xem danh ba cu dan"));
+
+        mockMvc.perform(get("/residents").header("X-Roles", "RESIDENT"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.detail").value("khong du quyen xem danh ba cu dan"))
+                .andExpect(jsonPath("$.title").value("Forbidden"));
+    }
+
+    @Test
+    @DisplayName("xoa khong tim thay -> 404 dung dang RFC 7807")
+    void xoaKhongTonTai() throws Exception {
+        UUID id = UUID.randomUUID();
+        doThrow(new ApiException(HttpStatus.NOT_FOUND, "khong tim thay cu dan"))
+                .when(residentService).delete(id);
+
+        mockMvc.perform(delete("/residents/{id}", id))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.type").value("https://smart-apartment-platform/errors/not-found"))
+                .andExpect(jsonPath("$.detail").value("khong tim thay cu dan"));
+    }
+
+    @Test
+    @DisplayName("id khong phai UUID -> van tra RFC 7807, khong phai body mac dinh cua Boot")
+    void idSaiDinhDang() throws Exception {
+        // Day chinh la thu ma spring.mvc.problemdetails bat: loi do Spring tu sinh.
+        mockMvc.perform(delete("/residents/{id}", "khong-phai-uuid"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.title").exists())
+                .andExpect(jsonPath("$.status").value(400));
+    }
+
+    @Test
+    @DisplayName("body JSON hong -> 400 dang RFC 7807")
+    void bodyHong() throws Exception {
+        mockMvc.perform(post("/residents").contentType(MediaType.APPLICATION_JSON).content("{khong-phai-json"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400));
+    }
+}

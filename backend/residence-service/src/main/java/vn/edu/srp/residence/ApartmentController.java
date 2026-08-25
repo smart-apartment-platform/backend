@@ -8,14 +8,15 @@ import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import vn.edu.srp.common.web.Trang;
 import vn.edu.srp.residence.dto.ApartmentResponse;
 import vn.edu.srp.residence.dto.CreateApartmentRequest;
 import vn.edu.srp.residence.dto.UpdateApartmentRequest;
 
-import java.util.List;
 import java.util.UUID;
 
 /**
@@ -39,8 +40,9 @@ public class ApartmentController {
     }
 
     @GetMapping
-    List<ApartmentResponse> list() {
-        return apartmentService.list();
+    Trang<ApartmentResponse> list(@RequestParam(required = false) Integer page,
+                                  @RequestParam(required = false) Integer size) {
+        return apartmentService.list(page, size);
     }
 
     @PostMapping
