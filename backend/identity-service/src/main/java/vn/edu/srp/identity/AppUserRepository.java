@@ -1,7 +1,10 @@
 package vn.edu.srp.identity;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -12,4 +15,17 @@ public interface AppUserRepository extends JpaRepository<AppUser, UUID> {
     boolean existsByUsername(String username);
 
     boolean existsByEmail(String email);
+
+    List<AppUser> findAllByOrderByCreatedAtDesc();
+
+    /**
+     * Dem quan tri vien con hoat dong, KHONG tinh mot tai khoan cu the.
+     *
+     * <p>Dung de chan thao tac lam he thong khong con ADMIN nao: khoa, xoa hoac ha vai tro
+     * cua quan tri vien cuoi cung thi khong ai vao lai duoc man hinh quan tri nua, phai
+     * sua thang database moi cuu duoc.
+     */
+    @Query("SELECT COUNT(u) FROM AppUser u JOIN u.roles r "
+            + "WHERE r = 'ADMIN' AND u.enabled = TRUE AND u.id <> :boQua")
+    long demAdminConHoatDong(@Param("boQua") UUID boQua);
 }

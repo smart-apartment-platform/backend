@@ -1,0 +1,224 @@
+package vn.edu.srp.identity;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import vn.edu.srp.identity.dto.CreateUserRequest;
+import vn.edu.srp.identity.dto.UpdateUserRequest;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+/**
+ * Kiem thu phan NGHIEP VU cua quan tri tai khoan.
+ *
+ * <p>Trong tam la nhung rang buoc khong the suy ra tu kieu du lieu: khong ai duoc tu khoa
+ * chinh minh, va he thong khong bao gio duoc phep het sach quan tri vien — hai loi nay
+ * neu lot ra ban chinh thuc thi phai vao sua thang database moi cuu duoc.
+ */
+@ExtendWith(MockitoExtension.class)
+class UserServiceTest {
+
+    @Mock
+    AppUserRepository users;
+
+    @Mock
+    PasswordEncoder passwordEncoder;
+
+    @InjectMocks
+    UserService userService;
+
+    private AppUser admin;
+    private AppUser cuDan;
+
+    @BeforeEach
+    void chuanBi() {
+        admin = new AppUser("admin", "hash", "Quan tri", "admin@srp.local", Set.of("ADMIN"));
+        cuDan = new AppUser("cudan01", "hash", "Nguyen Van A", "a@srp.local", Set.of("RESIDENT"));
+    }
+
+    @Nested
+    @DisplayName("Tao tai khoan")
+    class TaoTaiKhoan {
+
+        @Test
+        @DisplayName("bam mat khau truoc khi luu, khong bao gio luu ban ro")
+        void bamMatKhau() {
+            when(users.existsByUsername("letan")).thenReturn(false);
+            when(passwordEncoder.encode("MatKhau12345")).thenReturn("$2a$10$daBam");
+            when(users.save(any(AppUser.class))).thenAnswer(i -> i.getArgument(0));
+
+            userService.create(new CreateUserRequest(
+                    "letan", "MatKhau12345", "Le Tan", "letan@srp.local", List.of("MANAGER")));
+
+            verify(passwordEncoder).encode("MatKhau12345");
+        }
+
+        @Test
+        @DisplayName("username da ton tai -> 409")
+        void trungUsername() {
+            when(users.existsByUsername("admin")).thenReturn(true);
+
+            assertThatThrownBy(() -> userService.create(new CreateUserRequest(
+                    "admin", "MatKhau12345", "Ke gia mao", null, List.of("ADMIN"))))
+                    .isInstanceOf(ApiException.class)
+                    .hasMessage("username da ton tai");
+
+            verify(users, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("vai tro ngoai bon ma da chot -> 400, chan truoc khi cham database")
+        void vaiTroBay() {
+            assertThatThrownBy(() -> userService.create(new CreateUserRequest(
+                    "x", "MatKhau12345", "X", null, List.of("SIEU_NHAN"))))
+                    .isInstanceOf(ApiException.class)
+                    .hasMessageContaining("vai tro khong hop le");
+
+            verify(users, never()).existsByUsername(anyString());
+        }
+
+        @Test
+        @DisplayName("email rong luu thanh null de khong dung rang buoc UNIQUE")
+        void emailRongThanhNull() {
+            when(users.existsByUsername("x")).thenReturn(false);
+            when(passwordEncoder.encode(anyString())).thenReturn("hash");
+            when(users.save(any(AppUser.class))).thenAnswer(i -> i.getArgument(0));
+
+            var ketQua = userService.create(new CreateUserRequest(
+                    "x", "MatKhau12345", "X", "   ", List.of("RESIDENT")));
+
+            assertThat(ketQua.email()).isNull();
+        }
+    }
+
+    @Nested
+    @DisplayName("Chan tu khoa minh ra ngoai he thong")
+    class ChanTuKhoa {
+
+        @Test
+        @DisplayName("quan tri vien tu khoa chinh minh -> 409")
+        void tuKhoaChinhMinh() {
+            when(users.findById(admin.getId())).thenReturn(Optional.of(admin));
+            when(users.demAdminConHoatDong(admin.getId())).thenReturn(1L); // con admin khac
+
+            assertThatThrownBy(() -> userService.update(
+                    admin.getId(), khoa(), admin.getId()))
+                    .isInstanceOf(ApiException.class)
+                    .hasMessage("khong the tu khoa tai khoan cua chinh minh");
+
+            assertThat(admin.isEnabled()).isTrue();
+        }
+
+        @Test
+        @DisplayName("quan tri vien tu xoa chinh minh -> 409")
+        void tuXoaChinhMinh() {
+            when(users.findById(admin.getId())).thenReturn(Optional.of(admin));
+
+            assertThatThrownBy(() -> userService.delete(admin.getId(), admin.getId()))
+                    .isInstanceOf(ApiException.class)
+                    .hasMessage("khong the tu xoa tai khoan cua chinh minh");
+
+            verify(users, never()).delete(any());
+        }
+    }
+
+    @Nested
+    @DisplayName("Chan lam he thong het sach quan tri vien")
+    class ChanHetAdmin {
+
+        @Test
+        @DisplayName("khoa quan tri vien cuoi cung -> 409")
+        void khoaAdminCuoiCung() {
+            when(users.findById(admin.getId())).thenReturn(Optional.of(admin));
+            when(users.demAdminConHoatDong(admin.getId())).thenReturn(0L);
+
+            assertThatThrownBy(() -> userService.update(admin.getId(), khoa(), UUID.randomUUID()))
+                    .isInstanceOf(ApiException.class)
+                    .hasMessageContaining("quan tri vien duy nhat");
+        }
+
+        @Test
+        @DisplayName("ha vai tro quan tri vien cuoi cung xuong MANAGER -> 409")
+        void haVaiTroAdminCuoiCung() {
+            when(users.findById(admin.getId())).thenReturn(Optional.of(admin));
+            when(users.demAdminConHoatDong(admin.getId())).thenReturn(0L);
+
+            assertThatThrownBy(() -> userService.update(admin.getId(),
+                    new UpdateUserRequest(null, null, List.of("MANAGER"), null, null), UUID.randomUUID()))
+                    .isInstanceOf(ApiException.class)
+                    .hasMessageContaining("quan tri vien duy nhat");
+
+            assertThat(admin.getRoles()).containsExactly("ADMIN");
+        }
+
+        @Test
+        @DisplayName("xoa quan tri vien cuoi cung -> 409")
+        void xoaAdminCuoiCung() {
+            when(users.findById(admin.getId())).thenReturn(Optional.of(admin));
+            when(users.demAdminConHoatDong(admin.getId())).thenReturn(0L);
+
+            assertThatThrownBy(() -> userService.delete(admin.getId(), UUID.randomUUID()))
+                    .isInstanceOf(ApiException.class)
+                    .hasMessageContaining("quan tri vien duy nhat");
+
+            verify(users, never()).delete(any());
+        }
+
+        @Test
+        @DisplayName("con quan tri vien khac dang hoat dong -> cho ha vai tro")
+        void conAdminKhacThiCho() {
+            when(users.findById(admin.getId())).thenReturn(Optional.of(admin));
+            when(users.demAdminConHoatDong(admin.getId())).thenReturn(1L);
+
+            var ketQua = userService.update(admin.getId(),
+                    new UpdateUserRequest(null, null, List.of("MANAGER"), null, null), UUID.randomUUID());
+
+            assertThat(ketQua.roles()).containsExactly("MANAGER");
+        }
+
+        @Test
+        @DisplayName("nguoi bi thao tac khong phai admin -> khong dem lam gi")
+        void khongPhaiAdminThiKhongDem() {
+            when(users.findById(cuDan.getId())).thenReturn(Optional.of(cuDan));
+
+            userService.delete(cuDan.getId(), UUID.randomUUID());
+
+            verify(users, never()).demAdminConHoatDong(any());
+            verify(users).delete(cuDan);
+        }
+    }
+
+    @Test
+    @DisplayName("khong tim thay tai khoan -> 404")
+    void khongTonTai() {
+        UUID id = UUID.randomUUID();
+        when(users.findById(id)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> userService.delete(id, UUID.randomUUID()))
+                .isInstanceOf(ApiException.class)
+                .extracting(e -> ((ApiException) e).getStatus())
+                .isEqualTo(HttpStatus.NOT_FOUND);
+    }
+
+    private static UpdateUserRequest khoa() {
+        return new UpdateUserRequest(null, null, null, false, null);
+    }
+}

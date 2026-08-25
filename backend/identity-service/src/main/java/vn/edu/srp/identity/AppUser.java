@@ -79,4 +79,42 @@ public class AppUser {
     public Set<String> getRoles() {
         return roles;
     }
+
+    public String getFullName() {
+        return fullName;
+    }
+
+    public String getEmail() {
+        return email;
+    }
+
+    public Instant getCreatedAt() {
+        return createdAt;
+    }
+
+    // --- Thay doi trang thai (dung cho quan tri tai khoan, muc 9.2) ------------
+    // Khong co setter cho `username` va `id`: doi dinh danh cua mot tai khoan da ton
+    // tai lam hong moi tham chieu tu dich vu khac (cu dan, hoa don deu tro toi userId).
+
+    void setFullName(String fullName) {
+        this.fullName = fullName;
+    }
+
+    void setEmail(String email) {
+        this.email = email;
+    }
+
+    void setEnabled(boolean enabled) {
+        this.enabled = enabled;
+    }
+
+    void setPasswordHash(String passwordHash) {
+        this.passwordHash = passwordHash;
+    }
+
+    /** Thay TOAN BO tap vai tro — man hinh quan tri gui len danh sach vai tro cuoi cung. */
+    void setRoles(Set<String> roles) {
+        this.roles.clear();
+        this.roles.addAll(roles);
+    }
 }
