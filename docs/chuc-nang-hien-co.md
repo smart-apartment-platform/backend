@@ -24,10 +24,10 @@ Ký hiệu: **✅ chạy được** · **🟡 có khung, chưa có nghiệp vụ
 | identity-service — đăng ký / đăng nhập / refresh / đăng xuất / hồ sơ | ✅ |
 | residence-service, access-service, billing-service | 🟡 khung + bảng `outbox`, chưa có endpoint |
 | ai-service (Python) | ❌ chưa có trong repo |
-| Frontend — 8 màn hình quản trị | ✅ giao diện đầy đủ, **dữ liệu là mock**, chưa nối API |
-| Đăng nhập trên frontend | ❌ chưa có màn hình login, chưa gửi token |
+| Frontend — 8 màn hình quản trị | 🟡 giao diện đầy đủ, **dữ liệu nghiệp vụ vẫn là mock** |
+| Đăng nhập trên frontend | ✅ login/logout/gia hạn token thật, chặn route theo vai trò |
 
-**Luồng duy nhất chạy thông từ đầu đến cuối:** đăng ký → đăng nhập → nhận JWT → gọi API qua gateway → gateway kiểm tra quyền → chuyển tiếp xuống dịch vụ → đăng xuất thu hồi token. Toàn bộ luồng này thực hiện bằng `curl`, chưa có giao diện.
+**Luồng duy nhất chạy thông từ đầu đến cuối:** đăng nhập trên giao diện → nhận JWT → mọi lời gọi API kèm bearer token qua gateway → gateway kiểm tra quyền → tự gia hạn khi token hết hạn → đăng xuất thu hồi token ngay. Luồng này **đã có giao diện**. Mọi nghiệp vụ khác (cư dân, căn hộ, hóa đơn, camera) vẫn chạy trên dữ liệu mock.
 
 ---
 
@@ -228,14 +228,18 @@ Cái đã sẵn sàng để dùng khi bắt đầu viết nghiệp vụ:
 
 React 19 + Vite 8 + TypeScript + react-router 7 + lucide-react. Repo riêng: `smart-apartment-platform/frontend`.
 
-> **Điều quan trọng nhất:** toàn bộ dữ liệu đến từ [`src/mocks/api.ts`](../frontend/src/mocks/api.ts) — mảng trong bộ nhớ kèm `setTimeout` giả độ trễ mạng. **Không có một lời gọi `fetch` nào trong toàn bộ mã nguồn.** F5 là mất sạch thay đổi. Frontend và backend hiện chạy song song nhưng chưa nối với nhau.
+> **Đã nối một phần.** Xác thực (đăng nhập, gia hạn, đăng xuất, phân quyền) gọi backend thật. Toàn bộ **dữ liệu nghiệp vụ** thì vẫn đến từ [`src/mocks/api.ts`](../frontend/src/mocks/api.ts) — mảng trong bộ nhớ kèm `setTimeout` giả độ trễ mạng — vì residence/access/billing chưa có endpoint nào. F5 là mất sạch thay đổi trên 7 màn hình nghiệp vụ.
 
 ### 6.1 Khung ứng dụng
 
 - Sidebar 7 mục, đánh dấu mục đang mở theo route.
 - Chuyển **giao diện sáng / tối**, ghi nhớ bằng `localStorage`. ✅
 - Menu thu gọn trên màn hình hẹp. ✅
-- Dropdown hồ sơ người dùng ở góc phải. ✅
+- Dropdown hồ sơ người dùng ở góc phải, có nút **Đăng xuất** hoạt động thật. ✅
+- **Màn hình đăng nhập** `/login`, giữ phiên qua F5, tự gia hạn token khi hết hạn. ✅
+- **Ẩn menu theo vai trò** và chặn route bằng `RequireAuth` / `RequireRole`. ✅
+
+> Lớp chặn ở frontend chỉ để giao diện gọn, **không phải lớp bảo mật**. Ai sửa được `localStorage` thì mở được trang, nhưng mọi lời gọi API của họ vẫn nhận 403 từ gateway.
 
 ### 6.2 Các màn hình và vai trò
 
@@ -333,15 +337,33 @@ Bộ khung skeleton lúc đang tải · thông báo toast sau mỗi thao tác ·
 - Số liệu "Trực tuyến (24H)" trên trang tài khoản và các mức tăng trưởng `+12%`, `+4%`: giá trị cứng.
 - Form **đổi mật khẩu** ở `/profile`: ô nhập không gắn state, thanh đo độ mạnh cố định.
 - Mục **Hoạt động gần đây** ở `/profile` và trong modal chi tiết tài khoản: mảng dữ liệu cứng.
-- Không có màn hình đăng nhập, không lưu token, không gắn `Authorization` vào bất kỳ request nào.
 
 ### 6.6 Nối với backend
 
-[`vite.config.ts`](../frontend/vite.config.ts) đã cấu hình proxy `/api` và `/ws` sang gateway `localhost:8080`, giống hệt cách nginx làm ở production. Nhờ vậy frontend luôn gọi đường dẫn tương đối, trình duyệt thấy cùng origin, và **gateway không cần mở CORS**. Đã kiểm chứng: `http://localhost:5173/api/v1/identity/actuator/health` trả về đúng, `POST` đăng nhập qua proxy trả token, WebSocket qua proxy bắt tay `101`.
+[`vite.config.ts`](../frontend/vite.config.ts) proxy `/api` và `/ws` sang gateway `localhost:8080`, giống hệt cách nginx làm ở production — frontend luôn gọi đường dẫn tương đối, trình duyệt thấy cùng origin, **gateway không cần mở CORS**.
 
-Nghĩa là hạ tầng nối đã sẵn sàng — việc còn lại là thay `src/mocks/api.ts` bằng `fetch` thật.
+**Đã nối thật:**
 
----
+| Việc | Endpoint |
+|---|---|
+| Đăng nhập | `POST /identity/auth/login` |
+| Đọc hồ sơ phiên (khôi phục sau F5) | `GET /identity/auth/me` |
+| Gia hạn khi gặp 401 | `POST /identity/auth/refresh` |
+| Đăng xuất | `POST /identity/auth/logout` |
+
+Refresh token **xoay vòng** nên mọi lần gia hạn dùng chung một promise đang bay ([`api/client.ts`](../frontend/src/api/client.ts), biến `refreshing`). Không gom lại thì nhiều request cùng gặp 401 sẽ cùng gọi `/auth/refresh`, chỉ request đầu thành công và người dùng bị đá ra ngoài oan. Đã kiểm chứng: làm hỏng access token rồi bắn 5 request đồng thời → **đúng 1** lần gọi refresh, 5/5 thành công.
+
+**Chưa nối được** — 30 hàm trong `src/mocks/api.ts` hiện chưa hàm nào có endpoint để thay:
+
+| Màn hình | Thiếu gì |
+|---|---|
+| `/accounts` | identity-service chưa có CRUD tài khoản (liệt kê, tạo, đổi vai trò, khóa, xóa) |
+| `/profile` | `/auth/me` chưa trả họ tên, email; DB chưa có cột `phone`, `apartment`, `avatar`; chưa có `PATCH /auth/me` |
+| `/residents` `/apartments` `/households` `/vehicles` | residence-service rỗng |
+| `/billing` | billing-service rỗng |
+| `/cameras` | access-service rỗng |
+
+Vì `/auth/me` chưa có họ tên và ảnh, header hiển thị `username` và vẽ chữ cái đầu thay ảnh đại diện. `/profile` **vẫn đọc mock**, nên tên hiển thị ở đó khác với tên trên header — chỗ lệch này đóng lại khi làm `PATCH /auth/me`.
 
 ## 7. Rủi ro đã biết
 
@@ -370,7 +392,7 @@ Nghĩa là hạ tầng nối đã sẵn sàng — việc còn lại là thay `sr
 | `ai-service` (Python) — nhận diện khuôn mặt, biển số, AI Agent | chưa có trong repo |
 | Lọc dữ liệu theo phạm vi bản ghi | gateway không làm được, phải làm trong từng dịch vụ |
 | Quản trị vai trò qua API | hiện phải sửa thẳng database |
-| Frontend gọi API thật, màn hình đăng nhập | proxy đã sẵn, còn thiếu phần gọi |
+| Frontend gọi API thật cho **dữ liệu nghiệp vụ** | xác thực đã nối xong; 7 màn hình còn lại chờ backend có endpoint |
 | TLS, triển khai AWS | mục 10.3 của tài liệu kiến trúc |
 
 ---
