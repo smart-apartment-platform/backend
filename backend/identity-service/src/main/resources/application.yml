@@ -63,3 +63,8 @@ srp:
     # hiệu lực sau mỗi lần restart). Demo/prod bắt buộc nạp từ secret (mục 6.6.7).
     private-key: ${JWT_PRIVATE_KEY:}
     public-key: ${JWT_PUBLIC_KEY:}
+
+# Moi dong log mang theo ma request do gateway sinh (RequestIdLogFilter dat vao MDC).
+logging:
+  pattern:
+    level: "%5p [${spring.application.name},%X{requestId:--}]"

@@ -15,7 +15,23 @@ public record ResidentEvent(String aggregateId, String eventType, Object data) i
 
     public static ResidentEvent daTao(Resident r)      { return new ResidentEvent(r.getId().toString(), "resident.registered", tomTat(r)); }
     public static ResidentEvent daCapNhat(Resident r)  { return new ResidentEvent(r.getId().toString(), "resident.updated", tomTat(r)); }
+
+    /** Cu dan chuyen di: ban ghi VAN CON, chi doi trang thai sang MOVED_OUT. */
     public static ResidentEvent daChuyenDi(Resident r) { return new ResidentEvent(r.getId().toString(), "resident.deactivated", tomTat(r)); }
+
+    /** Cu dan quay lai (MOVED_OUT -> ACTIVE). Doi xung voi daChuyenDi. */
+    public static ResidentEvent daQuayLai(Resident r)  { return new ResidentEvent(r.getId().toString(), "resident.reactivated", tomTat(r)); }
+
+    /**
+     * Ban ghi bi XOA HAN khoi danh ba — khac han "chuyen di": consumer phai don du lieu
+     * lien quan chu khong chi doi trang thai. Payload ghi status MOVED_OUT vi ban ghi
+     * khong con ton tai; de nguyen ACTIVE thi consumer mirror theo data.status se danh dau
+     * nguoi vua bi xoa la dang hoat dong va khong bao gio thu hoi quyen ra vao.
+     */
+    public static ResidentEvent daXoa(Resident r) {
+        return new ResidentEvent(r.getId().toString(), "resident.deleted",
+                new TomTat(r.getId().toString(), r.getFullName(), r.getApartmentCode(), "MOVED_OUT"));
+    }
 
     /**
      * Chi gui truong ma consumer thuc su can — KHONG gui ca ban ghi.

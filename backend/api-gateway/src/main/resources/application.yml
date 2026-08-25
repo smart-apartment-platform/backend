@@ -33,6 +33,18 @@ spring:
                 redis-rate-limiter.burstCapacity: ${RATE_LIMIT_BURST:20}
                 redis-rate-limiter.requestedTokens: 1
                 key-resolver: "#{@userOrIpKeyResolver}"
+            # Ngat mach khi dich vu phia sau hong. Khong co no thi mot dich vu treo se giu
+            # luong cua gateway den vo han va keo sap ca cong vao — moi request toi bat ky
+            # dich vu nao cung cho theo.
+            - name: CircuitBreaker
+              args:
+                name: mackhoDichVu
+                fallbackUri: forward:/fallback
+          # Thoi gian cho toi da khi goi dich vu phia sau. Mac dinh cua Spring Cloud Gateway
+          # la KHONG gioi han, tuc mot dich vu khong tra loi se giu ket noi mai mai.
+          httpclient:
+            connect-timeout: 2000        # mili giay
+            response-timeout: 10s
           routes:
             # 5 dich vu nghiep vu phia sau Gateway (muc 4.1).
             # StripPrefix=3 bo /api/v1/<ten> truoc khi chuyen tiep — phien ban nam o
@@ -78,6 +90,27 @@ spring:
               uri: ${SERVICE_ACCESS_WS_URI:ws://localhost:8083}
               predicates:
                 - Path=/ws/**
+
+# Ngat mach sau khi 50% trong 10 lan goi gan nhat that bai; mo he sau 10 giay de thu lai.
+# slow-call cham hon 5s cung tinh la that bai: dich vu tra loi cham van lam nghen gateway.
+resilience4j:
+  circuitbreaker:
+    configs:
+      default:
+        slidingWindowSize: 10
+        minimumNumberOfCalls: 5
+        failureRateThreshold: 50
+        waitDurationInOpenState: 10s
+        permittedNumberOfCallsInHalfOpenState: 3
+        slowCallDurationThreshold: 5s
+        slowCallRateThreshold: 50
+    instances:
+      mackhoDichVu:
+        baseConfig: default
+  timelimiter:
+    configs:
+      default:
+        timeoutDuration: 10s
 
 management:
   endpoints:

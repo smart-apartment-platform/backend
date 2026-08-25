@@ -89,7 +89,10 @@ public class JwtClaimsRelayFilter implements GlobalFilter, Ordered {
     @Override
     public int getOrder() {
         // Chay truoc cac filter dinh tuyen de request roi Gateway da mang dung header.
-        // +1 de RateLimitProblemFilter kip boc response truoc (thu tu xac dinh, khong phu thuoc may rui).
-        return Ordered.HIGHEST_PRECEDENCE + 1;
+        // Thu tu xac dinh, khong phu thuoc may rui:
+        //   +0 RequestIdFilter        gan ma request cho moi log phia sau
+        //   +1 RateLimitProblemFilter kip boc response 429 truoc
+        //   +2 filter nay
+        return Ordered.HIGHEST_PRECEDENCE + 2;
     }
 }

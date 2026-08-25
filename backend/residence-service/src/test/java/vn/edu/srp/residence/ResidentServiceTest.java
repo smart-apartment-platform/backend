@@ -15,6 +15,7 @@ import vn.edu.srp.residence.dto.CreateResidentRequest;
 import vn.edu.srp.residence.dto.UpdateResidentRequest;
 
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -175,7 +176,7 @@ class ResidentServiceTest {
     }
 
     @Test
-    @DisplayName("xoa -> phat su kien roi moi xoa, de consumer biet ban ghi bien mat")
+    @DisplayName("xoa -> phat resident.deleted (KHONG phai deactivated) va payload ghi MOVED_OUT")
     void xoaPhatSuKien() {
         when(residents.findById(hoa.getId())).thenReturn(Optional.of(hoa));
 
@@ -183,7 +184,56 @@ class ResidentServiceTest {
 
         ArgumentCaptor<ResidentEvent> sk = ArgumentCaptor.forClass(ResidentEvent.class);
         verify(outbox).record(sk.capture());
-        assertThat(sk.getValue().eventType()).isEqualTo("resident.deactivated");
+        assertThat(sk.getValue().eventType()).isEqualTo("resident.deleted");
+        // Ban ghi da bien mat: de status ACTIVE thi consumer mirror theo data.status se
+        // danh dau nguoi vua bi xoa la dang hoat dong va khong bao gio thu hoi quyen.
+        assertThat(sk.getValue().data().toString()).contains("MOVED_OUT");
         verify(residents).delete(hoa);
+    }
+
+    @Nested
+    @DisplayName("Quyen xem danh ba")
+    class QuyenXem {
+
+        @Test
+        @DisplayName("ADMIN va MANAGER xem duoc")
+        void duocXem() {
+            when(residents.findAllByOrderByCreatedAtDesc()).thenReturn(List.of(hoa));
+
+            assertThat(residentService.list("ADMIN")).hasSize(1);
+            assertThat(residentService.list("MANAGER,RESIDENT")).hasSize(1);
+        }
+
+        @Test
+        @DisplayName("cu dan KHONG duoc dump CCCD ca toa nha -> 403")
+        void cuDanBiChan() {
+            assertThatThrownBy(() -> residentService.list("RESIDENT"))
+                    .isInstanceOf(ApiException.class)
+                    .extracting(e -> ((ApiException) e).getStatus())
+                    .isEqualTo(HttpStatus.FORBIDDEN);
+
+            verify(residents, never()).findAllByOrderByCreatedAtDesc();
+        }
+
+        @Test
+        @DisplayName("header vai tro rong hoac null -> 403, khong mac dinh cho qua")
+        void thieuVaiTro() {
+            assertThatThrownBy(() -> residentService.list(null)).isInstanceOf(ApiException.class);
+            assertThatThrownBy(() -> residentService.list("")).isInstanceOf(ApiException.class);
+        }
+    }
+
+    @Test
+    @DisplayName("MOVED_OUT -> ACTIVE phat resident.reactivated, doi xung voi deactivated")
+    void quayLaiPhatSuKienRieng() {
+        hoa.setStatus("MOVED_OUT");
+        when(residents.findById(hoa.getId())).thenReturn(Optional.of(hoa));
+
+        residentService.update(hoa.getId(),
+                new UpdateResidentRequest(null, null, null, null, null, null, "ACTIVE", null, null));
+
+        ArgumentCaptor<ResidentEvent> sk = ArgumentCaptor.forClass(ResidentEvent.class);
+        verify(outbox).record(sk.capture());
+        assertThat(sk.getValue().eventType()).isEqualTo("resident.reactivated");
     }
 }

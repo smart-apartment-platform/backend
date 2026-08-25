@@ -1,5 +1,6 @@
 package vn.edu.srp.identity;
 
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -16,6 +17,14 @@ public interface AppUserRepository extends JpaRepository<AppUser, UUID> {
 
     boolean existsByEmail(String email);
 
+    /**
+     * Nap kem vai tro trong MOT truy van.
+     *
+     * <p>{@code roles} la @ElementCollection EAGER nen mac dinh Hibernate ban them mot
+     * SELECT cho TUNG nguoi dung — do that: 9 tai khoan = 10 truy van, 500 tai khoan =
+     * 501 truy van. @EntityGraph gop lai thanh mot lan join.
+     */
+    @EntityGraph(attributePaths = "roles")
     List<AppUser> findAllByOrderByCreatedAtDesc();
 
     /**

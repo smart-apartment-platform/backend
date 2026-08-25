@@ -8,6 +8,7 @@ import vn.edu.srp.residence.dto.CreateResidentRequest;
 import vn.edu.srp.residence.dto.ResidentResponse;
 import vn.edu.srp.residence.dto.UpdateResidentRequest;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -15,12 +16,13 @@ import java.util.UUID;
 /**
  * Nghiep vu cu dan (muc 4.1).
  *
- * <p>Phan quyen da chan o gateway: doc can ADMIN/MANAGER/RESIDENT, ghi chi ADMIN/MANAGER.
- * Dich vu nay khong kiem tra lai vai tro — dung nguyen tac xac thuc mot lan tai bien.
+ * <p>Gateway chan theo DUONG DAN: doc can ADMIN/MANAGER/RESIDENT, ghi chi ADMIN/MANAGER.
+ * Nhung muc 9.2 con doi mot tang thu hai: loc theo BAN GHI — "cu dan chi thay du lieu
+ * cua chinh minh". Gateway khong lam duoc vi no khong biet ban ghi thuoc ve ai, nen tang
+ * do nam o day.
  *
- * <p>CHUA CO loc theo pham vi ban ghi: cu dan dang doc duoc danh sach cua MOI nguoi chu
- * khong chi cua chinh minh (muc 9.2 yeu cau, gateway khong lam duoc vi khong biet ban ghi
- * thuoc ve ai). Lam duoc khi tai khoan dang nhap co lien ket toi ban ghi cu dan.
+ * <p>Danh ba day du la cong cu quan ly, khong phai thu cu dan duoc xem: no chua CCCD,
+ * so dien thoai va email cua TOAN BO toa nha. Vi vay {@link #list} doi ADMIN hoac MANAGER.
  */
 @Service
 public class ResidentService {
@@ -36,9 +38,30 @@ public class ResidentService {
         this.outbox = outbox;
     }
 
+    /** Vai tro duoc xem toan bo danh ba. Cu dan va bao ve khong nam trong so nay. */
+    private static final Set<String> DUOC_XEM_DANH_BA = Set.of("ADMIN", "MANAGER");
+
+    /**
+     * @param vaiTro chuoi tu header {@code X-Roles} do gateway ghi. Gateway LUON xoa header
+     *               nay neu client tu gui (JwtClaimsRelayFilter), nen tin duoc.
+     */
     @Transactional(readOnly = true)
-    public List<ResidentResponse> list() {
+    public List<ResidentResponse> list(String vaiTro) {
+        if (docVaiTro(vaiTro).stream().noneMatch(DUOC_XEM_DANH_BA::contains)) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "khong du quyen xem danh ba cu dan");
+        }
         return residents.findAllByOrderByCreatedAtDesc().stream().map(ResidentService::toResponse).toList();
+    }
+
+    // TODO khi tai khoan dang nhap co lien ket toi ban ghi cu dan: mo
+    // GET /residents/toi tra ve DUNG ban ghi cua nguoi dang dang nhap. Luc do cu dan xem
+    // duoc ho so cua minh ma khong cham vao du lieu ca nhan cua nguoi khac.
+
+    private static List<String> docVaiTro(String header) {
+        if (header == null || header.isBlank()) {
+            return List.of();
+        }
+        return Arrays.stream(header.split(",")).map(String::trim).filter(v -> !v.isEmpty()).toList();
     }
 
     @Transactional
@@ -76,16 +99,26 @@ public class ResidentService {
             r.setGender(req.gender());
         }
 
-        boolean vuaChuyenDi = false;
+        // Doi trang thai la su kien RIENG, khong gop vao "updated": access-service can biet
+        // de thu hoi (hoac cap lai) quyen ra vao, billing-service can biet de chot hoa don.
+        // Phai tinh TRUOC setStatus, neu khong thi so sanh cu-moi mat nghia.
+        String trangThaiCu = r.getStatus();
         if (req.status() != null) {
             kiemTraTrangThai(req.status());
-            vuaChuyenDi = "MOVED_OUT".equals(req.status()) && !"MOVED_OUT".equals(r.getStatus());
             r.setStatus(req.status());
         }
+        boolean vuaChuyenDi = "MOVED_OUT".equals(r.getStatus()) && !"MOVED_OUT".equals(trangThaiCu);
+        boolean vuaQuayLai = "ACTIVE".equals(r.getStatus()) && "MOVED_OUT".equals(trangThaiCu);
 
-        // Chuyen di la su kien rieng, khong gop vao "updated": access-service can biet de
-        // thu hoi quyen ra vao, con billing-service can biet de chot hoa don cuoi.
-        outbox.record(vuaChuyenDi ? ResidentEvent.daChuyenDi(r) : ResidentEvent.daCapNhat(r));
+        if (vuaChuyenDi) {
+            outbox.record(ResidentEvent.daChuyenDi(r));
+        } else if (vuaQuayLai) {
+            // Thieu nhanh nay thi consumer da thu hoi quyen khi nhan deactivated se khong co
+            // tin hieu nao de cap lai sau khi sua nham chuyen di.
+            outbox.record(ResidentEvent.daQuayLai(r));
+        } else {
+            outbox.record(ResidentEvent.daCapNhat(r));
+        }
         return toResponse(r);
     }
 
@@ -93,7 +126,9 @@ public class ResidentService {
     public void delete(UUID id) {
         Resident r = residents.findById(id)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "khong tim thay cu dan"));
-        outbox.record(ResidentEvent.daChuyenDi(r));
+        // resident.deleted chu KHONG phai deactivated: ban ghi bien mat han, consumer phai
+        // don du lieu lien quan chu khong chi doi trang thai.
+        outbox.record(ResidentEvent.daXoa(r));
         residents.delete(r);
     }
 

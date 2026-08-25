@@ -23,6 +23,13 @@ spring:
     schemas: residence
     default-schema: residence
 
+  # RFC 7807 cho ca cac loi do Spring tu sinh (404, 405, UUID sai dinh dang, body hong).
+  # Thieu dong nay thi ApiExceptionHandler chi phu duoc loi nghiep vu, con lai tra ve dang
+  # mac dinh cua Boot va frontend mat thong bao tieng Viet.
+  mvc:
+    problemdetails:
+      enabled: true
+
   # Mục 5.5: OutboxPublisher đọc bảng outbox rồi đẩy sự kiện lên Kafka
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:29092}
@@ -46,3 +53,8 @@ management:
 
 # TODO tuần 3: bảng residents/apartments/vehicles/visitors (mục 6.2) và
 # phát sự kiện resident.events qua outbox (mục 5.3).
+
+# Moi dong log mang theo ma request do gateway sinh (RequestIdLogFilter dat vao MDC).
+logging:
+  pattern:
+    level: "%5p [${spring.application.name},%X{requestId:--}]"
