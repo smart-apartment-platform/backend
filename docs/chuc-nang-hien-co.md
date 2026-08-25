@@ -6,7 +6,7 @@
 |---|---|
 | **Loại tài liệu** | Báo cáo hiện trạng chức năng |
 | **Cập nhật** | 2026-08-25 |
-| **Phạm vi** | `backend` @ `fce2236` · `frontend` @ `1f133be` |
+| **Phạm vi** | `backend` @ `5e10ce1` · `frontend` @ `aa8d41f` |
 | **Cách xác lập** | Đọc mã nguồn + chạy thật toàn hệ thống và gọi từng endpoint |
 
 Tài liệu này trả lời đúng một câu hỏi: **hôm nay chạy được cái gì.** Thiết kế đầy đủ nằm ở [`kien-truc-he-thong.md`](kien-truc-he-thong.md); cách dựng máy nằm ở [`../ONBOARDING.md`](../ONBOARDING.md). Mọi mục ở đây đều đã được gọi thử trên máy local, không có mục nào chỉ dựa vào việc "code có vẻ đúng".
@@ -22,11 +22,11 @@ Ký hiệu: **✅ chạy được** · **🟡 có khung, chưa có nghiệp vụ
 | Hạ tầng Docker (PostgreSQL+pgvector, MongoDB, Redis, Kafka) | ✅ |
 | API Gateway — định tuyến, xác thực JWT, phân quyền, rate-limit | ✅ |
 | identity-service — đăng ký / đăng nhập / refresh / đăng xuất / hồ sơ | ✅ |
-| residence-service — danh bạ cư dân | ✅ CRUD + sự kiện Kafka qua Outbox |
-| residence-service — căn hộ / hộ / phương tiện · access · billing | 🟡 khung + bảng `outbox`, chưa có endpoint |
+| residence-service — cư dân + căn hộ | ✅ CRUD + sự kiện Kafka qua Outbox |
+| residence-service — hộ gia đình / phương tiện · access · billing | 🟡 khung + bảng `outbox`, chưa có endpoint |
 | ai-service (Python) | ❌ chưa có trong repo |
-| Frontend — `/login`, `/accounts`, `/profile`, `/residents` | ✅ chạy hoàn toàn trên dữ liệu thật |
-| Frontend — 5 màn hình nghiệp vụ còn lại | 🟡 giao diện đầy đủ, **dữ liệu vẫn là mock** |
+| Frontend — `/login`, `/accounts`, `/profile`, `/residents`, `/apartments` | ✅ chạy hoàn toàn trên dữ liệu thật |
+| Frontend — 4 màn hình nghiệp vụ còn lại | 🟡 giao diện đầy đủ, **dữ liệu vẫn là mock** |
 | Đăng nhập trên frontend | ✅ login/logout/gia hạn token thật, chặn route theo vai trò |
 
 **Luồng duy nhất chạy thông từ đầu đến cuối:** đăng nhập trên giao diện → nhận JWT → mọi lời gọi API kèm bearer token qua gateway → gateway kiểm tra quyền → tự gia hạn khi token hết hạn → đăng xuất thu hồi token ngay. Luồng này **đã có giao diện**. Mọi nghiệp vụ khác (cư dân, căn hộ, hóa đơn, camera) vẫn chạy trên dữ liệu mock.
@@ -194,7 +194,7 @@ Cổng 8081. Dịch vụ **duy nhất** hiện có nghiệp vụ thật.
 | `DELETE` | `/api/v1/identity/users/{id}` | `ADMIN` | Xóa tài khoản |
 | `GET` | `/api/v1/identity/.well-known/jwks.json` | công khai | Khóa công khai cho gateway và ai-service |
 
-### 4.5 residence-service — danh bạ cư dân ✅
+### 4.5 residence-service — cư dân + căn hộ ✅
 
 | Method | Đường dẫn qua gateway | Quyền | Chức năng |
 |---|---|---|---|
@@ -203,7 +203,16 @@ Cổng 8081. Dịch vụ **duy nhất** hiện có nghiệp vụ thật.
 | `PATCH` | `/api/v1/residence/residents/{id}` | `ADMIN`, `MANAGER` | Sửa một phần. **Không đổi được CCCD** — đổi CCCD nghĩa là một người khác |
 | `DELETE` | `/api/v1/residence/residents/{id}` | `ADMIN`, `MANAGER` | Xóa |
 
-Mỗi thay đổi ghi một sự kiện vào bảng `outbox` **trong cùng transaction** với dữ liệu, rồi `OutboxPublisher` đẩy lên topic `resident.events`. Bốn loại sự kiện: `registered`, `updated`, `deactivated` (chuyển đi), `reactivated` (quay lại), `deleted` (xóa hẳn). Đã kiểm chứng message thật trên Kafka.
+| `GET` | `/api/v1/residence/apartments` | `ADMIN`, `MANAGER`, `RESIDENT` | Danh mục căn hộ, kèm danh sách người đang cư trú |
+| `POST` `PATCH` `DELETE` | `/api/v1/residence/apartments{/id}` | `ADMIN`, `MANAGER` | Thêm / sửa / xóa. **Không đổi được mã căn hộ**; **không xóa được căn đang có người cư trú** |
+
+Mã căn hộ theo định dạng `A1-101`, trùng với `resident.apartment_code`. Danh sách người ở của một căn được **suy ra** từ bảng cư dân (chỉ tính người `ACTIVE`), không lưu lặp — nhờ vậy xóa một cư dân là thẻ căn hộ cập nhật theo, không còn cảnh hiển thị tên người đã chuyển đi. Liệt kê dùng đúng **hai truy vấn**, không N+1.
+
+Phí hằng tháng lưu **đủ số VND**, không lưu "nghìn đồng"; giao diện tự chia khi hiển thị.
+
+> **Hai chỗ chưa chặt:** `apartment.status` là trường nhập tay còn danh sách người ở là suy ra — **không gì buộc chúng đồng bộ**, đặt căn `VACANT` rồi thêm cư dân vào là có dữ liệu tự mâu thuẫn. Và **không có khóa ngoại** từ `resident.apartment_code` tới `apartment.code` (cố ý, để việc nhập liệu không kẹt theo thứ tự), nên gõ nhầm mã căn hộ thì không ai chặn.
+
+Mỗi thay đổi ghi một sự kiện vào bảng `outbox` **trong cùng transaction** với dữ liệu, rồi `OutboxPublisher` đẩy lên topic `resident.events` / `apartment.events`. Bốn loại sự kiện: `registered`, `updated`, `deactivated` (chuyển đi), `reactivated` (quay lại), `deleted` (xóa hẳn). Đã kiểm chứng message thật trên Kafka.
 
 ### 4.2 Vòng đời token
 
@@ -258,7 +267,7 @@ Cái đã sẵn sàng để dùng khi bắt đầu viết nghiệp vụ:
 
 ---
 
-## 6. Frontend — 4 màn hình ✅ thật, 5 màn hình 🟡 mock
+## 6. Frontend — 5 màn hình ✅ thật, 4 màn hình 🟡 mock
 
 React 19 + Vite 8 + TypeScript + react-router 7 + lucide-react. Repo riêng: `smart-apartment-platform/frontend`.
 
@@ -283,7 +292,7 @@ React 19 + Vite 8 + TypeScript + react-router 7 + lucide-react. Repo riêng: `sm
 |---|---|---|---|---|
 | `/accounts` | Quản lý tài khoản ✅ **dữ liệu thật** | `ADMIN` | `/api/v1/identity/users` | ✅ `hasRole(ADMIN)` |
 | `/residents` | Quản lý cư dân ✅ **dữ liệu thật** | `ADMIN`, `MANAGER` | `/api/v1/residence/residents` | ✅ gateway chặn theo đường dẫn, dịch vụ chặn thêm theo vai trò |
-| `/apartments` | Quản lý căn hộ | `ADMIN`, `MANAGER` | `/api/v1/residence/**` | ✅ ghi: `ADMIN`+`MANAGER` · đọc: thêm `RESIDENT` · `SECURITY` bị chặn |
+| `/apartments` | Quản lý căn hộ ✅ **dữ liệu thật** | `ADMIN`, `MANAGER` | `/api/v1/residence/apartments` | ✅ gateway chặn theo đường dẫn và phương thức |
 | `/households` | Quản lý hộ gia đình | `ADMIN`, `MANAGER` | `/api/v1/residence/**` | ✅ ghi: `ADMIN`+`MANAGER` · đọc: thêm `RESIDENT` · `SECURITY` bị chặn |
 | `/vehicles` | Quản lý phương tiện | `ADMIN`, `MANAGER` | `/api/v1/residence/**` | ✅ ghi: `ADMIN`+`MANAGER` · đọc: thêm `RESIDENT` · `SECURITY` bị chặn |
 | `/billing` | Phí & Hóa đơn | `ADMIN`, `MANAGER`, `RESIDENT`¹ | `/api/v1/billing/**` | ✅ đúng 3 vai trò, `SECURITY` bị chặn |
@@ -405,7 +414,7 @@ Refresh token **xoay vòng** nên mọi lần gia hạn dùng chung một promis
 
 | Màn hình | Thiếu gì |
 |---|---|
-| `/apartments` `/households` `/vehicles` | residence-service chưa có ba nghiệp vụ này |
+| `/households` `/vehicles` | residence-service chưa có hai nghiệp vụ này |
 | `/billing` | billing-service rỗng |
 | `/cameras` | access-service rỗng |
 
@@ -424,7 +433,7 @@ Hệ thống chưa có chỗ lưu ảnh đại diện, nên header và `/profile
 | Trung bình | Chưa có TLS. Nginx mới chạy HTTP thuần trên cổng 80 | `infra/nginx/nginx.conf` |
 | Thấp | Mật khẩu `admin` và toàn bộ credential dev nằm trong `.env.example`, `docker-compose*.yml` | dev-only, đã ghi rõ |
 
-**Kiểm thử tự động: 41 test, nhưng phủ không đều.** Backend:
+**Kiểm thử tự động: 52 test, nhưng phủ không đều.** Backend:
 
 | Bộ test | Số | Phủ gì |
 |---|---|---|
@@ -432,6 +441,7 @@ Hệ thống chưa có chỗ lưu ảnh đại diện, nên header và `/profile
 | `AuthServiceUpdateMeTest` | 7 | tự sửa hồ sơ, đổi mật khẩu bắt buộc xác nhận mật khẩu cũ, không tự nâng vai trò |
 | `UserControllerTest` | 7 | ràng buộc dữ liệu vào, mã trạng thái, định dạng lỗi RFC 7807 |
 | `ResidentServiceTest` | 14 | ràng buộc dữ liệu, quyền xem danh bạ, và **từng loại sự kiện outbox** |
+| `ApartmentServiceTest` | 11 | suy ra người ở, không N+1, chặn xóa căn có người cư trú |
 | `ApiGatewayApplicationTests` | 1 | nạp context |
 
 **Phủ không đều — hai lỗ hổng cần biết:**
