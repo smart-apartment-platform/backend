@@ -60,7 +60,11 @@ management:
         include: health,info
   endpoint:
     health:
-      show-details: always
+      # Health di qua gateway la duong dan cong khai — chi tiet lo JDBC URL, ten DB va
+      # trang thai Redis/Mongo/Kafka. Dich vu nghiep vu khong tu xac thuc (tin gateway,
+      # muc 9.1) nen when-authorized o day = luon chi tra status. Muon xem chi tiet thi
+      # chay truc tiep dich vu tu IDE (Cach 1 trong README).
+      show-details: when-authorized
   health:
     # Stack chưa có container SMTP (mục 10.1 không liệt kê), nên health indicator mail
     # luôn DOWN và kéo cả /actuator/health xuống 503 — làm hỏng healthcheck của Docker.

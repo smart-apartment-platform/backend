@@ -86,4 +86,8 @@ management:
         include: health,info
   endpoint:
     health:
-      show-details: always
+      # /actuator/health la duong dan cong khai (smoke test khong can token), ma chi tiet
+      # health lo host Redis / JDBC URL / phien ban DB. when-authorized: khach vang lai chi
+      # thay {"status":"UP"}, con chi tiet danh cho ADMIN da dang nhap.
+      show-details: when-authorized
+      roles: ADMIN

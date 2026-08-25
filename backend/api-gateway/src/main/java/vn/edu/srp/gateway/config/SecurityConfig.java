@@ -8,6 +8,8 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
 import org.springframework.security.oauth2.server.resource.authentication.ReactiveJwtAuthenticationConverterAdapter;
+import org.springframework.security.oauth2.server.resource.web.server.authentication.ServerBearerTokenAuthenticationConverter;
+import org.springframework.security.web.server.authentication.ServerAuthenticationConverter;
 
 import reactor.core.publisher.Mono;
 import org.springframework.security.config.annotation.web.reactive.EnableWebFluxSecurity;
@@ -36,11 +38,16 @@ public class SecurityConfig {
             "/api/v1/identity/auth/refresh",
             "/api/v1/identity/.well-known/**",
             // Trang tai lieu API: tien thu luc phat trien, KHONG duoc mo o moi truong that.
-            // TODO truoc khi trien khai: bo hai dong duoi hoac chan bang RBAC.
+            // TODO truoc khi trien khai: bo ba dong duoi hoac chan bang RBAC.
+            // swagger-ui.html la duong dan springdoc.swagger-ui.path cau hinh — no KHONG
+            // nam trong /swagger-ui/** nen phai liet ke rieng, thieu no thi trang docs 403.
+            "/api/v1/identity/swagger-ui.html",
             "/api/v1/identity/swagger-ui/**",
             "/api/v1/identity/v3/api-docs/**",
-            "/api/v1/*/actuator/**",
-            "/actuator/**"
+            // CHI /health duoc mo (README + ONBOARDING dung lam smoke test, khong can token).
+            // Cac endpoint actuator con lai doi ADMIN — xem luat trong authorizeExchange.
+            "/api/v1/*/actuator/health",
+            "/actuator/health"
     };
 
     @Bean
@@ -54,6 +61,12 @@ public class SecurityConfig {
                 .securityContextRepository(NoOpServerSecurityContextRepository.getInstance())
                 .authorizeExchange(ex -> ex
                         .pathMatchers(PUBLIC_PATHS).permitAll()
+
+                        // Actuator ngoai /health (env, configprops, beans...) lo cau hinh he
+                        // thong nen chi ADMIN. Dong nay phai dung TRUOC cac luat
+                        // /api/v1/<dich vu>/** ben duoi, neu khong RESIDENT se doc duoc
+                        // /api/v1/billing/actuator/** theo luat cua billing.
+                        .pathMatchers("/actuator/**", "/api/v1/*/actuator/**").hasRole("ADMIN")
 
                         // --- Phan quyen theo vai tro (muc 9.2) -------------------------------
                         // Ai dang nhap cung xem duoc ho so cua chinh minh va tu dang xuat.
@@ -82,7 +95,9 @@ public class SecurityConfig {
                         .anyExchange().authenticated())
                 // Khoa cong khai lay qua JWKS, cau hinh o application.yml (nap luoi khi co request dau tien
                 // -> Gateway van khoi dong duoc khi identity-service chua len).
-                .oauth2ResourceServer(oauth2 -> oauth2.jwt(jwt -> jwt.jwtAuthenticationConverter(rolesConverter())))
+                .oauth2ResourceServer(oauth2 -> oauth2
+                        .bearerTokenConverter(bearerTokenConverter())
+                        .jwt(jwt -> jwt.jwtAuthenticationConverter(rolesConverter())))
                 // Mac dinh Spring Security tra 401 voi body RONG. Doi sang RFC 7807 cho dong
                 // dang voi loi cua cac dich vu phia sau — client chi xu ly mot dinh dang loi.
                 .exceptionHandling(e -> e
@@ -93,6 +108,26 @@ public class SecurityConfig {
                                 exchange.getResponse(), HttpStatus.FORBIDDEN,
                                 "khong du quyen truy cap tai nguyen nay")))
                 .build();
+    }
+
+    /**
+     * WebSocket cua trinh duyet KHONG dat duoc header Authorization — API {@code WebSocket}
+     * chi cho phep dat URL va subprotocol. Vi the {@code /ws/**} nhan token qua query
+     * {@code ?access_token=...}; moi duong dan khac van BAT BUOC dung header nhu cu.
+     *
+     * <p>Danh doi: token nam trong URL nen se roi vao access log cua nginx va gateway
+     * (RFC 6750 muc 2.3 khuyen khong dung). Chi mo cho dung {@code /ws/**} de thu hep
+     * pham vi; truoc khi trien khai that can che tham so nay trong log.
+     */
+    private static ServerAuthenticationConverter bearerTokenConverter() {
+        ServerBearerTokenAuthenticationConverter fromHeader = new ServerBearerTokenAuthenticationConverter();
+
+        ServerBearerTokenAuthenticationConverter fromQuery = new ServerBearerTokenAuthenticationConverter();
+        fromQuery.setAllowUriQueryParameter(true);
+
+        return exchange -> exchange.getRequest().getPath().value().startsWith("/ws/")
+                ? fromQuery.convert(exchange)
+                : fromHeader.convert(exchange);
     }
 
     /**
