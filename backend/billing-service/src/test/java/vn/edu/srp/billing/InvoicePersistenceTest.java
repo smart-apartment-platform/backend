@@ -23,12 +23,20 @@ class InvoicePersistenceTest {
 
     @DynamicPropertySource
     static void datasourceProps(DynamicPropertyRegistry registry) {
-        registry.add("spring.datasource.url",
-                () -> "jdbc:postgresql://localhost:55432/srp?currentSchema=billing");
-        registry.add("spring.datasource.username", () -> "billing_user");
-        registry.add("spring.datasource.password", () -> "billing_dev");
+        // Doc tu env de chay duoc ca tren DB dev (mac dinh) lan DB trong cua CI.
+        String url = System.getenv().getOrDefault("TEST_DB_URL", "jdbc:postgresql://localhost:55432/srp");
+        String user = System.getenv().getOrDefault("TEST_DB_USER", "billing_user");
+        String pass = System.getenv().getOrDefault("TEST_DB_PASSWORD", "billing_dev");
+        registry.add("spring.datasource.url", () -> url);
+        registry.add("spring.datasource.username", () -> user);
+        registry.add("spring.datasource.password", () -> pass);
+        // Bat Flyway TU TAO schema billing + bang: tren DB dev cac migration da chay nen la
+        // no-op; tren DB trong cua CI, Flyway dung bang truoc khi validate/chay test.
+        registry.add("spring.flyway.enabled", () -> "true");
+        registry.add("spring.flyway.schemas", () -> "billing");
+        registry.add("spring.flyway.default-schema", () -> "billing");
+        registry.add("spring.flyway.create-schemas", () -> "true");
         registry.add("spring.jpa.hibernate.ddl-auto", () -> "validate");
-        registry.add("spring.flyway.enabled", () -> "false");
         registry.add("spring.jpa.properties.hibernate.default_schema", () -> "billing");
     }
 

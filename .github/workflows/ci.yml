@@ -36,10 +36,34 @@ jobs:
   # Giai doan nay giu don gian: mot job cho ca monorepo Java. Cac output
   # identity/residence/access/billing/common o tren da san sang de tach thanh
   # job rieng khi thoi gian build tro nen dang ke.
+  #
+  # billing-service co mot test JPA chay tren Postgres THAT (InvoicePersistenceTest);
+  # service `postgres` duoi day cung cap DB do. Test tu bat Flyway (create-schemas)
+  # nen tu dung schema `billing` + bang truoc khi chay — khong can nap init.sql.
+  # Cac module con lai chi co unit/@WebMvcTest nen khong dung toi DB nay.
   build-backend:
     needs: changes
     if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: srp
+          POSTGRES_PASSWORD: srp
+          POSTGRES_DB: srp
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U srp -d srp"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # InvoicePersistenceTest doc cac bien nay (mac dinh la DB dev 55432 khi chay o may local).
+      TEST_DB_URL: jdbc:postgresql://localhost:5432/srp
+      TEST_DB_USER: srp
+      TEST_DB_PASSWORD: srp
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
