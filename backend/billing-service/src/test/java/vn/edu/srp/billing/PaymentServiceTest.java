@@ -1,6 +1,7 @@
 package vn.edu.srp.billing;
 
 import org.junit.jupiter.api.*;
+import org.springframework.http.HttpStatus;
 import vn.edu.srp.billing.dto.RecordPaymentRequest;
 import vn.edu.srp.common.outbox.OutboxRecorder;
 
@@ -43,6 +44,20 @@ class PaymentServiceTest {
         assertThat(r.status()).isEqualTo("SUCCEEDED");
         assertThat(inv.getStatus()).isEqualTo("PAID");
         verify(outbox).record(any(BillingEvent.class));
+    }
+
+    @Test @DisplayName("recordManual: hoa don da CANCELLED -> 409, khong luu payment, khong phat outbox")
+    void recordManual_hoa_don_CANCELLED_thi_409() {
+        Invoice inv = new Invoice("INV-2026-0001", "A1-101", "2026-09", "CANCELLED",
+                LocalDate.now(), LocalDate.now().plusDays(15), 920_000, null);
+        when(invoices.findById(inv.getId())).thenReturn(Optional.of(inv));
+
+        assertThatThrownBy(() -> service.recordManual(inv.getId(), new RecordPaymentRequest(920_000)))
+                .isInstanceOf(ApiException.class)
+                .satisfies(e -> assertThat(((ApiException) e).getStatus()).isEqualTo(HttpStatus.CONFLICT));
+
+        verify(payments, never()).save(any());
+        verifyNoInteractions(outbox);
     }
 
     @Test @DisplayName("confirm thanh cong: payment SUCCEEDED, hoa don PAID, idempotent")

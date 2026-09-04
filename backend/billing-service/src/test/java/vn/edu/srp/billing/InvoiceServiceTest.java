@@ -68,6 +68,30 @@ class InvoiceServiceTest {
                 .satisfies(e -> assertThat(((ApiException) e).getStatus()).isEqualTo(HttpStatus.FORBIDDEN));
     }
 
+    @Test @DisplayName("get: RESIDENT khong duoc xem -> 403")
+    void get_chan_resident() {
+        UUID id = UUID.randomUUID();
+        assertThatThrownBy(() -> service.get("RESIDENT", id))
+                .isInstanceOf(ApiException.class)
+                .satisfies(e -> assertThat(((ApiException) e).getStatus()).isEqualTo(HttpStatus.FORBIDDEN));
+        verifyNoInteractions(invoices);
+    }
+
+    @Test @DisplayName("update: huy hoa don da PAID -> 409")
+    void update_huy_hoa_don_PAID_thi_409() {
+        UUID id = UUID.randomUUID();
+        Invoice inv = new Invoice("INV-2026-0001", "A1-101", "2026-09", "PAID",
+                LocalDate.now(), LocalDate.now().plusDays(15), 920_000, null);
+        when(invoices.findById(id)).thenReturn(Optional.of(inv));
+
+        UpdateInvoiceRequest req = new UpdateInvoiceRequest(null, null, null, "CANCELLED");
+
+        assertThatThrownBy(() -> service.update(id, req))
+                .isInstanceOf(ApiException.class)
+                .satisfies(e -> assertThat(((ApiException) e).getStatus()).isEqualTo(HttpStatus.CONFLICT));
+        assertThat(inv.getStatus()).isEqualTo("PAID");
+    }
+
     @Test @DisplayName("generate: moi can OCCUPIED mot hoa don, bo qua can da co ky do")
     void generate_idempotent() {
         when(apartments.findByStatus("OCCUPIED")).thenReturn(java.util.List.of(

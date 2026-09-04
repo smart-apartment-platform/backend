@@ -43,11 +43,11 @@ public class ApiExceptionHandler {
         return pd;
     }
 
-    // Hai request dong thoi cung tao mot CCCD thi kiem tra truoc trong service khong chan
-    // duoc; rang buoc UNIQUE cua database moi la chot chan.
+    // Hai request dong thoi cung ghi trung du lieu (vd. ma hoa don) thi kiem tra truoc trong
+    // service khong chan duoc; rang buoc UNIQUE cua database moi la chot chan.
     @ExceptionHandler(DataIntegrityViolationException.class)
     ProblemDetail handle(DataIntegrityViolationException e) {
-        return problem(HttpStatus.CONFLICT, "du lieu vi pham rang buoc (CCCD da ton tai?)");
+        return problem(HttpStatus.CONFLICT, "du lieu vi pham rang buoc toan ven");
     }
 
     private static ProblemDetail problem(HttpStatusCode status, String detail) {

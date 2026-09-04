@@ -30,6 +30,9 @@ public class PaymentService {
     public PaymentResponse recordManual(UUID invoiceId, RecordPaymentRequest req) {
         Invoice inv = invoices.findById(invoiceId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "khong tim thay hoa don"));
+        if ("PAID".equals(inv.getStatus()) || "CANCELLED".equals(inv.getStatus())) {
+            throw new ApiException(HttpStatus.CONFLICT, "hoa don khong o trang thai thu duoc");
+        }
         Payment p = new Payment(inv.getId(), req.amount(), "MANUAL", "SUCCEEDED", null);
         p.setPaidAt(Instant.now());
         p = payments.save(p);
@@ -84,13 +87,13 @@ public class PaymentService {
     void settle(Payment p, PaymentGateway.MoMoResult r) {
         if (!"PENDING".equals(p.getStatus())) return;               // da chot -> no-op
         if (!r.verified()) throw new ApiException(HttpStatus.BAD_REQUEST, "chu ky MoMo khong hop le");
+        p.setRawResponse(r.rawResponse());
         if (r.amount() != p.getAmount()) {
             // KHONG throw: throw se rollback ca transaction va mat luon update FAILED nay.
             // Ghi nhan FAILED de doi soat, KHONG chot hoa don.
             p.setStatus("FAILED");
             return;
         }
-        p.setRawResponse(r.rawResponse());
         if (r.resultCode() == 0) {
             p.setStatus("SUCCEEDED");
             p.setProviderTxnId(r.transId());

@@ -23,7 +23,9 @@ public class InvoiceController {
     }
 
     @GetMapping("/{id}")
-    InvoiceResponse get(@PathVariable UUID id) { return service.get(id); }
+    InvoiceResponse get(@RequestHeader("X-Roles") String roles, @PathVariable UUID id) {
+        return service.get(roles, id);
+    }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)

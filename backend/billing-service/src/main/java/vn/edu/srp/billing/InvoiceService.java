@@ -38,7 +38,10 @@ public class InvoiceService {
     }
 
     @Transactional(readOnly = true)
-    public InvoiceResponse get(UUID id) {
+    public InvoiceResponse get(String roles, UUID id) {
+        if (docVaiTro(roles).stream().noneMatch(DUOC_XEM::contains)) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "khong du quyen xem hoa don");
+        }
         return toResponse(timHoacBaoLoi(id));
     }
 
@@ -65,6 +68,9 @@ public class InvoiceService {
         if (req.status() != null) {
             if (!"CANCELLED".equals(req.status())) {
                 throw new ApiException(HttpStatus.BAD_REQUEST, "chi cho phep chuyen trang thai CANCELLED");
+            }
+            if ("PAID".equals(inv.getStatus()) || "CANCELLED".equals(inv.getStatus())) {
+                throw new ApiException(HttpStatus.CONFLICT, "khong huy duoc hoa don da PAID/CANCELLED");
             }
             inv.setStatus("CANCELLED");
         }
