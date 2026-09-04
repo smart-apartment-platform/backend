@@ -107,10 +107,13 @@ Ma trận đã kiểm chứng bằng 4 tài khoản thật × 4 phương thức 
 
 | | `ADMIN` | `MANAGER` | `SECURITY` | `RESIDENT` |
 |---|---|---|---|---|
-| `GET` residents / apartments / households / vehicles | qua | qua | **403** | qua |
-| `POST` · `PUT` · `DELETE` | qua | qua | **403** | **403** |
+| `GET` residents | qua | qua | **403** | **403** |
+| `GET` apartments | qua | qua | **403** | qua |
+| `POST` · `PATCH` · `DELETE` residents / apartments | qua | qua | **403** | **403** |
 
-**Chưa có: lọc theo phạm vi bản ghi.** Gateway chỉ chặn theo đường dẫn và phương thức, không biết bản ghi thuộc về ai. Việc "cư dân chỉ thấy dữ liệu của chính mình" phải làm bên trong từng dịch vụ và **hiện chưa dịch vụ nào làm** — nghĩa là `RESIDENT` hiện `GET` được dữ liệu của **mọi** cư dân.
+> Đo lại ngày 2026-09-03 (xem [`chuc-nang-theo-vai-tro.md`](chuc-nang-theo-vai-tro.md)): `RESIDENT` **bị chặn** ở `GET residents` — `ResidentService` chỉ cho `ADMIN`/`MANAGER` xem danh bạ vì bảng cư dân chứa CCCD, số điện thoại, ngày sinh. Nhưng `GET apartments` thì `RESIDENT` vẫn qua và đọc được **toàn bộ** danh mục căn hộ kèm tên người đang ở từng căn. `households`/`vehicles` chưa có backend nên không tính.
+
+**Chưa có: lọc theo phạm vi bản ghi.** Gateway chỉ chặn theo đường dẫn và phương thức, không biết bản ghi thuộc về ai. Việc "cư dân chỉ thấy dữ liệu của chính mình" phải làm bên trong từng dịch vụ — danh bạ cư dân đã chặn cứng cả vai trò, nhưng danh mục căn hộ thì chưa lọc theo căn hộ của người đăng nhập.
 
 > **TODO khi làm residence-service:** cư dân cần GHI ở hai chỗ — tự đăng ký phương tiện của mình và đăng ký khách đến thăm. Lúc đó tách riêng `/residence/vehicles` và `/residence/visitors` cho `RESIDENT` ghi được.
 

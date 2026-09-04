@@ -43,3 +43,6 @@ venv/
 *.onnx
 *.pt
 *.pth
+
+# Superpowers scratch (ledger thuc thi)
+.superpowers/
