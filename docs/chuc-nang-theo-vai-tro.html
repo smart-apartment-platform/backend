@@ -1,0 +1,386 @@
+<title>Chức năng theo vai trò</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700;800&family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap">
+<style>
+:root{
+  --bg:#f4f4f8; --surface:#ffffff; --surface-2:#fafafb; --surface-3:#f0f0f5;
+  --border:#e4e4ec; --border-strong:#d3d3de;
+  --ink:#1a1a24; --ink-2:#54546a; --ink-3:#8686a0;
+  --accent:#5654d4; --accent-2:#7b79e8; --accent-soft:rgba(86,84,212,.09);
+  --ok:#12813d; --ok-bg:rgba(18,129,61,.11); --ok-line:rgba(18,129,61,.28);
+  --warn:#a85908; --warn-bg:rgba(168,89,8,.12); --warn-line:rgba(168,89,8,.28);
+  --gone:#5c667a; --gone-bg:rgba(92,102,122,.11); --gone-line:rgba(92,102,122,.24);
+  --deny:#c22a2a; --deny-bg:rgba(194,42,42,.1);
+  --shadow:0 1px 2px rgba(20,20,40,.05),0 8px 24px -12px rgba(20,20,40,.14);
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#111119; --surface:#1a1a24; --surface-2:#1f1f2b; --surface-3:#25252f;
+    --border:#2c2c3a; --border-strong:#3a3a4c;
+    --ink:#ececf1; --ink-2:#a4a4b8; --ink-3:#6f6f88;
+    --accent:#9694f4; --accent-2:#b6b4fb; --accent-soft:rgba(150,148,244,.12);
+    --ok:#48d07f; --ok-bg:rgba(72,208,127,.13); --ok-line:rgba(72,208,127,.3);
+    --warn:#f0a542; --warn-bg:rgba(240,165,66,.14); --warn-line:rgba(240,165,66,.3);
+    --gone:#9aa3b6; --gone-bg:rgba(154,163,182,.13); --gone-line:rgba(154,163,182,.26);
+    --deny:#f0736f; --deny-bg:rgba(240,115,111,.14);
+    --shadow:0 1px 2px rgba(0,0,0,.3),0 10px 30px -14px rgba(0,0,0,.6);
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#111119; --surface:#1a1a24; --surface-2:#1f1f2b; --surface-3:#25252f;
+  --border:#2c2c3a; --border-strong:#3a3a4c;
+  --ink:#ececf1; --ink-2:#a4a4b8; --ink-3:#6f6f88;
+  --accent:#9694f4; --accent-2:#b6b4fb; --accent-soft:rgba(150,148,244,.12);
+  --ok:#48d07f; --ok-bg:rgba(72,208,127,.13); --ok-line:rgba(72,208,127,.3);
+  --warn:#f0a542; --warn-bg:rgba(240,165,66,.14); --warn-line:rgba(240,165,66,.3);
+  --gone:#9aa3b6; --gone-bg:rgba(154,163,182,.13); --gone-line:rgba(154,163,182,.26);
+  --deny:#f0736f; --deny-bg:rgba(240,115,111,.14);
+  --shadow:0 1px 2px rgba(0,0,0,.3),0 10px 30px -14px rgba(0,0,0,.6);
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{
+  margin:0;background:var(--bg);color:var(--ink);
+  font-family:"Be Vietnam Pro",system-ui,-apple-system,"Segoe UI",sans-serif;
+  font-size:16px;line-height:1.6;
+  -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;
+}
+.wrap{max-width:1080px;margin:0 auto;padding:clamp(1.25rem,4vw,3.5rem) clamp(1rem,4vw,2rem) 5rem}
+h1,h2,h3{font-family:"Bricolage Grotesque",system-ui,sans-serif;font-weight:700;line-height:1.12;text-wrap:balance;margin:0}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline}
+code,.mono{font-family:"JetBrains Mono",ui-monospace,monospace;font-variant-numeric:tabular-nums}
+:focus-visible{outline:2.5px solid var(--accent);outline-offset:3px;border-radius:4px}
+
+/* header */
+.eyebrow{font-family:"JetBrains Mono",monospace;font-size:.72rem;font-weight:500;letter-spacing:.16em;text-transform:uppercase;color:var(--accent);display:flex;align-items:center;gap:.6rem}
+.eyebrow::before{content:"";width:26px;height:2px;background:var(--accent);border-radius:2px}
+header h1{font-size:clamp(2.1rem,6vw,3.5rem);font-weight:800;letter-spacing:-.02em;margin:.7rem 0 0}
+.lede{color:var(--ink-2);font-size:clamp(1rem,2.4vw,1.15rem);max-width:60ch;margin:1rem 0 0}
+.meta{display:flex;flex-wrap:wrap;gap:.5rem .5rem;margin-top:1.6rem}
+.meta .m{font-family:"JetBrains Mono",monospace;font-size:.74rem;color:var(--ink-2);background:var(--surface);border:1px solid var(--border);border-radius:999px;padding:.32rem .7rem}
+.meta .m b{color:var(--ink);font-weight:700}
+.toggle{position:fixed;top:1rem;right:1rem;z-index:10;width:38px;height:38px;border-radius:10px;border:1px solid var(--border);background:var(--surface);color:var(--ink-2);cursor:pointer;display:grid;place-items:center;box-shadow:var(--shadow)}
+.toggle:hover{color:var(--accent);border-color:var(--accent)}
+
+/* legend */
+.legend{display:flex;flex-wrap:wrap;gap:.5rem .75rem;margin:2.2rem 0 0;padding:1rem 1.15rem;background:var(--surface);border:1px solid var(--border);border-radius:14px}
+.legend .li{display:flex;align-items:center;gap:.55rem;font-size:.86rem;color:var(--ink-2)}
+.dot{width:11px;height:11px;border-radius:50%;flex:none}
+.dot.ok{background:var(--ok)} .dot.warn{background:var(--warn)} .dot.gone{background:transparent;border:2px solid var(--gone)}
+.legend .li b{color:var(--ink);font-weight:600}
+
+/* section */
+section{margin-top:3.2rem}
+.sec-head{display:flex;align-items:baseline;gap:.8rem;margin-bottom:1.25rem}
+.sec-num{font-family:"JetBrains Mono",monospace;font-size:.8rem;color:var(--ink-3);font-weight:700}
+section h2{font-size:clamp(1.35rem,3.4vw,1.8rem);letter-spacing:-.01em}
+.sec-sub{color:var(--ink-2);margin:.4rem 0 0;max-width:66ch}
+
+/* summary table */
+.tablewrap{overflow-x:auto;border:1px solid var(--border);border-radius:14px;background:var(--surface);box-shadow:var(--shadow)}
+table{border-collapse:collapse;width:100%;font-size:.92rem}
+th,td{text-align:left;padding:.8rem 1rem;border-bottom:1px solid var(--border);vertical-align:top}
+thead th{background:var(--surface-3);font-size:.72rem;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-2);font-weight:700;white-space:nowrap}
+tbody tr:last-child td{border-bottom:none}
+tbody tr:hover{background:var(--surface-2)}
+.role-cell{font-family:"JetBrains Mono",monospace;font-weight:700;white-space:nowrap}
+td small{color:var(--ink-3)}
+
+/* role cards */
+.roles{display:grid;gap:1.15rem}
+.role{background:var(--surface);border:1px solid var(--border);border-radius:16px;box-shadow:var(--shadow);overflow:hidden}
+.role-top{display:flex;flex-wrap:wrap;align-items:center;gap:.7rem 1rem;padding:1.1rem 1.35rem;border-bottom:1px solid var(--border);background:linear-gradient(180deg,var(--surface-2),var(--surface))}
+.chip-role{font-family:"JetBrains Mono",monospace;font-weight:700;font-size:.82rem;letter-spacing:.04em;padding:.3rem .7rem;border-radius:8px;background:var(--accent-soft);color:var(--accent);border:1px solid color-mix(in srgb,var(--accent) 30%,transparent)}
+.role-scope{color:var(--ink-2);font-size:.9rem;flex:1;min-width:12ch}
+.role-landing{font-family:"JetBrains Mono",monospace;font-size:.76rem;color:var(--ink-3);white-space:nowrap}
+.role-body{display:grid;grid-template-columns:repeat(3,1fr);gap:0}
+.col{padding:1.1rem 1.35rem;border-right:1px solid var(--border)}
+.col:last-child{border-right:none}
+.col h4{margin:0 0 .7rem;font-size:.74rem;text-transform:uppercase;letter-spacing:.06em;font-family:"Be Vietnam Pro";font-weight:700;display:flex;align-items:center;gap:.5rem}
+.col.c-ok h4{color:var(--ok)} .col.c-warn h4{color:var(--warn)} .col.c-gone h4{color:var(--gone)}
+.col ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:.5rem}
+.col li{font-size:.88rem;line-height:1.4;padding-left:1.1rem;position:relative;color:var(--ink)}
+.col li::before{content:"";position:absolute;left:0;top:.5em;width:7px;height:7px;border-radius:50%}
+.c-ok li::before{background:var(--ok)} .c-warn li::before{background:var(--warn)} .c-gone li::before{background:transparent;border:1.5px solid var(--gone);top:.42em}
+.col li .mono{font-size:.82rem;color:var(--ink-2)}
+.note{margin:0;padding:.85rem 1.35rem;background:var(--surface-3);font-size:.86rem;color:var(--ink-2);border-top:1px solid var(--border)}
+.note b{color:var(--ink)}
+.note.flag{background:var(--warn-bg);color:var(--ink);border-top:1px solid var(--warn-line)}
+.note.flag::before{content:"⚠ ";color:var(--warn);font-weight:700}
+
+/* http codes */
+.code{font-family:"JetBrains Mono",monospace;font-weight:700;font-size:.82rem;padding:.12rem .45rem;border-radius:6px;display:inline-block;min-width:2.6em;text-align:center}
+.code.ok{background:var(--ok-bg);color:var(--ok)}
+.code.pass{background:var(--gone-bg);color:var(--gone)}
+.code.deny{background:var(--deny-bg);color:var(--deny)}
+.matrix td:not(:first-child){text-align:center}
+.matrix td:first-child{font-family:"JetBrains Mono",monospace;font-size:.82rem;white-space:nowrap}
+.matrix .meth{color:var(--accent);font-weight:700}
+.tlegend{display:flex;flex-wrap:wrap;gap:.5rem 1.1rem;margin-top:.9rem;font-size:.82rem;color:var(--ink-2)}
+.tlegend span{display:flex;align-items:center;gap:.45rem}
+
+/* callout */
+.callout{background:var(--surface);border:1px solid var(--border);border-left:3px solid var(--accent);border-radius:12px;padding:1.1rem 1.35rem;margin-top:1.15rem;box-shadow:var(--shadow)}
+.callout h3{font-size:1.05rem;margin-bottom:.4rem}
+.callout p{margin:.35rem 0 0;color:var(--ink-2);font-size:.92rem}
+.callout.warn{border-left-color:var(--warn)}
+.callout.warn h3{color:var(--warn)}
+
+/* pre / cmd */
+pre{margin:1rem 0 0;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:1.1rem 1.25rem;overflow-x:auto;font-family:"JetBrains Mono",monospace;font-size:.82rem;line-height:1.65;color:var(--ink);box-shadow:var(--shadow)}
+pre .c{color:var(--ink-3)}
+pre .g{color:var(--ok);font-weight:700}
+pre .r{color:var(--deny);font-weight:700}
+
+footer{margin-top:4rem;padding-top:1.5rem;border-top:1px solid var(--border);color:var(--ink-3);font-size:.82rem;display:flex;flex-wrap:wrap;gap:.4rem .8rem;justify-content:space-between}
+
+@media (max-width:720px){
+  .role-body{grid-template-columns:1fr}
+  .col{border-right:none;border-bottom:1px solid var(--border)}
+  .col:last-child{border-bottom:none}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+
+<button class="toggle" id="tg" aria-label="Đổi giao diện sáng/tối" title="Sáng / tối">◐</button>
+
+<div class="wrap">
+<header>
+  <div class="eyebrow">Báo cáo hiện trạng · đo bằng 4 tài khoản thật</div>
+  <h1>Chức năng theo vai trò</h1>
+  <p class="lede">Một người thuộc vai trò X đăng nhập vào lúc này thì <b>làm được gì</b>, và còn <b>thiếu gì</b>. Mọi con số HTTP dưới đây là kết quả gọi thật qua gateway, không suy từ mã nguồn.</p>
+  <div class="meta">
+    <span class="m">Cập nhật <b>2026-09-03</b></span>
+    <span class="m">backend <b>0036a70</b></span>
+    <span class="m">frontend <b>dcbb337</b></span>
+    <span class="m">4 vai trò × 4 phương thức</span>
+  </div>
+</header>
+
+<div class="legend" role="list">
+  <span class="li" role="listitem"><span class="dot ok"></span><b>Chạy thật</b> — backend có endpoint + giao diện gọi đúng</span>
+  <span class="li" role="listitem"><span class="dot warn"></span><b>Chỉ có giao diện</b> — dữ liệu giả trong <code>src/mocks/api.ts</code></span>
+  <span class="li" role="listitem"><span class="dot gone"></span><b>Chưa có gì</b> — không endpoint, không màn hình</span>
+</div>
+
+<!-- 1. Tóm tắt -->
+<section id="tomtat">
+  <div class="sec-head"><span class="sec-num">01</span><h2>Tóm tắt</h2></div>
+  <p class="sec-sub"><code>ADMIN</code> và <code>MANAGER</code> đã có nghiệp vụ thật để làm; <code>RESIDENT</code> và <code>SECURITY</code> đăng nhập vào chỉ xem được hồ sơ của chính mình — mọi màn hình khác của họ là dữ liệu giả.</p>
+  <div class="tablewrap" style="margin-top:1.25rem">
+    <table>
+      <thead><tr><th>Vai trò</th><th>Chạy thật</th><th>Chỉ có giao diện</th><th>Chưa có gì</th></tr></thead>
+      <tbody>
+        <tr><td class="role-cell">ADMIN</td><td>Đăng nhập · Hồ sơ · <b>Tài khoản</b> · <b>Cư dân</b> · <b>Căn hộ</b></td><td>Hộ gia đình · Phương tiện · Hóa đơn · Camera</td><td>Khách thăm · Ra vào · Cảnh báo · AI Agent · Dashboard</td></tr>
+        <tr><td class="role-cell">MANAGER</td><td>Đăng nhập · Hồ sơ · <b>Cư dân</b> · <b>Căn hộ</b></td><td>Hộ gia đình · Phương tiện · Hóa đơn · Camera</td><td>Khách thăm · Ra vào · Cảnh báo · AI Agent · Dashboard</td></tr>
+        <tr><td class="role-cell">RESIDENT</td><td>Đăng nhập · Hồ sơ</td><td>Hóa đơn</td><td>Mọi thứ còn lại</td></tr>
+        <tr><td class="role-cell">SECURITY</td><td>Đăng nhập · Hồ sơ</td><td>Camera</td><td>Mọi thứ còn lại</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- 2. Nền tảng chung -->
+<section id="chung">
+  <div class="sec-head"><span class="sec-num">02</span><h2>Nền tảng dùng chung cho cả 4 vai trò</h2></div>
+  <p class="sec-sub">Phần duy nhất mọi vai trò đều dùng được thật — xác thực, phiên và hồ sơ cá nhân.</p>
+  <div class="tablewrap" style="margin-top:1.25rem">
+    <table>
+      <thead><tr><th>Chức năng</th><th>Endpoint</th><th>Kết quả đo</th></tr></thead>
+      <tbody>
+        <tr><td>Đăng nhập</td><td class="mono">POST /identity/auth/login</td><td><span class="code ok">200</span> + accessToken / refreshToken</td></tr>
+        <tr><td>Xem phiên hiện tại</td><td class="mono">GET /identity/auth/me</td><td><span class="code ok">200</span> với cả 4 vai trò</td></tr>
+        <tr><td>Làm mới token</td><td class="mono">POST /identity/auth/refresh</td><td><span class="code ok">200</span>, token cũ bị xoay vòng</td></tr>
+        <tr><td>Đăng xuất</td><td class="mono">POST /identity/auth/logout</td><td><span class="code ok">204</span> → access &amp; refresh đều <span class="code deny">401</span></td></tr>
+        <tr><td>Hồ sơ cá nhân</td><td class="mono">GET · PATCH /identity/auth/me</td><td><span class="code ok">200</span>; màn hình <code>/profile</code> mở được</td></tr>
+        <tr><td>Tự đăng ký</td><td class="mono">POST /identity/auth/register</td><td><span class="code ok">201</span>, luôn ra vai trò RESIDENT</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="callout warn">
+    <h3>Hai điểm cần biết</h3>
+    <p><b>Đăng xuất thu hồi token ngay lập tức</b> — không chỉ xóa ở trình duyệt; đã kiểm chứng access token bị chặn ngay sau khi gọi.</p>
+    <p><b><code>register</code> có ở backend nhưng giao diện cố tình không mở.</b> Màn hình đăng nhập ghi "hệ thống không mở đăng ký tự do", nhưng endpoint vẫn công khai ở gateway — ai biết đường dẫn vẫn tự tạo được tài khoản RESIDENT.</p>
+  </div>
+</section>
+
+<!-- 3. Chi tiết vai trò -->
+<section id="vaitro">
+  <div class="sec-head"><span class="sec-num">03</span><h2>Chi tiết từng vai trò</h2></div>
+  <div class="roles">
+
+    <article class="role">
+      <div class="role-top"><span class="chip-role">ADMIN</span><span class="role-scope">Toàn quyền theo thiết kế</span><span class="role-landing">vào thẳng /accounts · 7 mục menu</span></div>
+      <div class="role-body">
+        <div class="col c-ok"><h4><span class="dot ok"></span>Chạy thật</h4><ul>
+          <li>Quản lý tài khoản <span class="mono">users · GET 200 · POST 201</span></li>
+          <li>Danh bạ cư dân <span class="mono">residents · CRUD</span></li>
+          <li>Danh mục căn hộ <span class="mono">apartments · CRUD</span></li>
+        </ul></div>
+        <div class="col c-warn"><h4><span class="dot warn"></span>Chỉ giao diện</h4><ul>
+          <li>Hộ gia đình</li><li>Phương tiện</li><li>Hóa đơn</li><li>Camera</li>
+        </ul></div>
+        <div class="col c-gone"><h4><span class="dot gone"></span>Chưa có</h4><ul>
+          <li>Khách thăm</li><li>Kiểm soát ra vào</li><li>Nhận diện mặt / biển số</li><li>Cảnh báo an ninh</li><li>AI Agent · Dashboard</li>
+        </ul></div>
+      </div>
+    </article>
+
+    <article class="role">
+      <div class="role-top"><span class="chip-role">MANAGER</span><span class="role-scope">Cư dân, căn hộ, hóa đơn, doanh thu, cảnh báo, dashboard</span><span class="role-landing">vào thẳng /residents · 6 mục menu</span></div>
+      <div class="role-body">
+        <div class="col c-ok"><h4><span class="dot ok"></span>Chạy thật</h4><ul>
+          <li>Danh bạ cư dân <span class="mono">residents · CRUD</span></li>
+          <li>Danh mục căn hộ <span class="mono">apartments · CRUD</span></li>
+          <li>Giống ADMIN, <b>trừ</b> quản lý tài khoản <span class="mono">users → 403</span></li>
+        </ul></div>
+        <div class="col c-warn"><h4><span class="dot warn"></span>Chỉ giao diện</h4><ul>
+          <li>Hộ gia đình</li><li>Phương tiện</li><li>Hóa đơn</li><li>Camera</li>
+        </ul></div>
+        <div class="col c-gone"><h4><span class="dot gone"></span>Chưa có</h4><ul>
+          <li>Hóa đơn &amp; doanh thu <small>(trong quyền nhưng thiếu backend)</small></li><li>Cảnh báo · Dashboard</li><li>Khách thăm · Ra vào</li>
+        </ul></div>
+      </div>
+      <p class="note">Hóa đơn và doanh thu nằm trong quyền của vai trò này nhưng <b>chưa có backend</b> — xem mục hai dịch vụ trống.</p>
+    </article>
+
+    <article class="role">
+      <div class="role-top"><span class="chip-role">RESIDENT</span><span class="role-scope">Chỉ dữ liệu của chính mình</span><span class="role-landing">vào thẳng /billing · 1 mục menu</span></div>
+      <div class="role-body">
+        <div class="col c-ok"><h4><span class="dot ok"></span>Chạy thật</h4><ul>
+          <li>Đăng nhập</li><li>Xem / sửa hồ sơ cá nhân</li>
+        </ul></div>
+        <div class="col c-warn"><h4><span class="dot warn"></span>Chỉ giao diện</h4><ul>
+          <li>Hóa đơn <small>— màn <code>/billing</code> không gọi backend lần nào</small></li>
+        </ul></div>
+        <div class="col c-gone"><h4><span class="dot gone"></span>Chưa có</h4><ul>
+          <li>Hóa đơn của chính mình</li><li>Lọc theo phạm vi bản ghi</li><li>Đăng ký khách thăm</li><li>Lịch sử ra vào · xe của mình</li>
+        </ul></div>
+      </div>
+      <p class="note flag"><b>Đo được nhưng giao diện không dùng:</b> <span class="mono">GET /residence/apartments</span> trả <span class="code ok">200</span> cho RESIDENT — đọc được toàn bộ danh mục căn hộ kèm tên người đang ở từng căn. Trong khi đó <span class="mono">GET /residents</span> trả <span class="code deny">403</span>. Nguyên tắc "chỉ dữ liệu của chính mình" hiện <b>chưa được thực thi ở đâu cả</b>.</p>
+    </article>
+
+    <article class="role">
+      <div class="role-top"><span class="chip-role">SECURITY</span><span class="role-scope">Ra vào, cảnh báo, lịch sử — không xem tài chính</span><span class="role-landing">vào thẳng /cameras · 1 mục menu</span></div>
+      <div class="role-body">
+        <div class="col c-ok"><h4><span class="dot ok"></span>Chạy thật</h4><ul>
+          <li>Đăng nhập</li><li>Xem / sửa hồ sơ cá nhân</li>
+        </ul></div>
+        <div class="col c-warn"><h4><span class="dot warn"></span>Chỉ giao diện</h4><ul>
+          <li>Camera <small>— 6 camera + "CCTV Server: OK" đều là chuỗi cứng</small></li>
+        </ul></div>
+        <div class="col c-gone"><h4><span class="dot gone"></span>Chưa có</h4><ul>
+          <li><b>Toàn bộ nghiệp vụ vai trò</b></li><li>Nhận diện mặt / biển số</li><li>Đối chiếu quyền · mở cổng</li><li>Nhật ký ra vào · cảnh báo</li>
+        </ul></div>
+      </div>
+      <p class="note">Phần "không xem được tài chính" thì đúng: <span class="mono">GET /billing/**</span> trả <span class="code deny">403</span> ngay tại gateway. Nhưng đó là chặn một thứ chưa tồn tại — <code>access-service</code> không có endpoint nào.</p>
+    </article>
+
+  </div>
+</section>
+
+<!-- 4. Hai dịch vụ trống -->
+<section id="trong">
+  <div class="sec-head"><span class="sec-num">04</span><h2>Hai dịch vụ chưa có endpoint nào</h2></div>
+  <p class="sec-sub"><code>access-service</code> (8083) và <code>billing-service</code> (8084) khởi động được, <span class="mono">actuator/health</span> trả UP, kết nối đủ database — nhưng không có <span class="mono">@RestController</span> nào. Mọi đường nghiệp vụ trả <span class="code pass">404</span> với chính vai trò được gateway cho phép.</p>
+  <pre><span class="c"># 403 = gateway chặn đúng vai trò · 404 = qua gateway nhưng phía sau trống</span>
+GET /api/v1/billing/invoices   ADMIN <span class="r">404</span> · MANAGER <span class="r">404</span> · RESIDENT <span class="r">404</span> · SECURITY <span class="r">403</span>
+GET /api/v1/access/cameras     ADMIN <span class="r">404</span> · MANAGER <span class="r">404</span> · RESIDENT <span class="r">403</span> · SECURITY <span class="r">404</span></pre>
+</section>
+
+<!-- 5. Ma trận -->
+<section id="matran">
+  <div class="sec-head"><span class="sec-num">05</span><h2>Ma trận phân quyền đã đo</h2></div>
+  <p class="sec-sub">Bốn tài khoản thật × bốn phương thức. Lệnh ghi gửi body rỗng và id không tồn tại để phân biệt "bị chặn" (<span class="code deny">403</span>) với "được phép nhưng dữ liệu sai" (<span class="code pass">400/404</span>) mà không tạo dữ liệu rác.</p>
+  <div class="tablewrap matrix" style="margin-top:1.25rem">
+    <table>
+      <thead><tr><th>Endpoint</th><th>ADMIN</th><th>MANAGER</th><th>RESIDENT</th><th>SECURITY</th></tr></thead>
+      <tbody>
+        <tr><td><span class="meth">GET</span> /identity/auth/me</td><td><span class="code ok">200</span></td><td><span class="code ok">200</span></td><td><span class="code ok">200</span></td><td><span class="code ok">200</span></td></tr>
+        <tr><td><span class="meth">GET</span> /identity/users</td><td><span class="code ok">200</span></td><td><span class="code deny">403</span></td><td><span class="code deny">403</span></td><td><span class="code deny">403</span></td></tr>
+        <tr><td><span class="meth">POST</span> /identity/users</td><td><span class="code pass">400</span></td><td><span class="code deny">403</span></td><td><span class="code deny">403</span></td><td><span class="code deny">403</span></td></tr>
+        <tr><td><span class="meth">GET</span> /residence/residents</td><td><span class="code ok">200</span></td><td><span class="code ok">200</span></td><td><span class="code deny">403</span></td><td><span class="code deny">403</span></td></tr>
+        <tr><td><span class="meth">GET</span> /residence/apartments</td><td><span class="code ok">200</span></td><td><span class="code ok">200</span></td><td><span class="code ok">200</span></td><td><span class="code deny">403</span></td></tr>
+        <tr><td><span class="meth">POST</span> /residence/apartments</td><td><span class="code pass">400</span></td><td><span class="code pass">400</span></td><td><span class="code deny">403</span></td><td><span class="code deny">403</span></td></tr>
+        <tr><td><span class="meth">PATCH</span> /residence/apartments/{id}</td><td><span class="code pass">404</span></td><td><span class="code pass">404</span></td><td><span class="code deny">403</span></td><td><span class="code deny">403</span></td></tr>
+        <tr><td><span class="meth">PATCH</span> /residence/residents/{id}</td><td><span class="code pass">404</span></td><td><span class="code pass">404</span></td><td><span class="code deny">403</span></td><td><span class="code deny">403</span></td></tr>
+        <tr><td><span class="meth">DELETE</span> /residence/apartments/{id}</td><td><span class="code pass">404</span></td><td><span class="code pass">404</span></td><td><span class="code deny">403</span></td><td><span class="code deny">403</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="tlegend">
+    <span><span class="code ok">200</span> trả dữ liệu</span>
+    <span><span class="code pass">400/404</span> được phép — chỉ hỏng vì body rỗng / id không có</span>
+    <span><span class="code deny">403</span> bị chặn quyền</span>
+  </div>
+  <div class="callout">
+    <h3>Vì sao RESIDENT chặn ở /residents nhưng qua /apartments?</h3>
+    <p>Hai chỗ chặn ở hai tầng khác nhau. Gateway cho RESIDENT đọc mọi thứ dưới <code>/residence/**</code>; riêng danh bạ cư dân bị <code>ResidentService</code> chặn thêm vì chứa CCCD, số điện thoại, ngày sinh. Danh mục căn hộ không có tầng chặn thứ hai.</p>
+  </div>
+</section>
+
+<!-- 6. Màn hình giả -->
+<section id="mock">
+  <div class="sec-head"><span class="sec-num">06</span><h2>Bốn màn hình chỉ có giao diện</h2></div>
+  <p class="sec-sub">Mảng nằm trong bộ nhớ tab, không dùng <code>localStorage</code> — <b>F5 là mất sạch mọi thay đổi</b>. Đã kiểm chứng: giết <code>billing-service</code> cho API trả 503, trang <code>/billing</code> vẫn render y nguyên từng pixel.</p>
+  <div class="tablewrap" style="margin-top:1.25rem">
+    <table>
+      <thead><tr><th>Màn hình</th><th>Vai trò vào được</th><th>Nguồn dữ liệu</th></tr></thead>
+      <tbody>
+        <tr><td class="mono">/households</td><td>ADMIN · MANAGER</td><td>mảng trong bộ nhớ</td></tr>
+        <tr><td class="mono">/vehicles</td><td>ADMIN · MANAGER</td><td>mảng trong bộ nhớ</td></tr>
+        <tr><td class="mono">/billing</td><td>ADMIN · MANAGER · RESIDENT</td><td>mảng trong bộ nhớ</td></tr>
+        <tr><td class="mono">/cameras</td><td>ADMIN · MANAGER · SECURITY</td><td>mảng trong bộ nhớ</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="callout warn">
+    <h3>Ba điểm phải xử lý khi nối backend thật</h3>
+    <p><b>1.</b> <code>/billing</code> hiện cho RESIDENT xem hóa đơn của mọi căn hộ, kèm nút Tạo / Sửa / Xóa. Nối thật mà giữ nguyên thì thành lỗ hổng ngay.</p>
+    <p><b>2.</b> Mã căn hộ trong mock (<span class="mono">A-101, B-201, C-305</span>) không khớp dữ liệu thật (<span class="mono">A1-101, B2-202, C3-210</span>). Nối thẳng sẽ tạo bản ghi trỏ vào căn hộ không tồn tại.</p>
+    <p><b>3.</b> Chưa có topic Kafka cho hộ gia đình và phương tiện trong 8 topic hiện có.</p>
+  </div>
+</section>
+
+<!-- 7. Tự kiểm chứng -->
+<section id="kiemchung">
+  <div class="sec-head"><span class="sec-num">07</span><h2>Tự kiểm chứng lại</h2></div>
+  <pre><span class="c"># Dựng cả hệ thống</span>
+.claude/skills/run-smart-apartment-platform/dev.sh up
+
+<span class="c"># Lấy token của một vai trò rồi gọi thử</span>
+TOKEN=$(curl -s -X POST localhost:8080/api/v1/identity/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"test.manager","password":"TestSrp@2026"}' | jq -r .accessToken)
+
+curl -s -o /dev/null -w '%{http_code}\n' localhost:8080/api/v1/identity/users \
+  -H "Authorization: Bearer $TOKEN"          <span class="c"># </span><span class="r">403</span><span class="c"> — MANAGER không quản lý tài khoản</span>
+
+curl -s -o /dev/null -w '%{http_code}\n' localhost:8080/api/v1/residence/residents \
+  -H "Authorization: Bearer $TOKEN"          <span class="c"># </span><span class="g">200</span><span class="c"> — MANAGER xem được danh bạ</span></pre>
+  <p class="sec-sub" style="margin-top:1rem">Bốn tài khoản thử nghiệm <code>test.admin</code> · <code>test.manager</code> · <code>test.resident</code> · <code>test.security</code> dùng chung mật khẩu <code>TestSrp@2026</code>, tạo ngày 2026-09-03 — <b>DEV ONLY</b>, xóa trước khi demo.</p>
+</section>
+
+<footer>
+  <span>Smart Residence Platform · báo cáo hiện trạng theo vai trò</span>
+  <span>Xác lập bằng cách gọi thật từng endpoint + đăng nhập thật vào giao diện</span>
+</footer>
+</div>
+
+<script>
+(function(){
+  var root=document.documentElement, btn=document.getElementById('tg');
+  var saved; try{saved=localStorage.getItem('srp-theme')}catch(e){}
+  if(saved){root.setAttribute('data-theme',saved)}
+  btn.addEventListener('click',function(){
+    var dark=matchMedia('(prefers-color-scheme:dark)').matches;
+    var cur=root.getAttribute('data-theme')|| (dark?'dark':'light');
+    var next=cur==='dark'?'light':'dark';
+    root.setAttribute('data-theme',next);
+    try{localStorage.setItem('srp-theme',next)}catch(e){}
+  });
+})();
+</script>

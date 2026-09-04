@@ -1,0 +1,42 @@
+package vn.edu.srp.billing;
+
+import org.junit.jupiter.api.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.ContextConfiguration;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+
+import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+@WebMvcTest(InvoiceController.class)
+@ContextConfiguration(classes = { InvoiceController.class, ApiExceptionHandler.class })
+class InvoiceControllerTest {
+
+    @Autowired MockMvc mockMvc;
+    @MockitoBean InvoiceService service;
+
+    private static final String BODY = """
+        {"apartmentCode":"A1-101","period":"2026-09","dueDate":"2026-09-15",
+         "items":[{"name":"Phi quan ly","amount":800000}]}
+        """;
+
+    @Test @DisplayName("POST khong co ADMIN/MANAGER -> 403")
+    void post_resident_403() throws Exception {
+        mockMvc.perform(post("/invoices").header("X-Roles", "RESIDENT")
+                .contentType(MediaType.APPLICATION_JSON).content(BODY))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(service);
+    }
+
+    @Test @DisplayName("POST voi MANAGER -> goi service")
+    void post_manager_ok() throws Exception {
+        mockMvc.perform(post("/invoices").header("X-Roles", "MANAGER")
+                .contentType(MediaType.APPLICATION_JSON).content(BODY))
+                .andExpect(status().isCreated());
+        verify(service).create(any());
+    }
+}

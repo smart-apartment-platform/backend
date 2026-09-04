@@ -1,0 +1,160 @@
+package vn.edu.srp.billing;
+
+import org.junit.jupiter.api.*;
+import org.springframework.http.HttpStatus;
+import vn.edu.srp.billing.dto.RecordPaymentRequest;
+import vn.edu.srp.common.outbox.OutboxRecorder;
+
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.*;
+
+class PaymentServiceTest {
+
+    InvoiceRepository invoices = mock(InvoiceRepository.class);
+    PaymentRepository payments = mock(PaymentRepository.class);
+    OutboxRecorder outbox = mock(OutboxRecorder.class);
+    // MoMoGateway chua can o day; truyen null vi luong thu cong khong dung.
+    PaymentService service = new PaymentService(invoices, payments, outbox, null, new com.fasterxml.jackson.databind.ObjectMapper());
+
+    Invoice unpaid(long total) {
+        Invoice i = new Invoice("INV-2026-0001","A1-101","2026-09","UNPAID",
+                LocalDate.now(), LocalDate.now().plusDays(15), total, null);
+        return i;
+    }
+
+    @Test @DisplayName("tra du tien -> payment SUCCEEDED + hoa don PAID + su kien")
+    void tra_du_chot_paid() {
+        Invoice inv = unpaid(920_000);
+        when(invoices.findById(any())).thenReturn(Optional.of(inv));
+        when(payments.findByInvoiceIdAndStatus(inv.getId(), "SUCCEEDED")).thenReturn(List.of());
+        when(payments.save(any(Payment.class))).thenAnswer(a -> {
+            Payment p = a.getArgument(0);
+            when(payments.findByInvoiceIdAndStatus(inv.getId(), "SUCCEEDED")).thenReturn(List.of(p));
+            return p;
+        });
+
+        var r = service.recordManual(inv.getId(), new RecordPaymentRequest(920_000));
+
+        assertThat(r.status()).isEqualTo("SUCCEEDED");
+        assertThat(inv.getStatus()).isEqualTo("PAID");
+        verify(outbox).record(any(BillingEvent.class));
+    }
+
+    @Test @DisplayName("recordManual: hoa don da CANCELLED -> 409, khong luu payment, khong phat outbox")
+    void recordManual_hoa_don_CANCELLED_thi_409() {
+        Invoice inv = new Invoice("INV-2026-0001", "A1-101", "2026-09", "CANCELLED",
+                LocalDate.now(), LocalDate.now().plusDays(15), 920_000, null);
+        when(invoices.findById(inv.getId())).thenReturn(Optional.of(inv));
+
+        assertThatThrownBy(() -> service.recordManual(inv.getId(), new RecordPaymentRequest(920_000)))
+                .isInstanceOf(ApiException.class)
+                .satisfies(e -> assertThat(((ApiException) e).getStatus()).isEqualTo(HttpStatus.CONFLICT));
+
+        verify(payments, never()).save(any());
+        verifyNoInteractions(outbox);
+    }
+
+    @Test @DisplayName("confirm thanh cong: payment SUCCEEDED, hoa don PAID, idempotent")
+    void confirm_idempotent() {
+        Invoice inv = unpaid(1000);
+        Payment pending = new Payment(inv.getId(), 1000, "MOMO", "PENDING", "ORD-1");
+        when(payments.findByOurOrderId("ORD-1")).thenReturn(java.util.Optional.of(pending));
+        when(invoices.findById(inv.getId())).thenReturn(java.util.Optional.of(inv));
+        when(payments.findByInvoiceIdAndStatus(inv.getId(), "SUCCEEDED"))
+                .thenAnswer(a -> "SUCCEEDED".equals(pending.getStatus()) ? java.util.List.of(pending) : java.util.List.of());
+        when(payments.save(any(Payment.class))).thenAnswer(a -> a.getArgument(0));
+
+        var momo = mock(vn.edu.srp.billing.payment.PaymentGateway.class);
+        when(momo.queryStatus("ORD-1")).thenReturn(
+                new vn.edu.srp.billing.payment.PaymentGateway.MoMoResult(true, 0, "TXN9", 1000, "{}"));
+        PaymentService svc = new PaymentService(invoices, payments, outbox, momo,
+                new com.fasterxml.jackson.databind.ObjectMapper());
+
+        svc.confirm("ORD-1");
+        svc.confirm("ORD-1");   // goi lai
+
+        assertThat(pending.getStatus()).isEqualTo("SUCCEEDED");
+        assertThat(inv.getStatus()).isEqualTo("PAID");
+        verify(outbox, times(1)).record(any(BillingEvent.class));   // chi phat mot lan
+    }
+
+    @Test @DisplayName("confirm chu ky sai -> khong settle")
+    void confirm_chu_ky_sai() {
+        Invoice inv = unpaid(1000);
+        Payment pending = new Payment(inv.getId(), 1000, "MOMO", "PENDING", "ORD-2");
+        when(payments.findByOurOrderId("ORD-2")).thenReturn(java.util.Optional.of(pending));
+        var momo = mock(vn.edu.srp.billing.payment.PaymentGateway.class);
+        when(momo.queryStatus("ORD-2")).thenReturn(
+                new vn.edu.srp.billing.payment.PaymentGateway.MoMoResult(false, 0, "TXN", 1000, "{}"));
+        PaymentService svc = new PaymentService(invoices, payments, outbox, momo,
+                new com.fasterxml.jackson.databind.ObjectMapper());
+        org.junit.jupiter.api.Assertions.assertThrows(ApiException.class, () -> svc.confirm("ORD-2"));
+        assertThat(pending.getStatus()).isEqualTo("PENDING");
+    }
+
+    @Test @DisplayName("settle so tien lech -> FAILED duoc luu, khong throw, hoa don van UNPAID")
+    void settle_amount_lech_thi_FAILED() {
+        Invoice inv = unpaid(1000);
+        Payment pending = new Payment(inv.getId(), 1000, "MOMO", "PENDING", "ORD-LECH");
+        when(payments.findByOurOrderId("ORD-LECH")).thenReturn(java.util.Optional.of(pending));
+        when(invoices.findById(inv.getId())).thenReturn(java.util.Optional.of(inv));
+        when(payments.save(any(Payment.class))).thenAnswer(a -> a.getArgument(0));
+
+        var momo = mock(vn.edu.srp.billing.payment.PaymentGateway.class);
+        when(momo.queryStatus("ORD-LECH")).thenReturn(
+                new vn.edu.srp.billing.payment.PaymentGateway.MoMoResult(true, 0, "T", 999, "{}"));
+        PaymentService svc = new PaymentService(invoices, payments, outbox, momo,
+                new com.fasterxml.jackson.databind.ObjectMapper());
+
+        assertThatCode(() -> svc.confirm("ORD-LECH")).doesNotThrowAnyException();
+
+        assertThat(pending.getStatus()).isEqualTo("FAILED");
+        assertThat(inv.getStatus()).isEqualTo("UNPAID");
+        verify(outbox, never()).record(any());
+    }
+
+    @Test @DisplayName("settle ma MoMo dang xu ly (7000) -> giu PENDING, khong FAILED, khong SUCCEEDED")
+    void settle_dang_xu_ly_giu_PENDING() {
+        Invoice inv = unpaid(1000);
+        Payment pending = new Payment(inv.getId(), 1000, "MOMO", "PENDING", "ORD-P");
+        when(payments.findByOurOrderId("ORD-P")).thenReturn(java.util.Optional.of(pending));
+        when(invoices.findById(inv.getId())).thenReturn(java.util.Optional.of(inv));
+        when(payments.save(any(Payment.class))).thenAnswer(a -> a.getArgument(0));
+
+        var momo = mock(vn.edu.srp.billing.payment.PaymentGateway.class);
+        when(momo.queryStatus("ORD-P")).thenReturn(
+                new vn.edu.srp.billing.payment.PaymentGateway.MoMoResult(true, 7000, null, pending.getAmount(), "{}"));
+        PaymentService svc = new PaymentService(invoices, payments, outbox, momo,
+                new com.fasterxml.jackson.databind.ObjectMapper());
+
+        svc.confirm("ORD-P");
+
+        assertThat(pending.getStatus()).isEqualTo("PENDING");
+        assertThat(inv.getStatus()).isEqualTo("UNPAID");
+        verify(outbox, never()).record(any());
+    }
+
+    @Test @DisplayName("startMoMo: hoa don tong tien 0 -> 400, khong tao payment, khong goi momo")
+    void startMoMo_total_0_thi_400() {
+        Invoice inv = unpaid(0);
+        when(invoices.findById(inv.getId())).thenReturn(java.util.Optional.of(inv));
+
+        var momo = mock(vn.edu.srp.billing.payment.PaymentGateway.class);
+        PaymentService svc = new PaymentService(invoices, payments, outbox, momo,
+                new com.fasterxml.jackson.databind.ObjectMapper());
+
+        assertThatThrownBy(() -> svc.startMoMo(inv.getId()))
+                .isInstanceOf(ApiException.class)
+                .satisfies(e -> assertThat(((ApiException) e).getStatus()).isEqualTo(HttpStatus.BAD_REQUEST));
+
+        verify(momo, never()).createPayment(any(), anyLong(), any());
+        verify(payments, never()).save(any());
+    }
+}

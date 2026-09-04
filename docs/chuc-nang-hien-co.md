@@ -23,10 +23,11 @@ Ký hiệu: **✅ chạy được** · **🟡 có khung, chưa có nghiệp vụ
 | API Gateway — định tuyến, xác thực JWT, phân quyền, rate-limit | ✅ |
 | identity-service — đăng ký / đăng nhập / refresh / đăng xuất / hồ sơ | ✅ |
 | residence-service — cư dân + căn hộ | ✅ CRUD + sự kiện Kafka qua Outbox |
-| residence-service — hộ gia đình / phương tiện · access · billing | 🟡 khung + bảng `outbox`, chưa có endpoint |
+| residence-service — hộ gia đình / phương tiện · access | 🟡 khung + bảng `outbox`, chưa có endpoint |
+| billing-service — hóa đơn, thanh toán | ✅ CRUD hóa đơn + sinh hóa đơn theo kỳ + thanh toán thủ công + MoMo (`pay`/`confirm`/`ipn`) |
 | ai-service (Python) | ❌ chưa có trong repo |
 | Frontend — `/login`, `/accounts`, `/profile`, `/residents`, `/apartments` | ✅ chạy hoàn toàn trên dữ liệu thật |
-| Frontend — 4 màn hình nghiệp vụ còn lại | 🟡 giao diện đầy đủ, **dữ liệu vẫn là mock** |
+| Frontend — 3 màn hình nghiệp vụ còn lại | 🟡 giao diện đầy đủ, **dữ liệu vẫn là mock** |
 | Đăng nhập trên frontend | ✅ login/logout/gia hạn token thật, chặn route theo vai trò |
 
 **Luồng duy nhất chạy thông từ đầu đến cuối:** đăng nhập trên giao diện → nhận JWT → mọi lời gọi API kèm bearer token qua gateway → gateway kiểm tra quyền → tự gia hạn khi token hết hạn → đăng xuất thu hồi token ngay. Luồng này **đã có giao diện**. Mọi nghiệp vụ khác (cư dân, căn hộ, hóa đơn, camera) vẫn chạy trên dữ liệu mock.
@@ -107,10 +108,13 @@ Ma trận đã kiểm chứng bằng 4 tài khoản thật × 4 phương thức 
 
 | | `ADMIN` | `MANAGER` | `SECURITY` | `RESIDENT` |
 |---|---|---|---|---|
-| `GET` residents / apartments / households / vehicles | qua | qua | **403** | qua |
-| `POST` · `PUT` · `DELETE` | qua | qua | **403** | **403** |
+| `GET` residents | qua | qua | **403** | **403** |
+| `GET` apartments | qua | qua | **403** | qua |
+| `POST` · `PATCH` · `DELETE` residents / apartments | qua | qua | **403** | **403** |
 
-**Chưa có: lọc theo phạm vi bản ghi.** Gateway chỉ chặn theo đường dẫn và phương thức, không biết bản ghi thuộc về ai. Việc "cư dân chỉ thấy dữ liệu của chính mình" phải làm bên trong từng dịch vụ và **hiện chưa dịch vụ nào làm** — nghĩa là `RESIDENT` hiện `GET` được dữ liệu của **mọi** cư dân.
+> Đo lại ngày 2026-09-03 (xem [`chuc-nang-theo-vai-tro.md`](chuc-nang-theo-vai-tro.md)): `RESIDENT` **bị chặn** ở `GET residents` — `ResidentService` chỉ cho `ADMIN`/`MANAGER` xem danh bạ vì bảng cư dân chứa CCCD, số điện thoại, ngày sinh. Nhưng `GET apartments` thì `RESIDENT` vẫn qua và đọc được **toàn bộ** danh mục căn hộ kèm tên người đang ở từng căn. `households`/`vehicles` chưa có backend nên không tính.
+
+**Chưa có: lọc theo phạm vi bản ghi.** Gateway chỉ chặn theo đường dẫn và phương thức, không biết bản ghi thuộc về ai. Việc "cư dân chỉ thấy dữ liệu của chính mình" phải làm bên trong từng dịch vụ — danh bạ cư dân đã chặn cứng cả vai trò, nhưng danh mục căn hộ thì chưa lọc theo căn hộ của người đăng nhập.
 
 > **TODO khi làm residence-service:** cư dân cần GHI ở hai chỗ — tự đăng ký phương tiện của mình và đăng ký khách đến thăm. Lúc đó tách riêng `/residence/vehicles` và `/residence/visitors` cho `RESIDENT` ghi được.
 
@@ -270,9 +274,9 @@ Mật khẩu băm bằng **BCrypt**. Migration seed sẵn **một** tài khoản
 
 ---
 
-## 6. access / billing 🟡 · residence một phần ✅
+## 6. access 🟡 · billing ✅ · residence một phần ✅
 
-Mỗi dịch vụ hiện chỉ có **một** file Java (lớp `Application`) và **một** migration tạo bảng `outbox`. **Chưa có entity, repository, controller hay endpoint nghiệp vụ nào.** Gọi vào chỉ nhận `404` từ Spring.
+`access-service` hiện chỉ có **một** file Java (lớp `Application`) và **một** migration tạo bảng `outbox`. **Chưa có entity, repository, controller hay endpoint nghiệp vụ nào.** Gọi vào chỉ nhận `404` từ Spring.
 
 Cái đã sẵn sàng để dùng khi bắt đầu viết nghiệp vụ:
 
@@ -284,13 +288,15 @@ Cái đã sẵn sàng để dùng khi bắt đầu viết nghiệp vụ:
 
 `access-service` có tắt sẵn health indicator của mail (stack chưa có container SMTP, nếu bật thì `/actuator/health` luôn 503 và làm hỏng healthcheck Docker).
 
+**`billing-service` đã ra khỏi nhóm "chỉ có khung".** Nay có entity/repository/controller đầy đủ: CRUD hóa đơn (`InvoiceController`), sinh hóa đơn theo kỳ (`POST /invoices/generate`), thanh toán thủ công (`PaymentController`), và cổng MoMo sandbox thật qua `MoMoGateway` (`POST /invoices/{id}/pay/momo` trả `payUrl`, `POST /payments/momo/ipn` nhận callback, `settle` chốt hóa đơn khi đủ tiền). Đã gọi thật qua gateway và nhận `payUrl` MoMo sandbox hợp lệ (`https://test-payment.momo.vn/...`). Chi tiết theo vai trò xem [`chuc-nang-theo-vai-tro.md`](chuc-nang-theo-vai-tro.md).
+
 ---
 
-## 7. Frontend — 5 màn hình ✅ thật, 4 màn hình 🟡 mock
+## 7. Frontend — 6 màn hình ✅ thật, 3 màn hình 🟡 mock
 
 React 19 + Vite 8 + TypeScript + react-router 7 + lucide-react. Repo riêng: `smart-apartment-platform/frontend`.
 
-> **Đã nối một phần.** Xác thực, quản lý tài khoản và hồ sơ cá nhân gọi backend thật — **không còn tài khoản mock nào trong hệ thống**. Sáu màn hình nghiệp vụ còn lại (cư dân, căn hộ, hộ gia đình, phương tiện, hóa đơn, camera) vẫn lấy dữ liệu từ [`src/mocks/api.ts`](../frontend/src/mocks/api.ts) — mảng trong bộ nhớ kèm `setTimeout` giả độ trễ mạng — vì residence/access/billing chưa có endpoint nào. F5 là mất sạch thay đổi trên sáu màn hình đó.
+> **Đã nối một phần.** Xác thực, quản lý tài khoản và hồ sơ cá nhân gọi backend thật — **không còn tài khoản mock nào trong hệ thống**. `billing-service` nay cũng có endpoint thật (xem mục 6) — `/billing` ra khỏi danh sách dùng mock. Năm màn hình nghiệp vụ còn lại (cư dân, căn hộ, hộ gia đình, phương tiện, camera) vẫn lấy dữ liệu từ [`src/mocks/api.ts`](../frontend/src/mocks/api.ts) — mảng trong bộ nhớ kèm `setTimeout` giả độ trễ mạng — vì residence/access chưa có endpoint nào cho hộ gia đình/phương tiện. F5 là mất sạch thay đổi trên các màn hình đó.
 
 ### 7.1 Khung ứng dụng
 
@@ -434,8 +440,9 @@ Refresh token **xoay vòng** nên mọi lần gia hạn dùng chung một promis
 | Màn hình | Thiếu gì |
 |---|---|
 | `/households` `/vehicles` | residence-service chưa có hai nghiệp vụ này |
-| `/billing` | billing-service rỗng |
 | `/cameras` | access-service rỗng |
+
+`/billing` đã ra khỏi bảng này — `billing-service` nay có endpoint thật (CRUD hóa đơn, sinh hóa đơn theo kỳ, thanh toán thủ công và MoMo), xem mục 6.
 
 Hệ thống chưa có chỗ lưu ảnh đại diện, nên header và `/profile` vẽ chữ cái đầu của tên đăng nhập thay cho ảnh.
 
@@ -485,12 +492,11 @@ Hai lỗ hổng ghi ở bản trước **đã lấp**: residence-service giờ c
 |---|---|
 | Nghiệp vụ cư dân / căn hộ / phương tiện / khách | residence-service còn trống |
 | Nghiệp vụ kiểm soát ra vào, cảnh báo realtime | access-service còn trống |
-| Nghiệp vụ hóa đơn, thanh toán | billing-service còn trống |
 | `ai-service` (Python) — nhận diện khuôn mặt, biển số, AI Agent | chưa có trong repo |
 | Lọc dữ liệu theo phạm vi bản ghi | gateway không làm được, phải làm trong từng dịch vụ |
 | Tìm kiếm / lọc phía máy chủ | phân trang đã có, nhưng frontend vẫn kéo hết các trang rồi lọc ở client |
 | Nhật ký phiên đăng nhập | chưa có bảng nào ghi lại, nên không hiện được "hoạt động gần đây" |
-| Frontend gọi API thật cho **dữ liệu nghiệp vụ** | xác thực, tài khoản và hồ sơ đã nối xong; 6 màn hình còn lại chờ backend có endpoint |
+| Frontend gọi API thật cho **dữ liệu nghiệp vụ** | xác thực, tài khoản, hồ sơ và hóa đơn (billing) đã nối xong; 5 màn hình còn lại chờ backend có endpoint |
 | TLS, triển khai AWS | mục 10.3 của tài liệu kiến trúc |
 
 ---
