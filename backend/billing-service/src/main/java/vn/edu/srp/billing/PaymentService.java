@@ -85,8 +85,10 @@ public class PaymentService {
         if (!"PENDING".equals(p.getStatus())) return;               // da chot -> no-op
         if (!r.verified()) throw new ApiException(HttpStatus.BAD_REQUEST, "chu ky MoMo khong hop le");
         if (r.amount() != p.getAmount()) {
+            // KHONG throw: throw se rollback ca transaction va mat luon update FAILED nay.
+            // Ghi nhan FAILED de doi soat, KHONG chot hoa don.
             p.setStatus("FAILED");
-            throw new ApiException(HttpStatus.BAD_REQUEST, "so tien MoMo lech voi hoa don");
+            return;
         }
         p.setRawResponse(r.rawResponse());
         if (r.resultCode() == 0) {

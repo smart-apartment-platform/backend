@@ -82,4 +82,25 @@ class PaymentServiceTest {
         org.junit.jupiter.api.Assertions.assertThrows(ApiException.class, () -> svc.confirm("ORD-2"));
         assertThat(pending.getStatus()).isEqualTo("PENDING");
     }
+
+    @Test @DisplayName("settle so tien lech -> FAILED duoc luu, khong throw, hoa don van UNPAID")
+    void settle_amount_lech_thi_FAILED() {
+        Invoice inv = unpaid(1000);
+        Payment pending = new Payment(inv.getId(), 1000, "MOMO", "PENDING", "ORD-LECH");
+        when(payments.findByOurOrderId("ORD-LECH")).thenReturn(java.util.Optional.of(pending));
+        when(invoices.findById(inv.getId())).thenReturn(java.util.Optional.of(inv));
+        when(payments.save(any(Payment.class))).thenAnswer(a -> a.getArgument(0));
+
+        var momo = mock(vn.edu.srp.billing.payment.PaymentGateway.class);
+        when(momo.queryStatus("ORD-LECH")).thenReturn(
+                new vn.edu.srp.billing.payment.PaymentGateway.MoMoResult(true, 0, "T", 999, "{}"));
+        PaymentService svc = new PaymentService(invoices, payments, outbox, momo,
+                new com.fasterxml.jackson.databind.ObjectMapper());
+
+        assertThatCode(() -> svc.confirm("ORD-LECH")).doesNotThrowAnyException();
+
+        assertThat(pending.getStatus()).isEqualTo("FAILED");
+        assertThat(inv.getStatus()).isEqualTo("UNPAID");
+        verify(outbox, never()).record(any());
+    }
 }
