@@ -67,4 +67,21 @@ class InvoiceServiceTest {
                 .isInstanceOf(ApiException.class)
                 .satisfies(e -> assertThat(((ApiException) e).getStatus()).isEqualTo(HttpStatus.FORBIDDEN));
     }
+
+    @Test @DisplayName("generate: moi can OCCUPIED mot hoa don, bo qua can da co ky do")
+    void generate_idempotent() {
+        when(apartments.findByStatus("OCCUPIED")).thenReturn(java.util.List.of(
+                new ApartmentRead("A1-101","A1",800_000,"OCCUPIED"),
+                new ApartmentRead("A1-102","A1",700_000,"OCCUPIED")));
+        when(invoices.existsByApartmentCodeAndPeriod("A1-101","2026-09")).thenReturn(true);   // da co
+        when(invoices.existsByApartmentCodeAndPeriod("A1-102","2026-09")).thenReturn(false);
+        when(invoices.count()).thenReturn(5L);
+        when(invoices.save(any(Invoice.class))).thenAnswer(a -> a.getArgument(0));
+
+        var r = service.generate("2026-09");
+
+        assertThat(r.daTao()).isEqualTo(1);
+        assertThat(r.boQua()).isEqualTo(1);
+        verify(invoices, times(1)).save(any(Invoice.class));
+    }
 }

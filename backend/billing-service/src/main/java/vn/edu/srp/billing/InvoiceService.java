@@ -80,6 +80,21 @@ public class InvoiceService {
         return toResponse(inv);
     }
 
+    @Transactional
+    public GenerateResponse generate(String period) {
+        int daTao = 0, boQua = 0;
+        for (ApartmentRead a : apartments.findByStatus("OCCUPIED")) {
+            if (invoices.existsByApartmentCodeAndPeriod(a.getCode(), period)) { boQua++; continue; }
+            Invoice inv = new Invoice(sinhMa(), a.getCode(), period, "UNPAID",
+                    LocalDate.now(), LocalDate.now().plusDays(15), a.getMonthlyFee(), null);
+            inv.replaceItems(List.of(new InvoiceItem("Phi quan ly", a.getMonthlyFee(), (short) 0)));
+            invoices.save(inv);
+            outbox.record(BillingEvent.invoiceIssued(inv));
+            daTao++;
+        }
+        return new GenerateResponse(daTao, boQua);
+    }
+
     // --- dung chung ---
 
     Invoice timHoacBaoLoi(UUID id) {

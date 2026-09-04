@@ -39,6 +39,13 @@ public class InvoiceController {
         return service.update(id, req);
     }
 
+    @PostMapping("/generate")
+    @ResponseStatus(HttpStatus.CREATED)
+    GenerateResponse generate(@RequestHeader("X-Roles") String roles, @RequestParam String period) {
+        chanGhi(roles);
+        return service.generate(period);
+    }
+
     // Gateway cho RESIDENT vao billing/** ca ghi lan doc; chan ghi phai o tang dich vu.
     static void chanGhi(String roles) {
         boolean duoc = roles != null && java.util.Arrays.stream(roles.split(","))
