@@ -1,0 +1,117 @@
+package vn.edu.srp.billing;
+
+import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import vn.edu.srp.billing.dto.*;
+import vn.edu.srp.common.outbox.OutboxRecorder;
+import vn.edu.srp.common.web.PhanTrang;
+import vn.edu.srp.common.web.Trang;
+
+import java.time.LocalDate;
+import java.util.*;
+
+@Service
+public class InvoiceService {
+
+    private static final Set<String> DUOC_XEM = Set.of("ADMIN", "MANAGER");
+
+    private final InvoiceRepository invoices;
+    private final PaymentRepository payments;
+    private final ApartmentReadRepository apartments;
+    private final OutboxRecorder outbox;
+
+    InvoiceService(InvoiceRepository invoices, PaymentRepository payments,
+                   ApartmentReadRepository apartments, OutboxRecorder outbox) {
+        this.invoices = invoices; this.payments = payments;
+        this.apartments = apartments; this.outbox = outbox;
+    }
+
+    @Transactional(readOnly = true)
+    public Trang<InvoiceResponse> list(String roles, Integer page, Integer size) {
+        if (docVaiTro(roles).stream().noneMatch(DUOC_XEM::contains)) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "khong du quyen xem hoa don");
+        }
+        var trang = invoices.findAllBy(PhanTrang.doc(page, size, Sort.by(Sort.Direction.DESC, "createdAt")));
+        return Trang.tu(trang, this::toResponse);
+    }
+
+    @Transactional(readOnly = true)
+    public InvoiceResponse get(UUID id) {
+        return toResponse(timHoacBaoLoi(id));
+    }
+
+    @Transactional
+    public InvoiceResponse create(CreateInvoiceRequest req) {
+        if (apartments.findById(req.apartmentCode()).isEmpty()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "can ho khong ton tai: " + req.apartmentCode());
+        }
+        if (invoices.existsByApartmentCodeAndPeriod(req.apartmentCode(), req.period())) {
+            throw new ApiException(HttpStatus.CONFLICT, "can ho da co hoa don ky " + req.period());
+        }
+        long tong = req.items().stream().mapToLong(ItemRequest::amount).sum();
+        Invoice inv = new Invoice(sinhMa(), req.apartmentCode(), req.period(), "UNPAID",
+                LocalDate.now(), req.dueDate(), tong, rongThanhNull(req.note()));
+        napItems(inv, req.items());
+        inv = invoices.save(inv);
+        outbox.record(BillingEvent.invoiceIssued(inv));
+        return toResponse(inv);
+    }
+
+    @Transactional
+    public InvoiceResponse update(UUID id, UpdateInvoiceRequest req) {
+        Invoice inv = timHoacBaoLoi(id);
+        if (req.status() != null) {
+            if (!"CANCELLED".equals(req.status())) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "chi cho phep chuyen trang thai CANCELLED");
+            }
+            inv.setStatus("CANCELLED");
+        }
+        if (!"UNPAID".equals(inv.getStatus()) && (req.items() != null || req.dueDate() != null)) {
+            throw new ApiException(HttpStatus.CONFLICT, "chi sua duoc hoa don con UNPAID");
+        }
+        if (req.dueDate() != null) inv.setDueDate(req.dueDate());
+        if (req.note() != null) inv.setNote(rongThanhNull(req.note()));
+        if (req.items() != null) {
+            napItems(inv, req.items());
+            inv.setTotalAmount(req.items().stream().mapToLong(ItemRequest::amount).sum());
+        }
+        return toResponse(inv);
+    }
+
+    // --- dung chung ---
+
+    Invoice timHoacBaoLoi(UUID id) {
+        return invoices.findById(id).orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "khong tim thay hoa don"));
+    }
+
+    private void napItems(Invoice inv, List<ItemRequest> items) {
+        List<InvoiceItem> ns = new ArrayList<>();
+        for (int i = 0; i < items.size(); i++) {
+            ns.add(new InvoiceItem(items.get(i).name(), items.get(i).amount(), (short) i));
+        }
+        inv.replaceItems(ns);
+    }
+
+    private String sinhMa() {
+        return String.format("INV-%d-%04d", LocalDate.now().getYear(), invoices.count() + 1);
+    }
+
+    InvoiceResponse toResponse(Invoice i) {
+        var items = i.getItems().stream()
+                .map(it -> new InvoiceItemResponse(it.getId(), it.getName(), it.getAmount())).toList();
+        var pays = payments.findByInvoiceIdAndStatus(i.getId(), "SUCCEEDED").stream()
+                .map(p -> new PaymentResponse(p.getId(), p.getAmount(), p.getMethod(), p.getStatus(),
+                        p.getProviderTxnId(), p.getPaidAt())).toList();
+        return new InvoiceResponse(i.getId(), i.getCode(), i.getApartmentCode(), i.getPeriod(),
+                i.getStatus(), i.getIssueDate(), i.getDueDate(), i.getTotalAmount(), i.getNote(), items, pays);
+    }
+
+    private static String rongThanhNull(String s) { return s == null || s.isBlank() ? null : s.trim(); }
+
+    private static List<String> docVaiTro(String header) {
+        if (header == null || header.isBlank()) return List.of();
+        return Arrays.stream(header.split(",")).map(String::trim).filter(v -> !v.isEmpty()).toList();
+    }
+}

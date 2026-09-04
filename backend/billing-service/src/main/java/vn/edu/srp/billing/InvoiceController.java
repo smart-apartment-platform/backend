@@ -1,0 +1,48 @@
+package vn.edu.srp.billing;
+
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.*;
+import vn.edu.srp.billing.dto.*;
+import vn.edu.srp.common.web.Trang;
+import java.util.UUID;
+
+/** Hoa don. Gateway KHONG chan ghi cho billing/** — chan ADMIN/MANAGER o day qua X-Roles. */
+@RestController
+@RequestMapping("/invoices")
+public class InvoiceController {
+
+    private final InvoiceService service;
+    InvoiceController(InvoiceService service) { this.service = service; }
+
+    @GetMapping
+    Trang<InvoiceResponse> list(@RequestHeader("X-Roles") String roles,
+                                @RequestParam(required = false) Integer page,
+                                @RequestParam(required = false) Integer size) {
+        return service.list(roles, page, size);
+    }
+
+    @GetMapping("/{id}")
+    InvoiceResponse get(@PathVariable UUID id) { return service.get(id); }
+
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    InvoiceResponse create(@RequestHeader("X-Roles") String roles, @Valid @RequestBody CreateInvoiceRequest req) {
+        chanGhi(roles);
+        return service.create(req);
+    }
+
+    @PatchMapping("/{id}")
+    InvoiceResponse update(@RequestHeader("X-Roles") String roles, @PathVariable UUID id,
+                           @Valid @RequestBody UpdateInvoiceRequest req) {
+        chanGhi(roles);
+        return service.update(id, req);
+    }
+
+    // Gateway cho RESIDENT vao billing/** ca ghi lan doc; chan ghi phai o tang dich vu.
+    static void chanGhi(String roles) {
+        boolean duoc = roles != null && java.util.Arrays.stream(roles.split(","))
+                .map(String::trim).anyMatch(r -> r.equals("ADMIN") || r.equals("MANAGER"));
+        if (!duoc) throw new ApiException(HttpStatus.FORBIDDEN, "khong du quyen ghi hoa don");
+    }
+}

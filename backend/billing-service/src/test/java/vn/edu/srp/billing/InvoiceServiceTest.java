@@ -1,0 +1,70 @@
+package vn.edu.srp.billing;
+
+import org.junit.jupiter.api.*;
+import org.springframework.http.HttpStatus;
+import vn.edu.srp.billing.dto.*;
+import vn.edu.srp.common.outbox.OutboxRecorder;
+
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
+
+class InvoiceServiceTest {
+
+    InvoiceRepository invoices = mock(InvoiceRepository.class);
+    PaymentRepository payments = mock(PaymentRepository.class);
+    ApartmentReadRepository apartments = mock(ApartmentReadRepository.class);
+    OutboxRecorder outbox = mock(OutboxRecorder.class);
+    InvoiceService service = new InvoiceService(invoices, payments, apartments, outbox);
+
+    CreateInvoiceRequest hopLe() {
+        return new CreateInvoiceRequest("A1-101", "2026-09", LocalDate.of(2026, 9, 15),
+                List.of(new ItemRequest("Phi quan ly", 800_000), new ItemRequest("Phi gui xe", 120_000)), null);
+    }
+
+    @Test @DisplayName("tao hoa don: tong = tong item, trang thai UNPAID, phat su kien")
+    void tao_tinh_tong() {
+        when(apartments.findById("A1-101")).thenReturn(Optional.of(new ApartmentRead("A1-101","A1",800_000,"OCCUPIED")));
+        when(invoices.existsByApartmentCodeAndPeriod("A1-101","2026-09")).thenReturn(false);
+        when(invoices.count()).thenReturn(0L);
+        when(invoices.save(any(Invoice.class))).thenAnswer(a -> a.getArgument(0));
+
+        InvoiceResponse r = service.create(hopLe());
+
+        assertThat(r.totalAmount()).isEqualTo(920_000);
+        assertThat(r.status()).isEqualTo("UNPAID");
+        assertThat(r.items()).hasSize(2);
+        verify(outbox).record(any(BillingEvent.class));
+    }
+
+    @Test @DisplayName("can ho khong ton tai -> 400")
+    void tao_can_khong_ton_tai() {
+        when(apartments.findById("Z9-999")).thenReturn(Optional.empty());
+        CreateInvoiceRequest req = new CreateInvoiceRequest("Z9-999","2026-09", LocalDate.now(),
+                List.of(new ItemRequest("Phi", 1000)), null);
+        assertThatThrownBy(() -> service.create(req))
+                .isInstanceOf(ApiException.class)
+                .satisfies(e -> assertThat(((ApiException) e).getStatus()).isEqualTo(HttpStatus.BAD_REQUEST));
+    }
+
+    @Test @DisplayName("trung can + ky -> 409")
+    void tao_trung_ky() {
+        when(apartments.findById("A1-101")).thenReturn(Optional.of(new ApartmentRead("A1-101","A1",800_000,"OCCUPIED")));
+        when(invoices.existsByApartmentCodeAndPeriod("A1-101","2026-09")).thenReturn(true);
+        assertThatThrownBy(() -> service.create(hopLe()))
+                .isInstanceOf(ApiException.class)
+                .satisfies(e -> assertThat(((ApiException) e).getStatus()).isEqualTo(HttpStatus.CONFLICT));
+    }
+
+    @Test @DisplayName("list: RESIDENT khong duoc xem -> 403")
+    void list_chan_resident() {
+        assertThatThrownBy(() -> service.list("RESIDENT", 0, 20))
+                .isInstanceOf(ApiException.class)
+                .satisfies(e -> assertThat(((ApiException) e).getStatus()).isEqualTo(HttpStatus.FORBIDDEN));
+    }
+}
