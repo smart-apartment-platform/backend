@@ -95,7 +95,7 @@ public class MoMoGateway implements PaymentGateway {
                 + "&responseTime=" + b.getOrDefault("responseTime", "")
                 + "&resultCode=" + b.get("resultCode")
                 + "&transId=" + b.get("transId");
-        boolean verified = kyHmac(raw).equals(b.get("signature"));
+        boolean verified = chuKyKhop(raw, b.get("signature"));
         int rc = Integer.parseInt(b.getOrDefault("resultCode", "-1"));
         long amount = Long.parseLong(b.getOrDefault("amount", "0"));
         return new MoMoResult(verified, rc, b.get("transId"), amount, b.toString());
@@ -121,11 +121,19 @@ public class MoMoGateway implements PaymentGateway {
                     + "&responseTime=" + n.path("responseTime").asText("")
                     + "&resultCode=" + rc
                     + "&transId=" + transId;
-            boolean verified = kyHmac(raw).equals(n.path("signature").asText(""));
+            boolean verified = chuKyKhop(raw, n.path("signature").asText(null));
             return new MoMoResult(verified, rc, transId, amount, resp);
         } catch (Exception e) {
             throw new IllegalStateException("MoMo query tra ve khong doc duoc: " + resp, e);
         }
+    }
+
+    /** So sanh chu ky hang thoi gian, tranh ro ri qua timing side-channel (CWE-208). */
+    private boolean chuKyKhop(String rawData, String chuKyMoMo) {
+        if (chuKyMoMo == null) return false;
+        return java.security.MessageDigest.isEqual(
+                kyHmac(rawData).getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                chuKyMoMo.getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
 
     /** HMAC-SHA256 hex thuong. */

@@ -1,6 +1,8 @@
 package vn.edu.srp.billing.payment;
 
 import org.junit.jupiter.api.*;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class MoMoGatewayTest {
@@ -17,5 +19,42 @@ class MoMoGatewayTest {
         String sig = gw.kyHmac(raw);
         // gia tri tinh truoc bang: printf '...' | openssl dgst -sha256 -hmac '<secretKey>'
         assertThat(sig).isEqualTo("a218e73338a0d786328051efec63845249304b4201956ce8d1a872f5bae27c28");
+    }
+
+    @Test @DisplayName("verifyIpn: chu ky dung thi verified=true, chu ky sai thi verified=false")
+    void verifyIpn_kiem_chu_ky() {
+        Map<String, String> body = new LinkedHashMap<>();
+        body.put("partnerCode", "MOMO");
+        body.put("orderId", "DH001");
+        body.put("requestId", "DH001");
+        body.put("amount", "1000");
+        body.put("resultCode", "0");
+        body.put("transId", "999");
+        body.put("extraData", "");
+        body.put("message", "");
+        body.put("orderInfo", "");
+        body.put("orderType", "");
+        body.put("payType", "");
+        body.put("responseTime", "");
+
+        String raw = "accessKey=" + props.accessKey()
+                + "&amount=" + body.get("amount")
+                + "&extraData=" + body.get("extraData")
+                + "&message=" + body.get("message")
+                + "&orderId=" + body.get("orderId")
+                + "&orderInfo=" + body.get("orderInfo")
+                + "&orderType=" + body.get("orderType")
+                + "&partnerCode=" + body.get("partnerCode")
+                + "&payType=" + body.get("payType")
+                + "&requestId=" + body.get("requestId")
+                + "&responseTime=" + body.get("responseTime")
+                + "&resultCode=" + body.get("resultCode")
+                + "&transId=" + body.get("transId");
+        body.put("signature", gw.kyHmac(raw));
+
+        assertThat(gw.verifyIpn(body).verified()).isTrue();
+
+        body.put("signature", "deadbeef");
+        assertThat(gw.verifyIpn(body).verified()).isFalse();
     }
 }
