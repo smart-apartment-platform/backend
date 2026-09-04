@@ -5,8 +5,8 @@
 | | |
 |---|---|
 | **Loại tài liệu** | Báo cáo hiện trạng, cắt theo vai trò người dùng |
-| **Cập nhật** | 2026-09-03 |
-| **Phạm vi** | `backend` @ `0036a70` · `frontend` @ `dcbb337` |
+| **Cập nhật** | 2026-09-04 |
+| **Phạm vi** | `backend` @ `55e58b8` · `frontend` @ `6cb4c73` |
 | **Cách xác lập** | Tạo 4 tài khoản thật (mỗi vai trò một cái), gọi từng endpoint qua gateway và đăng nhập thật vào giao diện bằng trình duyệt |
 
 [`chuc-nang-hien-co.md`](chuc-nang-hien-co.md) trả lời "hệ thống chạy được cái gì". Tài liệu này trả lời câu khác: **một người thuộc vai trò X đăng nhập vào lúc này thì làm được gì, và còn thiếu gì.** Quyền theo thiết kế lấy từ [mục 9.2](kien-truc-he-thong.md#92-phân-quyền-theo-vai-trò); phạm vi chức năng lấy từ [mục 2.1](kien-truc-he-thong.md#21-trong-phạm-vi-bắt-buộc--theo-mô-tả-đề-tài).
@@ -21,8 +21,8 @@ Ký hiệu: **✅ chạy thật** (backend có endpoint + giao diện gọi đú
 
 | Vai trò | Chạy thật | Chỉ có giao diện | Chưa có gì |
 |---|---|---|---|
-| `ADMIN` | Đăng nhập · Hồ sơ · **Tài khoản** · **Cư dân** · **Căn hộ** | Hộ gia đình · Phương tiện · Hóa đơn · Camera | Khách thăm · Ra vào · Cảnh báo · AI Agent · Dashboard |
-| `MANAGER` | Đăng nhập · Hồ sơ · **Cư dân** · **Căn hộ** | Hộ gia đình · Phương tiện · Hóa đơn · Camera | Khách thăm · Ra vào · Cảnh báo · AI Agent · Dashboard |
+| `ADMIN` | Đăng nhập · Hồ sơ · **Tài khoản** · **Cư dân** · **Căn hộ** · **Hóa đơn** | Hộ gia đình · Phương tiện · Camera | Khách thăm · Ra vào · Cảnh báo · AI Agent · Dashboard |
+| `MANAGER` | Đăng nhập · Hồ sơ · **Cư dân** · **Căn hộ** · **Hóa đơn** | Hộ gia đình · Phương tiện · Camera | Khách thăm · Ra vào · Cảnh báo · AI Agent · Dashboard |
 | `RESIDENT` | Đăng nhập · Hồ sơ | Hóa đơn | Mọi thứ còn lại |
 | `SECURITY` | Đăng nhập · Hồ sơ | Camera | Mọi thứ còn lại |
 
@@ -61,12 +61,13 @@ Hai điểm cần biết:
 | Quản lý tài khoản | `/api/v1/identity/users` — `GET` `200`, `POST` `201` | `/accounts` gọi thật `GET /identity/users` |
 | Danh bạ cư dân | `/api/v1/residence/residents` — `GET` `200`, `POST`/`PATCH`/`DELETE` qua được | `/residents` gọi thật |
 | Danh mục căn hộ | `/api/v1/residence/apartments` — `GET` `200`, `POST`/`PATCH`/`DELETE` qua được | `/apartments` gọi thật, hiển thị người đang ở suy ra từ bảng `resident` |
+| Hóa đơn & thanh toán | `/api/v1/billing/invoices` — `GET`/`POST`/`PATCH` qua được; `POST /invoices/generate`, thanh toán thủ công và `POST /invoices/{id}/pay/momo` trả `payUrl` MoMo sandbox thật (`https://test-payment.momo.vn/...`) | `/billing` gọi thật |
 
 Đăng nhập xong vào thẳng `/accounts`, menu hiện đủ 7 mục.
 
 ### Còn thiếu ❌
 
-Khách thăm · kiểm soát ra vào · nhận diện khuôn mặt/biển số · cảnh báo an ninh · hóa đơn dịch vụ · AI Agent · dashboard vận hành. Bốn mục trong menu (`hộ gia đình`, `phương tiện`, `hóa đơn`, `camera`) mở ra được nhưng là dữ liệu giả.
+Khách thăm · kiểm soát ra vào · nhận diện khuôn mặt/biển số · cảnh báo an ninh · AI Agent · dashboard vận hành. Ba mục trong menu (`hộ gia đình`, `phương tiện`, `camera`) mở ra được nhưng là dữ liệu giả.
 
 ---
 
@@ -80,7 +81,7 @@ Giống hệt `ADMIN` **trừ quản lý tài khoản** — `GET /identity/users
 
 ### Còn thiếu ❌
 
-Hóa đơn dịch vụ và doanh thu — hai thứ nằm trong quyền của vai trò này — **chưa có backend**. Cảnh báo và dashboard cũng chưa có. Xem [mục 7](#7-hai-dịch-vụ-chưa-có-endpoint-nào).
+Doanh thu — nằm trong quyền của vai trò này — **chưa có backend**. Cảnh báo và dashboard cũng chưa có. Xem [mục 7](#7-một-dịch-vụ-chưa-có-endpoint-nào).
 
 ---
 
@@ -98,7 +99,7 @@ Hóa đơn dịch vụ và doanh thu — hai thứ nằm trong quyền của vai
 
 ### Còn thiếu ❌
 
-- **Hóa đơn của chính mình** — chưa có backend. Sau khi đăng nhập, `RESIDENT` bị đưa vào `/billing`, và màn hình đó **không gọi backend một lần nào**.
+- **Hóa đơn của chính mình** — `billing-service` giờ có backend thật, nhưng chỉ cho `ADMIN`/`MANAGER` xem (`InvoiceService.DUOC_XEM`). Sau khi đăng nhập, `RESIDENT` bị đưa vào `/billing`, màn hình gọi `GET /api/v1/billing/invoices` thật nhưng nhận `403` — chưa có luồng "xem hóa đơn của chính mình" (self-pay, ngoài phạm vi đề tài).
 - **Lọc theo phạm vi bản ghi.** Đây là khoảng trống lớn nhất của vai trò này: gateway chỉ chặn theo đường dẫn và phương thức, chưa dịch vụ nào biết "bản ghi này thuộc về ai". Nguyên tắc "chỉ dữ liệu của chính mình" hiện chưa được thực thi ở đâu cả.
 - Đăng ký khách thăm · xem lịch sử ra vào của căn hộ mình · phương tiện của mình.
 
@@ -122,16 +123,17 @@ Màn hình `/cameras` hiển thị 6 camera với trạng thái "Trực tuyến"
 
 ---
 
-## 7. Hai dịch vụ chưa có endpoint nào
+## 7. Một dịch vụ chưa có endpoint nào
 
-`access-service` (cổng 8083) và `billing-service` (cổng 8084) khởi động được, `actuator/health` trả `UP`, kết nối đủ database — nhưng **không có `@RestController` nào**. Mọi đường dẫn nghiệp vụ đều trả `404` với chính vai trò được gateway cho phép:
+`access-service` (cổng 8083) khởi động được, `actuator/health` trả `UP`, kết nối đủ database — nhưng **không có `@RestController` nào**. Mọi đường dẫn nghiệp vụ đều trả `404` với chính vai trò được gateway cho phép:
 
 ```
-GET /api/v1/billing/invoices   ADMIN 404 · MANAGER 404 · RESIDENT 404 · SECURITY 403
 GET /api/v1/access/cameras     ADMIN 404 · MANAGER 404 · RESIDENT 403 · SECURITY 404
 ```
 
 `403` là gateway chặn đúng vai trò; `404` là vai trò qua được gateway nhưng phía sau không có gì.
+
+`billing-service` (cổng 8084) không còn thuộc nhóm này — nay có CRUD hóa đơn, sinh hóa đơn theo kỳ, thanh toán thủ công và MoMo (`pay`/`confirm`/`ipn`), xem mục 3 và mục 4.
 
 ---
 
@@ -155,22 +157,22 @@ Bốn tài khoản thật × bốn phương thức. Với lệnh ghi, body gửi
 
 ---
 
-## 9. Bốn màn hình chỉ có giao diện 🟡
+## 9. Ba màn hình chỉ có giao diện 🟡
 
 | Màn hình | Vai trò vào được | Nguồn dữ liệu |
 |---|---|---|
 | `/households` | ADMIN, MANAGER | `src/mocks/api.ts` — mảng trong bộ nhớ |
 | `/vehicles` | ADMIN, MANAGER | như trên |
-| `/billing` | ADMIN, MANAGER, RESIDENT | như trên |
 | `/cameras` | ADMIN, MANAGER, SECURITY | như trên |
 
-Mảng nằm trong bộ nhớ tab, không dùng `localStorage` — **F5 là mất sạch mọi thay đổi**. Đã kiểm chứng: giết `billing-service` cho `/api/v1/billing/*` trả `503`, trang `/billing` vẫn render y nguyên từng pixel.
+Mảng nằm trong bộ nhớ tab, không dùng `localStorage` — **F5 là mất sạch mọi thay đổi**.
 
-Ba điểm phải xử lý khi nối backend thật cho các màn hình này:
+`/billing` đã ra khỏi danh sách này — nay gọi `billing-service` thật (CRUD hóa đơn, sinh hóa đơn theo kỳ, thanh toán thủ công và MoMo), xem mục 3 và mục 4.
 
-1. **`/billing` hiện cho `RESIDENT` xem hóa đơn của mọi căn hộ**, kèm nút "Tạo hóa đơn", "Sửa hóa đơn", "Xóa". Chưa phải lỗ hổng vì là dữ liệu giả, nhưng nối thật mà giữ nguyên thì thành lỗ hổng ngay.
-2. **Mã căn hộ trong mock không khớp dữ liệu thật.** Mock dùng `A-101`, `B-201`, `C-305`; danh mục thật là `A1-101`, `B2-202`, `C3-210`. Nối thẳng sẽ tạo bản ghi trỏ vào căn hộ không tồn tại.
-3. **Chưa có topic Kafka cho hộ gia đình và phương tiện** trong 8 topic hiện có.
+Hai điểm phải xử lý khi nối backend thật cho các màn hình còn lại:
+
+1. **Mã căn hộ trong mock không khớp dữ liệu thật.** Mock dùng `A-101`, `B-201`, `C-305`; danh mục thật là `A1-101`, `B2-202`, `C3-210`. Nối thẳng sẽ tạo bản ghi trỏ vào căn hộ không tồn tại.
+2. **Chưa có topic Kafka cho hộ gia đình và phương tiện** trong 8 topic hiện có.
 
 ---
 
