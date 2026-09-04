@@ -3,6 +3,7 @@ package vn.edu.srp.billing;
 import org.junit.jupiter.api.*;
 import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
@@ -35,5 +36,12 @@ class ApartmentEventListenerTest {
         listener.onMessage(msg);
         assertThat(cu.getStatus()).isEqualTo("MAINTENANCE");
         verify(repo).save(cu);
+    }
+
+    @Test @DisplayName("malformed message: khong nem loi, bo qua va khong luu")
+    void malformed_message_khong_nem() {
+        assertThatCode(() -> listener.onMessage("{ this is not valid json"))
+                .doesNotThrowAnyException();
+        verify(repo, never()).save(any());
     }
 }

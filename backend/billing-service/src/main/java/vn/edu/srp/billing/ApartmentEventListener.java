@@ -11,6 +11,8 @@ import vn.edu.srp.common.event.Topics;
 @Component
 public class ApartmentEventListener {
 
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(ApartmentEventListener.class);
+
     private final ApartmentReadRepository repo;
     private final ObjectMapper json;
 
@@ -43,7 +45,7 @@ public class ApartmentEventListener {
         } catch (Exception e) {
             // Khong nem tiep: mot message hong khong duoc chan ca consumer group.
             // Ghi log de truy vet (dung logger cua service, khong hardcode System.out).
-            throw new RuntimeException("apartment.events khong xu ly duoc: " + message, e);
+            log.error("apartment.events khong xu ly duoc, bo qua: {}", message, e);
         }
     }
 }
