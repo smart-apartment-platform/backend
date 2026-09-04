@@ -49,6 +49,57 @@ public class PaymentService {
         }
     }
 
+    @Transactional
+    public PayResponse startMoMo(UUID invoiceId) {
+        Invoice inv = invoices.findById(invoiceId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "khong tim thay hoa don"));
+        if ("PAID".equals(inv.getStatus()) || "CANCELLED".equals(inv.getStatus())) {
+            throw new ApiException(HttpStatus.CONFLICT, "hoa don khong o trang thai tra duoc");
+        }
+        String orderId = "ORD-" + inv.getCode() + "-" + System.currentTimeMillis();
+        Payment p = payments.save(new Payment(inv.getId(), inv.getTotalAmount(), "MOMO", "PENDING", orderId));
+        var res = momo.createPayment(orderId, inv.getTotalAmount(), "Thanh toan " + inv.getCode());
+        p.setRawResponse(res.rawResponse());
+        return new PayResponse(res.payUrl());
+    }
+
+    @Transactional
+    public PaymentResponse confirm(String orderId) {
+        Payment p = payments.findByOurOrderId(orderId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "khong tim thay giao dich"));
+        var r = momo.queryStatus(orderId);
+        settle(p, r);
+        return toResponse(p);
+    }
+
+    @Transactional
+    public void handleIpn(java.util.Map<String, String> body) {
+        String orderId = body.get("orderId");
+        Payment p = payments.findByOurOrderId(orderId).orElse(null);
+        if (p == null) return;   // IPN cho giao dich la -> bo qua, MoMo van nhan 204
+        settle(p, momo.verifyIpn(body));
+    }
+
+    /** Dung chung boi confirm (query) va handleIpn. Idempotent: chi chuyen PENDING mot lan. */
+    void settle(Payment p, PaymentGateway.MoMoResult r) {
+        if (!"PENDING".equals(p.getStatus())) return;               // da chot -> no-op
+        if (!r.verified()) throw new ApiException(HttpStatus.BAD_REQUEST, "chu ky MoMo khong hop le");
+        if (r.amount() != p.getAmount()) {
+            p.setStatus("FAILED");
+            throw new ApiException(HttpStatus.BAD_REQUEST, "so tien MoMo lech voi hoa don");
+        }
+        p.setRawResponse(r.rawResponse());
+        if (r.resultCode() == 0) {
+            p.setStatus("SUCCEEDED");
+            p.setProviderTxnId(r.transId());
+            p.setPaidAt(Instant.now());
+            Invoice inv = invoices.findById(p.getInvoiceId()).orElseThrow();
+            chotHoaDonNeuDuTien(inv, p);
+        } else {
+            p.setStatus("FAILED");
+        }
+    }
+
     static PaymentResponse toResponse(Payment p) {
         return new PaymentResponse(p.getId(), p.getAmount(), p.getMethod(), p.getStatus(),
                 p.getProviderTxnId(), p.getPaidAt());

@@ -44,4 +44,42 @@ class PaymentServiceTest {
         assertThat(inv.getStatus()).isEqualTo("PAID");
         verify(outbox).record(any(BillingEvent.class));
     }
+
+    @Test @DisplayName("confirm thanh cong: payment SUCCEEDED, hoa don PAID, idempotent")
+    void confirm_idempotent() {
+        Invoice inv = unpaid(1000);
+        Payment pending = new Payment(inv.getId(), 1000, "MOMO", "PENDING", "ORD-1");
+        when(payments.findByOurOrderId("ORD-1")).thenReturn(java.util.Optional.of(pending));
+        when(invoices.findById(inv.getId())).thenReturn(java.util.Optional.of(inv));
+        when(payments.findByInvoiceIdAndStatus(inv.getId(), "SUCCEEDED"))
+                .thenAnswer(a -> "SUCCEEDED".equals(pending.getStatus()) ? java.util.List.of(pending) : java.util.List.of());
+        when(payments.save(any(Payment.class))).thenAnswer(a -> a.getArgument(0));
+
+        var momo = mock(vn.edu.srp.billing.payment.PaymentGateway.class);
+        when(momo.queryStatus("ORD-1")).thenReturn(
+                new vn.edu.srp.billing.payment.PaymentGateway.MoMoResult(true, 0, "TXN9", 1000, "{}"));
+        PaymentService svc = new PaymentService(invoices, payments, outbox, momo,
+                new com.fasterxml.jackson.databind.ObjectMapper());
+
+        svc.confirm("ORD-1");
+        svc.confirm("ORD-1");   // goi lai
+
+        assertThat(pending.getStatus()).isEqualTo("SUCCEEDED");
+        assertThat(inv.getStatus()).isEqualTo("PAID");
+        verify(outbox, times(1)).record(any(BillingEvent.class));   // chi phat mot lan
+    }
+
+    @Test @DisplayName("confirm chu ky sai -> khong settle")
+    void confirm_chu_ky_sai() {
+        Invoice inv = unpaid(1000);
+        Payment pending = new Payment(inv.getId(), 1000, "MOMO", "PENDING", "ORD-2");
+        when(payments.findByOurOrderId("ORD-2")).thenReturn(java.util.Optional.of(pending));
+        var momo = mock(vn.edu.srp.billing.payment.PaymentGateway.class);
+        when(momo.queryStatus("ORD-2")).thenReturn(
+                new vn.edu.srp.billing.payment.PaymentGateway.MoMoResult(false, 0, "TXN", 1000, "{}"));
+        PaymentService svc = new PaymentService(invoices, payments, outbox, momo,
+                new com.fasterxml.jackson.databind.ObjectMapper());
+        org.junit.jupiter.api.Assertions.assertThrows(ApiException.class, () -> svc.confirm("ORD-2"));
+        assertThat(pending.getStatus()).isEqualTo("PENDING");
+    }
 }
