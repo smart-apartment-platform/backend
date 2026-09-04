@@ -1,0 +1,40 @@
+package vn.edu.srp.billing;
+
+import jakarta.persistence.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+import java.time.Instant;
+import java.util.UUID;
+
+@Entity
+@Table(name = "payment")
+public class Payment {
+    @Id private UUID id;
+    @Column(name = "invoice_id", nullable = false) private UUID invoiceId;
+    @Column(nullable = false) private long amount;
+    @Column(nullable = false) private String method;   // MANUAL | MOMO
+    @Column(nullable = false) private String status;   // PENDING | SUCCEEDED | FAILED
+    @Column(name = "our_order_id") private String ourOrderId;
+    @Column(name = "provider_txn_id") private String providerTxnId;
+    @Column(name = "paid_at") private Instant paidAt;
+    @JdbcTypeCode(SqlTypes.JSON) @Column(name = "raw_response") private String rawResponse;
+    @Column(name = "created_at", nullable = false) private Instant createdAt = Instant.now();
+
+    protected Payment() { }
+    Payment(UUID invoiceId, long amount, String method, String status, String ourOrderId) {
+        this.id = UUID.randomUUID(); this.invoiceId = invoiceId; this.amount = amount;
+        this.method = method; this.status = status; this.ourOrderId = ourOrderId;
+    }
+    public UUID getId() { return id; }
+    public UUID getInvoiceId() { return invoiceId; }
+    public long getAmount() { return amount; }
+    public String getMethod() { return method; }
+    public String getStatus() { return status; }
+    public String getOurOrderId() { return ourOrderId; }
+    public String getProviderTxnId() { return providerTxnId; }
+    public Instant getPaidAt() { return paidAt; }
+    void setStatus(String s) { this.status = s; }
+    void setProviderTxnId(String t) { this.providerTxnId = t; }
+    void setPaidAt(Instant t) { this.paidAt = t; }
+    void setRawResponse(String r) { this.rawResponse = r; }
+}
