@@ -23,10 +23,10 @@ Ký hiệu: **✅ chạy thật** (backend có endpoint + giao diện gọi đú
 |---|---|---|---|
 | `ADMIN` | Đăng nhập · Hồ sơ · **Tài khoản** · **Cư dân** · **Căn hộ** · **Hóa đơn** | Hộ gia đình · Phương tiện · Camera | Khách thăm · Ra vào · Cảnh báo · AI Agent · Dashboard |
 | `MANAGER` | Đăng nhập · Hồ sơ · **Cư dân** · **Căn hộ** · **Hóa đơn** | Hộ gia đình · Phương tiện · Camera | Khách thăm · Ra vào · Cảnh báo · AI Agent · Dashboard |
-| `RESIDENT` | Đăng nhập · Hồ sơ | Hóa đơn | Mọi thứ còn lại |
+| `RESIDENT` | Đăng nhập · Hồ sơ | — | Mọi thứ còn lại (`/billing` nay gọi backend thật nhưng RESIDENT nhận `403`) |
 | `SECURITY` | Đăng nhập · Hồ sơ | Camera | Mọi thứ còn lại |
 
-**Đọc bảng này theo một câu:** `ADMIN` và `MANAGER` đã có nghiệp vụ thật để làm; `RESIDENT` và `SECURITY` đăng nhập vào chỉ xem được hồ sơ của chính mình, mọi màn hình khác của họ là dữ liệu giả.
+**Đọc bảng này theo một câu:** `ADMIN` và `MANAGER` đã có nghiệp vụ thật để làm; `RESIDENT` và `SECURITY` đăng nhập vào chỉ xem được hồ sơ của chính mình, mọi màn hình khác của họ là dữ liệu giả hoặc bị chặn quyền.
 
 ---
 
