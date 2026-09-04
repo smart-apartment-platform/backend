@@ -12,6 +12,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.*;
 
 class PaymentServiceTest {
@@ -117,5 +118,43 @@ class PaymentServiceTest {
         assertThat(pending.getStatus()).isEqualTo("FAILED");
         assertThat(inv.getStatus()).isEqualTo("UNPAID");
         verify(outbox, never()).record(any());
+    }
+
+    @Test @DisplayName("settle ma MoMo dang xu ly (7000) -> giu PENDING, khong FAILED, khong SUCCEEDED")
+    void settle_dang_xu_ly_giu_PENDING() {
+        Invoice inv = unpaid(1000);
+        Payment pending = new Payment(inv.getId(), 1000, "MOMO", "PENDING", "ORD-P");
+        when(payments.findByOurOrderId("ORD-P")).thenReturn(java.util.Optional.of(pending));
+        when(invoices.findById(inv.getId())).thenReturn(java.util.Optional.of(inv));
+        when(payments.save(any(Payment.class))).thenAnswer(a -> a.getArgument(0));
+
+        var momo = mock(vn.edu.srp.billing.payment.PaymentGateway.class);
+        when(momo.queryStatus("ORD-P")).thenReturn(
+                new vn.edu.srp.billing.payment.PaymentGateway.MoMoResult(true, 7000, null, pending.getAmount(), "{}"));
+        PaymentService svc = new PaymentService(invoices, payments, outbox, momo,
+                new com.fasterxml.jackson.databind.ObjectMapper());
+
+        svc.confirm("ORD-P");
+
+        assertThat(pending.getStatus()).isEqualTo("PENDING");
+        assertThat(inv.getStatus()).isEqualTo("UNPAID");
+        verify(outbox, never()).record(any());
+    }
+
+    @Test @DisplayName("startMoMo: hoa don tong tien 0 -> 400, khong tao payment, khong goi momo")
+    void startMoMo_total_0_thi_400() {
+        Invoice inv = unpaid(0);
+        when(invoices.findById(inv.getId())).thenReturn(java.util.Optional.of(inv));
+
+        var momo = mock(vn.edu.srp.billing.payment.PaymentGateway.class);
+        PaymentService svc = new PaymentService(invoices, payments, outbox, momo,
+                new com.fasterxml.jackson.databind.ObjectMapper());
+
+        assertThatThrownBy(() -> svc.startMoMo(inv.getId()))
+                .isInstanceOf(ApiException.class)
+                .satisfies(e -> assertThat(((ApiException) e).getStatus()).isEqualTo(HttpStatus.BAD_REQUEST));
+
+        verify(momo, never()).createPayment(any(), anyLong(), any());
+        verify(payments, never()).save(any());
     }
 }

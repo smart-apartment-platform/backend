@@ -14,6 +14,11 @@ import java.util.UUID;
 @Service
 public class PaymentService {
 
+    /** Ma ket qua MoMo bao dang xu ly (chua quyet dinh): 1000 cho nguoi dung, 7000/7002
+     *  dang xu ly, 9000 da uy quyen cho thanh toan. KHONG duoc coi la FAILED — mot IPN/confirm
+     *  sau co the vam chot SUCCEEDED, va payment phai con PENDING de guard idempotency nhan. */
+    private static final java.util.Set<Integer> DANG_XU_LY = java.util.Set.of(1000, 7000, 7002, 9000);
+
     private final InvoiceRepository invoices;
     private final PaymentRepository payments;
     private final OutboxRecorder outbox;
@@ -59,6 +64,9 @@ public class PaymentService {
         if ("PAID".equals(inv.getStatus()) || "CANCELLED".equals(inv.getStatus())) {
             throw new ApiException(HttpStatus.CONFLICT, "hoa don khong o trang thai tra duoc");
         }
+        if (inv.getTotalAmount() <= 0) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "hoa don khong co so tien de thanh toan");
+        }
         String orderId = "ORD-" + inv.getCode() + "-" + System.currentTimeMillis();
         Payment p = payments.save(new Payment(inv.getId(), inv.getTotalAmount(), "MOMO", "PENDING", orderId));
         var res = momo.createPayment(orderId, inv.getTotalAmount(), "Thanh toan " + inv.getCode());
@@ -100,6 +108,9 @@ public class PaymentService {
             p.setPaidAt(Instant.now());
             Invoice inv = invoices.findById(p.getInvoiceId()).orElseThrow();
             chotHoaDonNeuDuTien(inv, p);
+        } else if (DANG_XU_LY.contains(r.resultCode())) {
+            // Chua quyet dinh — giu PENDING de lan confirm/IPN sau con chot duoc.
+            return;
         } else {
             p.setStatus("FAILED");
         }

@@ -4,6 +4,7 @@ import org.junit.jupiter.api.*;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 
 class MoMoGatewayTest {
 
@@ -55,6 +56,27 @@ class MoMoGatewayTest {
         assertThat(gw.verifyIpn(body).verified()).isTrue();
 
         body.put("signature", "deadbeef");
+        assertThat(gw.verifyIpn(body).verified()).isFalse();
+    }
+
+    @Test @DisplayName("verifyIpn: input rac (amount/resultCode khong phai so) khong nem loi, verified=false")
+    void verifyIpn_input_rac_khong_nem() {
+        Map<String, String> body = new LinkedHashMap<>();
+        body.put("partnerCode", "MOMO");
+        body.put("orderId", "DH001");
+        body.put("requestId", "DH001");
+        body.put("amount", "abc");
+        body.put("resultCode", "x");
+        body.put("transId", "999");
+        body.put("extraData", "");
+        body.put("message", "");
+        body.put("orderInfo", "");
+        body.put("orderType", "");
+        body.put("payType", "");
+        body.put("responseTime", "");
+        body.put("signature", "deadbeef");
+
+        assertThatCode(() -> gw.verifyIpn(body)).doesNotThrowAnyException();
         assertThat(gw.verifyIpn(body).verified()).isFalse();
     }
 }

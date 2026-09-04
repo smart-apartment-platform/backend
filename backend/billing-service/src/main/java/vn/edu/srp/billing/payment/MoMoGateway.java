@@ -96,9 +96,27 @@ public class MoMoGateway implements PaymentGateway {
                 + "&resultCode=" + b.get("resultCode")
                 + "&transId=" + b.get("transId");
         boolean verified = chuKyKhop(raw, b.get("signature"));
-        int rc = Integer.parseInt(b.getOrDefault("resultCode", "-1"));
-        long amount = Long.parseLong(b.getOrDefault("amount", "0"));
+        int rc = docInt(b.getOrDefault("resultCode", "-1"), -1);
+        long amount = docLong(b.getOrDefault("amount", "0"), 0);
         return new MoMoResult(verified, rc, b.get("transId"), amount, b.toString());
+    }
+
+    /** IPN la endpoint cong khai, khong xac thuc — khong duoc de input rac lam nem loi 500;
+     *  parse loi thi tra ve gia tri mac dinh, chu ky khong khop da lam verified=false roi. */
+    private static int docInt(String s, int def) {
+        try {
+            return Integer.parseInt(s);
+        } catch (NumberFormatException e) {
+            return def;
+        }
+    }
+
+    private static long docLong(String s, long def) {
+        try {
+            return Long.parseLong(s);
+        } catch (NumberFormatException e) {
+            return def;
+        }
     }
 
     private MoMoResult docKetQua(String orderId, String resp) {
