@@ -32,11 +32,31 @@ public class HouseholdService {
         this.apartmentRepository = apartmentRepository;
     }
 
-    private void kiemTraMaCanHo(String maCanHo) {
+    private void kiemTraMaCanHo(String maCanHo, UUID currentId) {
         if (!apartmentRepository.existsByCode(maCanHo)) {
             throw new ApiException(HttpStatus.BAD_REQUEST,
                     "can ho " + maCanHo + " khong co trong danh muc — them can ho truoc");
         }
+        if (householdRepository.existsActiveHousehold(maCanHo, "MOVED_OUT", currentId)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST,
+                    "can ho " + maCanHo + " dang co ho gia dinh sinh song, vui long chuyen ho cu truoc khi them ho moi");
+        }
+    }
+
+    private String timTenChuHo(List<HouseholdMemberDto> members) {
+        if (members == null || members.isEmpty()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "ho gia dinh phai co it nhat mot thanh vien");
+        }
+        List<HouseholdMemberDto> chuHoList = members.stream()
+                .filter(m -> "Chủ hộ".equals(m.relation()))
+                .toList();
+        if (chuHoList.isEmpty()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "phai co dung 1 thanh vien la Chu ho");
+        }
+        if (chuHoList.size() > 1) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "chi duoc phep co 1 Chu ho");
+        }
+        return chuHoList.get(0).name();
     }
 
     private static List<String> docVaiTro(String header) {
@@ -57,9 +77,11 @@ public class HouseholdService {
     @Transactional
     public HouseholdResponse create(CreateHouseholdRequest req) {
         kiemTraTrangThai(req.status());
-        kiemTraMaCanHo(req.apartment());
+        kiemTraMaCanHo(req.apartment(), null);
 
-        Household h = new Household(req.apartment(), req.headName(), req.moveInDate(), req.status());
+        String headName = timTenChuHo(req.members());
+
+        Household h = new Household(req.apartment(), headName, req.moveInDate(), req.status());
         if (req.members() != null) {
             for (HouseholdMemberDto dto : req.members()) {
                 h.addMember(new HouseholdMember(dto.name(), dto.relation(), dto.dob(), dto.phone(), dto.job()));
@@ -75,10 +97,9 @@ public class HouseholdService {
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "khong tim thay ho gia dinh"));
 
         if (req.apartment() != null) {
-            kiemTraMaCanHo(req.apartment());
+            kiemTraMaCanHo(req.apartment(), id);
             h.setApartmentCode(req.apartment());
         }
-        if (req.headName() != null) h.setHeadName(req.headName());
         if (req.moveInDate() != null) h.setMoveInDate(req.moveInDate());
         if (req.status() != null) {
             kiemTraTrangThai(req.status());
@@ -86,6 +107,8 @@ public class HouseholdService {
         }
 
         if (req.members() != null) {
+            String headName = timTenChuHo(req.members());
+            h.setHeadName(headName);
             h.clearMembers();
             for (HouseholdMemberDto dto : req.members()) {
                 h.addMember(new HouseholdMember(dto.name(), dto.relation(), dto.dob(), dto.phone(), dto.job()));

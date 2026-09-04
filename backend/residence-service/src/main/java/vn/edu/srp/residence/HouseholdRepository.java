@@ -4,6 +4,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.UUID;
@@ -14,4 +15,7 @@ public interface HouseholdRepository extends JpaRepository<Household, UUID> {
     @Query(value = "SELECT h FROM Household h LEFT JOIN FETCH h.members", 
            countQuery = "SELECT count(h) FROM Household h")
     Page<Household> findAllWithMembers(Pageable pageable);
+
+    @Query("SELECT count(h) > 0 FROM Household h WHERE h.apartmentCode = :code AND h.status <> :status AND (:id IS NULL OR h.id <> :id)")
+    boolean existsActiveHousehold(@Param("code") String code, @Param("status") String status, @Param("id") UUID id);
 }
