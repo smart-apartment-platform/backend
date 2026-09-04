@@ -6,7 +6,7 @@ Kiến trúc là nguồn chân lý duy nhất: **[`docs/kien-truc-he-thong.md`](
 
 > 🆕 **Người mới vào dự án đọc [`ONBOARDING.md`](ONBOARDING.md)** — đường đi có thứ tự từ lúc clone đến khi gọi được API, kèm 7 lỗi hay gặp và quy ước làm việc.
 
-> 📋 **Muốn biết hôm nay chạy được cái gì đọc [`docs/chuc-nang-hien-co.md`](docs/chuc-nang-hien-co.md)** — từng chức năng kèm trạng thái, phần nào chỉ là giao diện, và lệnh tự kiểm chứng.
+> 📋 **Muốn biết hôm nay chạy được cái gì đọc [`docs/chuc-nang-hien-co.md`](docs/chuc-nang-hien-co.md)** — từng chức năng kèm trạng thái, phần nào chỉ là giao diện, và lệnh tự kiểm chứng. Cắt theo vai trò người dùng thì đọc [`docs/chuc-nang-theo-vai-tro.md`](docs/chuc-nang-theo-vai-tro.md).
 
 > **Trạng thái hiện tại:** hết tuần 2. 5 dịch vụ Java + gateway khởi động được, kết nối đủ 4 kho dữ liệu, **xác thực JWT RS256 + rate-limit đã hoạt động**. **Chưa có nghiệp vụ cư dân/hóa đơn, chưa có `ai-service`.**
 

@@ -38,6 +38,7 @@ public class SecurityConfig {
             "/api/v1/identity/auth/login",
             "/api/v1/identity/auth/refresh",
             "/api/v1/identity/.well-known/**",
+            "/api/v1/billing/payments/momo/ipn",
             // Trang tai lieu API: tien thu luc phat trien, KHONG duoc mo o moi truong that.
             // TODO truoc khi trien khai: bo ba dong duoi hoac chan bang RBAC.
             // swagger-ui.html la duong dan springdoc.swagger-ui.path cau hinh — no KHONG

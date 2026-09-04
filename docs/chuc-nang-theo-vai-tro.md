@@ -1,0 +1,203 @@
+# Chức năng theo vai trò
+
+**Đề tài:** Nền tảng quản trị thông minh dành cho Ban quản lý chung cư — tích hợp AI Agent và Computer Vision để tự động hóa kiểm soát ra vào
+
+| | |
+|---|---|
+| **Loại tài liệu** | Báo cáo hiện trạng, cắt theo vai trò người dùng |
+| **Cập nhật** | 2026-09-04 |
+| **Phạm vi** | `backend` @ `55e58b8` · `frontend` @ `6cb4c73` |
+| **Cách xác lập** | Tạo 4 tài khoản thật (mỗi vai trò một cái), gọi từng endpoint qua gateway và đăng nhập thật vào giao diện bằng trình duyệt |
+
+[`chuc-nang-hien-co.md`](chuc-nang-hien-co.md) trả lời "hệ thống chạy được cái gì". Tài liệu này trả lời câu khác: **một người thuộc vai trò X đăng nhập vào lúc này thì làm được gì, và còn thiếu gì.** Quyền theo thiết kế lấy từ [mục 9.2](kien-truc-he-thong.md#92-phân-quyền-theo-vai-trò); phạm vi chức năng lấy từ [mục 2.1](kien-truc-he-thong.md#21-trong-phạm-vi-bắt-buộc--theo-mô-tả-đề-tài).
+
+Mọi con số HTTP dưới đây là kết quả gọi thật, không suy từ mã nguồn.
+
+Ký hiệu: **✅ chạy thật** (backend có endpoint + giao diện gọi đúng) · **🟡 chỉ có giao diện** (dữ liệu giả trong `src/mocks/api.ts`) · **❌ chưa có gì**
+
+---
+
+## 1. Tóm tắt
+
+| Vai trò | Chạy thật | Chỉ có giao diện | Chưa có gì |
+|---|---|---|---|
+| `ADMIN` | Đăng nhập · Hồ sơ · **Tài khoản** · **Cư dân** · **Căn hộ** · **Hóa đơn** | Hộ gia đình · Phương tiện · Camera | Khách thăm · Ra vào · Cảnh báo · AI Agent · Dashboard |
+| `MANAGER` | Đăng nhập · Hồ sơ · **Cư dân** · **Căn hộ** · **Hóa đơn** | Hộ gia đình · Phương tiện · Camera | Khách thăm · Ra vào · Cảnh báo · AI Agent · Dashboard |
+| `RESIDENT` | Đăng nhập · Hồ sơ | — | Mọi thứ còn lại (`/billing` nay gọi backend thật nhưng RESIDENT nhận `403`) |
+| `SECURITY` | Đăng nhập · Hồ sơ | Camera | Mọi thứ còn lại |
+
+**Đọc bảng này theo một câu:** `ADMIN` và `MANAGER` đã có nghiệp vụ thật để làm; `RESIDENT` và `SECURITY` đăng nhập vào chỉ xem được hồ sơ của chính mình, mọi màn hình khác của họ là dữ liệu giả hoặc bị chặn quyền.
+
+---
+
+## 2. Nền tảng dùng chung cho cả 4 vai trò ✅
+
+Đây là phần duy nhất mọi vai trò đều dùng được thật.
+
+| Chức năng | Endpoint | Kết quả đo |
+|---|---|---|
+| Đăng nhập | `POST /api/v1/identity/auth/login` | `200` + `accessToken` / `refreshToken` |
+| Xem phiên hiện tại | `GET /api/v1/identity/auth/me` | `200` với cả 4 vai trò |
+| Làm mới token | `POST /api/v1/identity/auth/refresh` | `200`, token cũ bị xoay vòng |
+| Đăng xuất | `POST /api/v1/identity/auth/logout` | `204`; sau đó access token → `401`, refresh token → `401` |
+| Hồ sơ cá nhân | `GET` · `PATCH /api/v1/identity/auth/me` | `200`; màn hình `/profile` mở được với cả 4 vai trò |
+| Tự đăng ký | `POST /api/v1/identity/auth/register` | `201`, tài khoản mới luôn nhận vai trò `RESIDENT` |
+
+Hai điểm cần biết:
+
+- **Đăng xuất thu hồi token ngay lập tức.** Không phải chỉ xóa ở trình duyệt — đã kiểm chứng access token bị chặn ngay sau khi gọi.
+- **`register` có ở backend nhưng giao diện cố tình không mở.** Màn hình đăng nhập ghi rõ "hệ thống không mở đăng ký tự do". Endpoint vẫn công khai ở gateway, ai biết đường dẫn vẫn gọi được và tự tạo được tài khoản `RESIDENT`.
+
+---
+
+## 3. `ADMIN`
+
+**Quyền theo thiết kế:** toàn quyền.
+
+### Chạy thật ✅
+
+| Chức năng | Backend | Giao diện |
+|---|---|---|
+| Quản lý tài khoản | `/api/v1/identity/users` — `GET` `200`, `POST` `201` | `/accounts` gọi thật `GET /identity/users` |
+| Danh bạ cư dân | `/api/v1/residence/residents` — `GET` `200`, `POST`/`PATCH`/`DELETE` qua được | `/residents` gọi thật |
+| Danh mục căn hộ | `/api/v1/residence/apartments` — `GET` `200`, `POST`/`PATCH`/`DELETE` qua được | `/apartments` gọi thật, hiển thị người đang ở suy ra từ bảng `resident` |
+| Hóa đơn & thanh toán | `/api/v1/billing/invoices` — `GET`/`POST`/`PATCH` qua được; `POST /invoices/generate`, thanh toán thủ công và `POST /invoices/{id}/pay/momo` trả `payUrl` MoMo sandbox thật (`https://test-payment.momo.vn/...`) | `/billing` gọi thật |
+
+Đăng nhập xong vào thẳng `/accounts`, menu hiện đủ 7 mục.
+
+### Còn thiếu ❌
+
+Khách thăm · kiểm soát ra vào · nhận diện khuôn mặt/biển số · cảnh báo an ninh · AI Agent · dashboard vận hành. Ba mục trong menu (`hộ gia đình`, `phương tiện`, `camera`) mở ra được nhưng là dữ liệu giả.
+
+---
+
+## 4. `MANAGER`
+
+**Quyền theo thiết kế:** cư dân, căn hộ, hóa đơn, doanh thu, cảnh báo, dashboard.
+
+### Chạy thật ✅
+
+Giống hệt `ADMIN` **trừ quản lý tài khoản** — `GET /identity/users` trả `403`, và mục "Quản lý tài khoản" không xuất hiện trong menu. Đăng nhập xong vào thẳng `/residents`, menu 6 mục.
+
+### Còn thiếu ❌
+
+Doanh thu — nằm trong quyền của vai trò này — **chưa có backend**. Cảnh báo và dashboard cũng chưa có. Xem [mục 7](#7-một-dịch-vụ-chưa-có-endpoint-nào).
+
+---
+
+## 5. `RESIDENT`
+
+**Quyền theo thiết kế:** chỉ dữ liệu của chính mình.
+
+### Chạy thật ✅
+
+Đăng nhập, xem/sửa hồ sơ cá nhân. Hết.
+
+### Đo được nhưng không dùng tới
+
+`GET /api/v1/residence/apartments` trả `200` cho vai trò này — đọc được **toàn bộ** danh mục căn hộ của tòa nhà, kèm tên người đang ở từng căn. Giao diện không mở đường vào `/apartments` cho `RESIDENT`, nhưng gọi thẳng API thì lấy được. Trong khi đó `GET /residents` trả `403`, chặn ở [`ResidentService`](../backend/residence-service/src/main/java/vn/edu/srp/residence/ResidentService.java) chứ không phải ở gateway.
+
+### Còn thiếu ❌
+
+- **Hóa đơn của chính mình** — `billing-service` giờ có backend thật, nhưng chỉ cho `ADMIN`/`MANAGER` xem (`InvoiceService.DUOC_XEM`). Sau khi đăng nhập, `RESIDENT` bị đưa vào `/billing`, màn hình gọi `GET /api/v1/billing/invoices` thật nhưng nhận `403` — chưa có luồng "xem hóa đơn của chính mình" (self-pay, ngoài phạm vi đề tài).
+- **Lọc theo phạm vi bản ghi.** Đây là khoảng trống lớn nhất của vai trò này: gateway chỉ chặn theo đường dẫn và phương thức, chưa dịch vụ nào biết "bản ghi này thuộc về ai". Nguyên tắc "chỉ dữ liệu của chính mình" hiện chưa được thực thi ở đâu cả.
+- Đăng ký khách thăm · xem lịch sử ra vào của căn hộ mình · phương tiện của mình.
+
+---
+
+## 6. `SECURITY`
+
+**Quyền theo thiết kế:** kiểm soát ra vào, cảnh báo, lịch sử — **không** xem dữ liệu tài chính.
+
+### Chạy thật ✅
+
+Đăng nhập, xem/sửa hồ sơ cá nhân. Hết.
+
+Phần "không xem được tài chính" thì đã đúng: `GET /api/v1/billing/**` trả `403` ngay tại gateway. Nhưng đó là chặn một thứ chưa tồn tại.
+
+### Còn thiếu ❌
+
+**Toàn bộ nghiệp vụ của vai trò này.** `access-service` không có endpoint nào. Nhận diện khuôn mặt, nhận diện biển số, đối chiếu quyền, mở cổng, nhật ký ra vào, cảnh báo người lạ/xe lạ — chưa có gì.
+
+Màn hình `/cameras` hiển thị 6 camera với trạng thái "Trực tuyến"/"Mất kết nối", dòng "CCTV Server: OK" và "Storage: 78%". Tất cả là chuỗi cứng trong mã nguồn giao diện.
+
+---
+
+## 7. Một dịch vụ chưa có endpoint nào
+
+`access-service` (cổng 8083) khởi động được, `actuator/health` trả `UP`, kết nối đủ database — nhưng **không có `@RestController` nào**. Mọi đường dẫn nghiệp vụ đều trả `404` với chính vai trò được gateway cho phép:
+
+```
+GET /api/v1/access/cameras     ADMIN 404 · MANAGER 404 · RESIDENT 403 · SECURITY 404
+```
+
+`403` là gateway chặn đúng vai trò; `404` là vai trò qua được gateway nhưng phía sau không có gì.
+
+`billing-service` (cổng 8084) không còn thuộc nhóm này — nay có CRUD hóa đơn, sinh hóa đơn theo kỳ, thanh toán thủ công và MoMo (`pay`/`confirm`/`ipn`), xem mục 3 và mục 4.
+
+---
+
+## 8. Ma trận phân quyền đã đo
+
+Bốn tài khoản thật × bốn phương thức. Với lệnh ghi, body gửi rỗng và id không tồn tại để phân biệt "bị chặn" (`403`) với "được phép nhưng dữ liệu sai" (`400`/`404`) mà không tạo dữ liệu rác.
+
+| Endpoint | `ADMIN` | `MANAGER` | `RESIDENT` | `SECURITY` |
+|---|---|---|---|---|
+| `GET /identity/auth/me` | 200 | 200 | 200 | 200 |
+| `GET /identity/users` | **200** | 403 | 403 | 403 |
+| `POST /identity/users` | 400 | 403 | 403 | 403 |
+| `GET /residence/residents` | **200** | **200** | **403** | 403 |
+| `GET /residence/apartments` | **200** | **200** | **200** | 403 |
+| `POST /residence/apartments` | 400 | 400 | 403 | 403 |
+| `PATCH /residence/apartments/{id}` | 404 | 404 | 403 | 403 |
+| `PATCH /residence/residents/{id}` | 404 | 404 | 403 | 403 |
+| `DELETE /residence/apartments/{id}` | 404 | 404 | 403 | 403 |
+
+**`RESIDENT` bị chặn ở `/residents` nhưng qua được `/apartments`** — hai chỗ này chặn ở hai tầng khác nhau. Gateway cho `RESIDENT` đọc mọi thứ dưới `/residence/**`; riêng danh bạ cư dân bị `ResidentService` chặn thêm vì chứa CCCD, số điện thoại, ngày sinh. Danh mục căn hộ không có tầng chặn thứ hai.
+
+---
+
+## 9. Ba màn hình chỉ có giao diện 🟡
+
+| Màn hình | Vai trò vào được | Nguồn dữ liệu |
+|---|---|---|
+| `/households` | ADMIN, MANAGER | `src/mocks/api.ts` — mảng trong bộ nhớ |
+| `/vehicles` | ADMIN, MANAGER | như trên |
+| `/cameras` | ADMIN, MANAGER, SECURITY | như trên |
+
+Mảng nằm trong bộ nhớ tab, không dùng `localStorage` — **F5 là mất sạch mọi thay đổi**.
+
+`/billing` đã ra khỏi danh sách này — nay gọi `billing-service` thật (CRUD hóa đơn, sinh hóa đơn theo kỳ, thanh toán thủ công và MoMo), xem mục 3 và mục 4.
+
+Hai điểm phải xử lý khi nối backend thật cho các màn hình còn lại:
+
+1. **Mã căn hộ trong mock không khớp dữ liệu thật.** Mock dùng `A-101`, `B-201`, `C-305`; danh mục thật là `A1-101`, `B2-202`, `C3-210`. Nối thẳng sẽ tạo bản ghi trỏ vào căn hộ không tồn tại.
+2. **Chưa có topic Kafka cho hộ gia đình và phương tiện** trong 8 topic hiện có.
+
+---
+
+## 10. Tự kiểm chứng lại
+
+```bash
+# Dựng cả hệ thống
+.claude/skills/run-smart-apartment-platform/dev.sh up
+
+# Lấy token của một vai trò rồi gọi thử
+TOKEN=$(curl -s -X POST localhost:8080/api/v1/identity/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"test.manager","password":"TestSrp@2026"}' | jq -r .accessToken)
+
+curl -s -o /dev/null -w '%{http_code}\n' localhost:8080/api/v1/identity/users \
+  -H "Authorization: Bearer $TOKEN"          # 403 — MANAGER không quản lý tài khoản
+
+curl -s -o /dev/null -w '%{http_code}\n' localhost:8080/api/v1/residence/residents \
+  -H "Authorization: Bearer $TOKEN"          # 200 — MANAGER xem được danh bạ
+```
+
+Bốn tài khoản thử nghiệm (`test.admin`, `test.manager`, `test.resident`, `test.security`) dùng chung mật khẩu `TestSrp@2026`, tạo ngày 2026-09-03 — **DEV ONLY**, xóa trước khi demo.
+
+---
+
+## 11. Một dòng sai trong tài liệu cũ
+
+[`chuc-nang-hien-co.md`](chuc-nang-hien-co.md) mục "Ma trận đã kiểm chứng" ghi `RESIDENT` `GET residents` = "qua", và khẳng định "`RESIDENT` hiện `GET` được dữ liệu của **mọi** cư dân". Đo lại ngày 2026-09-03 cho kết quả `403`: `ResidentService` chỉ cho `ADMIN` và `MANAGER` xem danh bạ. Mã đã siết, dòng tài liệu đó chưa cập nhật theo.

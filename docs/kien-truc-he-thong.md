@@ -129,7 +129,7 @@ Mô tả đề tài là căn cứ hội đồng đối chiếu khi chấm. Công
 | Hạng mục | Lý do loại trừ |
 |---|---|
 | **Digital Twin 2D** | **Không có trong mô tả đề tài.** Tính năng cộng thêm, chỉ thực hiện nếu còn thời gian sau tuần 13 |
-| **Cổng thanh toán trực tuyến** (VNPay/Momo) | Mô tả yêu cầu *quản lý hóa đơn*, không yêu cầu *thu tiền trực tuyến*. Ghi nhận thanh toán thủ công |
+| **Cổng thanh toán trực tuyến** (VNPay/Momo) | Đã đưa MoMo sandbox vào phạm vi — xem ADR 0012. VNPay vẫn ngoài phạm vi. |
 | **Điều khiển barrier vật lý** | Trừu tượng hóa qua interface `GateController`, hiện thực mô phỏng |
 | **Huấn luyện model từ đầu** | Sử dụng model pretrained; trọng tâm đề tài là tích hợp hệ thống, không phải nghiên cứu model |
 | **Ứng dụng di động cho cư dân** | Chỉ làm web cho Ban quản lý |
@@ -1072,6 +1072,10 @@ Bảng này dùng để tự kiểm tra không bỏ sót cam kết nào trong m�
 | 1.0 | 2026-08-03 | Bản đầu tiên, lập sau khi mô tả đề tài được chốt |
 | 1.1 | 2026-08-03 | Thay MinIO bằng **AWS S3** cho lưu trữ đối tượng. Bổ sung mục [6.6](#66-lưu-trữ-đối-tượng--aws-s3) (bucket, lifecycle, presigned URL, credential, chi phí), quy tắc chỉ chụp snapshot khi phát hiện người lạ, cập nhật mục 3.1 · 6.1 · 7.1 · 9.3 · 10.1 · 10.3 và thêm ADR-0009 |
 | **2.0** | 2026-08-03 | ✅ **CHỐT KIẾN TRÚC.** Khép 4 lỗ hổng: `notification` → module `notify` trong access-service (ADR-0010); `mongo-sink` → mỗi dịch vụ ghi thẳng MongoDB (ADR-0011); bổ sung topic `ai.recognition` vào danh mục 5.3; thống nhất nginx chạy ở cả local full lẫn prod. Chốt thêm: WebSocket đi qua Gateway, `ai-service` tự đọc RTSP. Thêm [Bảng chốt kiến trúc](#-bảng-chốt-kiến-trúc) |
+
+**Cập nhật sau chốt kiến trúc:**
+
+- 2026-09-04 · ADR 0012 · thêm thanh toán MoMo sandbox vào billing-service.
 
 ---
 
