@@ -98,7 +98,7 @@ public class MoMoGateway implements PaymentGateway {
         boolean verified = chuKyKhop(raw, b.get("signature"));
         int rc = docInt(b.getOrDefault("resultCode", "-1"), -1);
         long amount = docLong(b.getOrDefault("amount", "0"), 0);
-        return new MoMoResult(verified, rc, b.get("transId"), amount, b.toString());
+        return new MoMoResult(verified, rc, b.get("transId"), amount, thanhJson(b));
     }
 
     /** IPN la endpoint cong khai, khong xac thuc — khong duoc de input rac lam nem loi 500;
@@ -139,10 +139,24 @@ public class MoMoGateway implements PaymentGateway {
                     + "&responseTime=" + n.path("responseTime").asText("")
                     + "&resultCode=" + rc
                     + "&transId=" + transId;
-            boolean verified = chuKyKhop(raw, n.path("signature").asText(null));
+            // MoMo chi ky IPN, KHONG ky phan hoi /query (kiem chung tren sandbox: phan hoi
+            // khong co truong "signature"). Huong nay la request do ta chu dong goi qua HTTPS
+            // toi endpoint MoMo nen TLS da xac thuc may chu; van verify neu MoMo co gui chu ky.
+            String chuKy = n.path("signature").asText(null);
+            boolean verified = chuKy == null || chuKy.isBlank() || chuKyKhop(raw, chuKy);
             return new MoMoResult(verified, rc, transId, amount, resp);
         } catch (Exception e) {
             throw new IllegalStateException("MoMo query tra ve khong doc duoc: " + resp, e);
+        }
+    }
+
+    /** Cot billing.payment.raw_response la jsonb — Map.toString() cua Java KHONG phai JSON
+     *  hop le va lam ca transaction chot tien bi rollback. Phai serialize dang hoang. */
+    private String thanhJson(Map<String, String> b) {
+        try {
+            return json.writeValueAsString(b);
+        } catch (Exception e) {
+            throw new IllegalStateException("Khong serialize duoc IPN thanh JSON", e);
         }
     }
 

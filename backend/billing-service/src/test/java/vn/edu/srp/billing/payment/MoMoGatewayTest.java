@@ -79,4 +79,62 @@ class MoMoGatewayTest {
         assertThatCode(() -> gw.verifyIpn(body)).doesNotThrowAnyException();
         assertThat(gw.verifyIpn(body).verified()).isFalse();
     }
+
+    // ---- Bug 1: MoMo KHONG ky phan hoi cua /query (quan sat that tren sandbox) ----
+
+    /** Dung RestClient that, chan o interceptor de tra ve mot phan hoi co san. */
+    private MoMoGateway gatewayTraVe(String body) {
+        var http = org.springframework.web.client.RestClient.builder()
+                .requestInterceptor((req, reqBody, exec) ->
+                        new org.springframework.mock.http.client.MockClientHttpResponse(
+                                body.getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                                org.springframework.http.HttpStatus.OK))
+                .build();
+        return new MoMoGateway(props, http, new com.fasterxml.jackson.databind.ObjectMapper());
+    }
+
+    @Test @DisplayName("queryStatus: phan hoi khong co signature van verified=true (MoMo khong ky /query)")
+    void queryStatus_khong_co_chu_ky_van_verified() {
+        String resp = """
+                {"partnerCode":"MOMO","orderId":"DH001","requestId":"R1","extraData":"",
+                 "amount":3600000,"transId":0,"payType":"","resultCode":1000,
+                 "message":"Giao dich da duoc khoi tao","responseTime":1788583751895}""";
+
+        var r = gatewayTraVe(resp).queryStatus("DH001");
+
+        assertThat(r.verified()).isTrue();
+        assertThat(r.resultCode()).isEqualTo(1000);
+        assertThat(r.amount()).isEqualTo(3600000);
+    }
+
+    @Test @DisplayName("queryStatus: neu MoMo CO gui signature ma sai thi verified=false")
+    void queryStatus_co_chu_ky_sai_thi_khong_verified() {
+        String resp = """
+                {"partnerCode":"MOMO","orderId":"DH001","requestId":"R1","extraData":"",
+                 "amount":3600000,"transId":0,"payType":"","resultCode":0,
+                 "message":"","orderInfo":"","orderType":"","responseTime":"",
+                 "signature":"deadbeef"}""";
+
+        assertThat(gatewayTraVe(resp).queryStatus("DH001").verified()).isFalse();
+    }
+
+    // ---- Bug 2: rawResponse phai la JSON hop le (cot billing.payment.raw_response la jsonb) ----
+
+    @Test @DisplayName("verifyIpn: rawResponse la JSON hop le, khong phai Map.toString()")
+    void verifyIpn_rawResponse_la_json() throws Exception {
+        Map<String, String> body = new LinkedHashMap<>();
+        body.put("partnerCode", "MOMO");
+        body.put("orderId", "DH001");
+        body.put("requestId", "DH001");
+        body.put("amount", "1000");
+        body.put("resultCode", "0");
+        body.put("transId", "999");
+        body.put("signature", "deadbeef");
+
+        String raw = gw.verifyIpn(body).rawResponse();
+
+        var n = new com.fasterxml.jackson.databind.ObjectMapper().readTree(raw);
+        assertThat(n.path("orderId").asText()).isEqualTo("DH001");
+        assertThat(n.path("transId").asText()).isEqualTo("999");
+    }
 }
