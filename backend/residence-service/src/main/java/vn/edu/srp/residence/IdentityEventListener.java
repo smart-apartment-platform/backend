@@ -34,20 +34,24 @@ public class IdentityEventListener {
             String eventType = node.path("eventType").asText();
 
             if ("UserRegisteredEvent".equals(eventType)) {
-                String userIdStr = node.path("userId").asText();
-                String fullName = node.path("fullName").asText();
-                String idCard = node.path("idCard").asText();
-                String apartmentCode = node.path("apartmentCode").asText();
-                String block = node.path("block").asText();
-                String gender = node.path("gender").asText();
-                String email = node.path("email").asText(null);
-                
-                if (email != null && email.isBlank()) {
-                    email = null;
-                }
+                String userIdStr = node.path("userId").asText(null);
+                String fullName  = node.path("fullName").asText(null);
+                String idCard    = nonBlank(node.path("idCard").asText(null));
+                String apartmentCode = nonBlank(node.path("apartmentCode").asText(null));
+                String block     = nonBlank(node.path("block").asText(null));
+                String gender    = nonBlank(node.path("gender").asText(null));
+                String email     = nonBlank(node.path("email").asText(null));
 
-                if (idCard == null || idCard.isBlank()) {
+                if (idCard == null) {
                     log.warn("Bỏ qua tạo Resident do thiếu CCCD cho user: {}", userIdStr);
+                    return;
+                }
+                if (gender == null) {
+                    log.warn("Bỏ qua tạo Resident do thiếu giới tính cho user: {}", userIdStr);
+                    return;
+                }
+                if (apartmentCode == null) {
+                    log.warn("Bỏ qua tạo Resident do thiếu mã căn hộ cho user: {}", userIdStr);
                     return;
                 }
 
@@ -55,7 +59,7 @@ public class IdentityEventListener {
                 
                 CreateResidentRequest req = new CreateResidentRequest(
                         fullName,
-                        block,
+                        block != null ? block : "",
                         apartmentCode,
                         null,
                         email,
@@ -72,5 +76,11 @@ public class IdentityEventListener {
         } catch (Exception e) {
             log.error("Lỗi xử lý sự kiện identity: {}", payload, e);
         }
+    }
+
+    /** Trả về null nếu chuỗi rỗng, khoảng trắng, hoặc là chuỗi "null" từ Jackson. */
+    private static String nonBlank(String s) {
+        if (s == null || s.isBlank() || "null".equalsIgnoreCase(s)) return null;
+        return s;
     }
 }
