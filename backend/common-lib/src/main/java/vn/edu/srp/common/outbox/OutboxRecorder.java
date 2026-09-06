@@ -35,6 +35,7 @@ public class OutboxRecorder {
             // Vì vậy chèn tay vào cây JSON sau khi serialize.
             ObjectNode node = objectMapper.valueToTree(event);
             node.put("schemaVersion", event.schemaVersion());
+            node.put("eventType", event.eventType());
             // `topic` là địa chỉ gửi, không phải nội dung sự kiện — nó đã nằm ở cột `topic`
             // của bảng outbox và ở tên topic Kafka, đưa vào payload chỉ gây trùng lặp.
             node.remove("topic");

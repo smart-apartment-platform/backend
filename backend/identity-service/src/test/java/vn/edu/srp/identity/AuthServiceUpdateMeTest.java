@@ -42,6 +42,7 @@ class AuthServiceUpdateMeTest {
     @Mock JwtEncoder jwtEncoder;
     @Mock JwtDecoder jwtDecoder;
     @Mock StringRedisTemplate redis;
+    @Mock vn.edu.srp.common.outbox.OutboxRecorder outbox;
 
     AuthService authService;
     AppUser user;
@@ -49,7 +50,7 @@ class AuthServiceUpdateMeTest {
     @BeforeEach
     void chuanBi() {
         JwtProperties props = new JwtProperties("srp-identity", Duration.ofMinutes(15), Duration.ofDays(7), "", "");
-        authService = new AuthService(users, passwordEncoder, jwtEncoder, jwtDecoder, redis, props);
+        authService = new AuthService(users, passwordEncoder, jwtEncoder, jwtDecoder, redis, props, outbox);
         user = new AppUser("cudan01", "$2a$10$hashCu", "Nguyen Van A", "a@srp.local", Set.of("RESIDENT"));
         when(users.findById(user.getId())).thenReturn(Optional.of(user));
     }
