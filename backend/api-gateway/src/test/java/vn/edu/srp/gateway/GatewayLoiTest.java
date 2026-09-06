@@ -42,6 +42,8 @@ import java.util.Map;
         "SERVICE_RESIDENCE_URI=http://localhost:59999",
         "SERVICE_BILLING_URI=http://localhost:59999",
         "SERVICE_ACCESS_URI=http://localhost:59999",
+        // Bo qua health check cua Redis de tranh loi 503 khi chay test tren moi truong chua bat Redis.
+        "management.health.redis.enabled=false"
 })
 class GatewayLoiTest {
 
