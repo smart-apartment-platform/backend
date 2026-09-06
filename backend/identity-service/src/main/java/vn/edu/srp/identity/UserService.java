@@ -32,10 +32,12 @@ public class UserService {
 
     private final AppUserRepository users;
     private final PasswordEncoder passwordEncoder;
+    private final vn.edu.srp.common.outbox.OutboxRecorder outbox;
 
-    UserService(AppUserRepository users, PasswordEncoder passwordEncoder) {
+    UserService(AppUserRepository users, PasswordEncoder passwordEncoder, vn.edu.srp.common.outbox.OutboxRecorder outbox) {
         this.users = users;
         this.passwordEncoder = passwordEncoder;
+        this.outbox = outbox;
     }
 
     @Transactional(readOnly = true)
@@ -60,6 +62,19 @@ public class UserService {
                 req.fullName(),
                 req.email() == null || req.email().isBlank() ? null : req.email(),
                 roles));
+                
+        if (roles.contains("RESIDENT")) {
+            outbox.record(new vn.edu.srp.common.event.UserRegisteredEvent(
+                    user.getId().toString(),
+                    user.getFullName(),
+                    req.idCard(),
+                    req.apartmentCode(),
+                    req.block(),
+                    req.gender(),
+                    user.getEmail()
+            ));
+        }
+        
         return toResponse(user);
     }
 

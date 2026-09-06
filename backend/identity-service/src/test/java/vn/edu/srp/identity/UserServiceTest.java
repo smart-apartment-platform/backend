@@ -42,6 +42,9 @@ class UserServiceTest {
     @Mock
     PasswordEncoder passwordEncoder;
 
+    @Mock
+    vn.edu.srp.common.outbox.OutboxRecorder outbox;
+
     @InjectMocks
     UserService userService;
 
@@ -66,7 +69,7 @@ class UserServiceTest {
             when(users.save(any(AppUser.class))).thenAnswer(i -> i.getArgument(0));
 
             userService.create(new CreateUserRequest(
-                    "letan", "MatKhau12345", "Le Tan", "letan@srp.local", List.of("MANAGER")));
+                    "letan", "MatKhau12345", "Le Tan", "letan@srp.local", List.of("MANAGER"), null, null, null, null));
 
             verify(passwordEncoder).encode("MatKhau12345");
         }
@@ -77,7 +80,7 @@ class UserServiceTest {
             when(users.existsByUsername("admin")).thenReturn(true);
 
             assertThatThrownBy(() -> userService.create(new CreateUserRequest(
-                    "admin", "MatKhau12345", "Ke gia mao", null, List.of("ADMIN"))))
+                    "admin", "MatKhau12345", "Ke gia mao", null, List.of("ADMIN"), null, null, null, null)))
                     .isInstanceOf(ApiException.class)
                     .hasMessage("username da ton tai");
 
@@ -88,7 +91,7 @@ class UserServiceTest {
         @DisplayName("vai tro ngoai bon ma da chot -> 400, chan truoc khi cham database")
         void vaiTroBay() {
             assertThatThrownBy(() -> userService.create(new CreateUserRequest(
-                    "x", "MatKhau12345", "X", null, List.of("SIEU_NHAN"))))
+                    "x", "MatKhau12345", "X", null, List.of("SIEU_NHAN"), null, null, null, null)))
                     .isInstanceOf(ApiException.class)
                     .hasMessageContaining("vai tro khong hop le");
 
@@ -103,7 +106,7 @@ class UserServiceTest {
             when(users.save(any(AppUser.class))).thenAnswer(i -> i.getArgument(0));
 
             var ketQua = userService.create(new CreateUserRequest(
-                    "x", "MatKhau12345", "X", "   ", List.of("RESIDENT")));
+                    "x", "MatKhau12345", "X", "   ", List.of("RESIDENT"), null, null, null, null));
 
             assertThat(ketQua.email()).isNull();
         }

@@ -46,16 +46,19 @@ public class AuthService {
     private final JwtDecoder jwtDecoder;
     private final StringRedisTemplate redis;
     private final JwtProperties jwtProps;
+    private final vn.edu.srp.common.outbox.OutboxRecorder outbox;
     private final SecureRandom random = new SecureRandom();
 
     AuthService(AppUserRepository users, PasswordEncoder passwordEncoder, JwtEncoder jwtEncoder,
-                JwtDecoder jwtDecoder, StringRedisTemplate redis, JwtProperties jwtProps) {
+                JwtDecoder jwtDecoder, StringRedisTemplate redis, JwtProperties jwtProps,
+                vn.edu.srp.common.outbox.OutboxRecorder outbox) {
         this.users = users;
         this.passwordEncoder = passwordEncoder;
         this.jwtEncoder = jwtEncoder;
         this.jwtDecoder = jwtDecoder;
         this.redis = redis;
         this.jwtProps = jwtProps;
+        this.outbox = outbox;
     }
 
     @Transactional
@@ -72,6 +75,17 @@ public class AuthService {
                 req.fullName(),
                 req.email(),
                 Set.of(VAI_TRO_MAC_DINH)));
+                
+        outbox.record(new vn.edu.srp.common.event.UserRegisteredEvent(
+                user.getId().toString(),
+                user.getFullName(),
+                req.idCard(),
+                req.apartmentCode(),
+                req.block(),
+                req.gender(),
+                user.getEmail()
+        ));
+                
         return new RegisterResponse(user.getId(), user.getUsername(), List.copyOf(user.getRoles()));
     }
 

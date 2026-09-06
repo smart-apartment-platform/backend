@@ -28,8 +28,8 @@ if [ "$i" -gt 30 ]; then
     exit 1
 fi
 
-# Muc 5.3 — 8 topic
-TOPICS="resident.events vehicle.events visitor.events apartment.events ai.recognition access.events security.alerts billing.events"
+# Muc 5.3 — 9 topic
+TOPICS="resident.events vehicle.events visitor.events apartment.events ai.recognition access.events security.alerts billing.events identity.events"
 
 for topic in $TOPICS; do
     "$KAFKA_TOPICS" --bootstrap-server "$BOOTSTRAP" \
