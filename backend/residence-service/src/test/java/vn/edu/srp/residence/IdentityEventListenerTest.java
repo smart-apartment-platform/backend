@@ -7,6 +7,7 @@ import org.mockito.ArgumentCaptor;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
@@ -65,5 +66,18 @@ class IdentityEventListenerTest {
 
         verify(residentService, never()).taoTuTaiKhoan(any(), any());
         verify(dlq).save(any(IdentityEventDlq.class));
+    }
+
+    @Test
+    @DisplayName("dlq.save that bai -> handle() van khong nem ra ngoai va khong goi boQua hai lan")
+    void dlq_save_that_bai_khong_nem_ra_ngoai() {
+        when(dlq.save(any())).thenThrow(new RuntimeException("DB down"));
+
+        assertThatCode(() ->
+                listener.handle(suKien(UUID.randomUUID().toString(), null, "MALE", "A1-101"))
+        ).doesNotThrowAnyException();
+
+        verify(residentService, never()).taoTuTaiKhoan(any(), any());
+        verify(dlq, times(1)).save(any());
     }
 }
