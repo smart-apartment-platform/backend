@@ -245,9 +245,17 @@ public class PaymentService {
             log.debug("Ket qua MoMo lap lai tren don da SUCCEEDED, bo qua. orderId={}", p.getOurOrderId());
             return;
         }
-        log.error("DOI SOAT TAY: MoMo bao TIEN DA VE (resultCode=0, verified={}, amount={}, transId={}) "
-                        + "nhung payment khong con PENDING. orderId={} paymentId={} status={} invoiceId={}",
-                r.verified(), r.amount(), r.transId(),
+        if (!r.verified()) {
+            // /payments/momo/ipn la duong PUBLIC (MoMo goi server-to-server, khong co JWT). Mot
+            // body khong qua duoc chu ky KHONG phai bang chung tien ve, va neu no cung keo duoc
+            // muc ERROR thi bat ky ai biet mot orderId cu deu lam ngap kenh bao dong doi soat.
+            log.warn("Ket qua MoMo KHONG qua duoc chu ky tren payment khong con PENDING, bo qua. "
+                    + "orderId={} status={}", p.getOurOrderId(), p.getStatus());
+            return;
+        }
+        log.error("DOI SOAT TAY: MoMo bao TIEN DA VE (resultCode=0, amount={}, transId={}) nhung "
+                        + "payment khong con PENDING. orderId={} paymentId={} status={} invoiceId={}",
+                r.amount(), r.transId(),
                 p.getOurOrderId(), p.getId(), p.getStatus(), p.getInvoiceId());
     }
 

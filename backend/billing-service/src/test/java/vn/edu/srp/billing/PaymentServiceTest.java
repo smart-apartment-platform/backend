@@ -224,4 +224,24 @@ class PaymentServiceTest {
                 .as("MoMo giao IPN at-least-once: ban sao thu hai cua mot don da SUCCEEDED khong phai su co")
                 .noneMatch(e -> e.getLevel() == Level.ERROR);
     }
+
+    @Test @DisplayName("C2: IPN KHONG qua chu ky tren don da chet -> khong duoc keo muc ERROR")
+    void ipn_gia_mao_khong_duoc_lam_ngap_kenh_bao_dong() {
+        Invoice inv = unpaid(1000);
+        Payment daChet = new Payment(inv.getId(), 1000, "MOMO", "FAILED", "ORD-GIA");
+        when(payments.findByOurOrderId("ORD-GIA")).thenReturn(java.util.Optional.of(daChet));
+        var momo = mock(vn.edu.srp.billing.payment.PaymentGateway.class);
+        when(momo.verifyIpn(any())).thenReturn(
+                new vn.edu.srp.billing.payment.PaymentGateway.MoMoResult(false, 0, "TXN-X", 1000, "{}"));
+        PaymentService svc = new PaymentService(invoices, payments, outbox, momo,
+                new com.fasterxml.jackson.databind.ObjectMapper());
+
+        svc.handleIpn(java.util.Map.of("orderId", "ORD-GIA"));
+
+        assertThat(logAppender.list)
+                .as("/payments/momo/ipn la duong PUBLIC: ai biet mot orderId cu cung khong duoc phep "
+                        + "lam ngap kenh bao dong doi soat bang body khong co chu ky hop le")
+                .noneMatch(e -> e.getLevel() == Level.ERROR)
+                .anyMatch(e -> e.getLevel() == Level.WARN);
+    }
 }
