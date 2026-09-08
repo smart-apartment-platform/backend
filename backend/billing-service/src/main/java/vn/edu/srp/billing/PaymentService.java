@@ -1,8 +1,6 @@
 package vn.edu.srp.billing;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.annotation.Lazy;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,42 +29,10 @@ public class PaymentService {
     private final PaymentGateway momo;      // dung o Task 9; luong thu cong khong cham toi
     private final ObjectMapper json;
 
-    /**
-     * Tu tham chieu toi CHINH BEAN NAY nhung QUA AOP PROXY cua Spring.
-     *
-     * <p>startMoMo() goi timDonDangCho()/chotTheoKetQua()/datChoDon()/luuPayUrl() — cac
-     * phuong thuc @Transactional trong CUNG CLASS. Goi qua "this" (self-invocation) khong di
-     * qua proxy cua Spring nen @Transactional se KHONG co tac dung — dung vi du van de Task 5
-     * da gap (xem QuaHanInvoiceProcessor). O day KHONG tach sang mot @Component rieng roi
-     * truyen qua constructor nhu Task 5 duoc, vi PaymentServiceTest va MoMoIdempotencyTest tao
-     * PaymentService bang "new PaymentService(invoices, payments, outbox, momo, json)" — dung
-     * 5 tham so, khong qua Spring; them mot tham so bean-rieng vao constructor se lam vo cac
-     * test do. Giai phap thay the: tu autowire chinh minh (self-injection qua field/setter),
-     * mot mau hinh Spring chinh thuc khuyen dung cho dung tinh huong nay (xem muc "Understanding
-     * AOP Proxies" trong tai lieu Spring Framework). Da THU THAT tren container that (spring-boot:run):
-     * tu autowire "PaymentService self" THANG (khong @Lazy) bi Spring Boot tu choi voi
-     * BeanCurrentlyInCreationException, vi Boot 2.6+ mac dinh tat allow-circular-references —
-     * getBean("paymentService") goi tu setSelf() roi vao dung luc chinh bean nay dang duoc tao
-     * nen bi coi la vong lap khong giai duoc. @Lazy sua dung diem nay: injection point nhan mot
-     * proxy "hoan lai" (resolve ve sau), CHUA goi getBean() ngay khi tao PaymentService — chi
-     * goi getBean("paymentService") THAT SU vao lan startMoMo() dau tien goi self.xxx(), luc do
-     * bean da tao xong tu lau nen khong con vuong "dang tao". Trong container that, "self" luc
-     * do la ban proxy AOP that (qua @Lazy). Ben ngoai container (test dung "new"), khong co
-     * BeanFactory nao goi setSelf() ca, nen "self" giu nguyen gia tri khoi tao la "this": logic
-     * van chay dung, chi mat tinh transactional that su — khong anh huong cac test hien co vi
-     * chung deu dung mock, khong kiem tra ranh gioi transaction.
-     */
-    private PaymentService self = this;
-
     PaymentService(InvoiceRepository invoices, PaymentRepository payments, OutboxRecorder outbox,
                    PaymentGateway momo, ObjectMapper json) {
         this.invoices = invoices; this.payments = payments; this.outbox = outbox;
         this.momo = momo; this.json = json;
-    }
-
-    @Autowired
-    void setSelf(@Lazy PaymentService self) {
-        this.self = self;
     }
 
     @Transactional
@@ -93,40 +59,6 @@ public class PaymentService {
             inv.setStatus("PAID");
             outbox.record(BillingEvent.paymentReceived(inv, vuaLuu));
         }
-    }
-
-    /**
-     * Tao (hoac tai dung) don thanh toan MoMo. Idempotent theo hoa don.
-     *
-     * <p>Ba nhip, va viec tach nhip la CO Y: loi goi HTTP ra MoMo KHONG duoc nam trong
-     * transaction. Truoc day no nam trong, nen MoMo tao don xong ma response timeout la
-     * transaction rollback, dong Payment bien mat, IPN ve sau khong khop duoc — tien da
-     * tru cua khach ma he thong khong con dau vet. Nay orderId duoc commit TRUOC khi goi MoMo.
-     */
-    public PayResponse startMoMo(UUID invoiceId) {
-        // NHIP 0 (transaction doc): don dang cho con han thi tra luon — LOP 2.
-        Payment dangCho = self.timDonDangCho(invoiceId);
-        if (dangCho != null && dangCho.conHan()) return new PayResponse(dangCho.getPayUrl());
-
-        // NHIP 0b: don het han. Hoi MoMo trang thai THAT (NGOAI transaction, vi la goi mang)
-        // roi chot, phong truong hop khach vua tra sat gio het han.
-        if (dangCho != null) {
-            self.chotTheoKetQua(dangCho.getOurOrderId(), momo.queryStatus(dangCho.getOurOrderId()));
-        }
-
-        // NHIP 1 (transaction): dat cho mot don moi roi commit.
-        Payment p = self.datChoDon(invoiceId);
-
-        // NHIP 2 (NGOAI transaction): goi mang.
-        PaymentGateway.CreateResult res;
-        try {
-            res = momo.createPayment(p.getOurOrderId(), p.getAmount(), "Thanh toan " + invoiceId);
-        } catch (RuntimeException e) {
-            throw new ApiException(HttpStatus.BAD_GATEWAY, "khong tao duoc don thanh toan MoMo");
-        }
-
-        // NHIP 3 (transaction): ghi payUrl + han.
-        return new PayResponse(self.luuPayUrl(p.getId(), res));
     }
 
     @Transactional(readOnly = true)

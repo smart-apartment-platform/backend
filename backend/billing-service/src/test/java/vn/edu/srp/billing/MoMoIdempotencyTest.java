@@ -20,6 +20,9 @@ class MoMoIdempotencyTest {
     OutboxRecorder outbox = mock(OutboxRecorder.class);
     PaymentGateway momo = mock(PaymentGateway.class);
     PaymentService service = new PaymentService(invoices, payments, outbox, momo, new ObjectMapper());
+    // startMoMo song o bean dieu phoi rieng (xem javadoc MoMoCheckoutService); ngoai container
+    // no chi la mot object binh thuong boc lay PaymentService.
+    MoMoCheckoutService checkout = new MoMoCheckoutService(service, momo);
 
     Invoice inv;
 
@@ -47,14 +50,14 @@ class MoMoIdempotencyTest {
     @DisplayName("F5: goi startMoMo lan hai tra lai payUrl cu, KHONG goi MoMo lan hai")
     void goi_lan_hai_tai_dung_don_cu() {
         when(payments.findPendingMoMo(inv.getId())).thenReturn(Optional.empty());
-        var lan1 = service.startMoMo(inv.getId());
+        var lan1 = checkout.startMoMo(inv.getId());
 
         Payment dangCho = new Payment(inv.getId(), 500_000, "MOMO", "PENDING", "ORD-cu");
         dangCho.setPayUrl("https://momo.vn/pay/abc");
         dangCho.setExpiresAt(Instant.now().plusSeconds(600));
         when(payments.findPendingMoMo(inv.getId())).thenReturn(Optional.of(dangCho));
 
-        var lan2 = service.startMoMo(inv.getId());
+        var lan2 = checkout.startMoMo(inv.getId());
 
         assertThat(lan2.payUrl()).isEqualTo(lan1.payUrl());
         verify(momo, times(1)).createPayment(anyString(), anyLong(), anyString());
@@ -70,7 +73,7 @@ class MoMoIdempotencyTest {
         when(momo.queryStatus("ORD-cu"))
                 .thenReturn(new PaymentGateway.MoMoResult(true, 1006, null, 500_000, "{}"));
 
-        service.startMoMo(inv.getId());
+        checkout.startMoMo(inv.getId());
 
         verify(momo).queryStatus("ORD-cu");
         verify(momo).createPayment(anyString(), anyLong(), anyString());
@@ -88,7 +91,7 @@ class MoMoIdempotencyTest {
         when(payments.findByInvoiceIdAndStatus(inv.getId(), "SUCCEEDED"))
                 .thenReturn(java.util.List.of(hetHan));
 
-        assertThatThrownByTraDu(() -> service.startMoMo(inv.getId()));
+        assertThatThrownByTraDu(() -> checkout.startMoMo(inv.getId()));
 
         verify(momo, never()).createPayment(anyString(), anyLong(), anyString());
     }
@@ -107,7 +110,7 @@ class MoMoIdempotencyTest {
         when(momo.createPayment(anyString(), anyLong(), anyString()))
                 .thenThrow(new RuntimeException("timeout"));
 
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.startMoMo(inv.getId()))
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> checkout.startMoMo(inv.getId()))
                 .isInstanceOf(ApiException.class);
 
         // Ban ghi PENDING da duoc luu TRUOC khi goi MoMo — day la diem chong mat tien.
@@ -120,7 +123,7 @@ class MoMoIdempotencyTest {
     void tao_don_thi_hoa_don_processing() {
         when(payments.findPendingMoMo(inv.getId())).thenReturn(Optional.empty());
 
-        service.startMoMo(inv.getId());
+        checkout.startMoMo(inv.getId());
 
         assertThat(inv.getStatus()).isEqualTo("PROCESSING");
     }

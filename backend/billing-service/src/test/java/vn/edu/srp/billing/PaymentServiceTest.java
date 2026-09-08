@@ -150,7 +150,8 @@ class PaymentServiceTest {
         PaymentService svc = new PaymentService(invoices, payments, outbox, momo,
                 new com.fasterxml.jackson.databind.ObjectMapper());
 
-        assertThatThrownBy(() -> svc.startMoMo(inv.getId()))
+        MoMoCheckoutService checkout = new MoMoCheckoutService(svc, momo);
+        assertThatThrownBy(() -> checkout.startMoMo(inv.getId()))
                 .isInstanceOf(ApiException.class)
                 .satisfies(e -> assertThat(((ApiException) e).getStatus()).isEqualTo(HttpStatus.BAD_REQUEST));
 

@@ -1,0 +1,65 @@
+package vn.edu.srp.billing;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import vn.edu.srp.billing.dto.PayResponse;
+import vn.edu.srp.billing.payment.PaymentGateway;
+
+import java.util.UUID;
+
+/**
+ * Dieu phoi luong tao don MoMo. Lop nay CO Y khong co mot @Transactional nao: no chi ghep
+ * cac nhip lai voi nhau, con moi nhip cham DB la mot phuong thuc @Transactional cua
+ * {@link PaymentService} — mot BEAN KHAC, tiem qua constructor, nen loi goi di qua AOP proxy
+ * cua Spring va transaction that su co hieu luc.
+ *
+ * <p>Truoc day startMoMo() nam trong chinh PaymentService va goi cac nhip qua mot field
+ * "self" tu-autowire (@Lazy). No chay dung, nhung de lai mot cai bay im lang: "self" la field
+ * mutable mac dinh bang "this", ai lo viet {@code datChoDon(...)} thay vi {@code self.datChoDon(...)}
+ * thi mat transaction ma khong co loi bien dich, khong test nao do. Tach bean nay di theo dung
+ * mau hinh Task 5 ({@link QuaHanJob} dieu phoi + {@link QuaHanInvoiceProcessor} giu transaction):
+ * o day khong the goi nham vi cac phuong thuc @Transactional don gian la KHONG ton tai trong lop nay.
+ *
+ * <p>Ba nhip, va viec tach nhip la CO Y: loi goi HTTP ra MoMo KHONG duoc nam trong transaction.
+ * Truoc day no nam trong, nen MoMo tao don xong ma response timeout la transaction rollback,
+ * dong Payment bien mat, IPN ve sau khong khop duoc — tien da tru cua khach ma he thong khong
+ * con dau vet. Nay orderId duoc commit TRUOC khi goi MoMo.
+ */
+@Service
+public class MoMoCheckoutService {
+
+    private final PaymentService paymentService;
+    private final PaymentGateway momo;
+
+    MoMoCheckoutService(PaymentService paymentService, PaymentGateway momo) {
+        this.paymentService = paymentService;
+        this.momo = momo;
+    }
+
+    /** Tao (hoac tai dung) don thanh toan MoMo. Idempotent theo hoa don. */
+    public PayResponse startMoMo(UUID invoiceId) {
+        // NHIP 0 (transaction doc): don dang cho con han thi tra luon — LOP 2.
+        Payment dangCho = paymentService.timDonDangCho(invoiceId);
+        if (dangCho != null && dangCho.conHan()) return new PayResponse(dangCho.getPayUrl());
+
+        // NHIP 0b: don het han. Hoi MoMo trang thai THAT (NGOAI transaction, vi la goi mang)
+        // roi chot, phong truong hop khach vua tra sat gio het han.
+        if (dangCho != null) {
+            paymentService.chotTheoKetQua(dangCho.getOurOrderId(), momo.queryStatus(dangCho.getOurOrderId()));
+        }
+
+        // NHIP 1 (transaction): dat cho mot don moi roi commit.
+        Payment p = paymentService.datChoDon(invoiceId);
+
+        // NHIP 2 (NGOAI transaction): goi mang.
+        PaymentGateway.CreateResult res;
+        try {
+            res = momo.createPayment(p.getOurOrderId(), p.getAmount(), "Thanh toan " + invoiceId);
+        } catch (RuntimeException e) {
+            throw new ApiException(HttpStatus.BAD_GATEWAY, "khong tao duoc don thanh toan MoMo");
+        }
+
+        // NHIP 3 (transaction): ghi payUrl + han.
+        return new PayResponse(paymentService.luuPayUrl(p.getId(), res));
+    }
+}
