@@ -26,7 +26,15 @@ public class QuaHanJob {
 
     @Scheduled(cron = "${srp.billing.overdue-cron:0 0 1 * * *}")
     public int danhDauQuaHan() {
-        List<Invoice> quaHan = invoices.findByStatusAndDueDateBefore("UNPAID", LocalDate.now());
+        List<Invoice> quaHan;
+        try {
+            quaHan = invoices.findByStatusAndDueDateBefore("UNPAID", LocalDate.now());
+        } catch (Exception e) {
+            // Job chay theo lich, khong ai bat ngoai kia: truy van hong (mat ket noi DB,
+            // timeout, pool can) khong duoc nem tiep, chi ghi log va coi nhu khong co gi de xu ly.
+            log.error("Truy van hoa don qua han that bai", e);
+            return 0;
+        }
         int thanhCong = 0;
         for (Invoice inv : quaHan) {
             try {
