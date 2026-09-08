@@ -19,12 +19,19 @@ class InvoiceServiceTest {
     InvoiceRepository invoices = mock(InvoiceRepository.class);
     PaymentRepository payments = mock(PaymentRepository.class);
     ApartmentReadRepository apartments = mock(ApartmentReadRepository.class);
+    FeeTypeRepository feeTypes = mock(FeeTypeRepository.class);
     OutboxRecorder outbox = mock(OutboxRecorder.class);
-    InvoiceService service = new InvoiceService(invoices, payments, apartments, outbox);
+    InvoiceService service = new InvoiceService(invoices, payments, apartments, feeTypes, outbox);
+
+    @BeforeEach
+    void setUp() {
+        when(feeTypes.existsByCodeAndActiveTrue(any())).thenReturn(true);
+    }
 
     CreateInvoiceRequest hopLe() {
         return new CreateInvoiceRequest("A1-101", "2026-09", LocalDate.of(2026, 9, 15),
-                List.of(new ItemRequest("Phi quan ly", 800_000), new ItemRequest("Phi gui xe", 120_000)), null);
+                List.of(new ItemRequest("Phi quan ly", 800_000, "MANAGEMENT"),
+                        new ItemRequest("Phi gui xe", 120_000, "PARKING")), null);
     }
 
     @Test @DisplayName("tao hoa don: tong = tong item, trang thai UNPAID, phat su kien")
@@ -46,7 +53,7 @@ class InvoiceServiceTest {
     void tao_can_khong_ton_tai() {
         when(apartments.findById("Z9-999")).thenReturn(Optional.empty());
         CreateInvoiceRequest req = new CreateInvoiceRequest("Z9-999","2026-09", LocalDate.now(),
-                List.of(new ItemRequest("Phi", 1000)), null);
+                List.of(new ItemRequest("Phi", 1000, "OTHER")), null);
         assertThatThrownBy(() -> service.create(req))
                 .isInstanceOf(ApiException.class)
                 .satisfies(e -> assertThat(((ApiException) e).getStatus()).isEqualTo(HttpStatus.BAD_REQUEST));
