@@ -18,4 +18,6 @@ public interface ResidentRepository extends JpaRepository<Resident, UUID> {
     Optional<Resident> findByIdCard(String idCard);
 
     boolean existsByIdCard(String idCard);
+
+    Optional<Resident> findByUserId(UUID userId);
 }

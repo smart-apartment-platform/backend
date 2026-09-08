@@ -46,6 +46,10 @@ public class Resident {
     @Column(name = "avatar_url")
     private String avatarUrl;
 
+    /** Tai khoan dang nhap tuong ung ben identity-service. Null neu ho so tao tay. */
+    @Column(name = "user_id")
+    private UUID userId;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
 
@@ -79,6 +83,7 @@ public class Resident {
     public String getStatus() { return status; }
     public LocalDate getJoinDate() { return joinDate; }
     public String getAvatarUrl() { return avatarUrl; }
+    public UUID getUserId() { return userId; }
     public Instant getCreatedAt() { return createdAt; }
 
     // --- Thay doi ------------------------------------------------------------
@@ -94,4 +99,5 @@ public class Resident {
     void setStatus(String status) { this.status = status; }
     void setJoinDate(LocalDate joinDate) { this.joinDate = joinDate; }
     void setAvatarUrl(String avatarUrl) { this.avatarUrl = avatarUrl; }
+    void setUserId(UUID userId) { this.userId = userId; }
 }
