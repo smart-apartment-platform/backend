@@ -9,12 +9,15 @@ import java.util.UUID;
 @RestController
 public class MoMoPaymentController {
     private final PaymentService service;
-    MoMoPaymentController(PaymentService service) { this.service = service; }
+    private final MoMoCheckoutService checkout;
+    MoMoPaymentController(PaymentService service, MoMoCheckoutService checkout) {
+        this.service = service; this.checkout = checkout;
+    }
 
     @PostMapping("/invoices/{id}/pay/momo")
     PayResponse pay(@RequestHeader("X-Roles") String roles, @PathVariable UUID id) {
         InvoiceController.chanGhi(roles);
-        return service.startMoMo(id);
+        return checkout.startMoMo(id);
     }
 
     @GetMapping("/payments/{orderId}/confirm")
