@@ -2,6 +2,8 @@ package vn.edu.srp.billing;
 
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -21,6 +23,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * Tai hien dung kich ban "hai tab cung tra tien" roi chung minh da chan.
  * Chay tren Postgres THAT vi partial unique index la thu duoc kiem chung o day.
+ *
+ * <p>Pham vi cua test nay CHI la cai index: no ghi thang qua repository, khong di qua
+ * PaymentService. Cau chuyen "hai request cung goi startMoMo thi ai nhan duoc gi" nam o
+ * {@link MoMoCheckoutPersistenceTest}.
  *
  * <p>@DataJpaTest mac dinh boc CA phuong thuc test trong MOT transaction va rollback cuoi
  * cung — invoice luu o luong chinh se KHONG commit, cac luong worker (moi luong mot ket noi
@@ -51,6 +57,23 @@ class PaymentConcurrencyTest {
 
     @Autowired PaymentRepository payments;
     @Autowired InvoiceRepository invoices;
+    @Autowired JdbcTemplate jdbc;
+
+    private UUID hoaDonDaTao;
+
+    /**
+     * Test nay tat rollback (xem chu thich lop) nen du lieu O LAI that trong DB dev dung chung.
+     * Khong don thi moi lan chay de lai them mot hang PENDING/MOMO — dung loai rac ma V6 phai
+     * viet han mot buoc don dep de xu ly.
+     */
+    @AfterEach
+    void don_du_lieu() {
+        if (hoaDonDaTao == null) return;
+        jdbc.update("DELETE FROM billing.payment WHERE invoice_id = ?", hoaDonDaTao);
+        jdbc.update("DELETE FROM billing.invoice_item WHERE invoice_id = ?", hoaDonDaTao);
+        jdbc.update("DELETE FROM billing.invoice WHERE id = ?", hoaDonDaTao);
+        hoaDonDaTao = null;
+    }
 
     @Test
     @DisplayName("hai luong cung tao don MoMo cho MOT hoa don -> DB chi cho MOT don PENDING ton tai")
@@ -64,12 +87,16 @@ class PaymentConcurrencyTest {
                 LocalDate.now(), LocalDate.now().plusDays(15), 500_000, null);
         inv.replaceItems(List.of(new InvoiceItem("Phi quan ly", 500_000, (short) 0, "MANAGEMENT")));
         invoices.saveAndFlush(inv);
+        hoaDonDaTao = inv.getId();
 
         int soLuong = 2;
         var batDau = new CountDownLatch(1);
         var xong = new CountDownLatch(soLuong);
         var thanhCong = new AtomicInteger();
-        var thatBai = new AtomicInteger();
+        // Giu lai ngoai le that: dem "that bai" khong thoi thi assert van xanh ke ca khi luong
+        // thua chet vi mot ly do hoan toan khac (khoa ngoai, mat ket noi...), tuc la test khong
+        // con chung minh dieu no noi la chung minh.
+        var loi = new java.util.concurrent.ConcurrentLinkedQueue<Throwable>();
         ExecutorService pool = Executors.newFixedThreadPool(soLuong);
 
         for (int i = 0; i < soLuong; i++) {
@@ -82,7 +109,7 @@ class PaymentConcurrencyTest {
                     payments.saveAndFlush(p);
                     thanhCong.incrementAndGet();
                 } catch (Exception e) {
-                    thatBai.incrementAndGet();   // dinh partial unique index
+                    loi.add(e);
                 } finally {
                     xong.countDown();
                 }
@@ -93,7 +120,11 @@ class PaymentConcurrencyTest {
         pool.shutdown();
 
         assertThat(thanhCong.get()).isEqualTo(1);
-        assertThat(thatBai.get()).isEqualTo(1);
+        assertThat(loi).hasSize(1);
+        assertThat(loi.peek())
+                .as("luong thua phai chet DUNG vi partial unique index, khong phai vi mot ly do khac")
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasStackTraceContaining("payment_mot_don_cho_moi_hoa_don");
         assertThat(payments.findPendingMoMo(inv.getId())).isPresent();
     }
 }
