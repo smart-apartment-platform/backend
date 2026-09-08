@@ -15,13 +15,24 @@ import java.util.UUID;
 @Service
 public class PaymentService {
 
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(PaymentService.class);
+
     /** Ma ket qua MoMo bao dang xu ly (chua quyet dinh): 1000 cho nguoi dung, 7000/7002
      *  dang xu ly, 9000 da uy quyen cho thanh toan. KHONG duoc coi la FAILED — mot IPN/confirm
      *  sau co the vam chot SUCCEEDED, va payment phai con PENDING de guard idempotency nhan. */
     private static final java.util.Set<Integer> DANG_XU_LY = java.util.Set.of(1000, 7000, 7002, 9000);
 
-    /** Han hieu luc cua mot don MoMo. MoMo mac dinh 15 phut; de 10 de con bien an toan. */
-    private static final Duration HAN_DON = Duration.ofMinutes(10);
+    /**
+     * Han hieu luc cua mot don MoMo THEO PHIA TA. PHAI DAI HON TTL 15 phut cua MoMo.
+     *
+     * <p>Bien an toan o day chi dung mot huong. Neu han cua ta NGAN hon (truoc day de 10 phut)
+     * thi tu phut 10 den phut 15 ta coi don da chet — danh FAILED va mo don moi — trong khi
+     * MoMo VAN nhan tien cho don cu; khach tra vao do thi IPN roi vao nhanh "payment khong con
+     * PENDING", tien ve ma he thong khong chot duoc. Nguoc lai, de dai hon chi gay phien: tu
+     * phut 15 den 20 ta con tra lai payUrl cu ma MoMo da dong, khach bam vao thi thay loi o
+     * MoMo roi thu lai — kho chiu, khong mat tien. Chon phia khong mat tien.
+     */
+    private static final Duration HAN_DON = Duration.ofMinutes(20);
 
     private final InvoiceRepository invoices;
     private final PaymentRepository payments;
@@ -35,13 +46,24 @@ public class PaymentService {
         this.momo = momo; this.json = json;
     }
 
+    /** Hoa don da PAID/CANCELLED thi MOI duong thu tien deu phai dung lai — thu them mot lan
+     *  nua la thu hai lan tren cung mot hoa don. */
+    private static boolean khongConThuDuoc(Invoice inv) {
+        return "PAID".equals(inv.getStatus()) || "CANCELLED".equals(inv.getStatus());
+    }
+
     @Transactional
     public PaymentResponse recordManual(UUID invoiceId, RecordPaymentRequest req) {
         Invoice inv = invoices.findById(invoiceId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "khong tim thay hoa don"));
-        if ("PAID".equals(inv.getStatus()) || "CANCELLED".equals(inv.getStatus())) {
+        if (khongConThuDuoc(inv)) {
             throw new ApiException(HttpStatus.CONFLICT, "hoa don khong o trang thai thu duoc");
         }
+        // Thu tien mat xong ma de lai mot don MoMo con song la de nguyen duong thu lan hai:
+        // cu dan F5 tab cu van nhan duoc payUrl do va van tra duoc. Vo hieu ngay trong cung
+        // transaction. Lam KE CA khi so tien thu tay chua du: so tien cua don MoMo duoc chot
+        // theo total luc dat cho, thu them tay xong thi no da sai, tra tiep se thanh thua tien.
+        payments.findPendingMoMo(inv.getId()).ifPresent(cho -> cho.setStatus("FAILED"));
         Payment p = new Payment(inv.getId(), req.amount(), "MANUAL", "SUCCEEDED", null);
         p.setPaidAt(Instant.now());
         p = payments.save(p);
@@ -61,8 +83,20 @@ public class PaymentService {
         }
     }
 
+    /**
+     * Nhip 0 cua startMoMo. CO Y load ca Invoice de ap guard PAID/CANCELLED NGAY TAI DAY:
+     * duong nhanh (don con han -> tra lai payUrl cu) khong di qua datChoDon, nen neu guard chi
+     * nam o datChoDon thi duong nhanh di vong qua no. Kich ban that: ke toan thu tien mat ->
+     * hoa don PAID; cu dan F5 tab cu -> nhan lai payUrl con song -> tra -> IPN chot SUCCEEDED
+     * -> chotHoaDonNeuDuTien thay da PAID nen khong phat event. Hoa don thu hai lan, im lang.
+     */
     @Transactional(readOnly = true)
     Payment timDonDangCho(UUID invoiceId) {
+        Invoice inv = invoices.findById(invoiceId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "khong tim thay hoa don"));
+        if (khongConThuDuoc(inv)) {
+            throw new ApiException(HttpStatus.CONFLICT, "hoa don khong o trang thai tra duoc");
+        }
         return payments.findPendingMoMo(invoiceId).orElse(null);
     }
 
@@ -76,7 +110,7 @@ public class PaymentService {
     Payment datChoDon(UUID invoiceId) {
         Invoice inv = invoices.findById(invoiceId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "khong tim thay hoa don"));
-        if ("PAID".equals(inv.getStatus()) || "CANCELLED".equals(inv.getStatus())) {
+        if (khongConThuDuoc(inv)) {
             throw new ApiException(HttpStatus.CONFLICT, "hoa don khong o trang thai tra duoc");
         }
         if (inv.getTotalAmount() <= 0) {
@@ -124,7 +158,10 @@ public class PaymentService {
 
     /** Dung chung boi confirm (query) va handleIpn. Idempotent: chi chuyen PENDING mot lan. */
     void settle(Payment p, PaymentGateway.MoMoResult r) {
-        if (!"PENDING".equals(p.getStatus())) return;               // da chot -> no-op
+        if (!"PENDING".equals(p.getStatus())) {
+            ghiNhanTienVeTrenDonDaChot(p, r);
+            return;
+        }
         if (!r.verified()) throw new ApiException(HttpStatus.BAD_REQUEST, "chu ky MoMo khong hop le");
         p.setRawResponse(r.rawResponse());
         if (r.amount() != p.getAmount()) {
@@ -145,6 +182,34 @@ public class PaymentService {
         } else {
             p.setStatus("FAILED");
         }
+    }
+
+    /**
+     * Mot ket qua MoMo den tren payment KHONG con PENDING. Hai truong hop rat khac nhau:
+     *
+     * <ul>
+     *   <li>don DA SUCCEEDED va ket qua cung bao thanh cong: MoMo giao IPN at-least-once nen
+     *       ban sao thu hai la chuyen binh thuong — khong duoc bao dong, keo bao dong gia.</li>
+     *   <li>don da FAILED (het han, bi vo hieu khi thu tien mat, hoac bi buoc nhuong cho) ma
+     *       MoMo bao TIEN DA VE: day la tien nam ngoai he thong. Truoc day settle() `return`
+     *       trang o day — MoMo nhan 204, khong log, khong dau vet nao de doi soat.</li>
+     * </ul>
+     *
+     * <p>KHONG tu dong chot SUCCEEDED tu day: khong biet don nay con hop le khong (co the hoa
+     * don da duoc thu tien mat roi), chot tu dong la co the ghi nhan thu hai lan. Viec cua nhanh
+     * nay la khong de mat dau vet; quyet dinh la cua nguoi doi soat. Task 7 se ghi tiep vao
+     * bang billing.payment_ipn_log (da tao san o V6) thay vi chi log.
+     */
+    private void ghiNhanTienVeTrenDonDaChot(Payment p, PaymentGateway.MoMoResult r) {
+        if (r.resultCode() != 0) return;                            // khong phai tien ve
+        if ("SUCCEEDED".equals(p.getStatus())) {
+            log.debug("Ket qua MoMo lap lai tren don da SUCCEEDED, bo qua. orderId={}", p.getOurOrderId());
+            return;
+        }
+        log.error("DOI SOAT TAY: MoMo bao TIEN DA VE (resultCode=0, verified={}, amount={}, transId={}) "
+                        + "nhung payment khong con PENDING. orderId={} paymentId={} status={} invoiceId={}",
+                r.verified(), r.amount(), r.transId(),
+                p.getOurOrderId(), p.getId(), p.getStatus(), p.getInvoiceId());
     }
 
     static PaymentResponse toResponse(Payment p) {
