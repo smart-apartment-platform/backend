@@ -2,6 +2,9 @@ package vn.edu.srp.billing;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.*;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import vn.edu.srp.billing.dto.RecordPaymentRequest;
 import vn.edu.srp.billing.payment.PaymentGateway;
 import vn.edu.srp.common.outbox.OutboxRecorder;
 
@@ -103,6 +106,47 @@ class MoMoIdempotencyTest {
                         .isEqualTo(org.springframework.http.HttpStatus.CONFLICT));
     }
 
+    /**
+     * C1 — duong nhanh (don PENDING con han) tra payUrl ma KHONG load Invoice, nen no di vong
+     * qua guard PAID/CANCELLED cua datChoDon. Kich ban mat tien that: ke toan thu tien mat ->
+     * hoa don PAID nhung don MoMo van treo; cu dan F5 tab cu -> nhan lai payUrl con song -> tra
+     * -> IPN chot SUCCEEDED -> chotHoaDonNeuDuTien thay da PAID nen khong phat event. Hoa don
+     * thu hai lan, khong mot tieng canh bao.
+     */
+    @ParameterizedTest(name = "hoa don {0}")
+    @ValueSource(strings = {"PAID", "CANCELLED"})
+    @DisplayName("C1: don con han nhung hoa don khong con tra duoc -> 409, KHONG tra lai payUrl")
+    void duong_nhanh_van_phai_guard_hoa_don(String trangThai) {
+        Payment dangCho = new Payment(inv.getId(), 500_000, "MOMO", "PENDING", "ORD-cu");
+        dangCho.setPayUrl("https://momo.vn/pay/abc");
+        dangCho.setExpiresAt(Instant.now().plusSeconds(600));
+        when(payments.findPendingMoMo(inv.getId())).thenReturn(Optional.of(dangCho));
+        inv.setStatus(trangThai);
+
+        assertThatThrownByTraDu(() -> checkout.startMoMo(inv.getId()));
+
+        verify(momo, never()).createPayment(anyString(), anyLong(), anyString());
+    }
+
+    /**
+     * C1 (nua thu hai) — thu tien mat khong duoc de lai mot payUrl MoMo con song. Neu de,
+     * cu dan van tra duoc va hoa don bi thu hai lan. Vo hieu bang FAILED chu khong bang cach
+     * khac vi bang payment co CHECK status IN (PENDING, SUCCEEDED, FAILED) — doi lai, settle()
+     * co nhanh log.error cho "tien ve tren don khong con PENDING" (C2) de van con dau vet.
+     */
+    @Test
+    @DisplayName("C1: recordManual phai vo hieu don MoMo dang cho cua chinh hoa don do")
+    void recordManual_vo_hieu_don_momo_dang_cho() {
+        Payment dangCho = new Payment(inv.getId(), 500_000, "MOMO", "PENDING", "ORD-cu");
+        dangCho.setPayUrl("https://momo.vn/pay/abc");
+        dangCho.setExpiresAt(Instant.now().plusSeconds(600));
+        when(payments.findPendingMoMo(inv.getId())).thenReturn(Optional.of(dangCho));
+
+        service.recordManual(inv.getId(), new RecordPaymentRequest(500_000));
+
+        assertThat(dangCho.getStatus()).isEqualTo("FAILED");
+    }
+
     @Test
     @DisplayName("MoMo timeout khi tao don -> ban ghi payment VAN CON de IPN ve sau con khop")
     void momo_timeout_van_giu_payment() {
@@ -126,5 +170,26 @@ class MoMoIdempotencyTest {
         checkout.startMoMo(inv.getId());
 
         assertThat(inv.getStatus()).isEqualTo("PROCESSING");
+    }
+
+    /**
+     * C2 — bien an toan phai dat DUNG HUONG. MoMo giu don song 15 phut; neu han cua ta NGAN hon
+     * thi co mot cua so ta coi don da chet (danh FAILED, mo don moi) trong khi MoMo van nhan tien
+     * cho don do — va IPN ve sau roi vao dung nhanh "payment khong con PENDING". Han cua ta phai
+     * DAI hon de "het han theo ta" luon xay ra SAU "het han theo MoMo".
+     */
+    @Test
+    @DisplayName("C2: han don cua ta phai DAI HON TTL 15 phut cua MoMo")
+    void han_don_phai_dai_hon_ttl_momo() {
+        when(payments.findPendingMoMo(inv.getId())).thenReturn(Optional.empty());
+        Instant truocKhiGoi = Instant.now();
+
+        checkout.startMoMo(inv.getId());
+
+        var captor = org.mockito.ArgumentCaptor.forClass(Payment.class);
+        verify(payments).save(captor.capture());
+        assertThat(captor.getValue().getExpiresAt())
+                .as("han cua ta phai vuot qua moc 15 phut cua MoMo")
+                .isAfter(truocKhiGoi.plus(java.time.Duration.ofMinutes(15)));
     }
 }

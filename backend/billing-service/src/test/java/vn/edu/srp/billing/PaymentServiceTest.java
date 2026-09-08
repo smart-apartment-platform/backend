@@ -1,5 +1,8 @@
 package vn.edu.srp.billing;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import org.junit.jupiter.api.*;
 import org.springframework.http.HttpStatus;
 import vn.edu.srp.billing.dto.RecordPaymentRequest;
@@ -22,6 +25,22 @@ class PaymentServiceTest {
     OutboxRecorder outbox = mock(OutboxRecorder.class);
     // MoMoGateway chua can o day; truyen null vi luong thu cong khong dung.
     PaymentService service = new PaymentService(invoices, payments, outbox, null, new com.fasterxml.jackson.databind.ObjectMapper());
+
+    ListAppender<ILoggingEvent> logAppender;
+    ch.qos.logback.classic.Logger serviceLogger =
+            (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(PaymentService.class);
+
+    @BeforeEach
+    void batLog() {
+        logAppender = new ListAppender<>();
+        logAppender.start();
+        serviceLogger.addAppender(logAppender);
+    }
+
+    @AfterEach
+    void tatLog() {
+        serviceLogger.detachAppender(logAppender);
+    }
 
     Invoice unpaid(long total) {
         Invoice i = new Invoice("INV-2026-0001","A1-101","2026-09","UNPAID",
@@ -157,5 +176,52 @@ class PaymentServiceTest {
 
         verify(momo, never()).createPayment(any(), anyLong(), any());
         verify(payments, never()).save(any());
+    }
+
+    /**
+     * C2 — nhanh nguy hiem nhat cua ca luong tien: payment da bi danh nhan khong-PENDING
+     * (het han, bi vo hieu khi thu tien mat, hoac bi buoc don cu nhuong cho) MA khach van tra
+     * that o MoMo. Truoc day settle() `return` trang: MoMo nhan 204, khong log, khong dau vet,
+     * tien nam ngoai he thong. Toi thieu phai gao len de con doi soat tay duoc.
+     */
+    @Test @DisplayName("C2: IPN bao tien ve tren payment KHONG con PENDING -> phai log.error kem orderId")
+    void ipn_tien_ve_tren_don_da_chet_phai_log_error() {
+        Invoice inv = unpaid(1000);
+        Payment daChet = new Payment(inv.getId(), 1000, "MOMO", "FAILED", "ORD-CHET");
+        when(payments.findByOurOrderId("ORD-CHET")).thenReturn(java.util.Optional.of(daChet));
+        var momo = mock(vn.edu.srp.billing.payment.PaymentGateway.class);
+        when(momo.verifyIpn(any())).thenReturn(
+                new vn.edu.srp.billing.payment.PaymentGateway.MoMoResult(true, 0, "TXN-9", 1000, "{}"));
+        PaymentService svc = new PaymentService(invoices, payments, outbox, momo,
+                new com.fasterxml.jackson.databind.ObjectMapper());
+
+        svc.handleIpn(java.util.Map.of("orderId", "ORD-CHET"));
+
+        assertThat(logAppender.list)
+                .as("tien ve tren don da chet phai de lai dau vet o muc ERROR, kem orderId va trang thai")
+                .anyMatch(e -> e.getLevel() == Level.ERROR
+                        && e.getFormattedMessage().contains("ORD-CHET")
+                        && e.getFormattedMessage().contains("FAILED"));
+        // Van KHONG tu dong chot: khong biet don nay con hop le khong, phai co nguoi doi soat.
+        assertThat(daChet.getStatus()).isEqualTo("FAILED");
+        verify(outbox, never()).record(any());
+    }
+
+    @Test @DisplayName("C2: IPN lap lai tren don DA SUCCEEDED la binh thuong -> khong duoc log error")
+    void ipn_lap_lai_tren_don_thanh_cong_khong_bao_dong() {
+        Invoice inv = unpaid(1000);
+        Payment daXong = new Payment(inv.getId(), 1000, "MOMO", "SUCCEEDED", "ORD-XONG");
+        when(payments.findByOurOrderId("ORD-XONG")).thenReturn(java.util.Optional.of(daXong));
+        var momo = mock(vn.edu.srp.billing.payment.PaymentGateway.class);
+        when(momo.verifyIpn(any())).thenReturn(
+                new vn.edu.srp.billing.payment.PaymentGateway.MoMoResult(true, 0, "TXN-9", 1000, "{}"));
+        PaymentService svc = new PaymentService(invoices, payments, outbox, momo,
+                new com.fasterxml.jackson.databind.ObjectMapper());
+
+        svc.handleIpn(java.util.Map.of("orderId", "ORD-XONG"));
+
+        assertThat(logAppender.list)
+                .as("MoMo giao IPN at-least-once: ban sao thu hai cua mot don da SUCCEEDED khong phai su co")
+                .noneMatch(e -> e.getLevel() == Level.ERROR);
     }
 }
