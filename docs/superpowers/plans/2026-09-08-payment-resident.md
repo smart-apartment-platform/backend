@@ -671,7 +671,7 @@ class CuDanServiceTest {
 
 - [ ] **Step 2: Chạy test để xác nhận nó hỏng**
 
-Run: `cd backend && ./mvnw -pl billing-service test -Dtest='ResidentEventListenerTest+CuDanServiceTest'`
+Run: `cd backend && ./mvnw -pl billing-service test -Dtest=ResidentEventListenerTest,CuDanServiceTest`
 Expected: FAIL — `cannot find symbol: class ResidentRead`.
 
 - [ ] **Step 3: Viết migration**
@@ -864,7 +864,7 @@ public class CuDanService {
 
 - [ ] **Step 8: Chạy test để xác nhận nó xanh**
 
-Run: `cd backend && ./mvnw -pl billing-service test -Dtest='ResidentEventListenerTest+CuDanServiceTest'`
+Run: `cd backend && ./mvnw -pl billing-service test -Dtest=ResidentEventListenerTest,CuDanServiceTest`
 Expected: PASS — 8 test.
 
 - [ ] **Step 9: Commit**
