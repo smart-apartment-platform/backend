@@ -2170,10 +2170,9 @@ class IdempotencyServiceTest {
     IdempotencyService service = new IdempotencyService(repo, new ObjectMapper());
 
     @Test
-    @DisplayName("khoa moi -> chay viec dung mot lan va luu ket qua")
-    void khoa_moi_thi_chay() {
-        when(repo.findById("k1")).thenReturn(Optional.empty());
-        when(repo.save(any(IdempotencyKey.class))).thenAnswer(a -> a.getArgument(0));
+    @DisplayName("chiem duoc khoa -> chay viec dung mot lan va ghi ket qua")
+    void chiem_duoc_khoa_thi_chay() {
+        when(repo.chiemKhoa(eq("k1"), anyString(), anyString())).thenReturn(1);
         AtomicInteger soLan = new AtomicInteger();
 
         Object r = service.chay("k1", "/pay/momo", "{\"a\":1}",
@@ -2181,15 +2180,15 @@ class IdempotencyServiceTest {
 
         assertThat(soLan.get()).isEqualTo(1);
         assertThat(((PayResponse) r).payUrl()).isEqualTo("https://momo.vn/x");
-        verify(repo).save(any(IdempotencyKey.class));
+        verify(repo).ghiKetQua(eq("k1"), anyString());
     }
 
     @Test
-    @DisplayName("khoa cu + body giong -> tra ket qua da luu, KHONG chay lai")
-    void khoa_cu_thi_tra_ket_qua_cu() {
-        IdempotencyKey daCo = new IdempotencyKey("k1", "/pay/momo",
-                IdempotencyService.bam("{\"a\":1}"), 200, "{\"payUrl\":\"https://momo.vn/x\"}");
-        when(repo.findById("k1")).thenReturn(Optional.of(daCo));
+    @DisplayName("chiem TRUOT + body giong + da co ket qua -> tra ket qua cu, KHONG chay lai")
+    void chiem_truot_thi_tra_ket_qua_cu() {
+        when(repo.chiemKhoa(eq("k1"), anyString(), anyString())).thenReturn(0);
+        when(repo.findById("k1")).thenReturn(Optional.of(new IdempotencyKey("k1", "/pay/momo",
+                IdempotencyService.bam("{\"a\":1}"), 200, "{\"payUrl\":\"https://momo.vn/x\"}")));
         AtomicInteger soLan = new AtomicInteger();
 
         service.chay("k1", "/pay/momo", "{\"a\":1}",
@@ -2199,16 +2198,44 @@ class IdempotencyServiceTest {
     }
 
     @Test
-    @DisplayName("khoa cu + body KHAC -> 422, client dung lai khoa cho yeu cau khac")
+    @DisplayName("chiem TRUOT nhung yeu cau truoc CHUA xong -> 409, khong chay song song")
+    void chiem_truot_va_chua_xong_thi_409() {
+        when(repo.chiemKhoa(eq("k1"), anyString(), anyString())).thenReturn(0);
+        when(repo.findById("k1")).thenReturn(Optional.of(new IdempotencyKey("k1", "/pay/momo",
+                IdempotencyService.bam("{\"a\":1}"), 0, null)));
+        AtomicInteger soLan = new AtomicInteger();
+
+        assertThatThrownBy(() -> service.chay("k1", "/pay/momo", "{\"a\":1}",
+                () -> { soLan.incrementAndGet(); return null; }))
+                .isInstanceOf(ApiException.class)
+                .satisfies(e -> assertThat(((ApiException) e).getStatus()).isEqualTo(HttpStatus.CONFLICT));
+        assertThat(soLan.get()).isZero();
+    }
+
+    @Test
+    @DisplayName("chiem truot + body KHAC -> 422, client dung lai khoa cho yeu cau khac")
     void khoa_cu_body_khac_thi_422() {
-        IdempotencyKey daCo = new IdempotencyKey("k1", "/pay/momo",
-                IdempotencyService.bam("{\"a\":1}"), 200, "{}");
-        when(repo.findById("k1")).thenReturn(Optional.of(daCo));
+        when(repo.chiemKhoa(eq("k1"), anyString(), anyString())).thenReturn(0);
+        when(repo.findById("k1")).thenReturn(Optional.of(new IdempotencyKey("k1", "/pay/momo",
+                IdempotencyService.bam("{\"a\":1}"), 200, "{}")));
 
         assertThatThrownBy(() -> service.chay("k1", "/pay/momo", "{\"a\":2}", () -> null))
                 .isInstanceOf(ApiException.class)
                 .satisfies(e -> assertThat(((ApiException) e).getStatus())
                         .isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY));
+    }
+
+    @Test
+    @DisplayName("viec NEM LOI -> nha khoa de lan sau con thu lai duoc")
+    void viec_nem_loi_thi_nha_khoa() {
+        when(repo.chiemKhoa(eq("k1"), anyString(), anyString())).thenReturn(1);
+
+        assertThatThrownBy(() -> service.chay("k1", "/pay/momo", "{\"a\":1}",
+                () -> { throw new IllegalStateException("MoMo chet"); }))
+                .isInstanceOf(IllegalStateException.class);
+
+        verify(repo).nhaKhoa("k1");
+        verify(repo, never()).ghiKetQua(anyString(), anyString());
     }
 
     @Test
@@ -2294,8 +2321,33 @@ Tạo `backend/billing-service/src/main/java/vn/edu/srp/billing/IdempotencyKeyRe
 package vn.edu.srp.billing;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface IdempotencyKeyRepository extends JpaRepository<IdempotencyKey, String> {
+
+    /**
+     * CHIEM khoa truoc khi chay viec. Tra 1 neu chen duoc (minh la nguoi xu ly),
+     * 0 neu da co ai chiem. KHONG dung findById-roi-save: do la check-then-act,
+     * hai request cung khoa deu thay rong roi cung chay — dung cai bay ma spec nay di sua.
+     */
+    @Modifying
+    @Query(value = "insert into billing.idempotency_key(key, endpoint, request_hash, created_at) "
+                 + "values (:key, :endpoint, :hash, now()) on conflict (key) do nothing",
+           nativeQuery = true)
+    int chiemKhoa(@Param("key") String key, @Param("endpoint") String endpoint, @Param("hash") String hash);
+
+    @Modifying
+    @Query(value = "update billing.idempotency_key set status_code = 200, "
+                 + "response_body = cast(:body as jsonb) where key = :key", nativeQuery = true)
+    int ghiKetQua(@Param("key") String key, @Param("body") String body);
+
+    /** Viec that bai -> nha khoa, neu khong lan sau se ket vinh vien o 409. */
+    @Modifying
+    @Query(value = "delete from billing.idempotency_key where key = :key and response_body is null",
+           nativeQuery = true)
+    int nhaKhoa(@Param("key") String key);
 }
 ```
 
@@ -2315,7 +2367,13 @@ import java.security.MessageDigest;
 import java.util.HexFormat;
 import java.util.function.Supplier;
 
-/** Chay mot thao tac dung mot lan cho moi Idempotency-Key. */
+/**
+ * Chay mot thao tac dung mot lan cho moi Idempotency-Key.
+ *
+ * <p>CLAIM-FIRST: chen ban ghi khoa TRUOC khi chay viec. findById-roi-save la
+ * check-then-act — hai request cung khoa deu thay rong roi cung chay, dung cai bay
+ * ma spec nay di sua o settle().
+ */
 @Service
 public class IdempotencyService {
 
@@ -2332,33 +2390,46 @@ public class IdempotencyService {
         }
         String hash = bam(body == null ? "" : body);
 
-        IdempotencyKey daCo = repo.findById(key).orElse(null);
-        if (daCo != null) {
-            if (!hash.equals(daCo.getRequestHash())) {
-                throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY,
-                        "Idempotency-Key da dung cho mot yeu cau khac");
-            }
-            return docLai(daCo);
-        }
+        if (chiem(key, endpoint, hash) == 0) return ketQuaCu(key, hash);
 
-        Object ketQua = viec.get();
         try {
-            repo.save(new IdempotencyKey(key, endpoint, hash, 200, json.writeValueAsString(ketQua)));
+            Object ketQua = viec.get();
+            ghi(key, json.writeValueAsString(ketQua));
+            return ketQua;
         } catch (Exception e) {
-            // Khong lam hong thao tac da thanh cong chi vi khong luu duoc khoa.
-            org.slf4j.LoggerFactory.getLogger(IdempotencyService.class)
-                    .warn("Khong luu duoc idempotency key {}", key, e);
+            nha(key);   // that bai -> nha khoa, neu khong lan sau ket vinh vien o 409
+            if (e instanceof RuntimeException re) throw re;
+            throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "khong luu duoc ket qua");
         }
-        return ketQua;
     }
 
-    private Object docLai(IdempotencyKey k) {
+    private Object ketQuaCu(String key, String hash) {
+        IdempotencyKey daCo = repo.findById(key).orElseThrow(() ->
+                new ApiException(HttpStatus.CONFLICT, "yeu cau truoc dang duoc xu ly, thu lai sau"));
+        if (!hash.equals(daCo.getRequestHash())) {
+            throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Idempotency-Key da dung cho mot yeu cau khac");
+        }
+        if (daCo.getResponseBody() == null) {
+            throw new ApiException(HttpStatus.CONFLICT, "yeu cau truoc dang duoc xu ly, thu lai sau");
+        }
         try {
-            return json.readTree(k.getResponseBody());
+            return json.readTree(daCo.getResponseBody());
         } catch (Exception e) {
             throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "khong doc lai duoc ket qua da luu");
         }
     }
+
+    // Ba thao tac duoi day moi cai mot transaction RIENG: viec chiem khoa phai COMMIT truoc
+    // khi viec nghiep vu chay, neu khong request thu hai van khong thay khoa.
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    int chiem(String key, String endpoint, String hash) { return repo.chiemKhoa(key, endpoint, hash); }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    void ghi(String key, String body) { repo.ghiKetQua(key, body); }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    void nha(String key) { repo.nhaKhoa(key); }
 
     public static String bam(String s) {
         try {
@@ -2370,6 +2441,15 @@ public class IdempotencyService {
     }
 }
 ```
+
+Import cần thêm: `org.springframework.transaction.annotation.Transactional`,
+`org.springframework.transaction.annotation.Propagation`.
+
+**Lưu ý khi cài:** `@Transactional` trên phương thức `private`/gọi nội bộ **không có tác dụng**
+(Spring proxy không chặn được lời gọi trong cùng class). Ba phương thức `chiem`/`ghi`/`nha`
+để **package-private** và gọi qua `self` (tự tiêm chính mình với `@Lazy`), hoặc tách chúng
+sang một `@Component` riêng `IdempotencyStore`. Chọn cách tách sang `IdempotencyStore` —
+rõ ràng hơn và không cần tiêm vòng.
 
 - [ ] **Step 6: Chạy test để xác nhận nó xanh**
 
@@ -3399,9 +3479,17 @@ Expected: `resident_read` có đúng một dòng với `apartment_code = A1-101`
 
 - [ ] **Step 11: Commit**
 
+`frontend/` là **repo git riêng** và bị `.gitignore` của repo gốc loại ra (dòng 33), nên
+`git add frontend/src/` từ repo gốc sẽ không commit được gì. Phải commit **bên trong** nó,
+và tạo nhánh mới cho khớp tên nhánh backend (repo frontend đang ở `feat/billing-momo` sót
+lại từ đợt trước):
+
 ```bash
-git add frontend/src/
+cd frontend
+git checkout -b feat/billing-payment-resident
+git add src/
 git commit -m "feat:[FE][Billing] Man hinh phi cua toi cho cu dan, tach khoi man quan tri"
+cd ..
 ```
 
 ---
