@@ -2,8 +2,6 @@ package vn.edu.srp.billing;
 
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
-import vn.edu.srp.common.outbox.OutboxRecorder;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -20,21 +18,29 @@ public class QuaHanJob {
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(QuaHanJob.class);
 
     private final InvoiceRepository invoices;
-    private final OutboxRecorder outbox;
+    private final QuaHanInvoiceProcessor xuLyHoaDon;
 
-    QuaHanJob(InvoiceRepository invoices, OutboxRecorder outbox) {
-        this.invoices = invoices; this.outbox = outbox;
+    QuaHanJob(InvoiceRepository invoices, QuaHanInvoiceProcessor xuLyHoaDon) {
+        this.invoices = invoices; this.xuLyHoaDon = xuLyHoaDon;
     }
 
     @Scheduled(cron = "${srp.billing.overdue-cron:0 0 1 * * *}")
-    @Transactional
     public int danhDauQuaHan() {
         List<Invoice> quaHan = invoices.findByStatusAndDueDateBefore("UNPAID", LocalDate.now());
+        int thanhCong = 0;
         for (Invoice inv : quaHan) {
-            inv.setStatus("OVERDUE");
-            outbox.record(BillingEvent.overdue(inv));
+            try {
+                xuLyHoaDon.danhDauMotHoaDon(inv);
+                thanhCong++;
+            } catch (Exception e) {
+                // Job chay theo lich, khong ai bat ngoai kia: mot hoa don loi (vi du outbox
+                // khong serialize duoc) phai duoc nuot va ghi log o day, khong duoc nem tiep de
+                // khong lam ca job dung han gio sau vinh vien. Giao dich rieng cua hoa don nay
+                // (xem QuaHanInvoiceProcessor) da rollback dung mot minh no, khong dung tiep.
+                log.error("Danh dau qua han that bai cho hoa don id={}", inv.getId(), e);
+            }
         }
-        if (!quaHan.isEmpty()) log.info("Da danh dau {} hoa don qua han", quaHan.size());
-        return quaHan.size();
+        if (thanhCong > 0) log.info("Da danh dau {} hoa don qua han", thanhCong);
+        return thanhCong;
     }
 }

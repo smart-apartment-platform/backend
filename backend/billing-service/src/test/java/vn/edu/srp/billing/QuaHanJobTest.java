@@ -1,6 +1,7 @@
 package vn.edu.srp.billing;
 
 import org.junit.jupiter.api.*;
+import org.mockito.ArgumentCaptor;
 import vn.edu.srp.common.outbox.OutboxRecorder;
 
 import java.time.LocalDate;
@@ -14,7 +15,7 @@ class QuaHanJobTest {
 
     InvoiceRepository invoices = mock(InvoiceRepository.class);
     OutboxRecorder outbox = mock(OutboxRecorder.class);
-    QuaHanJob job = new QuaHanJob(invoices, outbox);
+    QuaHanJob job = new QuaHanJob(invoices, new QuaHanInvoiceProcessor(invoices, outbox));
 
     Invoice hoaDon(String status, LocalDate dueDate) {
         return new Invoice("INV-2026-0001", "A1-101", "2026-09", status,
@@ -22,7 +23,7 @@ class QuaHanJobTest {
     }
 
     @Test
-    @DisplayName("UNPAID va qua han -> OVERDUE + phat su kien")
+    @DisplayName("UNPAID va qua han -> OVERDUE + phat dung su kien invoice.overdue")
     void unpaid_qua_han_thi_overdue() {
         Invoice inv = hoaDon("UNPAID", LocalDate.now().minusDays(1));
         when(invoices.findByStatusAndDueDateBefore(eq("UNPAID"), any())).thenReturn(List.of(inv));
@@ -31,7 +32,11 @@ class QuaHanJobTest {
 
         assertThat(soLuong).isEqualTo(1);
         assertThat(inv.getStatus()).isEqualTo("OVERDUE");
-        verify(outbox).record(any(BillingEvent.class));
+
+        ArgumentCaptor<BillingEvent> captor = ArgumentCaptor.forClass(BillingEvent.class);
+        verify(outbox).record(captor.capture());
+        assertThat(captor.getValue().eventType()).isEqualTo("invoice.overdue");
+        assertThat(captor.getValue().aggregateId()).isEqualTo(inv.getId().toString());
     }
 
     @Test
@@ -50,5 +55,21 @@ class QuaHanJobTest {
                 .isEqualTo("OVERDUE");
         assertThat(hoaDon("PROCESSING", LocalDate.now().plusDays(5)).trangThaiKhiRoiXuLy())
                 .isEqualTo("UNPAID");
+    }
+
+    @Test
+    @DisplayName("mot hoa don loi khi ghi outbox khong duoc chan hoa don con lai")
+    void mot_hoa_don_loi_khong_chan_ca_me() {
+        Invoice loi = hoaDon("UNPAID", LocalDate.now().minusDays(2));
+        Invoice on = hoaDon("UNPAID", LocalDate.now().minusDays(1));
+        when(invoices.findByStatusAndDueDateBefore(eq("UNPAID"), any())).thenReturn(List.of(loi, on));
+        doThrow(new IllegalArgumentException("khong serialize duoc"))
+                .when(outbox).record(argThat(e -> e instanceof BillingEvent
+                        && ((BillingEvent) e).aggregateId().equals(loi.getId().toString())));
+
+        int soLuong = job.danhDauQuaHan();
+
+        assertThat(soLuong).isEqualTo(1);
+        assertThat(on.getStatus()).isEqualTo("OVERDUE");
     }
 }
