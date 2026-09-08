@@ -1635,7 +1635,8 @@ Trong `PaymentService.java`, thay toàn bộ `startMoMo` bằng:
         // Don cu het han ma van PENDING sau khi da hoi MoMo -> nhuong cho cho don moi.
         payments.findPendingMoMo(invoiceId).ifPresent(cu -> cu.setStatus("FAILED"));
 
-        String orderId = "ORD-" + invoiceId + "-" + System.currentTimeMillis();
+        // UUID day du lam tran our_order_id VARCHAR(50) — dung inv.getCode() nhu code cu.
+        String orderId = "ORD-" + inv.getCode() + "-" + System.currentTimeMillis();
         Payment p = payments.save(new Payment(invoiceId, inv.getTotalAmount(), "MOMO", "PENDING", orderId));
         p.setExpiresAt(Instant.now().plus(HAN_DON));
         inv.setStatus("PROCESSING");
