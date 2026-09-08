@@ -7,4 +7,5 @@ public interface InvoiceRepository extends JpaRepository<Invoice, UUID> {
     Page<Invoice> findAllBy(Pageable pageable);
     boolean existsByApartmentCodeAndPeriod(String apartmentCode, String period);
     Optional<Invoice> findByCode(String code);
+    java.util.List<Invoice> findByStatusAndDueDateBefore(String status, java.time.LocalDate ngay);
 }
