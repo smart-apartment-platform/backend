@@ -13,11 +13,11 @@ import java.time.LocalDate;
 import java.util.UUID;
 
 /**
- * Lang nghe su kien tu identity-service de tu dong tao ho so Resident.
+ * Lắng nghe sự kiện từ identity-service để tự động tạo hồ sơ Resident.
  *
- * <p>Su kien thieu truong bat buoc KHONG duoc vut im lang: tai khoan se khong bao gio
- * co ho so cu dan, va nguoi do dang nhap vao chi thay man hinh trong. Ghi vao
- * identity_event_dlq de doi soat.
+ * <p>Sự kiện thiếu trường bắt buộc KHÔNG được vứt im lặng: tài khoản sẽ không bao giờ
+ * có hồ sơ cư dân, và người đó đăng nhập vào chỉ thấy màn hình trống. Ghi vào
+ * identity_event_dlq để đối soát.
  */
 @Component
 public class IdentityEventListener {
@@ -49,15 +49,15 @@ public class IdentityEventListener {
             String gender = nonBlank(node.path("gender").asText(null));
             String email = nonBlank(node.path("email").asText(null));
 
-            if (idCard == null) { boQua(payload, "thieu CCCD"); return; }
-            if (gender == null) { boQua(payload, "thieu gioi tinh"); return; }
-            if (apartmentCode == null) { boQua(payload, "thieu ma can ho"); return; }
+            if (idCard == null) { boQua(payload, "thiếu CCCD"); return; }
+            if (gender == null) { boQua(payload, "thiếu giới tính"); return; }
+            if (apartmentCode == null) { boQua(payload, "thiếu mã căn hộ"); return; }
 
             UUID userId;
             try {
                 userId = UUID.fromString(userIdStr);
             } catch (IllegalArgumentException | NullPointerException e) {
-                boQua(payload, "userId khong phai UUID hop le");
+                boQua(payload, "userId không phải UUID hợp lệ");
                 return;
             }
 
@@ -66,20 +66,26 @@ public class IdentityEventListener {
                     null, email, idCard, gender, "ACTIVE", LocalDate.now(), null);
 
             residentService.taoTuTaiKhoan(req, userId);
-            log.info("Da tao ho so cu dan cho tai khoan {}", userId);
+            log.info("Đã tạo hồ sơ cư dân cho tài khoản {}", userId);
         } catch (Exception e) {
-            // Khong nem tiep: mot message hong khong duoc chan ca consumer group.
-            log.error("identity.events khong xu ly duoc: {}", payload, e);
-            boQua(payload, "loi xu ly: " + e.getClass().getSimpleName());
+            // Không ném tiếp: một message hỏng không được chặn cả consumer group.
+            log.error("identity.events không xử lý được: {}", payload, e);
+            boQua(payload, "lỗi xử lý: " + e.getClass().getSimpleName());
         }
     }
 
     private void boQua(String payload, String lyDo) {
-        log.warn("Bo qua su kien identity ({}): {}", lyDo, payload);
-        dlq.save(new IdentityEventDlq(payload, lyDo));
+        log.warn("Bỏ qua sự kiện identity ({}): {}", lyDo, payload);
+        try {
+            dlq.save(new IdentityEventDlq(payload, lyDo));
+        } catch (Exception e) {
+            // Ghi DLQ thất bại không được ném tiếp: đây là lưới an toàn cuối cùng của
+            // handle(), không còn chỗ nào khác để bắt.
+            log.error("Không ghi được DLQ cho sự kiện identity ({}): {}", lyDo, payload, e);
+        }
     }
 
-    /** Tra ve null neu chuoi rong, khoang trang, hoac la chuoi "null" tu Jackson. */
+    /** Trả về null nếu chuỗi rỗng, khoảng trắng, hoặc là chuỗi "null" từ Jackson. */
     private static String nonBlank(String s) {
         if (s == null || s.isBlank() || "null".equalsIgnoreCase(s)) return null;
         return s;
