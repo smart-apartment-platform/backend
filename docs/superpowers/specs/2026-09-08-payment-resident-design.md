@@ -152,8 +152,8 @@ ALTER TABLE billing.invoice_item
     ADD COLUMN quantity      NUMERIC(10,2) NOT NULL DEFAULT 1,
     ADD COLUMN unit_price    BIGINT        NOT NULL DEFAULT 0;
 
-ALTER TABLE billing.invoice DROP CONSTRAINT invoice_trang_thai_hop_le;
-ALTER TABLE billing.invoice ADD CONSTRAINT invoice_trang_thai_hop_le
+ALTER TABLE billing.invoice DROP CONSTRAINT invoice_status_hop_le;
+ALTER TABLE billing.invoice ADD CONSTRAINT invoice_status_hop_le
     CHECK (status IN ('UNPAID','PROCESSING','PAID','OVERDUE','CANCELLED'));
 ```
 
