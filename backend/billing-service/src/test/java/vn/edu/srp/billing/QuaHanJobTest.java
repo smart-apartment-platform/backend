@@ -72,4 +72,16 @@ class QuaHanJobTest {
         assertThat(soLuong).isEqualTo(1);
         assertThat(on.getStatus()).isEqualTo("OVERDUE");
     }
+
+    @Test
+    @DisplayName("truy van hoa don qua han that bai (mat ket noi DB) -> khong nem ra ngoai, tra ve 0")
+    void truy_van_that_bai_khong_nem_ra_ngoai() {
+        when(invoices.findByStatusAndDueDateBefore(eq("UNPAID"), any()))
+                .thenThrow(new RuntimeException("mat ket noi DB"));
+
+        int soLuong = job.danhDauQuaHan();
+
+        assertThat(soLuong).isZero();
+        verify(outbox, never()).record(any());
+    }
 }
