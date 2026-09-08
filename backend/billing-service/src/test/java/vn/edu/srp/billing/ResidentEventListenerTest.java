@@ -8,6 +8,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
@@ -55,6 +56,7 @@ class ResidentEventListenerTest {
     @DisplayName("resident.deleted -> xoa ban doc cuc bo")
     void xoa_thi_xoa() {
         UUID userId = UUID.randomUUID();
+        when(repo.existsById(userId)).thenReturn(true);
 
         listener.onMessage(suKien("resident.deleted", userId.toString(), "A1-101", "MOVED_OUT"));
 
@@ -74,7 +76,8 @@ class ResidentEventListenerTest {
     @Test
     @DisplayName("message rac -> nuot loi, khong nem ra chan consumer group")
     void message_rac_khong_nem() {
-        listener.onMessage("{khong-phai-json");
+        assertThatCode(() -> listener.onMessage("{khong-phai-json"))
+                .doesNotThrowAnyException();
 
         verify(repo, never()).save(any());
     }
