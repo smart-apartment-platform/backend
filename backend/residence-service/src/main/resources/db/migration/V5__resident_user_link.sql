@@ -11,6 +11,6 @@ CREATE UNIQUE INDEX idx_resident_user_id ON residence.resident (user_id)
 CREATE TABLE residence.identity_event_dlq (
     id          UUID PRIMARY KEY,
     payload     JSONB        NOT NULL,
-    ly_do       VARCHAR(200) NOT NULL,
+    reason      VARCHAR(200) NOT NULL,
     received_at TIMESTAMPTZ  NOT NULL DEFAULT now()
 );

@@ -140,7 +140,7 @@ CREATE UNIQUE INDEX idx_resident_user_id ON residence.resident (user_id)
 CREATE TABLE residence.identity_event_dlq (
     id          UUID PRIMARY KEY,
     payload     JSONB        NOT NULL,
-    ly_do       VARCHAR(200) NOT NULL,
+    reason      VARCHAR(200) NOT NULL,
     received_at TIMESTAMPTZ  NOT NULL DEFAULT now()
 );
 ```
@@ -371,7 +371,7 @@ public class IdentityEventDlq {
 
     @Id private UUID id;
     @JdbcTypeCode(SqlTypes.JSON) @Column(nullable = false) private String payload;
-    @Column(name = "ly_do", nullable = false) private String lyDo;
+    @Column(name = "reason", nullable = false) private String lyDo;
     @Column(name = "received_at", nullable = false) private Instant receivedAt = Instant.now();
 
     protected IdentityEventDlq() { }
