@@ -21,7 +21,7 @@ class InvoiceControllerTest {
 
     private static final String BODY = """
         {"apartmentCode":"A1-101","period":"2026-09","dueDate":"2026-09-15",
-         "items":[{"name":"Phi quan ly","amount":800000}]}
+         "items":[{"name":"Phi quan ly","amount":800000,"feeTypeCode":"MANAGEMENT"}]}
         """;
 
     @Test @DisplayName("POST khong co ADMIN/MANAGER -> 403")

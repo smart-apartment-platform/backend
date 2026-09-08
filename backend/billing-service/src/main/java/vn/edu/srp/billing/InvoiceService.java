@@ -20,12 +20,14 @@ public class InvoiceService {
     private final InvoiceRepository invoices;
     private final PaymentRepository payments;
     private final ApartmentReadRepository apartments;
+    private final FeeTypeRepository feeTypes;
     private final OutboxRecorder outbox;
 
     InvoiceService(InvoiceRepository invoices, PaymentRepository payments,
-                   ApartmentReadRepository apartments, OutboxRecorder outbox) {
+                   ApartmentReadRepository apartments, FeeTypeRepository feeTypes,
+                   OutboxRecorder outbox) {
         this.invoices = invoices; this.payments = payments;
-        this.apartments = apartments; this.outbox = outbox;
+        this.apartments = apartments; this.feeTypes = feeTypes; this.outbox = outbox;
     }
 
     @Transactional(readOnly = true)
@@ -93,7 +95,7 @@ public class InvoiceService {
             if (invoices.existsByApartmentCodeAndPeriod(a.getCode(), period)) { boQua++; continue; }
             Invoice inv = new Invoice(sinhMa(), a.getCode(), period, "UNPAID",
                     LocalDate.now(), LocalDate.now().plusDays(15), a.getMonthlyFee(), null);
-            inv.replaceItems(List.of(new InvoiceItem("Phi quan ly", a.getMonthlyFee(), (short) 0)));
+            inv.replaceItems(List.of(new InvoiceItem("Phi quan ly", a.getMonthlyFee(), (short) 0, "MANAGEMENT")));
             invoices.save(inv);
             outbox.record(BillingEvent.invoiceIssued(inv));
             daTao++;
@@ -110,7 +112,12 @@ public class InvoiceService {
     private void napItems(Invoice inv, List<ItemRequest> items) {
         List<InvoiceItem> ns = new ArrayList<>();
         for (int i = 0; i < items.size(); i++) {
-            ns.add(new InvoiceItem(items.get(i).name(), items.get(i).amount(), (short) i));
+            ItemRequest it = items.get(i);
+            if (!feeTypes.existsByCodeAndActiveTrue(it.feeTypeCode())) {
+                throw new ApiException(HttpStatus.BAD_REQUEST,
+                        "loai phi khong hop le hoac da vo hieu hoa: " + it.feeTypeCode());
+            }
+            ns.add(new InvoiceItem(it.name(), it.amount(), (short) i, it.feeTypeCode()));
         }
         inv.replaceItems(ns);
     }
@@ -121,7 +128,8 @@ public class InvoiceService {
 
     InvoiceResponse toResponse(Invoice i) {
         var items = i.getItems().stream()
-                .map(it -> new InvoiceItemResponse(it.getId(), it.getName(), it.getAmount())).toList();
+                .map(it -> new InvoiceItemResponse(it.getId(), it.getName(), it.getAmount(),
+                        it.getFeeTypeCode())).toList();
         var pays = payments.findByInvoiceIdAndStatus(i.getId(), "SUCCEEDED").stream()
                 .map(p -> new PaymentResponse(p.getId(), p.getAmount(), p.getMethod(), p.getStatus(),
                         p.getProviderTxnId(), p.getPaidAt())).toList();
