@@ -1,0 +1,327 @@
+package vn.edu.srp.billing;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
+import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import vn.edu.srp.billing.dto.PayResponse;
+import vn.edu.srp.billing.payment.PaymentGateway;
+import vn.edu.srp.common.outbox.OutboxRecorder;
+
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.when;
+
+/**
+ * Kiem chung ranh gioi TRANSACTION cua luong tao don MoMo tren Postgres THAT.
+ *
+ * <p>Vi sao khong the dung mock: bat bien trung tam cua ca luong nay — "loi goi ra MoMo nam
+ * NGOAI transaction, nen MoMo loi thi hang Payment PENDING VAN CON de IPN ve sau con khop" —
+ * la mot dac tinh cua ranh gioi transaction, khong phai cua logic Java. Voi repository mock,
+ * mot test kieu {@code verify(payments).save(...)} van xanh y het ke ca khi save() bi keo tro
+ * lai chung transaction voi loi goi mang (luc do that ra no da rollback). Chi co DB that moi
+ * phan biet duoc "da luu" voi "da COMMIT".
+ *
+ * <p>{@code Propagation.NOT_SUPPORTED} tat transaction boc quanh test cua @DataJpaTest de moi
+ * nhip cua service tu mo va tu commit transaction cua no — dung nhu khi chay that. Doi lai,
+ * du lieu O LAI trong DB dev sau khi chay, nen phai tu don o @AfterEach.
+ */
+@DataJpaTest
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@Import({PaymentService.class, MoMoCheckoutService.class, MoMoCheckoutPersistenceTest.Beans.class})
+@Transactional(propagation = Propagation.NOT_SUPPORTED)
+class MoMoCheckoutPersistenceTest {
+
+    @DynamicPropertySource
+    static void datasourceProps(DynamicPropertyRegistry registry) {
+        String url = System.getenv().getOrDefault("TEST_DB_URL", "jdbc:postgresql://localhost:55432/srp");
+        String user = System.getenv().getOrDefault("TEST_DB_USER", "billing_user");
+        String pass = System.getenv().getOrDefault("TEST_DB_PASSWORD", "billing_dev");
+        registry.add("spring.datasource.url", () -> url);
+        registry.add("spring.datasource.username", () -> user);
+        registry.add("spring.datasource.password", () -> pass);
+        registry.add("spring.flyway.enabled", () -> "true");
+        registry.add("spring.flyway.schemas", () -> "billing");
+        registry.add("spring.flyway.default-schema", () -> "billing");
+        registry.add("spring.flyway.create-schemas", () -> "true");
+        registry.add("spring.jpa.hibernate.ddl-auto", () -> "validate");
+        registry.add("spring.jpa.properties.hibernate.default_schema", () -> "billing");
+    }
+
+    /** @DataJpaTest khong keo Jackson auto-config vao; PaymentService can mot ObjectMapper. */
+    @TestConfiguration
+    static class Beans {
+        @Bean ObjectMapper objectMapper() { return new ObjectMapper(); }
+    }
+
+    @MockitoBean PaymentGateway momo;
+    /** record() la @Transactional(MANDATORY) va se ghi that vao bang outbox — khong lien quan
+     *  den thu dang do o day, mock cho khoi phai don dep them. */
+    @MockitoBean OutboxRecorder outbox;
+
+    @Autowired MoMoCheckoutService checkout;
+    @Autowired PaymentService paymentService;
+    @Autowired InvoiceRepository invoices;
+    @Autowired JdbcTemplate jdbc;
+
+    private final List<UUID> hoaDonDaTao = new ArrayList<>();
+
+    @AfterEach
+    void don_du_lieu() {
+        for (UUID id : hoaDonDaTao) {
+            jdbc.update("DELETE FROM billing.payment WHERE invoice_id = ?", id);
+            jdbc.update("DELETE FROM billing.invoice_item WHERE invoice_id = ?", id);
+            jdbc.update("DELETE FROM billing.invoice WHERE id = ?", id);
+        }
+        hoaDonDaTao.clear();
+    }
+
+    private Invoice hoaDonUnpaid() {
+        // apartment_code sinh rieng moi lan: test nay khong rollback, apartment_code co dinh se
+        // dinh unique constraint invoice_mot_ky_mot_can ngay lan chay thu hai.
+        String ma = "A-" + (System.nanoTime() % 1_000_000);
+        Invoice inv = new Invoice("INV-TX-" + System.nanoTime(), ma, "2026-09", "UNPAID",
+                LocalDate.now(), LocalDate.now().plusDays(15), 500_000, null);
+        inv.replaceItems(List.of(new InvoiceItem("Phi quan ly", 500_000, (short) 0, "MANAGEMENT")));
+        invoices.saveAndFlush(inv);
+        hoaDonDaTao.add(inv.getId());
+        return inv;
+    }
+
+    /** Doc THANG bang JDBC, khong qua EntityManager cua test: chi du lieu da COMMIT moi thay. */
+    private List<Map<String, Object>> paymentCuaHoaDon(UUID invoiceId) {
+        return jdbc.queryForList(
+                "SELECT status, our_order_id, pay_url FROM billing.payment WHERE invoice_id = ? "
+                        + "ORDER BY created_at", invoiceId);
+    }
+
+    private String trangThaiHoaDon(UUID invoiceId) {
+        return jdbc.queryForObject("SELECT status FROM billing.invoice WHERE id = ?", String.class, invoiceId);
+    }
+
+    // ---------------------------------------------------------------- I2
+
+    @Test
+    @DisplayName("I2: MoMo loi khi tao don -> 502, nhung hang PENDING DA COMMIT va van con trong DB")
+    void momo_loi_van_giu_hang_pending_da_commit() {
+        Invoice inv = hoaDonUnpaid();
+        when(momo.createPayment(anyString(), anyLong(), anyString()))
+                .thenThrow(new RuntimeException("timeout doc response cua MoMo"));
+
+        assertThatThrownBy(() -> checkout.startMoMo(inv.getId()))
+                .isInstanceOf(ApiException.class)
+                .satisfies(e -> assertThat(((ApiException) e).getStatus()).isEqualTo(HttpStatus.BAD_GATEWAY));
+
+        var rows = paymentCuaHoaDon(inv.getId());
+        assertThat(rows)
+                .as("MoMo co the DA tao don du response timeout: mat hang nay la mat luon dau vet "
+                        + "de khop IPN ve sau — tien tru cua khach ma he thong khong biet")
+                .hasSize(1);
+        assertThat(rows.get(0).get("status")).isEqualTo("PENDING");
+        assertThat(rows.get(0).get("our_order_id")).isNotNull();
+    }
+
+    // ---------------------------------------------------------------- I4
+
+    @Test
+    @DisplayName("I4: MoMo loi khi tao don -> hoa don khong duoc ket lai o PROCESSING")
+    void momo_loi_thi_hoa_don_khong_ket_o_PROCESSING() {
+        Invoice inv = hoaDonUnpaid();
+        when(momo.createPayment(anyString(), anyLong(), anyString()))
+                .thenThrow(new RuntimeException("timeout doc response cua MoMo"));
+
+        assertThatThrownBy(() -> checkout.startMoMo(inv.getId())).isInstanceOf(ApiException.class);
+
+        assertThat(trangThaiHoaDon(inv.getId()))
+                .as("nhip 1 da COMMIT PROCESSING; khong ai go thi hoa don ket vinh vien — QuaHanJob "
+                        + "chi quet UNPAID nen no cung khong bao gio thanh OVERDUE")
+                .isEqualTo("UNPAID");
+    }
+
+    // ---------------------------------------------------------------- I1
+
+    @Test
+    @DisplayName("I1: don cu con PENDING (hang truoc V6, expires_at NULL) phai nhuong cho duoc cho don moi")
+    void don_cu_khong_han_van_nhuong_cho_duoc() {
+        Invoice inv = hoaDonUnpaid();
+        String orderIdCu = "ORD-CU-" + System.nanoTime();
+        // Hang co truoc V6: expires_at NULL -> conHan() false -> di thang vao nhanh "nhuong cho".
+        jdbc.update("INSERT INTO billing.payment (id, invoice_id, amount, method, status, our_order_id, "
+                        + "created_at) VALUES (?, ?, ?, 'MOMO', 'PENDING', ?, now())",
+                UUID.randomUUID(), inv.getId(), 500_000L, orderIdCu);
+        // 1000 = "cho nguoi dung", trang thai BINH THUONG cua don khach chua bam tra: settle giu
+        // PENDING, nen don cu van con chan cho luc datChoDon chay.
+        when(momo.queryStatus(orderIdCu))
+                .thenReturn(new PaymentGateway.MoMoResult(true, 1000, null, 500_000, "{}"));
+        when(momo.createPayment(anyString(), anyLong(), anyString()))
+                .thenReturn(new PaymentGateway.CreateResult("https://momo.vn/pay/moi", "{}"));
+
+        PayResponse res = checkout.startMoMo(inv.getId());
+
+        assertThat(res.payUrl()).isEqualTo("https://momo.vn/pay/moi");
+        var rows = paymentCuaHoaDon(inv.getId());
+        assertThat(rows).hasSize(2);
+        assertThat(rows.get(0))
+                .as("don cu phai duoc danh FAILED va UPDATE do phai xuong DB TRUOC khi INSERT don moi; "
+                        + "neu de Hibernate tu xep thu tu thi insertions chay truoc updates -> dinh "
+                        + "partial index payment_mot_don_cho_moi_hoa_don -> 409")
+                .containsEntry("our_order_id", orderIdCu)
+                .containsEntry("status", "FAILED");
+        assertThat(rows.get(1)).containsEntry("status", "PENDING")
+                .containsEntry("pay_url", "https://momo.vn/pay/moi");
+    }
+
+    // ---------------------------------------------------------------- I3
+
+    @Test
+    @DisplayName("I3: hai luong cung goi startMoMo -> khong ai nhan payUrl cua mot don khong con PENDING")
+    void hai_luong_cung_startMoMo() throws Exception {
+        Invoice inv = hoaDonUnpaid();
+        when(momo.queryStatus(anyString()))
+                .thenReturn(new PaymentGateway.MoMoResult(true, 1000, null, 500_000, "{}"));
+        when(momo.createPayment(anyString(), anyLong(), anyString()))
+                .thenAnswer(a -> new PaymentGateway.CreateResult(
+                        "https://momo.vn/pay/" + a.getArgument(0), "{}"));
+
+        var batDau = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        Callable<Object> goi = () -> {
+            batDau.await();
+            try {
+                return checkout.startMoMo(inv.getId());
+            } catch (RuntimeException e) {
+                return e;
+            }
+        };
+        Future<Object> f1 = pool.submit(goi);
+        Future<Object> f2 = pool.submit(goi);
+        batDau.countDown();
+        List<Object> ketQua = List.of(f1.get(30, TimeUnit.SECONDS), f2.get(30, TimeUnit.SECONDS));
+        pool.shutdown();
+        assertThat(pool.awaitTermination(10, TimeUnit.SECONDS)).isTrue();
+
+        // Bat bien quan trong hon ket qua cua cuoc dua (thu tu hai luong khong the ep cho on dinh):
+        // hoa don chi duoc co DUNG MOT don PENDING, va payUrl nao da phat ra thi phai tro toi
+        // chinh don PENDING do. Mot payUrl tro toi don da FAILED la mot cua tra tien ma IPN ve
+        // se khong chot duoc.
+        var pending = paymentCuaHoaDon(inv.getId()).stream()
+                .filter(r -> "PENDING".equals(r.get("status"))).toList();
+        assertThat(pending).hasSize(1);
+        for (Object kq : ketQua) {
+            if (kq instanceof PayResponse res) {
+                assertThat(res.payUrl())
+                        .as("payUrl phat ra phai la cua don dang PENDING, khong phai cua don da chet")
+                        .isEqualTo(pending.get(0).get("pay_url"));
+            } else {
+                assertThat(kq)
+                        .as("nguoi thua phai nhan loi ro rang (409 hoac vi pham rang buoc -> 409 o "
+                                + "ApiExceptionHandler), khong phai mot payUrl vo dung")
+                        .isInstanceOfAny(ApiException.class, DataIntegrityViolationException.class);
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("I3: F5 dung luc nhip 2 dang goi MoMo -> khong ai cuop cho, khong ai nhan payUrl cua don da chet")
+    void F5_giua_nhip_2() throws Exception {
+        Invoice inv = hoaDonUnpaid();
+        var dangGoiMoMo = new CountDownLatch(1);
+        var choXongF5 = new CountDownLatch(1);
+        // CHI luong thu nhat ket o nhip 2 (goi mang) cho toi khi luong F5 chay xong: tai hien
+        // dung cua so ma don da COMMIT PENDING nhung CHUA co pay_url.
+        var lanDau = new java.util.concurrent.atomic.AtomicBoolean(true);
+        when(momo.createPayment(anyString(), anyLong(), anyString())).thenAnswer(a -> {
+            if (lanDau.getAndSet(false)) {
+                dangGoiMoMo.countDown();
+                assertThat(choXongF5.await(30, TimeUnit.SECONDS)).isTrue();
+            }
+            return new PaymentGateway.CreateResult("https://momo.vn/pay/" + a.getArgument(0), "{}");
+        });
+        // MoMo chua kip biet orderId nay -> tra "khong tim thay don" (1005), khong phai DANG_XU_LY.
+        when(momo.queryStatus(anyString()))
+                .thenReturn(new PaymentGateway.MoMoResult(true, 1005, null, 500_000, "{}"));
+
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        Future<Object> luong1 = pool.submit(() -> {
+            try {
+                return checkout.startMoMo(inv.getId());
+            } catch (RuntimeException e) {
+                return e;
+            }
+        });
+        assertThat(dangGoiMoMo.await(30, TimeUnit.SECONDS)).isTrue();
+
+        Object ketQuaF5;
+        try {
+            ketQuaF5 = checkout.startMoMo(inv.getId());
+        } catch (RuntimeException e) {
+            ketQuaF5 = e;
+        }
+        choXongF5.countDown();
+        Object ketQua1 = luong1.get(30, TimeUnit.SECONDS);
+        pool.shutdown();
+
+        var pending = paymentCuaHoaDon(inv.getId()).stream()
+                .filter(r -> "PENDING".equals(r.get("status"))).toList();
+        assertThat(pending).hasSize(1);
+        for (Object kq : List.of(ketQua1, ketQuaF5)) {
+            if (kq instanceof PayResponse res) {
+                assertThat(res.payUrl())
+                        .as("MoMo DA tao don that cho payUrl nay; phat no ra trong khi hang tuong ung "
+                                + "khong con PENDING la mo mot cua tra tien ma IPN ve khong chot duoc")
+                        .isEqualTo(pending.get(0).get("pay_url"));
+            } else {
+                assertThat(kq).isInstanceOfAny(ApiException.class, DataIntegrityViolationException.class);
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("duong thanh cong: payUrl duoc ghi, hoa don PROCESSING, dung mot don PENDING")
+    void duong_thanh_cong() {
+        Invoice inv = hoaDonUnpaid();
+        when(momo.createPayment(anyString(), anyLong(), anyString()))
+                .thenReturn(new PaymentGateway.CreateResult("https://momo.vn/pay/ok", "{}"));
+
+        assertThat(checkout.startMoMo(inv.getId()).payUrl()).isEqualTo("https://momo.vn/pay/ok");
+
+        var rows = paymentCuaHoaDon(inv.getId());
+        assertThat(rows).hasSize(1);
+        assertThat(rows.get(0)).containsEntry("status", "PENDING")
+                .containsEntry("pay_url", "https://momo.vn/pay/ok");
+        assertThat(trangThaiHoaDon(inv.getId())).isEqualTo("PROCESSING");
+        // F5 ngay sau do: tai dung don cu, khong goi MoMo lan hai (LOP 2 tren DB that).
+        assertThat(checkout.startMoMo(inv.getId()).payUrl()).isEqualTo("https://momo.vn/pay/ok");
+        org.mockito.Mockito.verify(momo, org.mockito.Mockito.times(1))
+                .createPayment(anyString(), anyLong(), any());
+    }
+}

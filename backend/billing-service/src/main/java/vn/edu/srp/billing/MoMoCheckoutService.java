@@ -1,5 +1,7 @@
 package vn.edu.srp.billing;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import vn.edu.srp.billing.dto.PayResponse;
@@ -27,6 +29,8 @@ import java.util.UUID;
  */
 @Service
 public class MoMoCheckoutService {
+
+    private static final Logger log = LoggerFactory.getLogger(MoMoCheckoutService.class);
 
     private final PaymentService paymentService;
     private final PaymentGateway momo;
@@ -56,6 +60,22 @@ public class MoMoCheckoutService {
         try {
             res = momo.createPayment(p.getOurOrderId(), p.getAmount(), "Thanh toan " + invoiceId);
         } catch (RuntimeException e) {
+            // I4 — nhip 1 da COMMIT hoa don sang PROCESSING, khong con transaction nao de rollback.
+            // Khong go thi hoa don ket PROCESSING vinh vien. Loi cua chinh viec go khong duoc che
+            // mat loi goc nen nuot va log rieng.
+            try {
+                paymentService.goHoaDonKhoiXuLy(invoiceId);
+            } catch (RuntimeException loiGo) {
+                log.error("Khong go duoc hoa don khoi PROCESSING sau khi tao don MoMo that bai. "
+                        + "invoiceId={}", invoiceId, loiGo);
+            }
+            // I5 — ApiException khong co constructor nhan cause va ta KHONG doi ApiException chi vi
+            // cho nay, nen log la duong song duy nhat cua nguyen nhan goc: thieu no thi timeout,
+            // chu ky sai va payUrl null deu ra cung mot dong "khong tao duoc don thanh toan MoMo",
+            // khong doi soat duoc. Ban ghi Payment CO Y giu nguyen PENDING: MoMo co the da tao don
+            // that du response hong, va hang do la thu duy nhat khop duoc IPN ve sau.
+            log.error("Tao don MoMo that bai. invoiceId={} orderId={} paymentId={}",
+                    invoiceId, p.getOurOrderId(), p.getId(), e);
             throw new ApiException(HttpStatus.BAD_GATEWAY, "khong tao duoc don thanh toan MoMo");
         }
 

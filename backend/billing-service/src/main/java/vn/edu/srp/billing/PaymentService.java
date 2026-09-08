@@ -118,7 +118,18 @@ public class PaymentService {
         }
 
         // Don cu het han ma van PENDING sau khi da hoi MoMo -> nhuong cho cho don moi.
-        payments.findPendingMoMo(invoiceId).ifPresent(cu -> cu.setStatus("FAILED"));
+        //
+        // flush() o day la BAT BUOC, khong phai cho chac. setStatus() chi lam ban entity, tuc la
+        // xep mot EntityUpdateAction; payments.save() ben duoi co id gan san nen Spring Data goi
+        // em.merge(), xep mot EntityInsertAction. Giua hai dong khong co JPQL nao nen khong auto
+        // flush, va khi commit thi ActionQueue chay INSERT TRUOC UPDATE: hang PENDING moi dap vao
+        // partial index payment_mot_don_cho_moi_hoa_don trong khi hang cu VAN con PENDING -> 409.
+        // Nhanh nay khong phai truong hop hiem: moi hang payment co truoc V6 deu co expires_at
+        // NULL -> conHan() false -> di thang vao day ngay sau khi deploy.
+        payments.findPendingMoMo(invoiceId).ifPresent(cu -> {
+            cu.setStatus("FAILED");
+            payments.flush();
+        });
 
         // Dung inv.getCode() (VD "INV-2026-0001", toi da 30 ky tu) chu KHONG dung invoiceId
         // (UUID 36 ky tu): our_order_id la VARCHAR(50), ghep voi UUID se vuot qua 50 ky tu va
@@ -133,10 +144,38 @@ public class PaymentService {
     @Transactional
     String luuPayUrl(UUID paymentId, PaymentGateway.CreateResult res) {
         Payment p = payments.findById(paymentId).orElseThrow();
+        if (!"PENDING".equals(p.getStatus())) {
+            // Cua so hep giua nhip 2 va nhip 3: mot IPN da chot don nay, hoac mot request F5 song
+            // song da buoc no nhuong cho. MoMo VAN co mot don that ung voi payUrl nay, nen phat no
+            // ra la mo mot cua tra tien ma IPN ve se khong chot duoc (don da khong con PENDING).
+            // Tu choi va de lai dau vet — dong thoi khong ghi de raw_response cua lan settle truoc.
+            log.error("DOI SOAT TAY: MoMo da tao don nhung payment khong con PENDING nen KHONG phat "
+                            + "payUrl. paymentId={} orderId={} status={} payUrl={}",
+                    p.getId(), p.getOurOrderId(), p.getStatus(), res.payUrl());
+            throw new ApiException(HttpStatus.CONFLICT, "don thanh toan da doi trang thai, vui long thu lai");
+        }
         p.setPayUrl(res.payUrl());
         p.setRawResponse(res.rawResponse());
         p.setExpiresAt(Instant.now().plus(HAN_DON));
         return res.payUrl();
+    }
+
+    /**
+     * Go hoa don khoi PROCESSING khi nhip 2 (goi MoMo) that bai.
+     *
+     * <p>Nhip 1 da COMMIT inv.setStatus("PROCESSING") roi nen khong con transaction nao de
+     * rollback — phai go bang mot transaction RIENG. Khong go thi hoa don ket PROCESSING vinh
+     * vien: QuaHanJob chi quet status='UNPAID' nen no cung se khong bao gio thanh OVERDUE.
+     *
+     * <p>Chi go khi hoa don CON o PROCESSING: mot IPN den xen giua co the da chot PAID roi, ghi
+     * de len do la xoa mat mot lan thu tien. Trang thai tra ve tinh LAI theo due_date
+     * (Invoice#trangThaiKhiRoiXuLy) chu khong nho trang thai cu.
+     */
+    @Transactional
+    void goHoaDonKhoiXuLy(UUID invoiceId) {
+        invoices.findById(invoiceId).ifPresent(inv -> {
+            if ("PROCESSING".equals(inv.getStatus())) inv.setStatus(inv.trangThaiKhiRoiXuLy());
+        });
     }
 
     @Transactional
