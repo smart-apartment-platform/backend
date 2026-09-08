@@ -88,9 +88,12 @@ Ba thay đổi:
 1. Thêm cột `residence.resident.user_id`.
 2. Bỏ comment dòng `UUID.fromString(userIdStr)` ở `IdentityEventListener.java:73`
    và gán vào `Resident`.
-3. `ResidentService` ghi outbox `resident.events` (hiện `ResidentService` và
-   `HouseholdService` **chưa phát event nào**); `billing-service` thêm listener
-   dựng `resident_read` — cùng khuôn với `ApartmentEventListener` đang chạy.
+3. `resident.events` **đã được phát sẵn** — `ResidentService` gọi
+   `outbox.record(ResidentEvent.daTao(r))` với đủ bộ `resident.registered` /
+   `updated` / `deactivated` / `reactivated` / `deleted`, nhưng payload `TomTat`
+   chỉ có `residentId`, `fullName`, `apartmentCode`, `status`. Chỉ cần **thêm
+   `userId` vào payload**. `billing-service` thêm listener dựng `resident_read`
+   — cùng khuôn với `ApartmentEventListener` đang chạy.
 
 Billing không gọi chéo residence lúc chạy: residence chết thì cư dân vẫn xem và
 trả được hóa đơn.
