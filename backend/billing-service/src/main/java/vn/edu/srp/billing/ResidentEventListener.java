@@ -36,7 +36,15 @@ public class ResidentEventListener {
             UUID userId = UUID.fromString(userIdStr);
 
             if (root.path("eventType").asText("").endsWith("deleted")) {
-                repo.deleteById(userId);
+                // Kafka giao at-least-once: resident.deleted lap lai (hoac den truoc
+                // registered tuong ung) la binh thuong, khong phai message hong.
+                // Xoa phai idempotent, khong duoc coi day la loi.
+                if (repo.existsById(userId)) {
+                    repo.deleteById(userId);
+                } else {
+                    log.debug("resident.deleted: khong co ban ghi voi userId={}, bo qua "
+                            + "(co the da xoa truoc do)", userId);
+                }
                 return;
             }
 

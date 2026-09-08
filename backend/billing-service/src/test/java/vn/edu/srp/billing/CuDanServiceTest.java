@@ -41,4 +41,12 @@ class CuDanServiceTest {
                 .isInstanceOf(ApiException.class)
                 .satisfies(e -> assertThat(((ApiException) e).getStatus()).isEqualTo(HttpStatus.FORBIDDEN));
     }
+
+    @Test
+    @DisplayName("header X-User-Id khong phai UUID hop le -> 403, khong ne UUID parse loi")
+    void header_khong_phai_uuid() {
+        assertThatThrownBy(() -> service.canHoCuaToi("abc"))
+                .isInstanceOf(ApiException.class)
+                .satisfies(e -> assertThat(((ApiException) e).getStatus()).isEqualTo(HttpStatus.FORBIDDEN));
+    }
 }
