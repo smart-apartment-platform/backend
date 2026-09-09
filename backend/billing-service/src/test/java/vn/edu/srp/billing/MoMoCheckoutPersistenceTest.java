@@ -19,6 +19,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import vn.edu.srp.billing.dto.PayResponse;
+import vn.edu.srp.billing.dto.RecordPaymentRequest;
 import vn.edu.srp.billing.dto.UpdateInvoiceRequest;
 import vn.edu.srp.billing.payment.PaymentGateway;
 import vn.edu.srp.common.outbox.OutboxRecorder;
@@ -40,6 +41,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
 /**
@@ -123,7 +125,7 @@ class MoMoCheckoutPersistenceTest {
     /** Doc THANG bang JDBC, khong qua EntityManager cua test: chi du lieu da COMMIT moi thay. */
     private List<Map<String, Object>> paymentCuaHoaDon(UUID invoiceId) {
         return jdbc.queryForList(
-                "SELECT status, our_order_id, pay_url FROM billing.payment WHERE invoice_id = ? "
+                "SELECT status, our_order_id, pay_url, amount FROM billing.payment WHERE invoice_id = ? "
                         + "ORDER BY created_at", invoiceId);
     }
 
@@ -164,6 +166,35 @@ class MoMoCheckoutPersistenceTest {
         assertThat(trangThaiHoaDon(inv.getId()))
                 .as("hoa don da huy khong duoc quay lai bat ky trang thai nao khac, nhat la PAID")
                 .isEqualTo("CANCELLED");
+    }
+
+    // ---------------------------------------------------------------- I1 (vong 2)
+
+    /**
+     * Thu tay MOT PHAN la luong duoc ho tro: RecordPaymentRequest chi rang buoc @Positive va
+     * chotHoaDonNeuDuTien chi chot PAID khi cong don du. Don MoMo tao sau do ma van lay
+     * totalAmount thi tong thu vuot qua so phai thu — thu thua tien cua cu dan.
+     */
+    @Test
+    @DisplayName("I1: da thu tay 200k tren hoa don 500k -> don MoMo la 300k (phan con no), khong phai 500k")
+    void don_momo_chi_bang_phan_con_no() {
+        Invoice inv = hoaDonUnpaid();                                        // 500_000
+        paymentService.recordManual(inv.getId(), new RecordPaymentRequest(200_000));
+        assertThat(trangThaiHoaDon(inv.getId())).isEqualTo("UNPAID");        // thu chua du
+
+        when(momo.createPayment(anyString(), anyLong(), anyString()))
+                .thenReturn(new PaymentGateway.CreateResult("https://momo.vn/pay/con-no", "{}"));
+
+        checkout.startMoMo(inv.getId());
+
+        org.mockito.Mockito.verify(momo).createPayment(anyString(), eq(300_000L), anyString());
+        var donMoMo = paymentCuaHoaDon(inv.getId()).stream()
+                .filter(r -> "PENDING".equals(r.get("status"))).toList();
+        assertThat(donMoMo).hasSize(1);
+        assertThat(donMoMo.get(0))
+                .as("settle so khop r.amount() voi p.getAmount(); ghi sai so o day la ghi sai ca "
+                        + "so tien se bi tru cua cu dan")
+                .containsEntry("amount", 300_000L);
     }
 
     // ---------------------------------------------------------------- I2
