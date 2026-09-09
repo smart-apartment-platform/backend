@@ -123,7 +123,7 @@ class QuaHanJobTest {
         Invoice loi = hoaDon("PROCESSING", LocalDate.now().minusDays(1));
         Invoice quaHan = hoaDon("UNPAID", LocalDate.now().minusDays(1));
         when(invoices.findProcessingKhongConDonMoMoSong(any())).thenReturn(List.of(loi));
-        when(invoices.findById(loi.getId())).thenThrow(new RuntimeException("mat ket noi DB"));
+        when(invoices.findByIdForUpdate(loi.getId())).thenThrow(new RuntimeException("mat ket noi DB"));
         when(invoices.findByStatusAndDueDateBefore(eq("UNPAID"), any())).thenReturn(List.of(quaHan));
         when(invoices.findByIdForUpdate(quaHan.getId())).thenReturn(java.util.Optional.of(quaHan));
 
