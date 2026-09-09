@@ -27,9 +27,21 @@ public class CuDanService {
         } catch (IllegalArgumentException | NullPointerException e) {
             throw new ApiException(HttpStatus.FORBIDDEN, "khong xac dinh duoc tai khoan");
         }
-        return residents.findById(userId)
-                .map(ResidentRead::getApartmentCode)
+        ResidentRead r = residents.findById(userId)
                 .orElseThrow(() -> new ApiException(HttpStatus.FORBIDDEN,
                         "tai khoan chua duoc gan ho so cu dan"));
+        // Ban ghi VAN CON sau khi cu dan chuyen di — resident.deactivated chi doi status thanh
+        // MOVED_OUT (ResidentEventListener), khong xoa. Doc no ma khong xet trang thai la de nguoi
+        // o cu doc hoa don cua can ho do MAI MAI, ke ca nhung hoa don phat cho nguoi dang o. Do la
+        // vi pham tieu chi "khong thay can khac" theo mot duong khac.
+        //
+        // Thong diep KHAC han nhanh "chua co ho so": hai tinh huong nay can hai cach xu ly khac
+        // nhau o giao dien (mot cai la thieu thiet lap, cai kia la khong con quyen), va nhap chung
+        // mot cau thi nguoi truc khong phan biet duoc trong log.
+        if (!"ACTIVE".equals(r.getStatus())) {
+            throw new ApiException(HttpStatus.FORBIDDEN,
+                    "ho so cu dan khong con hieu luc cho can ho nay");
+        }
+        return r.getApartmentCode();
     }
 }
