@@ -49,7 +49,8 @@ public class MoMoCheckoutService {
         // NHIP 0b: don het han. Hoi MoMo trang thai THAT (NGOAI transaction, vi la goi mang)
         // roi chot, phong truong hop khach vua tra sat gio het han.
         if (dangCho != null) {
-            paymentService.chotTheoKetQua(dangCho.getOurOrderId(), momo.queryStatus(dangCho.getOurOrderId()));
+            PaymentGateway.MoMoResult ketQua = hoiTrangThai(dangCho.getOurOrderId());
+            if (ketQua != null) paymentService.chotTheoKetQua(dangCho.getOurOrderId(), ketQua);
         }
 
         // NHIP 1 (transaction): dat cho mot don moi roi commit.
@@ -63,12 +64,7 @@ public class MoMoCheckoutService {
             // I4 — nhip 1 da COMMIT hoa don sang PROCESSING, khong con transaction nao de rollback.
             // Khong go thi hoa don ket PROCESSING vinh vien. Loi cua chinh viec go khong duoc che
             // mat loi goc nen nuot va log rieng.
-            try {
-                paymentService.goHoaDonKhoiXuLy(invoiceId);
-            } catch (RuntimeException loiGo) {
-                log.error("Khong go duoc hoa don khoi PROCESSING sau khi tao don MoMo that bai. "
-                        + "invoiceId={}", invoiceId, loiGo);
-            }
+            thuGoHoaDonKhoiXuLy(invoiceId);
             // I5 — ApiException khong co constructor nhan cause va ta KHONG doi ApiException chi vi
             // cho nay, nen log la duong song duy nhat cua nguyen nhan goc: thieu no thi timeout,
             // chu ky sai va payUrl null deu ra cung mot dong "khong tao duoc don thanh toan MoMo",
@@ -80,6 +76,46 @@ public class MoMoCheckoutService {
         }
 
         // NHIP 3 (transaction): ghi payUrl + han.
-        return new PayResponse(paymentService.luuPayUrl(p.getId(), res));
+        try {
+            return new PayResponse(paymentService.luuPayUrl(p.getId(), res));
+        } catch (RuntimeException e) {
+            // I2 — luuPayUrl tu choi (409: mot IPN da chot don nay, hoac mot request F5 song song
+            // da buoc no nhuong cho) hoac DB hong. Nhip 1 da COMMIT hoa don sang PROCESSING nen
+            // khong con transaction nao rollback ho: khong go o day thi hoa don ket PROCESSING
+            // vinh vien. goHoaDonKhoiXuLy chi go khi hoa don CON o PROCESSING, nen truong hop mot
+            // IPN xen giua da chot PAID/mot luong khac da dat cho lai khong bi ghi de. Nem tiep
+            // dung loi goc, khong boc lai.
+            thuGoHoaDonKhoiXuLy(invoiceId);
+            throw e;
+        }
+    }
+
+    /**
+     * Hoi MoMo trang thai mot don; tra ve null neu khong hoi duoc.
+     *
+     * <p>Buoc nay chi la lop phong cho truong hop khach vua tra sat gio het han, khong phai dieu
+     * kien de di tiep. De no nem thi MoMo /query chet dong nghia voi: cu dan nao co don het han
+     * deu khong mo duoc don moi suot thoi gian do, va loi tho loang ra thanh 500. Don cu da qua
+     * han cua TA (20 phut, xem PaymentService#HAN_DON) — dai hon TTL cua MoMo — nen no chac chan
+     * da dong o phia MoMo; di tiep la an toan. Neu tien van ve tren no thi IPN roi vao nhanh
+     * "payment khong con PENDING" cua PaymentService va o do da co log.error de doi soat.
+     */
+    private PaymentGateway.MoMoResult hoiTrangThai(String orderId) {
+        try {
+            return momo.queryStatus(orderId);
+        } catch (RuntimeException e) {
+            log.warn("Khong hoi duoc trang thai don cu o MoMo, bo qua buoc doi chieu va tao don moi. "
+                    + "orderId={}", orderId, e);
+            return null;
+        }
+    }
+
+    /** Go hoa don khoi PROCESSING, nuot loi cua chinh viec go de no khong che mat loi goc. */
+    private void thuGoHoaDonKhoiXuLy(UUID invoiceId) {
+        try {
+            paymentService.goHoaDonKhoiXuLy(invoiceId);
+        } catch (RuntimeException loiGo) {
+            log.error("Khong go duoc hoa don khoi PROCESSING. invoiceId={}", invoiceId, loiGo);
+        }
     }
 }
