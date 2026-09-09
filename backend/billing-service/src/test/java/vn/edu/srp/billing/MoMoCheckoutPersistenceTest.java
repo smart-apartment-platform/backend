@@ -61,7 +61,7 @@ import static org.mockito.Mockito.when;
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Import({PaymentService.class, MoMoCheckoutService.class, InvoiceService.class,
-        MoMoCheckoutPersistenceTest.Beans.class})
+        PaymentIpnLogWriter.class, MoMoCheckoutPersistenceTest.Beans.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class MoMoCheckoutPersistenceTest {
 
@@ -103,6 +103,9 @@ class MoMoCheckoutPersistenceTest {
     @AfterEach
     void don_du_lieu() {
         for (UUID id : hoaDonDaTao) {
+            // Nhat ky IPN khong co invoice_id: don theo orderId cua chinh cac don da tao o day.
+            jdbc.update("DELETE FROM billing.payment_ipn_log WHERE order_id IN "
+                    + "(SELECT our_order_id FROM billing.payment WHERE invoice_id = ?)", id);
             jdbc.update("DELETE FROM billing.payment WHERE invoice_id = ?", id);
             jdbc.update("DELETE FROM billing.invoice_item WHERE invoice_id = ?", id);
             jdbc.update("DELETE FROM billing.invoice WHERE id = ?", id);

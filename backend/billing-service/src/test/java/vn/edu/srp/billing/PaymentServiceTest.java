@@ -23,8 +23,9 @@ class PaymentServiceTest {
     InvoiceRepository invoices = mock(InvoiceRepository.class);
     PaymentRepository payments = mock(PaymentRepository.class);
     OutboxRecorder outbox = mock(OutboxRecorder.class);
+    PaymentIpnLogWriter nhatKy = mock(PaymentIpnLogWriter.class);
     // MoMoGateway chua can o day; truyen null vi luong thu cong khong dung.
-    PaymentService service = new PaymentService(invoices, payments, outbox, null, new com.fasterxml.jackson.databind.ObjectMapper());
+    PaymentService service = new PaymentService(invoices, payments, outbox, null, new com.fasterxml.jackson.databind.ObjectMapper(), nhatKy);
 
     ListAppender<ILoggingEvent> logAppender;
     ch.qos.logback.classic.Logger serviceLogger =
@@ -57,7 +58,7 @@ class PaymentServiceTest {
     @Test @DisplayName("tra du tien -> payment SUCCEEDED + hoa don PAID + su kien")
     void tra_du_chot_paid() {
         Invoice inv = unpaid(920_000);
-        when(invoices.findById(any())).thenReturn(Optional.of(inv));
+        when(invoices.findByIdForUpdate(any())).thenReturn(Optional.of(inv));
         when(payments.findByInvoiceIdAndStatus(inv.getId(), "SUCCEEDED")).thenReturn(List.of());
         when(payments.save(any(Payment.class))).thenAnswer(a -> {
             Payment p = a.getArgument(0);
@@ -76,7 +77,7 @@ class PaymentServiceTest {
     void recordManual_hoa_don_CANCELLED_thi_409() {
         Invoice inv = new Invoice("INV-2026-0001", "A1-101", "2026-09", "CANCELLED",
                 LocalDate.now(), LocalDate.now().plusDays(15), 920_000, null);
-        when(invoices.findById(inv.getId())).thenReturn(Optional.of(inv));
+        when(invoices.findByIdForUpdate(inv.getId())).thenReturn(Optional.of(inv));
 
         assertThatThrownBy(() -> service.recordManual(inv.getId(), new RecordPaymentRequest(920_000)))
                 .isInstanceOf(ApiException.class)
@@ -90,8 +91,8 @@ class PaymentServiceTest {
     void confirm_idempotent() {
         Invoice inv = unpaid(1000);
         Payment pending = new Payment(inv.getId(), 1000, "MOMO", "PENDING", "ORD-1");
-        when(payments.findByOurOrderId("ORD-1")).thenReturn(java.util.Optional.of(pending));
-        when(invoices.findById(inv.getId())).thenReturn(java.util.Optional.of(inv));
+        when(payments.findByOurOrderIdForUpdate("ORD-1")).thenReturn(java.util.Optional.of(pending));
+        when(invoices.findByIdForUpdate(inv.getId())).thenReturn(java.util.Optional.of(inv));
         when(payments.findByInvoiceIdAndStatus(inv.getId(), "SUCCEEDED"))
                 .thenAnswer(a -> "SUCCEEDED".equals(pending.getStatus()) ? java.util.List.of(pending) : java.util.List.of());
         when(payments.save(any(Payment.class))).thenAnswer(a -> a.getArgument(0));
@@ -100,7 +101,7 @@ class PaymentServiceTest {
         when(momo.queryStatus("ORD-1")).thenReturn(
                 new vn.edu.srp.billing.payment.PaymentGateway.MoMoResult(true, 0, "TXN9", 1000, "{}"));
         PaymentService svc = new PaymentService(invoices, payments, outbox, momo,
-                new com.fasterxml.jackson.databind.ObjectMapper());
+                new com.fasterxml.jackson.databind.ObjectMapper(), nhatKy);
 
         svc.confirm("ORD-1");
         svc.confirm("ORD-1");   // goi lai
@@ -114,12 +115,12 @@ class PaymentServiceTest {
     void confirm_chu_ky_sai() {
         Invoice inv = unpaid(1000);
         Payment pending = new Payment(inv.getId(), 1000, "MOMO", "PENDING", "ORD-2");
-        when(payments.findByOurOrderId("ORD-2")).thenReturn(java.util.Optional.of(pending));
+        when(payments.findByOurOrderIdForUpdate("ORD-2")).thenReturn(java.util.Optional.of(pending));
         var momo = mock(vn.edu.srp.billing.payment.PaymentGateway.class);
         when(momo.queryStatus("ORD-2")).thenReturn(
                 new vn.edu.srp.billing.payment.PaymentGateway.MoMoResult(false, 0, "TXN", 1000, "{}"));
         PaymentService svc = new PaymentService(invoices, payments, outbox, momo,
-                new com.fasterxml.jackson.databind.ObjectMapper());
+                new com.fasterxml.jackson.databind.ObjectMapper(), nhatKy);
         org.junit.jupiter.api.Assertions.assertThrows(ApiException.class, () -> svc.confirm("ORD-2"));
         assertThat(pending.getStatus()).isEqualTo("PENDING");
     }
@@ -128,15 +129,15 @@ class PaymentServiceTest {
     void settle_amount_lech_thi_FAILED() {
         Invoice inv = unpaid(1000);
         Payment pending = new Payment(inv.getId(), 1000, "MOMO", "PENDING", "ORD-LECH");
-        when(payments.findByOurOrderId("ORD-LECH")).thenReturn(java.util.Optional.of(pending));
-        when(invoices.findById(inv.getId())).thenReturn(java.util.Optional.of(inv));
+        when(payments.findByOurOrderIdForUpdate("ORD-LECH")).thenReturn(java.util.Optional.of(pending));
+        when(invoices.findByIdForUpdate(inv.getId())).thenReturn(java.util.Optional.of(inv));
         when(payments.save(any(Payment.class))).thenAnswer(a -> a.getArgument(0));
 
         var momo = mock(vn.edu.srp.billing.payment.PaymentGateway.class);
         when(momo.queryStatus("ORD-LECH")).thenReturn(
                 new vn.edu.srp.billing.payment.PaymentGateway.MoMoResult(true, 0, "T", 999, "{}"));
         PaymentService svc = new PaymentService(invoices, payments, outbox, momo,
-                new com.fasterxml.jackson.databind.ObjectMapper());
+                new com.fasterxml.jackson.databind.ObjectMapper(), nhatKy);
 
         assertThatCode(() -> svc.confirm("ORD-LECH")).doesNotThrowAnyException();
 
@@ -149,15 +150,15 @@ class PaymentServiceTest {
     void settle_dang_xu_ly_giu_PENDING() {
         Invoice inv = unpaid(1000);
         Payment pending = new Payment(inv.getId(), 1000, "MOMO", "PENDING", "ORD-P");
-        when(payments.findByOurOrderId("ORD-P")).thenReturn(java.util.Optional.of(pending));
-        when(invoices.findById(inv.getId())).thenReturn(java.util.Optional.of(inv));
+        when(payments.findByOurOrderIdForUpdate("ORD-P")).thenReturn(java.util.Optional.of(pending));
+        when(invoices.findByIdForUpdate(inv.getId())).thenReturn(java.util.Optional.of(inv));
         when(payments.save(any(Payment.class))).thenAnswer(a -> a.getArgument(0));
 
         var momo = mock(vn.edu.srp.billing.payment.PaymentGateway.class);
         when(momo.queryStatus("ORD-P")).thenReturn(
                 new vn.edu.srp.billing.payment.PaymentGateway.MoMoResult(true, 7000, null, pending.getAmount(), "{}"));
         PaymentService svc = new PaymentService(invoices, payments, outbox, momo,
-                new com.fasterxml.jackson.databind.ObjectMapper());
+                new com.fasterxml.jackson.databind.ObjectMapper(), nhatKy);
 
         svc.confirm("ORD-P");
 
@@ -175,15 +176,15 @@ class PaymentServiceTest {
     void settle_that_bai_thi_go_hoa_don_khoi_PROCESSING() {
         Invoice inv = dangXuLy(1000, LocalDate.now().plusDays(5));
         Payment pending = new Payment(inv.getId(), 1000, "MOMO", "PENDING", "ORD-HUY-MOMO");
-        when(payments.findByOurOrderId("ORD-HUY-MOMO")).thenReturn(Optional.of(pending));
-        when(invoices.findById(inv.getId())).thenReturn(Optional.of(inv));
+        when(payments.findByOurOrderIdForUpdate("ORD-HUY-MOMO")).thenReturn(Optional.of(pending));
+        when(invoices.findByIdForUpdate(inv.getId())).thenReturn(Optional.of(inv));
 
         var momo = mock(vn.edu.srp.billing.payment.PaymentGateway.class);
         // 1006 = nguoi dung tu choi thanh toan.
         when(momo.verifyIpn(any())).thenReturn(
                 new vn.edu.srp.billing.payment.PaymentGateway.MoMoResult(true, 1006, null, 1000, "{}"));
         PaymentService svc = new PaymentService(invoices, payments, outbox, momo,
-                new com.fasterxml.jackson.databind.ObjectMapper());
+                new com.fasterxml.jackson.databind.ObjectMapper(), nhatKy);
 
         svc.handleIpn(java.util.Map.of("orderId", "ORD-HUY-MOMO"));
 
@@ -195,14 +196,14 @@ class PaymentServiceTest {
     void settle_amount_lech_thi_go_hoa_don_ve_OVERDUE() {
         Invoice inv = dangXuLy(1000, LocalDate.now().minusDays(3));
         Payment pending = new Payment(inv.getId(), 1000, "MOMO", "PENDING", "ORD-LECH-2");
-        when(payments.findByOurOrderId("ORD-LECH-2")).thenReturn(Optional.of(pending));
-        when(invoices.findById(inv.getId())).thenReturn(Optional.of(inv));
+        when(payments.findByOurOrderIdForUpdate("ORD-LECH-2")).thenReturn(Optional.of(pending));
+        when(invoices.findByIdForUpdate(inv.getId())).thenReturn(Optional.of(inv));
 
         var momo = mock(vn.edu.srp.billing.payment.PaymentGateway.class);
         when(momo.verifyIpn(any())).thenReturn(
                 new vn.edu.srp.billing.payment.PaymentGateway.MoMoResult(true, 0, "T", 999, "{}"));
         PaymentService svc = new PaymentService(invoices, payments, outbox, momo,
-                new com.fasterxml.jackson.databind.ObjectMapper());
+                new com.fasterxml.jackson.databind.ObjectMapper(), nhatKy);
 
         svc.handleIpn(java.util.Map.of("orderId", "ORD-LECH-2"));
 
@@ -219,7 +220,7 @@ class PaymentServiceTest {
 
         var momo = mock(vn.edu.srp.billing.payment.PaymentGateway.class);
         PaymentService svc = new PaymentService(invoices, payments, outbox, momo,
-                new com.fasterxml.jackson.databind.ObjectMapper());
+                new com.fasterxml.jackson.databind.ObjectMapper(), nhatKy);
 
         MoMoCheckoutService checkout = new MoMoCheckoutService(svc, momo);
         assertThatThrownBy(() -> checkout.startMoMo(inv.getId()))
@@ -239,7 +240,7 @@ class PaymentServiceTest {
 
         var momo = mock(vn.edu.srp.billing.payment.PaymentGateway.class);
         PaymentService svc = new PaymentService(invoices, payments, outbox, momo,
-                new com.fasterxml.jackson.databind.ObjectMapper());
+                new com.fasterxml.jackson.databind.ObjectMapper(), nhatKy);
 
         assertThatThrownBy(() -> new MoMoCheckoutService(svc, momo).startMoMo(inv.getId()))
                 .isInstanceOf(ApiException.class)
@@ -259,12 +260,12 @@ class PaymentServiceTest {
     void ipn_tien_ve_tren_don_da_chet_phai_log_error() {
         Invoice inv = unpaid(1000);
         Payment daChet = new Payment(inv.getId(), 1000, "MOMO", "FAILED", "ORD-CHET");
-        when(payments.findByOurOrderId("ORD-CHET")).thenReturn(java.util.Optional.of(daChet));
+        when(payments.findByOurOrderIdForUpdate("ORD-CHET")).thenReturn(java.util.Optional.of(daChet));
         var momo = mock(vn.edu.srp.billing.payment.PaymentGateway.class);
         when(momo.verifyIpn(any())).thenReturn(
                 new vn.edu.srp.billing.payment.PaymentGateway.MoMoResult(true, 0, "TXN-9", 1000, "{}"));
         PaymentService svc = new PaymentService(invoices, payments, outbox, momo,
-                new com.fasterxml.jackson.databind.ObjectMapper());
+                new com.fasterxml.jackson.databind.ObjectMapper(), nhatKy);
 
         svc.handleIpn(java.util.Map.of("orderId", "ORD-CHET"));
 
@@ -282,12 +283,12 @@ class PaymentServiceTest {
     void ipn_lap_lai_tren_don_thanh_cong_khong_bao_dong() {
         Invoice inv = unpaid(1000);
         Payment daXong = new Payment(inv.getId(), 1000, "MOMO", "SUCCEEDED", "ORD-XONG");
-        when(payments.findByOurOrderId("ORD-XONG")).thenReturn(java.util.Optional.of(daXong));
+        when(payments.findByOurOrderIdForUpdate("ORD-XONG")).thenReturn(java.util.Optional.of(daXong));
         var momo = mock(vn.edu.srp.billing.payment.PaymentGateway.class);
         when(momo.verifyIpn(any())).thenReturn(
                 new vn.edu.srp.billing.payment.PaymentGateway.MoMoResult(true, 0, "TXN-9", 1000, "{}"));
         PaymentService svc = new PaymentService(invoices, payments, outbox, momo,
-                new com.fasterxml.jackson.databind.ObjectMapper());
+                new com.fasterxml.jackson.databind.ObjectMapper(), nhatKy);
 
         svc.handleIpn(java.util.Map.of("orderId", "ORD-XONG"));
 
@@ -307,15 +308,15 @@ class PaymentServiceTest {
         Invoice daHuy = new Invoice("INV-2026-0001", "A1-101", "2026-09", "CANCELLED",
                 LocalDate.now(), LocalDate.now().plusDays(15), 1000, null);
         Payment pending = new Payment(daHuy.getId(), 1000, "MOMO", "PENDING", "ORD-HUY");
-        when(payments.findByOurOrderId("ORD-HUY")).thenReturn(Optional.of(pending));
-        when(invoices.findById(daHuy.getId())).thenReturn(Optional.of(daHuy));
+        when(payments.findByOurOrderIdForUpdate("ORD-HUY")).thenReturn(Optional.of(pending));
+        when(invoices.findByIdForUpdate(daHuy.getId())).thenReturn(Optional.of(daHuy));
         when(payments.findByInvoiceIdAndStatus(daHuy.getId(), "SUCCEEDED")).thenReturn(List.of(pending));
 
         var momo = mock(vn.edu.srp.billing.payment.PaymentGateway.class);
         when(momo.verifyIpn(any())).thenReturn(
                 new vn.edu.srp.billing.payment.PaymentGateway.MoMoResult(true, 0, "TXN-H", 1000, "{}"));
         PaymentService svc = new PaymentService(invoices, payments, outbox, momo,
-                new com.fasterxml.jackson.databind.ObjectMapper());
+                new com.fasterxml.jackson.databind.ObjectMapper(), nhatKy);
 
         svc.handleIpn(java.util.Map.of("orderId", "ORD-HUY"));
 
@@ -334,10 +335,10 @@ class PaymentServiceTest {
 
     @Test @DisplayName("Minor: IPN cho orderId khong co trong he thong -> phai log.warn, khong im lang")
     void ipn_mo_coi_phai_de_lai_dau_vet() {
-        when(payments.findByOurOrderId("ORD-LA")).thenReturn(Optional.empty());
+        when(payments.findByOurOrderIdForUpdate("ORD-LA")).thenReturn(Optional.empty());
         var momo = mock(vn.edu.srp.billing.payment.PaymentGateway.class);
         PaymentService svc = new PaymentService(invoices, payments, outbox, momo,
-                new com.fasterxml.jackson.databind.ObjectMapper());
+                new com.fasterxml.jackson.databind.ObjectMapper(), nhatKy);
 
         svc.handleIpn(java.util.Map.of("orderId", "ORD-LA"));
 
@@ -350,12 +351,12 @@ class PaymentServiceTest {
     void ipn_gia_mao_khong_duoc_lam_ngap_kenh_bao_dong() {
         Invoice inv = unpaid(1000);
         Payment daChet = new Payment(inv.getId(), 1000, "MOMO", "FAILED", "ORD-GIA");
-        when(payments.findByOurOrderId("ORD-GIA")).thenReturn(java.util.Optional.of(daChet));
+        when(payments.findByOurOrderIdForUpdate("ORD-GIA")).thenReturn(java.util.Optional.of(daChet));
         var momo = mock(vn.edu.srp.billing.payment.PaymentGateway.class);
         when(momo.verifyIpn(any())).thenReturn(
                 new vn.edu.srp.billing.payment.PaymentGateway.MoMoResult(false, 0, "TXN-X", 1000, "{}"));
         PaymentService svc = new PaymentService(invoices, payments, outbox, momo,
-                new com.fasterxml.jackson.databind.ObjectMapper());
+                new com.fasterxml.jackson.databind.ObjectMapper(), nhatKy);
 
         svc.handleIpn(java.util.Map.of("orderId", "ORD-GIA"));
 
@@ -380,13 +381,13 @@ class PaymentServiceTest {
     void so_tien_lech_phai_de_lai_dau_vet() {
         Invoice inv = unpaid(1000);
         Payment pending = new Payment(inv.getId(), 1000, "MOMO", "PENDING", "ORD-LECH-LOG");
-        when(payments.findByOurOrderId("ORD-LECH-LOG")).thenReturn(Optional.of(pending));
-        when(invoices.findById(inv.getId())).thenReturn(Optional.of(inv));
+        when(payments.findByOurOrderIdForUpdate("ORD-LECH-LOG")).thenReturn(Optional.of(pending));
+        when(invoices.findByIdForUpdate(inv.getId())).thenReturn(Optional.of(inv));
         var momo = mock(vn.edu.srp.billing.payment.PaymentGateway.class);
         when(momo.verifyIpn(any())).thenReturn(
                 new vn.edu.srp.billing.payment.PaymentGateway.MoMoResult(true, 0, "TXN-L", 999, "{}"));
         PaymentService svc = new PaymentService(invoices, payments, outbox, momo,
-                new com.fasterxml.jackson.databind.ObjectMapper());
+                new com.fasterxml.jackson.databind.ObjectMapper(), nhatKy);
 
         svc.handleIpn(java.util.Map.of("orderId", "ORD-LECH-LOG"));
 
@@ -406,13 +407,13 @@ class PaymentServiceTest {
     void so_tien_lech_khong_co_tien_ve() {
         Invoice inv = unpaid(1000);
         Payment pending = new Payment(inv.getId(), 1000, "MOMO", "PENDING", "ORD-LECH-HUY");
-        when(payments.findByOurOrderId("ORD-LECH-HUY")).thenReturn(Optional.of(pending));
-        when(invoices.findById(inv.getId())).thenReturn(Optional.of(inv));
+        when(payments.findByOurOrderIdForUpdate("ORD-LECH-HUY")).thenReturn(Optional.of(pending));
+        when(invoices.findByIdForUpdate(inv.getId())).thenReturn(Optional.of(inv));
         var momo = mock(vn.edu.srp.billing.payment.PaymentGateway.class);
         when(momo.verifyIpn(any())).thenReturn(
                 new vn.edu.srp.billing.payment.PaymentGateway.MoMoResult(true, 1006, null, 0, "{}"));
         PaymentService svc = new PaymentService(invoices, payments, outbox, momo,
-                new com.fasterxml.jackson.databind.ObjectMapper());
+                new com.fasterxml.jackson.databind.ObjectMapper(), nhatKy);
 
         svc.handleIpn(java.util.Map.of("orderId", "ORD-LECH-HUY"));
 

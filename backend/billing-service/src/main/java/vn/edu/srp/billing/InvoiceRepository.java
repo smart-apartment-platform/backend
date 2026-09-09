@@ -10,6 +10,25 @@ public interface InvoiceRepository extends JpaRepository<Invoice, UUID> {
     java.util.List<Invoice> findByStatusAndDueDateBefore(String status, java.time.LocalDate ngay);
 
     /**
+     * Doc co KHOA HANG, dung tren cac duong GHI TIEN (settle, recordManual). Chot hoa don la
+     * mot phep doc-roi-ghi: cong tong cac payment SUCCEEDED roi so voi total_amount roi doi trang
+     * thai. Khong khoa thi hai khoan tien cua cung mot hoa don chot song song deu thay "chua PAID"
+     * va deu phat payment.received.
+     *
+     * <p>THU TU KHOA CO DINH: khoa payment TRUOC
+     * ({@link PaymentRepository#findByOurOrderIdForUpdate} hoac
+     * {@link PaymentRepository#findPendingMoMoForUpdate}), hoa don SAU. Khoa nguoc thu tu gay
+     * deadlock voi cac duong con lai.
+     *
+     * <p>PHAM VI: cac duong CHI doi trang thai hien thi ma khong dung toi tien (datChoDon,
+     * goHoaDonKhoiXuLy, QuaHanJob, InvoiceService.update) van doc bang findById khong khoa. Chung
+     * co the ghi de trang thai cua nhau, nhung khong nhan doi mot khoan thu nao.
+     */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Query("select i from Invoice i where i.id = :id")
+    Optional<Invoice> findByIdForUpdate(@org.springframework.data.repository.query.Param("id") UUID id);
+
+    /**
      * Hoa don ket PROCESSING ma khong con don MoMo nao con han. Task 6 la cho DUY NHAT ghi
      * PROCESSING nen no chiu trach nhiem cho moi loi ra; day la luoi cuoi cho nhung loi ra khong
      * co ai bao tin: cu dan mo trang MoMo roi dong tab, khong IPN, khong quay lai goi startMoMo.

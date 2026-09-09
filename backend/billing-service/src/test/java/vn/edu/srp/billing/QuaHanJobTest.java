@@ -16,8 +16,9 @@ class QuaHanJobTest {
     InvoiceRepository invoices = mock(InvoiceRepository.class);
     PaymentRepository payments = mock(PaymentRepository.class);
     OutboxRecorder outbox = mock(OutboxRecorder.class);
+    PaymentIpnLogWriter nhatKy = mock(PaymentIpnLogWriter.class);
     PaymentService paymentService = new PaymentService(invoices, payments, outbox, null,
-            new com.fasterxml.jackson.databind.ObjectMapper());
+            new com.fasterxml.jackson.databind.ObjectMapper(), nhatKy);
     QuaHanJob job = new QuaHanJob(invoices, new QuaHanInvoiceProcessor(invoices, outbox), paymentService);
 
     Invoice hoaDon(String status, LocalDate dueDate) {
