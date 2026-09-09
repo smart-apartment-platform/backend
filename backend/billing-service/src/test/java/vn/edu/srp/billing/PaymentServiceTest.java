@@ -103,8 +103,8 @@ class PaymentServiceTest {
         PaymentService svc = new PaymentService(invoices, payments, outbox, momo,
                 new com.fasterxml.jackson.databind.ObjectMapper(), nhatKy);
 
-        svc.confirm("ORD-1");
-        svc.confirm("ORD-1");   // goi lai
+        xacNhan(svc, momo, "ORD-1");
+        xacNhan(svc, momo, "ORD-1");   // goi lai
 
         assertThat(pending.getStatus()).isEqualTo("SUCCEEDED");
         assertThat(inv.getStatus()).isEqualTo("PAID");
@@ -121,7 +121,7 @@ class PaymentServiceTest {
                 new vn.edu.srp.billing.payment.PaymentGateway.MoMoResult(false, 0, "TXN", 1000, "{}"));
         PaymentService svc = new PaymentService(invoices, payments, outbox, momo,
                 new com.fasterxml.jackson.databind.ObjectMapper(), nhatKy);
-        org.junit.jupiter.api.Assertions.assertThrows(ApiException.class, () -> svc.confirm("ORD-2"));
+        org.junit.jupiter.api.Assertions.assertThrows(ApiException.class, () -> xacNhan(svc, momo, "ORD-2"));
         assertThat(pending.getStatus()).isEqualTo("PENDING");
     }
 
@@ -139,7 +139,7 @@ class PaymentServiceTest {
         PaymentService svc = new PaymentService(invoices, payments, outbox, momo,
                 new com.fasterxml.jackson.databind.ObjectMapper(), nhatKy);
 
-        assertThatCode(() -> svc.confirm("ORD-LECH")).doesNotThrowAnyException();
+        assertThatCode(() -> xacNhan(svc, momo, "ORD-LECH")).doesNotThrowAnyException();
 
         assertThat(pending.getStatus()).isEqualTo("FAILED");
         assertThat(inv.getStatus()).isEqualTo("UNPAID");
@@ -160,7 +160,7 @@ class PaymentServiceTest {
         PaymentService svc = new PaymentService(invoices, payments, outbox, momo,
                 new com.fasterxml.jackson.databind.ObjectMapper(), nhatKy);
 
-        svc.confirm("ORD-P");
+        xacNhan(svc, momo, "ORD-P");
 
         assertThat(pending.getStatus()).isEqualTo("PENDING");
         assertThat(inv.getStatus()).isEqualTo("UNPAID");
@@ -443,7 +443,7 @@ class PaymentServiceTest {
         Payment cuaB = new Payment(inv.getId(), 1000, "MOMO", "PENDING", "ORD-B");
         cuaB.setPayUrl("https://momo.vn/pay/b");
         cuaB.setExpiresAt(java.time.Instant.now().plusSeconds(600));
-        when(invoices.findById(inv.getId())).thenReturn(Optional.of(inv));
+        when(invoices.findByIdForUpdate(inv.getId())).thenReturn(Optional.of(inv));
         when(payments.findPendingMoMo(inv.getId())).thenReturn(Optional.of(cuaB));
 
         service.goHoaDonKhoiXuLy(inv.getId());
@@ -456,7 +456,7 @@ class PaymentServiceTest {
     @Test @DisplayName("Minor 1: khong con don MoMo nao -> van phai go hoa don khoi PROCESSING")
     void van_go_hoa_don_khi_khong_con_don() {
         Invoice inv = processing();
-        when(invoices.findById(inv.getId())).thenReturn(Optional.of(inv));
+        when(invoices.findByIdForUpdate(inv.getId())).thenReturn(Optional.of(inv));
         when(payments.findPendingMoMo(inv.getId())).thenReturn(Optional.empty());
 
         service.goHoaDonKhoiXuLy(inv.getId());
@@ -473,11 +473,102 @@ class PaymentServiceTest {
     void van_go_hoa_don_khi_don_pending_chua_co_payUrl() {
         Invoice inv = processing();
         Payment chuaCoUrl = new Payment(inv.getId(), 1000, "MOMO", "PENDING", "ORD-A");
-        when(invoices.findById(inv.getId())).thenReturn(Optional.of(inv));
+        when(invoices.findByIdForUpdate(inv.getId())).thenReturn(Optional.of(inv));
         when(payments.findPendingMoMo(inv.getId())).thenReturn(Optional.of(chuaCoUrl));
 
         service.goHoaDonKhoiXuLy(inv.getId());
 
         assertThat(inv.getStatus()).isEqualTo("UNPAID");
+    }
+
+    /**
+     * Duong xac nhan khong con la mot phuong thuc cua PaymentService: viec hoi MoMo phai nam NGOAI
+     * transaction cua phep chot, nen no da chuyen sang lop dieu phoi {@link MoMoCheckoutService}
+     * (xem javadoc {@code MoMoCheckoutService#xacNhan}). Cac test ben tren van kiem dung nhung bat
+     * bien cu cua settle(), chi doi cua vao.
+     */
+    private void xacNhan(PaymentService svc, vn.edu.srp.billing.payment.PaymentGateway momo,
+                         String orderId) {
+        when(payments.existsByOurOrderId(orderId)).thenReturn(true);
+        new MoMoCheckoutService(svc, momo).xacNhan(orderId);
+    }
+
+    /**
+     * Minor (k) — cung ho voi Critical 1: {@code goHoaDonKhoiXuLy} doc hoa don roi ghi de trang
+     * thai. Doc KHONG khoa thi mot IPN vua chot PAID xong se bi lop sweep ghi de bang mot anh cu:
+     * tien da nhan nam tren mot hoa don hien UNPAID. QuaHanJob goi thang vao day theo lich nen
+     * no chay song song voi moi IPN dang ve.
+     */
+    @Test @DisplayName("Minor (k): goHoaDonKhoiXuLy doc hoa don bang truy van CO KHOA")
+    void goHoaDonKhoiXuLy_doc_hoa_don_co_khoa() {
+        Invoice inv = processing();
+        when(invoices.findByIdForUpdate(inv.getId())).thenReturn(Optional.of(inv));
+        when(payments.findPendingMoMo(inv.getId())).thenReturn(Optional.empty());
+
+        service.goHoaDonKhoiXuLy(inv.getId());
+
+        verify(invoices).findByIdForUpdate(inv.getId());
+        verify(invoices, never()).findById(inv.getId());
+    }
+
+    // ---------------------------------------- Critical 1 (vong cuoi): dat cho don
+
+    /**
+     * Critical 1 — {@code datChoDon} phai doc LAI, CO KHOA, ngay truoc khi quyet dinh. Ket luan
+     * "con han hay khong" ma nhip 0 cua startMoMo lay tu TRUOC mot vong goi /query sang MoMo co
+     * the da cu: trong cua so do mot luong khac vua ghi xong payUrl va DA TRA no cho trinh duyet.
+     * Kich ban day du chay tren DB that o {@code MoMoCheckoutPersistenceTest}.
+     */
+    @Test @DisplayName("C1: datChoDon doc don dang cho bang truy van CO KHOA")
+    void datChoDon_doc_don_dang_cho_co_khoa() {
+        Invoice inv = unpaid(1000);
+        when(invoices.findById(inv.getId())).thenReturn(Optional.of(inv));
+        when(payments.findPendingMoMoForUpdate(inv.getId())).thenReturn(Optional.empty());
+        when(payments.save(any(Payment.class))).thenAnswer(a -> a.getArgument(0));
+
+        service.datChoDon(inv.getId());
+
+        verify(payments).findPendingMoMoForUpdate(inv.getId());
+        verify(payments, never()).findPendingMoMo(inv.getId());
+    }
+
+    @Test @DisplayName("C1: don dang cho VAN CON HAN -> nhuong lai chinh no, khong danh FAILED, khong tao don thu hai")
+    void datChoDon_khong_giet_don_con_han() {
+        Invoice inv = unpaid(1000);
+        Payment conSong = new Payment(inv.getId(), 1000, "MOMO", "PENDING", "ORD-SONG");
+        conSong.setPayUrl("https://momo.vn/pay/song");
+        conSong.setExpiresAt(java.time.Instant.now().plusSeconds(600));
+        when(invoices.findById(inv.getId())).thenReturn(Optional.of(inv));
+        when(payments.findPendingMoMoForUpdate(inv.getId())).thenReturn(Optional.of(conSong));
+
+        Payment ketQua = service.datChoDon(inv.getId());
+
+        assertThat(ketQua)
+                .as("don con song phai duoc nhuong lai nguyen ven cho nguoi goi")
+                .isSameAs(conSong);
+        assertThat(conSong.getStatus())
+                .as("payUrl cua don nay da o trong tay cu dan; danh FAILED no la mo duong tru tien hai lan")
+                .isEqualTo("PENDING");
+        verify(payments, never()).save(any(Payment.class));
+    }
+
+    // ---------------------------------------- I7 (vong cuoi): payUrl null
+
+    /**
+     * I7 — {@code luuPayUrl} la luoi cuoi. Mot payUrl null di het duong nay se duoc lop idempotency
+     * CACHE lai, va tu do moi lan bam sau deu nhan lai 200 kem payUrl null.
+     */
+    @Test @DisplayName("I7: luuPayUrl voi payUrl null -> 502, khong ghi payUrl null vao payment")
+    void luuPayUrl_null_thi_502() {
+        Invoice inv = unpaid(1000);
+        Payment p = new Payment(inv.getId(), 1000, "MOMO", "PENDING", "ORD-NULL");
+        when(payments.findById(p.getId())).thenReturn(Optional.of(p));
+
+        assertThatThrownBy(() -> service.luuPayUrl(p.getId(),
+                new vn.edu.srp.billing.payment.PaymentGateway.CreateResult(null, "{\"resultCode\":11}")))
+                .isInstanceOf(ApiException.class)
+                .satisfies(e -> assertThat(((ApiException) e).getStatus()).isEqualTo(HttpStatus.BAD_GATEWAY));
+
+        assertThat(p.getPayUrl()).isNull();
     }
 }

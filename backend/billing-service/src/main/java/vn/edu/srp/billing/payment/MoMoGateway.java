@@ -85,12 +85,31 @@ public class MoMoGateway implements PaymentGateway {
 
         String resp = http.post().uri(props.endpoint() + "/create")
                 .body(body).retrieve().body(String.class);
+        JsonNode n;
         try {
-            JsonNode n = json.readTree(resp);
-            return new CreateResult(n.path("payUrl").asText(null), resp);
+            n = json.readTree(resp);
         } catch (Exception e) {
             throw new IllegalStateException("MoMo create tra ve khong doc duoc: " + resp, e);
         }
+        // MoMo bao loi NGHIEP VU trong body voi HTTP 200: so tien duoi muc toi thieu, chu ky sai,
+        // partnerCode sai... Truoc day chi doc payUrl va tra ve nguyen si, nen mot loi nhu vay di
+        // tiep thanh CreateResult(null, ...) -> luu vao payment -> tra PayResponse(null) voi HTTP
+        // 200 -> lop idempotency CACHE cai null do -> trinh duyet chay `location.href = null`, va
+        // moi lan bam lai deu nhan lai dung cai null da cache. Duong toi day co that: datChoDon tao
+        // don theo PHAN CON NO, nen mot phan du nho sau khi da thu tay mot phan roi xuong duoi muc
+        // toi thieu cua MoMo.
+        //
+        // Nem RuntimeException la dung khuon ma MoMoCheckoutService nhip 2 dang cho: go hoa don
+        // khoi PROCESSING, log kem nguyen nhan goc, tra 502. Hang Payment PENDING CO Y o lai —
+        // no la thu duy nhat khop duoc IPN neu MoMo van tao don that.
+        int resultCode = n.path("resultCode").asInt(-1);
+        String payUrl = n.path("payUrl").asText(null);
+        if (resultCode != 0 || payUrl == null || payUrl.isBlank()) {
+            throw new IllegalStateException("MoMo /create tu choi don: resultCode=" + resultCode
+                    + " message=" + n.path("message").asText("") + " orderId=" + orderId
+                    + " payUrl=" + payUrl);
+        }
+        return new CreateResult(payUrl, resp);
     }
 
     @Override

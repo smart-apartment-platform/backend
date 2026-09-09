@@ -45,7 +45,7 @@ class CuDanThanhToanTest {
             new PaymentService(invoices, payments, outbox, momo, json, nhatKy);
     MoMoCheckoutService checkout = new MoMoCheckoutService(paymentService, momo);
     CuDanPaymentService service =
-            new CuDanPaymentService(cuDan, idem, checkout, paymentService, payments, invoices);
+            new CuDanPaymentService(cuDan, idem, checkout, payments, invoices);
 
     UUID userId = UUID.randomUUID();
     Invoice cuaToi;
@@ -242,6 +242,7 @@ class CuDanThanhToanTest {
     void cu_dan_confirm_duoc() {
         Payment p = new Payment(cuaToi.getId(), 500_000, "MOMO", "PENDING", "ORD-1");
         when(payments.maCanHoTheoOrderId("ORD-1")).thenReturn(Optional.of("A1-101"));
+        when(payments.existsByOurOrderId("ORD-1")).thenReturn(true);
         when(payments.findByOurOrderIdForUpdate("ORD-1")).thenReturn(Optional.of(p));
         when(invoices.findByIdForUpdate(cuaToi.getId())).thenReturn(Optional.of(cuaToi));
         when(payments.findByInvoiceIdAndStatus(cuaToi.getId(), "SUCCEEDED")).thenReturn(List.of(p));
@@ -286,6 +287,7 @@ class CuDanThanhToanTest {
     @DisplayName("confirm: ADMIN xac nhan bat ky giao dich nao, khong can ho so cu dan")
     void admin_confirm_duoc_moi_giao_dich() {
         Payment p = new Payment(cuaToi.getId(), 500_000, "MOMO", "PENDING", "ORD-1");
+        when(payments.existsByOurOrderId("ORD-1")).thenReturn(true);
         when(payments.findByOurOrderIdForUpdate("ORD-1")).thenReturn(Optional.of(p));
         when(invoices.findByIdForUpdate(cuaToi.getId())).thenReturn(Optional.of(cuaToi));
         when(payments.findByInvoiceIdAndStatus(cuaToi.getId(), "SUCCEEDED")).thenReturn(List.of(p));

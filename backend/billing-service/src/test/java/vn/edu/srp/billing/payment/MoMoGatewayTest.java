@@ -5,6 +5,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class MoMoGatewayTest {
 
@@ -195,5 +196,45 @@ class MoMoGatewayTest {
         assertThat(body.path("signature").asText())
                 .as("them orderExpireTime vao chuoi ky lam MoMo tra 11007 — sandbox da xac nhan")
                 .isEqualTo(gw.kyHmac(raw));
+    }
+
+    // ------------------------------------------------------- I7 (vong cuoi): resultCode cua /create
+
+    /**
+     * MoMo bao loi NGHIEP VU trong body voi HTTP 200. Truoc day {@code createPayment} chi doc
+     * payUrl va tra ve nguyen si, nen mot loi nhu vay di tiep thanh {@code CreateResult(null, ...)}
+     * — duoc luu vao payment, tra ve {@code PayResponse(null)} kem HTTP 200, roi lop idempotency
+     * CACHE cai null do. Trinh duyet sau do chay {@code location.href = null}, va moi lan bam lai
+     * deu nhan lai dung cai null da cache.
+     *
+     * <p>Duong toi day co that: {@code datChoDon} tao don theo PHAN CON NO, nen mot phan du nho sau
+     * khi da thu tay mot phan roi xuong duoi muc toi thieu cua MoMo.
+     */
+    @Test @DisplayName("I7: /create tra resultCode != 0 (HTTP 200) -> nem, khong tra CreateResult(null)")
+    void create_resultCode_khac_0_thi_nem() {
+        var gw = gatewayTraVe("{\"resultCode\":11,\"message\":\"So tien khong hop le\"}");
+
+        assertThatThrownBy(() -> gw.createPayment("DH-LOI", 500, "Thanh toan DH-LOI"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("resultCode=11")
+                .as("thieu nguyen nhan goc thi timeout, chu ky sai va payUrl null deu ra cung mot "
+                        + "dong 502, khong doi soat duoc")
+                .hasMessageContaining("So tien khong hop le");
+    }
+
+    @Test @DisplayName("I7: /create bao resultCode 0 nhung thieu payUrl -> van nem")
+    void create_thieu_payUrl_thi_nem() {
+        var gw = gatewayTraVe("{\"resultCode\":0}");
+
+        assertThatThrownBy(() -> gw.createPayment("DH-RONG", 50_000, "Thanh toan DH-RONG"))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test @DisplayName("I7: /create thanh cong van tra payUrl nhu cu")
+    void create_thanh_cong_van_chay() {
+        var gw = gatewayTraVe("{\"resultCode\":0,\"payUrl\":\"https://momo.vn/pay/ok\"}");
+
+        assertThat(gw.createPayment("DH-OK", 50_000, "Thanh toan DH-OK").payUrl())
+                .isEqualTo("https://momo.vn/pay/ok");
     }
 }

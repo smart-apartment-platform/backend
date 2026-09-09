@@ -31,6 +31,14 @@ public interface PaymentRepository extends JpaRepository<Payment, UUID> {
             @org.springframework.data.repository.query.Param("orderId") String orderId);
 
     /**
+     * Chi de tra loi "co don nao mang orderId nay khong", truoc khi duong xac nhan goi ra MoMo
+     * (xem {@link PaymentService#kiemDonTonTai}). Tra ve boolean chu KHONG phai entity Payment,
+     * nen bat bien "moi lan doc Payment theo orderId deu la doc CO KHOA" o tren van nguyen ven:
+     * khong the lo tay ghi len thu khong doc ra.
+     */
+    boolean existsByOurOrderId(String orderId);
+
+    /**
      * Ban co khoa cua {@link #findPendingMoMo}, cho duong thu tien mat (recordManual) — no vo hieu
      * don MoMo dang cho, tuc la mot phep doc-roi-ghi tren dung hang ma settle() dang chot.
      *

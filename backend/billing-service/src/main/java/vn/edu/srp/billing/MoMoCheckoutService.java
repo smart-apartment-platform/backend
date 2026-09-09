@@ -5,6 +5,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import vn.edu.srp.billing.dto.PayResponse;
+import vn.edu.srp.billing.dto.PaymentResponse;
 import vn.edu.srp.billing.payment.PaymentGateway;
 
 import java.util.UUID;
@@ -56,6 +57,12 @@ public class MoMoCheckoutService {
         // NHIP 1 (transaction): dat cho mot don moi roi commit.
         Payment p = paymentService.datChoDon(invoiceId);
 
+        // datChoDon doc LAI co khoa truoc khi quyet dinh, nen no co the NHUONG LAI mot don van con
+        // song: mot luong khac vua ghi xong payUrl trong dung cua so giua nhip 0 va nhip 1 o tren.
+        // Don do da co mot don THAT o MoMo roi — goi /create them mot lan nua la mo don thu hai cho
+        // cung mot hoa don, tuc la mo duong tru tien hai lan. Chi don MOI dat cho moi co payUrl NULL.
+        if (p.getPayUrl() != null) return new PayResponse(p.getPayUrl());
+
         // NHIP 2 (NGOAI transaction): goi mang.
         PaymentGateway.CreateResult res;
         try {
@@ -91,6 +98,23 @@ public class MoMoCheckoutService {
             thuGoHoaDonKhoiXuLy(invoiceId);
             throw e;
         }
+    }
+
+    /**
+     * Xac nhan ket qua mot don khi MoMo da redirect ve {@code /billing/return}.
+     *
+     * <p>Ba nhip, va viec tach nhip o day la CUNG MOT LY DO voi startMoMo: loi goi HTTP ra MoMo
+     * KHONG duoc nam trong transaction. Truoc day ca phep doc CO KHOA hang payment lan loi goi
+     * {@code /query} nam chung mot {@code @Transactional} trong PaymentService: mot /query cham
+     * (RestClient nay moi co read timeout tu {@link HttpClientConfig}) giu khoa hang do suot thoi
+     * gian cho, chan moi IPN cua chinh don do, va voi pool 10 connection thi vai request nhu vay
+     * la du lam dung ca billing-service. Duong nay nay cu dan cham toi duoc tu /billing/return.
+     */
+    public PaymentResponse xacNhan(String orderId) {
+        paymentService.kiemDonTonTai(orderId);                        // NHIP 0 (transaction doc)
+        PaymentGateway.MoMoResult r = momo.queryStatus(orderId);      // NHIP 1 (NGOAI transaction)
+        return paymentService.chotTheoKetQua(orderId, r)              // NHIP 2 (transaction ghi)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "khong tim thay giao dich"));
     }
 
     /**
