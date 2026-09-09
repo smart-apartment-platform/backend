@@ -366,6 +366,62 @@ class PaymentServiceTest {
                 .anyMatch(e -> e.getLevel() == Level.WARN);
     }
 
+    // ---------------------------------------------------- Minor 2 (vong 3): duong tien im lang
+
+    /**
+     * Nhanh lech so tien la duong tien IM LANG cuoi cung. Voi {@code resultCode == 0} thi MoMo bao
+     * TIEN DA VE that; ta danh payment FAILED va go hoa don khoi PROCESSING roi khong ghi gi ca.
+     * Ke toan khong co cach nao biet co mot khoan tien vua vao vi merchant ma he thong tu choi.
+     *
+     * <p>Ba nhanh tien im lang khac cua lop nay da co dau vet (hoa don CANCELLED, IPN tren don
+     * khong con PENDING, IPN mo coi); day la cai con lai.
+     */
+    @Test @DisplayName("Minor 2: resultCode=0 ma so tien LECH -> phai log.error du truong de doi soat")
+    void so_tien_lech_phai_de_lai_dau_vet() {
+        Invoice inv = unpaid(1000);
+        Payment pending = new Payment(inv.getId(), 1000, "MOMO", "PENDING", "ORD-LECH-LOG");
+        when(payments.findByOurOrderId("ORD-LECH-LOG")).thenReturn(Optional.of(pending));
+        when(invoices.findById(inv.getId())).thenReturn(Optional.of(inv));
+        var momo = mock(vn.edu.srp.billing.payment.PaymentGateway.class);
+        when(momo.verifyIpn(any())).thenReturn(
+                new vn.edu.srp.billing.payment.PaymentGateway.MoMoResult(true, 0, "TXN-L", 999, "{}"));
+        PaymentService svc = new PaymentService(invoices, payments, outbox, momo,
+                new com.fasterxml.jackson.databind.ObjectMapper());
+
+        svc.handleIpn(java.util.Map.of("orderId", "ORD-LECH-LOG"));
+
+        assertThat(logAppender.list)
+                .as("phai doi soat duoc: orderId, paymentId, so tien ky vong, so tien MoMo bao, resultCode")
+                .anyMatch(e -> e.getLevel() == Level.ERROR
+                        && e.getFormattedMessage().contains("ORD-LECH-LOG")
+                        && e.getFormattedMessage().contains(pending.getId().toString())
+                        && e.getFormattedMessage().contains("1000")
+                        && e.getFormattedMessage().contains("999"));
+        assertThat(pending.getStatus()).isEqualTo("FAILED");
+    }
+
+    /** Lech so tien ma MoMo bao THAT BAI thi khong co tien nao ve — van la mot su co dang ghi,
+     *  nhung khong duoc lan sang chuyen "tien nam ngoai he thong". */
+    @Test @DisplayName("Minor 2: lech so tien voi resultCode != 0 -> van FAILED, khong duoc bao 'tien da ve'")
+    void so_tien_lech_khong_co_tien_ve() {
+        Invoice inv = unpaid(1000);
+        Payment pending = new Payment(inv.getId(), 1000, "MOMO", "PENDING", "ORD-LECH-HUY");
+        when(payments.findByOurOrderId("ORD-LECH-HUY")).thenReturn(Optional.of(pending));
+        when(invoices.findById(inv.getId())).thenReturn(Optional.of(inv));
+        var momo = mock(vn.edu.srp.billing.payment.PaymentGateway.class);
+        when(momo.verifyIpn(any())).thenReturn(
+                new vn.edu.srp.billing.payment.PaymentGateway.MoMoResult(true, 1006, null, 0, "{}"));
+        PaymentService svc = new PaymentService(invoices, payments, outbox, momo,
+                new com.fasterxml.jackson.databind.ObjectMapper());
+
+        svc.handleIpn(java.util.Map.of("orderId", "ORD-LECH-HUY"));
+
+        assertThat(pending.getStatus()).isEqualTo("FAILED");
+        assertThat(logAppender.list)
+                .as("resultCode != 0 nghia la khong co tien nao ve; keo muc ERROR o day la bao dong gia")
+                .noneMatch(e -> e.getLevel() == Level.ERROR);
+    }
+
     // ------------------------------------------- Minor 1 (vong 3): go hoa don cua NGUOI KHAC
 
     private Invoice processing() {
