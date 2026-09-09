@@ -1,0 +1,100 @@
+package vn.edu.srp.billing;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.*;
+import org.springframework.http.HttpStatus;
+import vn.edu.srp.billing.dto.PayResponse;
+
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import static org.assertj.core.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
+
+class IdempotencyServiceTest {
+
+    IdempotencyKeyRepository repo = mock(IdempotencyKeyRepository.class);
+    IdempotencyService service = new IdempotencyService(repo, new ObjectMapper());
+
+    @Test
+    @DisplayName("chiem duoc khoa -> chay viec dung mot lan va ghi ket qua")
+    void chiem_duoc_khoa_thi_chay() {
+        when(repo.chiemKhoa(eq("k1"), anyString(), anyString())).thenReturn(1);
+        AtomicInteger soLan = new AtomicInteger();
+
+        Object r = service.chay("k1", "/pay/momo", "{\"a\":1}",
+                () -> { soLan.incrementAndGet(); return new PayResponse("https://momo.vn/x"); });
+
+        assertThat(soLan.get()).isEqualTo(1);
+        assertThat(((PayResponse) r).payUrl()).isEqualTo("https://momo.vn/x");
+        verify(repo).ghiKetQua(eq("k1"), anyString());
+    }
+
+    @Test
+    @DisplayName("chiem TRUOT + body giong + da co ket qua -> tra ket qua cu, KHONG chay lai")
+    void chiem_truot_thi_tra_ket_qua_cu() {
+        when(repo.chiemKhoa(eq("k1"), anyString(), anyString())).thenReturn(0);
+        when(repo.findById("k1")).thenReturn(Optional.of(new IdempotencyKey("k1", "/pay/momo",
+                IdempotencyService.bam("{\"a\":1}"), 200, "{\"payUrl\":\"https://momo.vn/x\"}")));
+        AtomicInteger soLan = new AtomicInteger();
+
+        service.chay("k1", "/pay/momo", "{\"a\":1}",
+                () -> { soLan.incrementAndGet(); return new PayResponse("khac"); });
+
+        assertThat(soLan.get()).isZero();
+    }
+
+    @Test
+    @DisplayName("chiem TRUOT nhung yeu cau truoc CHUA xong -> 409, khong chay song song")
+    void chiem_truot_va_chua_xong_thi_409() {
+        when(repo.chiemKhoa(eq("k1"), anyString(), anyString())).thenReturn(0);
+        when(repo.findById("k1")).thenReturn(Optional.of(new IdempotencyKey("k1", "/pay/momo",
+                IdempotencyService.bam("{\"a\":1}"), 0, null)));
+        AtomicInteger soLan = new AtomicInteger();
+
+        assertThatThrownBy(() -> service.chay("k1", "/pay/momo", "{\"a\":1}",
+                () -> { soLan.incrementAndGet(); return null; }))
+                .isInstanceOf(ApiException.class)
+                .satisfies(e -> assertThat(((ApiException) e).getStatus()).isEqualTo(HttpStatus.CONFLICT));
+        assertThat(soLan.get()).isZero();
+    }
+
+    @Test
+    @DisplayName("chiem truot + body KHAC -> 422, client dung lai khoa cho yeu cau khac")
+    void khoa_cu_body_khac_thi_422() {
+        when(repo.chiemKhoa(eq("k1"), anyString(), anyString())).thenReturn(0);
+        when(repo.findById("k1")).thenReturn(Optional.of(new IdempotencyKey("k1", "/pay/momo",
+                IdempotencyService.bam("{\"a\":1}"), 200, "{}")));
+
+        assertThatThrownBy(() -> service.chay("k1", "/pay/momo", "{\"a\":2}", () -> null))
+                .isInstanceOf(ApiException.class)
+                .satisfies(e -> assertThat(((ApiException) e).getStatus())
+                        .isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY));
+    }
+
+    @Test
+    @DisplayName("viec NEM LOI -> nha khoa de lan sau con thu lai duoc")
+    void viec_nem_loi_thi_nha_khoa() {
+        when(repo.chiemKhoa(eq("k1"), anyString(), anyString())).thenReturn(1);
+
+        assertThatThrownBy(() -> service.chay("k1", "/pay/momo", "{\"a\":1}",
+                () -> { throw new IllegalStateException("MoMo chet"); }))
+                .isInstanceOf(IllegalStateException.class);
+
+        verify(repo).nhaKhoa("k1");
+        verify(repo, never()).ghiKetQua(anyString(), anyString());
+    }
+
+    @Test
+    @DisplayName("khong gui Idempotency-Key -> 400, khong chay viec")
+    void thieu_khoa_thi_400() {
+        AtomicInteger soLan = new AtomicInteger();
+
+        assertThatThrownBy(() -> service.chay(null, "/pay/momo", "{}",
+                () -> { soLan.incrementAndGet(); return null; }))
+                .isInstanceOf(ApiException.class)
+                .satisfies(e -> assertThat(((ApiException) e).getStatus()).isEqualTo(HttpStatus.BAD_REQUEST));
+        assertThat(soLan.get()).isZero();
+    }
+}
