@@ -64,6 +64,9 @@ public class PaymentService {
         // transaction. Lam KE CA khi so tien thu tay chua du: so tien cua don MoMo duoc chot
         // theo total luc dat cho, thu them tay xong thi no da sai, tra tiep se thanh thua tien.
         payments.findPendingMoMo(inv.getId()).ifPresent(cho -> cho.setStatus("FAILED"));
+        // Don MoMo vua chet la mot loi ra khoi PROCESSING: neu so thu tay chua du thi
+        // chotHoaDonNeuDuTien ben duoi khong dung toi trang thai, hoa don se ket PROCESSING.
+        roiXuLy(inv);
         Payment p = new Payment(inv.getId(), req.amount(), "MANUAL", "SUCCEEDED", null);
         p.setPaidAt(Instant.now());
         p = payments.save(p);
@@ -197,10 +200,15 @@ public class PaymentService {
      * (Invoice#trangThaiKhiRoiXuLy) chu khong nho trang thai cu.
      */
     @Transactional
-    void goHoaDonKhoiXuLy(UUID invoiceId) {
-        invoices.findById(invoiceId).ifPresent(inv -> {
-            if ("PROCESSING".equals(inv.getStatus())) inv.setStatus(inv.trangThaiKhiRoiXuLy());
-        });
+    public void goHoaDonKhoiXuLy(UUID invoiceId) {
+        invoices.findById(invoiceId).ifPresent(PaymentService::roiXuLy);
+    }
+
+    /** Cung viec do, tren mot Invoice DA nam trong transaction dang mo. Tach ra de cac nhanh ben
+     *  trong PaymentService khong phai tu goi goHoaDonKhoiXuLy() — mot loi goi noi bo nhu vay
+     *  khong di qua AOP proxy, dung o day nhung la cai bay cho nguoi doc sau. */
+    private static void roiXuLy(Invoice inv) {
+        if ("PROCESSING".equals(inv.getStatus())) inv.setStatus(inv.trangThaiKhiRoiXuLy());
     }
 
     @Transactional
@@ -231,7 +239,7 @@ public class PaymentService {
         if (r.amount() != p.getAmount()) {
             // KHONG throw: throw se rollback ca transaction va mat luon update FAILED nay.
             // Ghi nhan FAILED de doi soat, KHONG chot hoa don.
-            p.setStatus("FAILED");
+            danhFailed(p);
             return;
         }
         if (r.resultCode() == 0) {
@@ -244,8 +252,17 @@ public class PaymentService {
             // Chua quyet dinh — giu PENDING de lan confirm/IPN sau con chot duoc.
             return;
         } else {
-            p.setStatus("FAILED");
+            danhFailed(p);
         }
+    }
+
+    /** Don da chet han. Hoa don PHAI roi PROCESSING cung luc: day la loi ra pho bien nhat cua
+     *  trang thai do (cu dan bam huy o man hinh MoMo -> IPN resultCode != 0), va truoc day khong
+     *  ai go — hoa don ket PROCESSING vinh vien, QuaHanJob chi quet UNPAID nen no cung khong bao
+     *  gio thanh OVERDUE. */
+    private void danhFailed(Payment p) {
+        p.setStatus("FAILED");
+        invoices.findById(p.getInvoiceId()).ifPresent(PaymentService::roiXuLy);
     }
 
     /**

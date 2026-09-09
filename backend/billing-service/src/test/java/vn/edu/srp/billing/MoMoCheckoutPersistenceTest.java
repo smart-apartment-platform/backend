@@ -374,6 +374,38 @@ class MoMoCheckoutPersistenceTest {
         }
     }
 
+    /**
+     * Truy van cua vong quet don hoa don ket PROCESSING. Phai chay tren DB that: no la mot subquery
+     * {@code not exists} bac ngang giua hai entity KHONG co association nao noi voi nhau, va no
+     * dua vao viec so sanh voi {@code expires_at} NULL (moi hang payment co truoc V6) cho ra
+     * "khong con don song" chu khong phai "con song".
+     */
+    @Test
+    @DisplayName("I2: chi hoa don PROCESSING khong con don MoMo con han moi bi quet, don con han thi khong")
+    void quet_dung_hoa_don_ket_processing() {
+        Invoice boDo = hoaDonUnpaid();
+        Invoice dangTra = hoaDonUnpaid();
+        when(momo.createPayment(anyString(), anyLong(), anyString()))
+                .thenAnswer(a -> new PaymentGateway.CreateResult("https://momo.vn/pay/" + a.getArgument(0), "{}"));
+        checkout.startMoMo(boDo.getId());
+        checkout.startMoMo(dangTra.getId());
+        assertThat(trangThaiHoaDon(boDo.getId())).isEqualTo("PROCESSING");
+        assertThat(trangThaiHoaDon(dangTra.getId())).isEqualTo("PROCESSING");
+
+        // Cu dan mo trang MoMo roi dong tab: khong IPN, khong quay lai. Don het han tai cho.
+        jdbc.update("UPDATE billing.payment SET expires_at = now() - interval '1 minute' "
+                + "WHERE invoice_id = ?", boDo.getId());
+
+        assertThat(invoices.findProcessingKhongConDonMoMoSong(java.time.Instant.now()))
+                .extracting(Invoice::getId)
+                .contains(boDo.getId())
+                .doesNotContain(dangTra.getId());
+
+        paymentService.goHoaDonKhoiXuLy(boDo.getId());
+        assertThat(trangThaiHoaDon(boDo.getId())).isEqualTo("UNPAID");
+        assertThat(trangThaiHoaDon(dangTra.getId())).isEqualTo("PROCESSING");
+    }
+
     @Test
     @DisplayName("duong thanh cong: payUrl duoc ghi, hoa don PROCESSING, dung mot don PENDING")
     void duong_thanh_cong() {

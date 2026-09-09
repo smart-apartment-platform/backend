@@ -14,8 +14,11 @@ import static org.mockito.Mockito.*;
 class QuaHanJobTest {
 
     InvoiceRepository invoices = mock(InvoiceRepository.class);
+    PaymentRepository payments = mock(PaymentRepository.class);
     OutboxRecorder outbox = mock(OutboxRecorder.class);
-    QuaHanJob job = new QuaHanJob(invoices, new QuaHanInvoiceProcessor(invoices, outbox));
+    PaymentService paymentService = new PaymentService(invoices, payments, outbox, null,
+            new com.fasterxml.jackson.databind.ObjectMapper());
+    QuaHanJob job = new QuaHanJob(invoices, new QuaHanInvoiceProcessor(invoices, outbox), paymentService);
 
     Invoice hoaDon(String status, LocalDate dueDate) {
         return new Invoice("INV-2026-0001", "A1-101", "2026-09", status,
@@ -83,5 +86,39 @@ class QuaHanJobTest {
 
         assertThat(soLuong).isZero();
         verify(outbox, never()).record(any());
+    }
+
+    // ---------------------------------------------------------------- I2 (vong 2)
+
+    /**
+     * Cu dan mo trang MoMo roi dong tab: khong co IPN, khong ai quay lai goi startMoMo. Hoa don
+     * ket PROCESSING va vong quet UNPAID ben duoi khong bao gio nhin thay no.
+     */
+    @Test
+    @DisplayName("I2: hoa don ket PROCESSING khong con don MoMo song -> duoc go, roi moi tinh qua han")
+    void go_hoa_don_ket_processing() {
+        Invoice ket = hoaDon("PROCESSING", LocalDate.now().minusDays(1));
+        when(invoices.findProcessingKhongConDonMoMoSong(any())).thenReturn(List.of(ket));
+        when(invoices.findById(ket.getId())).thenReturn(java.util.Optional.of(ket));
+        when(invoices.findByStatusAndDueDateBefore(eq("UNPAID"), any())).thenReturn(List.of());
+
+        job.danhDauQuaHan();
+
+        assertThat(ket.getStatus())
+                .as("trang thai tinh LAI theo due_date: hoa don nay da qua han nen ve thang OVERDUE")
+                .isEqualTo("OVERDUE");
+    }
+
+    @Test
+    @DisplayName("I2: mot hoa don khong go duoc khong duoc chan vong quet qua han")
+    void go_that_bai_khong_chan_vong_quet() {
+        Invoice loi = hoaDon("PROCESSING", LocalDate.now().minusDays(1));
+        Invoice quaHan = hoaDon("UNPAID", LocalDate.now().minusDays(1));
+        when(invoices.findProcessingKhongConDonMoMoSong(any())).thenReturn(List.of(loi));
+        when(invoices.findById(loi.getId())).thenThrow(new RuntimeException("mat ket noi DB"));
+        when(invoices.findByStatusAndDueDateBefore(eq("UNPAID"), any())).thenReturn(List.of(quaHan));
+
+        assertThat(job.danhDauQuaHan()).isEqualTo(1);
+        assertThat(quaHan.getStatus()).isEqualTo("OVERDUE");
     }
 }

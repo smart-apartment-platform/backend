@@ -48,6 +48,12 @@ class PaymentServiceTest {
         return i;
     }
 
+    /** Hoa don da qua nhip 1 cua startMoMo: dang cho MoMo tra loi. */
+    Invoice dangXuLy(long total, LocalDate dueDate) {
+        return new Invoice("INV-2026-0002", "A1-102", "2026-09", "PROCESSING",
+                LocalDate.now().minusDays(20), dueDate, total, null);
+    }
+
     @Test @DisplayName("tra du tien -> payment SUCCEEDED + hoa don PAID + su kien")
     void tra_du_chot_paid() {
         Invoice inv = unpaid(920_000);
@@ -158,6 +164,52 @@ class PaymentServiceTest {
         assertThat(pending.getStatus()).isEqualTo("PENDING");
         assertThat(inv.getStatus()).isEqualTo("UNPAID");
         verify(outbox, never()).record(any());
+    }
+
+    /**
+     * I2 — cu dan bam huy o man hinh MoMo: IPN ve voi resultCode != 0, settle danh payment FAILED
+     * nhung truoc day khong dung toi hoa don. Hoa don ket PROCESSING vinh vien, va QuaHanJob chi
+     * quet UNPAID nen no cung khong bao gio thanh OVERDUE — mat luon ca duong nhac no.
+     */
+    @Test @DisplayName("I2: IPN bao that bai -> payment FAILED VA hoa don roi PROCESSING")
+    void settle_that_bai_thi_go_hoa_don_khoi_PROCESSING() {
+        Invoice inv = dangXuLy(1000, LocalDate.now().plusDays(5));
+        Payment pending = new Payment(inv.getId(), 1000, "MOMO", "PENDING", "ORD-HUY-MOMO");
+        when(payments.findByOurOrderId("ORD-HUY-MOMO")).thenReturn(Optional.of(pending));
+        when(invoices.findById(inv.getId())).thenReturn(Optional.of(inv));
+
+        var momo = mock(vn.edu.srp.billing.payment.PaymentGateway.class);
+        // 1006 = nguoi dung tu choi thanh toan.
+        when(momo.verifyIpn(any())).thenReturn(
+                new vn.edu.srp.billing.payment.PaymentGateway.MoMoResult(true, 1006, null, 1000, "{}"));
+        PaymentService svc = new PaymentService(invoices, payments, outbox, momo,
+                new com.fasterxml.jackson.databind.ObjectMapper());
+
+        svc.handleIpn(java.util.Map.of("orderId", "ORD-HUY-MOMO"));
+
+        assertThat(pending.getStatus()).isEqualTo("FAILED");
+        assertThat(inv.getStatus()).isEqualTo("UNPAID");
+    }
+
+    @Test @DisplayName("I2: settle so tien lech -> hoa don cung phai roi PROCESSING, ve OVERDUE neu qua han")
+    void settle_amount_lech_thi_go_hoa_don_ve_OVERDUE() {
+        Invoice inv = dangXuLy(1000, LocalDate.now().minusDays(3));
+        Payment pending = new Payment(inv.getId(), 1000, "MOMO", "PENDING", "ORD-LECH-2");
+        when(payments.findByOurOrderId("ORD-LECH-2")).thenReturn(Optional.of(pending));
+        when(invoices.findById(inv.getId())).thenReturn(Optional.of(inv));
+
+        var momo = mock(vn.edu.srp.billing.payment.PaymentGateway.class);
+        when(momo.verifyIpn(any())).thenReturn(
+                new vn.edu.srp.billing.payment.PaymentGateway.MoMoResult(true, 0, "T", 999, "{}"));
+        PaymentService svc = new PaymentService(invoices, payments, outbox, momo,
+                new com.fasterxml.jackson.databind.ObjectMapper());
+
+        svc.handleIpn(java.util.Map.of("orderId", "ORD-LECH-2"));
+
+        assertThat(pending.getStatus()).isEqualTo("FAILED");
+        assertThat(inv.getStatus())
+                .as("trang thai tinh LAI theo due_date, khong quay ve UNPAID cho hoa don da qua han")
+                .isEqualTo("OVERDUE");
     }
 
     @Test @DisplayName("startMoMo: hoa don tong tien 0 -> 400, khong tao payment, khong goi momo")
