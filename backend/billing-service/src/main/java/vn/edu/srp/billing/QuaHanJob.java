@@ -41,8 +41,10 @@ public class QuaHanJob {
         int thanhCong = 0;
         for (Invoice inv : quaHan) {
             try {
-                xuLyHoaDon.danhDauMotHoaDon(inv);
-                thanhCong++;
+                // danhDauMotHoaDon doc lai CO KHOA roi moi quyet dinh (xem QuaHanInvoiceProcessor);
+                // false nghia la hoa don da bi mot IPN/lan thu tien khac chot truoc luc job toi
+                // luot no — do la BO QUA, khong phai THAT BAI, nen khong duoc dem vao thanhCong.
+                if (xuLyHoaDon.danhDauMotHoaDon(inv)) thanhCong++;
             } catch (Exception e) {
                 // Job chay theo lich, khong ai bat ngoai kia: mot hoa don loi (vi du outbox
                 // khong serialize duoc) phai duoc nuot va ghi log o day, khong duoc nem tiep de
