@@ -50,14 +50,9 @@ class BillingContextLoadTest {
         // Bean listener VAN duoc tao (nen van bat duoc loi cau hinh cua chung); chi container la
         // khong khoi dong, de test khong doi mot broker Kafka ma CI khong dung.
         registry.add("spring.kafka.listener.auto-startup", () -> "false");
-        // BAT BUOC. Spring TestContext GIU moi context da nap cho den het lan chay, va moi context
-        // giu nguyen mot pool Hikari (mac dinh 10 ket noi, mo san). Module nay da co bay @DataJpaTest
-        // chay tren Postgres that; them mot pool 10 nua thi lan chay dau tien da dung phai
-        // "FATAL: remaining connection slots are reserved for roles with the SUPERUSER attribute"
-        // o IdempotencyConcurrencyPersistenceTest. Test nay chi can Flyway + `ddl-auto: validate`
-        // roi doc bean, khong chay truy van song song.
-        registry.add("spring.datasource.hikari.maximum-pool-size", () -> "2");
-        registry.add("spring.datasource.hikari.minimum-idle", () -> "1");
+        // Kich thuoc pool Hikari cho MOI context Postgres that cua module nay ghim tap trung o
+        // src/test/resources/application.yml (khong rieng gi context nay) — xem file do de biet
+        // vi sao.
     }
 
     /**
