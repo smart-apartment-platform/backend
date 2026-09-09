@@ -21,7 +21,9 @@ class FeeTypeTest {
     ApartmentReadRepository apartments = mock(ApartmentReadRepository.class);
     FeeTypeRepository feeTypes = mock(FeeTypeRepository.class);
     OutboxRecorder outbox = mock(OutboxRecorder.class);
-    InvoiceService service = new InvoiceService(invoices, payments, apartments, feeTypes, outbox);
+    ResidentReadRepository residents = mock(ResidentReadRepository.class);
+    CuDanService cuDan = new CuDanService(residents);
+    InvoiceService service = new InvoiceService(invoices, payments, apartments, feeTypes, outbox, cuDan);
 
     @BeforeEach
     void setUp() {

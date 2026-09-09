@@ -61,7 +61,7 @@ import static org.mockito.Mockito.when;
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Import({PaymentService.class, MoMoCheckoutService.class, InvoiceService.class,
-        PaymentIpnLogWriter.class, MoMoCheckoutPersistenceTest.Beans.class})
+        CuDanService.class, PaymentIpnLogWriter.class, MoMoCheckoutPersistenceTest.Beans.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class MoMoCheckoutPersistenceTest {
 
