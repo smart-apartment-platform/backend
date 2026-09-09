@@ -82,9 +82,12 @@ public class MoMoCheckoutService {
             // I2 — luuPayUrl tu choi (409: mot IPN da chot don nay, hoac mot request F5 song song
             // da buoc no nhuong cho) hoac DB hong. Nhip 1 da COMMIT hoa don sang PROCESSING nen
             // khong con transaction nao rollback ho: khong go o day thi hoa don ket PROCESSING
-            // vinh vien. goHoaDonKhoiXuLy chi go khi hoa don CON o PROCESSING, nen truong hop mot
-            // IPN xen giua da chot PAID/mot luong khac da dat cho lai khong bi ghi de. Nem tiep
-            // dung loi goc, khong boc lai.
+            // vinh vien. Nem tiep dung loi goc, khong boc lai.
+            //
+            // Minor 1 (vong 3) — comment cu o day khang dinh rang "hoa don CON o PROCESSING" da du
+            // de phan biet. No SAI: khi 409 den tu viec mot luong B dat cho LAI, hoa don dung la
+            // con PROCESSING, nhung PROCESSING do la cua B va B da co payUrl con song. Dieu kien
+            // that su nam trong goHoaDonKhoiXuLy: chi go khi khong con don MoMo nao CON HAN.
             thuGoHoaDonKhoiXuLy(invoiceId);
             throw e;
         }

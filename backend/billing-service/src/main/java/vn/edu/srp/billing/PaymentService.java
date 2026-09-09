@@ -225,9 +225,20 @@ public class PaymentService {
      * <p>Chi go khi hoa don CON o PROCESSING: mot IPN den xen giua co the da chot PAID roi, ghi
      * de len do la xoa mat mot lan thu tien. Trang thai tra ve tinh LAI theo due_date
      * (Invoice#trangThaiKhiRoiXuLy) chu khong nho trang thai cu.
+     *
+     * <p>Va chi go khi KHONG CON don MoMo nao CON HAN. "Hoa don con PROCESSING" mot minh KHONG du:
+     * 409 o nhip 3 thuong den tu chinh viec mot luong khac da dat cho lai, va luc do PROCESSING la
+     * cua don MOI cua luong do — mot don da co payUrl con song. Go no di la de cu dan cam mot
+     * payUrl hop le tren mot hoa don hien UNPAID/OVERDUE; tra vao do thi IPN roi vao nhanh
+     * "payment khong con PENDING", tien ve ma khong chot duoc.
+     *
+     * <p>Nguoc lai, don PENDING CHUA co payUrl (nhip 2 hong — hang do CO Y duoc giu de con khop
+     * IPN ve sau) khong chan gi: khong ai cam duoc cai gi de tra, nen hoa don van phai roi
+     * PROCESSING, neu khong no ket vinh vien vi QuaHanJob chi quet UNPAID.
      */
     @Transactional
     void goHoaDonKhoiXuLy(UUID invoiceId) {
+        if (payments.findPendingMoMo(invoiceId).filter(Payment::conHan).isPresent()) return;
         invoices.findById(invoiceId).ifPresent(PaymentService::roiXuLy);
     }
 

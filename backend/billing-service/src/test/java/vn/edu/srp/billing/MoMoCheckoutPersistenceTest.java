@@ -362,6 +362,7 @@ class MoMoCheckoutPersistenceTest {
         var pending = paymentCuaHoaDon(inv.getId()).stream()
                 .filter(r -> "PENDING".equals(r.get("status"))).toList();
         assertThat(pending).hasSize(1);
+        assertThat(pending.get(0).get("pay_url")).isNotNull();
         for (Object kq : List.of(ketQua1, ketQuaF5)) {
             if (kq instanceof PayResponse res) {
                 assertThat(res.payUrl())
@@ -372,6 +373,13 @@ class MoMoCheckoutPersistenceTest {
                 assertThat(kq).isInstanceOfAny(ApiException.class, DataIntegrityViolationException.class);
             }
         }
+        // Minor 1 (vong 3) — luong THUA nem 409 o nhip 3 va chay nhanh "go hoa don khoi PROCESSING".
+        // Nhung PROCESSING tren hoa don nay la cua luong KIA, va don do co payUrl con song. Go no
+        // di la de cu dan cam mot payUrl hop le tren mot hoa don hien UNPAID/OVERDUE: tra vao do
+        // thi IPN roi vao nhanh "payment khong con PENDING" — tien ve ma khong chot duoc.
+        assertThat(trangThaiHoaDon(inv.getId()))
+                .as("con mot don MoMo con han thi hoa don phai o PROCESSING, bat ke luong nao vua that bai")
+                .isEqualTo("PROCESSING");
     }
 
     /**
