@@ -216,7 +216,8 @@ class PaymentServiceTest {
     @Test @DisplayName("startMoMo: hoa don tong tien 0 -> 400, khong tao payment, khong goi momo")
     void startMoMo_total_0_thi_400() {
         Invoice inv = unpaid(0);
-        when(invoices.findById(inv.getId())).thenReturn(java.util.Optional.of(inv));
+        when(invoices.findById(inv.getId())).thenReturn(java.util.Optional.of(inv));          // nhip 0
+        when(invoices.findByIdForUpdate(inv.getId())).thenReturn(java.util.Optional.of(inv));  // datChoDon
 
         var momo = mock(vn.edu.srp.billing.payment.PaymentGateway.class);
         PaymentService svc = new PaymentService(invoices, payments, outbox, momo,
@@ -235,7 +236,8 @@ class PaymentServiceTest {
     void startMoMo_khong_con_no_thi_khong_tao_don() {
         Invoice inv = unpaid(500_000);
         Payment daThu = new Payment(inv.getId(), 500_000, "MANUAL", "SUCCEEDED", null);
-        when(invoices.findById(inv.getId())).thenReturn(Optional.of(inv));
+        when(invoices.findById(inv.getId())).thenReturn(Optional.of(inv));                     // nhip 0
+        when(invoices.findByIdForUpdate(inv.getId())).thenReturn(Optional.of(inv));            // datChoDon
         when(payments.findByInvoiceIdAndStatus(inv.getId(), "SUCCEEDED")).thenReturn(List.of(daThu));
 
         var momo = mock(vn.edu.srp.billing.payment.PaymentGateway.class);
@@ -522,14 +524,18 @@ class PaymentServiceTest {
     @Test @DisplayName("C1: datChoDon doc don dang cho bang truy van CO KHOA")
     void datChoDon_doc_don_dang_cho_co_khoa() {
         Invoice inv = unpaid(1000);
-        when(invoices.findById(inv.getId())).thenReturn(Optional.of(inv));
+        when(invoices.findByIdForUpdate(inv.getId())).thenReturn(Optional.of(inv));
         when(payments.findPendingMoMoForUpdate(inv.getId())).thenReturn(Optional.empty());
         when(payments.save(any(Payment.class))).thenAnswer(a -> a.getArgument(0));
 
         service.datChoDon(inv.getId());
 
-        verify(payments).findPendingMoMoForUpdate(inv.getId());
+        // Thu tu khoa co dinh: payment TRUOC, hoa don SAU — va CA HAI deu la truy van co khoa.
+        var thuTu = inOrder(payments, invoices);
+        thuTu.verify(payments).findPendingMoMoForUpdate(inv.getId());
+        thuTu.verify(invoices).findByIdForUpdate(inv.getId());
         verify(payments, never()).findPendingMoMo(inv.getId());
+        verify(invoices, never()).findById(inv.getId());
     }
 
     @Test @DisplayName("C1: don dang cho VAN CON HAN -> nhuong lai chinh no, khong danh FAILED, khong tao don thu hai")
@@ -538,7 +544,7 @@ class PaymentServiceTest {
         Payment conSong = new Payment(inv.getId(), 1000, "MOMO", "PENDING", "ORD-SONG");
         conSong.setPayUrl("https://momo.vn/pay/song");
         conSong.setExpiresAt(java.time.Instant.now().plusSeconds(600));
-        when(invoices.findById(inv.getId())).thenReturn(Optional.of(inv));
+        when(invoices.findByIdForUpdate(inv.getId())).thenReturn(Optional.of(inv));
         when(payments.findPendingMoMoForUpdate(inv.getId())).thenReturn(Optional.of(conSong));
 
         Payment ketQua = service.datChoDon(inv.getId());

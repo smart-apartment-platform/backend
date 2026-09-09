@@ -69,18 +69,30 @@ public class InvoiceService {
     @Transactional
     public InvoiceResponse update(UUID id, UpdateInvoiceRequest req) {
         // THU TU KHOA CO DINH tren moi duong cham toi payment: payment TRUOC, hoa don SAU (xem
-        // PaymentRepository#findByOurOrderIdForUpdate va spec §5b). Truoc day nhanh huy lay khoa
-        // hoa don o timHoacBaoLoi roi moi doi khoa payment ben duoi — nguoc chieu voi settle va
+        // PaymentRepository#findByOurOrderIdForUpdate va spec §5b). Truoc day nhanh huy cham hang
+        // hoa don truoc (va khoa no o lenh UPDATE) roi moi doi khoa payment — nguoc chieu voi settle va
         // recordManual, tuc la deadlock khi quan tri bam huy dung luc IPN cua chinh hoa don do dang
         // ve. Postgres abort mot ben: hoac mot IPN bi huy, hoac lenh huy hoa don tra 500.
         //
         // Doc CO KHOA cung la thu buoc Postgres doi chieu LAI dieu kien WHERE sau khi lay duoc
         // khoa: mot IPN vua chot don do thanh SUCCEEDED thi no khong con khop 'PENDING' nua, nen ta
         // khong ghi de FAILED len mot khoan tien da thu — giong het recordManual.
+        //
+        // Hang HOA DON cung phai doc CO KHOA, va vi cung ly do. Khi hoa don khong co don MoMo dang
+        // cho thi phep doc ben tren khong tra ve gi — tuc la lenh huy khong giu MOT khoa nao — va
+        // ca quyet dinh "hoa don con UNPAID nen huy duoc" nam tren mot anh chup co the da cu. Ke
+        // toan thu tien mat song song (recordManual -> chotHoaDonNeuDuTien -> PAID +
+        // payment.received) thi lenh huy doc thay UNPAID, quyet dinh huy, roi UPDATE cua no xep
+        // hang sau va DAP CANCELLED len hoa don vua PAID: tien da nhan, su kien da phat, hoa don
+        // hien "da huy". Doc co khoa buoc ta doi den luot roi doc lai ban MOI NHAT — luc do
+        // guard PAID/CANCELLED ben duoi moi that su la mot guard.
+        //
+        // Thu tu van la payment TRUOC, hoa don SAU.
         Payment donMoMoDangCho = "CANCELLED".equals(req.status())
                 ? payments.findPendingMoMoForUpdate(id).orElse(null)
                 : null;
-        Invoice inv = timHoacBaoLoi(id);
+        Invoice inv = invoices.findByIdForUpdate(id)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "khong tim thay hoa don"));
         if (req.status() != null) {
             if (!"CANCELLED".equals(req.status())) {
                 throw new ApiException(HttpStatus.BAD_REQUEST, "chi cho phep chuyen trang thai CANCELLED");

@@ -190,7 +190,29 @@ public class PaymentService {
 
     @Transactional
     Payment datChoDon(UUID invoiceId) {
-        Invoice inv = invoices.findById(invoiceId)
+        // Ca HAI phep doc o day deu CO KHOA, va deu phai lay TRUOC moi quyet dinh ben duoi. Thu tu
+        // la thu tu co dinh cua moi duong cham toi payment: payment TRUOC, hoa don SAU (§5b).
+        //
+        // (1) Hang payment: khong duoc dua vao ket luan "con han hay khong" ma nhip 0 cua startMoMo
+        //     da lay TU TRUOC mot vong goi /query sang MoMo. Cua so rong dung bang mot vong goi
+        //     MoMo: luong A commit hang PENDING roi di goi /create; luong B doc hang do (pay_url
+        //     con NULL -> conHan() false) roi vao /query; A ghi xong payUrl va DA TRA payUrl_A cho
+        //     trinh duyet; B quay lai voi ket luan cu, danh FAILED hang cua A va mo don thu hai.
+        //     Hai don MoMo cung song cho MOT hoa don, ca hai deu nam trong tay cu dan — tra ca hai
+        //     la tru tien hai lan. findPendingMoMoForUpdate con buoc Postgres doi chieu LAI dieu
+        //     kien WHERE sau khi lay duoc khoa.
+        //
+        // (2) Hang hoa don: guard khongConThuDuoc() ben duoi la thu DUY NHAT chan viec mo them mot
+        //     cua thu tien tren hoa don da PAID/CANCELLED, nen no khong duoc doc mot anh cu. Ke
+        //     toan thu tien mat song song (recordManual -> PAID + payment.received) thi ban khong
+        //     khoa van thay UNPAID, daThuDuoc() van ra 0 -> con no nguyen so, va ta mo mot don MoMo
+        //     PENDING roi DAP PROCESSING len hoa don vua PAID: cu dan cam mot payUrl con song tren
+        //     mot hoa don da thu du tien. Doc co khoa buoc ta doi den luot roi doc ban MOI NHAT.
+        //
+        // Phep doc payment PHAI dung truoc phep doc hoa don, nen ca hai deu nam tren dau phuong
+        // thuc; cac quyet dinh giu nguyen thu tu cu ben duoi.
+        Payment cu = payments.findPendingMoMoForUpdate(invoiceId).orElse(null);
+        Invoice inv = invoices.findByIdForUpdate(invoiceId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "khong tim thay hoa don"));
         if (khongConThuDuoc(inv)) {
             throw new ApiException(HttpStatus.CONFLICT, "hoa don khong o trang thai tra duoc");
@@ -209,19 +231,6 @@ public class PaymentService {
             throw new ApiException(HttpStatus.CONFLICT, "hoa don da thu du tien, khong con gi de thanh toan");
         }
 
-        // Doc LAI, CO KHOA, NGAY TRUOC khi quyet dinh — khong duoc dua vao ket luan "con han hay
-        // khong" ma nhip 0 cua startMoMo da lay TU TRUOC mot vong goi /query sang MoMo.
-        //
-        // Cua so rong dung bang mot vong goi MoMo: luong A commit hang PENDING roi di goi /create;
-        // luong B doc hang do (pay_url con NULL -> conHan() false) roi vao /query; A ghi xong
-        // payUrl va DA TRA payUrl_A cho trinh duyet; B quay lai voi ket luan cu, danh FAILED hang
-        // cua A va mo don thu hai. Hai don MoMo cung song cho MOT hoa don, ca hai deu dang nam
-        // trong tay cu dan — tra ca hai la tru tien hai lan, va IPN cua don A roi vao nhanh
-        // "payment khong con PENDING" chi de lai mot dong log.
-        //
-        // findPendingMoMoForUpdate cung giu THU TU KHOA CO DINH (payment truoc, hoa don sau) va
-        // buoc Postgres doi chieu LAI dieu kien WHERE sau khi lay duoc khoa.
-        Payment cu = payments.findPendingMoMoForUpdate(invoiceId).orElse(null);
         if (cu != null && cu.conHan()) {
             // Don cu VAN SONG: nhuong lai chinh no, dung nhu Lop 2 o nhip 0 cua startMoMo. Nguoi
             // goi thay payUrl da co san thi tra luon, khong goi /create lan hai.

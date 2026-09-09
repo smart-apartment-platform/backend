@@ -59,6 +59,7 @@ class CuDanThanhToanTest {
         cuaToi = new Invoice("INV-2026-0001", "A1-101", "2026-09", "UNPAID",
                 LocalDate.now(), LocalDate.now().plusDays(15), 500_000, null);
         when(invoices.findById(cuaToi.getId())).thenReturn(Optional.of(cuaToi));
+        when(invoices.findByIdForUpdate(cuaToi.getId())).thenReturn(Optional.of(cuaToi));
         when(payments.findPendingMoMo(any())).thenReturn(Optional.empty());
         // Nhip 3 cua startMoMo doc LAI ban ghi theo id (transaction moi), nen mock phai mo phong
         // duoc hanh vi luu-roi-tim-lai chu khong chi tra ve doi tuong da truyen vao.
