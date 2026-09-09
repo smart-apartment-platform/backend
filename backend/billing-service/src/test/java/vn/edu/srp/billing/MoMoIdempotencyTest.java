@@ -21,8 +21,9 @@ class MoMoIdempotencyTest {
     InvoiceRepository invoices = mock(InvoiceRepository.class);
     PaymentRepository payments = mock(PaymentRepository.class);
     OutboxRecorder outbox = mock(OutboxRecorder.class);
+    PaymentIpnLogWriter nhatKy = mock(PaymentIpnLogWriter.class);
     PaymentGateway momo = mock(PaymentGateway.class);
-    PaymentService service = new PaymentService(invoices, payments, outbox, momo, new ObjectMapper());
+    PaymentService service = new PaymentService(invoices, payments, outbox, momo, new ObjectMapper(), nhatKy);
     // startMoMo song o bean dieu phoi rieng (xem javadoc MoMoCheckoutService); ngoai container
     // no chi la mot object binh thuong boc lay PaymentService.
     MoMoCheckoutService checkout = new MoMoCheckoutService(service, momo);
@@ -34,6 +35,8 @@ class MoMoIdempotencyTest {
         inv = new Invoice("INV-2026-0001", "A1-101", "2026-09", "UNPAID",
                 LocalDate.now(), LocalDate.now().plusDays(15), 500_000, null);
         when(invoices.findById(inv.getId())).thenReturn(Optional.of(inv));
+        // recordManual doc hoa don bang truy van CO KHOA (thu tu payment -> hoa don, xem PaymentService).
+        when(invoices.findByIdForUpdate(inv.getId())).thenReturn(Optional.of(inv));
         // Gia lap ban ghi da luu de findById tim lai duoc: luuPayUrl() chay o mot transaction
         // MOI (nhip 3), doc lai theo id thay vi dung chung doi tuong Payment cua nhip 1 — day la
         // diem an toan CO Y (tranh de nhip 3 ghi de mat cap nhat cua mot IPN den xen giua nhip 2),
@@ -88,7 +91,7 @@ class MoMoIdempotencyTest {
         Payment hetHan = new Payment(inv.getId(), 500_000, "MOMO", "PENDING", "ORD-cu");
         hetHan.setExpiresAt(Instant.now().minusSeconds(60));
         when(payments.findPendingMoMo(inv.getId())).thenReturn(Optional.of(hetHan));
-        when(payments.findByOurOrderId("ORD-cu")).thenReturn(Optional.of(hetHan));
+        when(payments.findByOurOrderIdForUpdate("ORD-cu")).thenReturn(Optional.of(hetHan));
         when(momo.queryStatus("ORD-cu"))
                 .thenReturn(new PaymentGateway.MoMoResult(true, 0, "TXN-1", 500_000, "{}"));
         when(payments.findByInvoiceIdAndStatus(inv.getId(), "SUCCEEDED"))
@@ -140,7 +143,7 @@ class MoMoIdempotencyTest {
         Payment dangCho = new Payment(inv.getId(), 500_000, "MOMO", "PENDING", "ORD-cu");
         dangCho.setPayUrl("https://momo.vn/pay/abc");
         dangCho.setExpiresAt(Instant.now().plusSeconds(600));
-        when(payments.findPendingMoMo(inv.getId())).thenReturn(Optional.of(dangCho));
+        when(payments.findPendingMoMoForUpdate(inv.getId())).thenReturn(Optional.of(dangCho));
 
         service.recordManual(inv.getId(), new RecordPaymentRequest(500_000));
 
