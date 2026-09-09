@@ -2,6 +2,7 @@ package vn.edu.srp.billing;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.*;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.http.HttpStatus;
 import vn.edu.srp.billing.dto.PayResponse;
 
@@ -135,5 +136,47 @@ class IdempotencyServiceTest {
                 () -> new PayResponse("khong duoc chay"));
 
         assertThat(r.payUrl()).isEqualTo("https://momo.vn/x");
+    }
+
+    /**
+     * Day la duong THU TIEN HAI LAN, khong phai mot chi tiet ky thuat: {@code viec} la
+     * {@code recordManual} — mot bean KHAC, @Transactional, nen no da COMMIT xong moi tra ve.
+     * Neu buoc ghi ket qua that bai ma ta nha khoa, ke toan thay 500, thu lai voi CUNG
+     * Idempotency-Key, chiem duoc khoa moi va {@code recordManual} ghi KHOAN THU THU HAI tren
+     * cung hoa don — dung cai ma lop idempotency sinh ra de chan.
+     */
+    @Test
+    @DisplayName("viec DA CHAY XONG ma ghiKetQua nem -> KHONG nha khoa (nha la mo duong thu tien lan hai)")
+    void ghi_ket_qua_nem_thi_khong_nha_khoa() {
+        when(repo.chiemKhoa(eq("k1"), anyString(), anyString())).thenReturn(1);
+        when(repo.ghiKetQua(eq("k1"), anyString(), anyInt()))
+                .thenThrow(new DataAccessResourceFailureException("mat ket noi DB"));
+        AtomicInteger soLan = new AtomicInteger();
+
+        assertThatThrownBy(() -> service.chay("k1", "POST /invoices/x/payments", "{}",
+                HttpStatus.CREATED, PayResponse.class,
+                () -> { soLan.incrementAndGet(); return new PayResponse("https://momo.vn/x"); }))
+                .isInstanceOf(DataAccessResourceFailureException.class);
+
+        assertThat(soLan.get()).as("viec da chay va da commit").isEqualTo(1);
+        verify(repo, never()).nhaKhoa(anyString());
+    }
+
+    /** Cung khoi try do, nhung diem hong la {@code writeValueAsString} chu khong phai DB. */
+    @Test
+    @DisplayName("viec DA CHAY XONG ma khong serialize duoc ket qua -> van KHONG nha khoa")
+    void loi_serialize_ket_qua_thi_khong_nha_khoa() {
+        when(repo.chiemKhoa(eq("k1"), anyString(), anyString())).thenReturn(1);
+        AtomicInteger soLan = new AtomicInteger();
+
+        assertThatThrownBy(() -> service.chay("k1", "POST /invoices/x/payments", "{}",
+                HttpStatus.CREATED, Object.class,
+                () -> { soLan.incrementAndGet(); return new Object(); }))
+                .isInstanceOf(ApiException.class)
+                .satisfies(e -> assertThat(((ApiException) e).getStatus())
+                        .isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR));
+
+        assertThat(soLan.get()).isEqualTo(1);
+        verify(repo, never()).nhaKhoa(anyString());
     }
 }

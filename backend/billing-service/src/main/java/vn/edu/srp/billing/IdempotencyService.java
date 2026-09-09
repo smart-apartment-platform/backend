@@ -1,6 +1,8 @@
 package vn.edu.srp.billing;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
@@ -17,8 +19,9 @@ import java.util.function.Supplier;
  * cung chay, dung cai bay ma spec nay di sua o settle().
  *
  * <p>Chen duoc thi minh la nguoi xu ly; chen truot thi doc ban ghi cu ra tra ve (cung body ->
- * ket qua cu; khac body -> 422; chua xong -> 409). Viec that bai thi nha khoa de lan sau con
- * thu lai duoc, khong ket vinh vien o 409.
+ * ket qua cu; khac body -> 422; chua xong -> 409). CHINH viec that bai thi nha khoa de lan sau
+ * con thu lai duoc, khong ket vinh vien o 409 — nhung viec DA CHAY XONG ma buoc ghi ket qua hong
+ * thi khoa PHAI o lai (xem khoi try thu hai trong {@link #chay}).
  *
  * <p>repo.chiemKhoa/ghiKetQua/nhaKhoa mang @Transactional(REQUIRES_NEW) NGAY TREN PHUONG THUC
  * repository (xem {@link IdempotencyKeyRepository}) thay vi qua mot bean rieng: goi repo.xxx(...)
@@ -29,6 +32,8 @@ import java.util.function.Supplier;
  */
 @Service
 public class IdempotencyService {
+
+    private static final Logger log = LoggerFactory.getLogger(IdempotencyService.class);
 
     private final IdempotencyKeyRepository repo;
     private final ObjectMapper json;
@@ -59,11 +64,12 @@ public class IdempotencyService {
 
         if (repo.chiemKhoa(key, endpoint, hash) == 0) return doiKieu(ketQuaCu(key, hash), kieu);
 
+        T ketQua;
         try {
-            T ketQua = viec.get();
-            repo.ghiKetQua(key, json.writeValueAsString(ketQua), maTrangThai.value());
-            return ketQua;
+            ketQua = viec.get();
         } catch (Throwable e) {
+            // CHI o day moi duoc nha khoa: viec CHUA chay xong nen chua co gi de bao ve.
+            //
             // Throwable chu KHONG phai Exception: mot Error (OutOfMemory, StackOverflow, loi nap
             // lop) bay qua day ma khong nha khoa se de lai hang khoa DA COMMIT voi response_body
             // NULL — va moi lan thu lai sau do deu roi vao nhanh "yeu cau truoc dang duoc xu ly"
@@ -73,6 +79,25 @@ public class IdempotencyService {
             if (e instanceof Error err) throw err;
             throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "khong luu duoc ket qua");
         }
+
+        // TU DAY TRO XUONG TUYET DOI KHONG NHA KHOA. viec.get() da tra ve, ma viec la mot bean
+        // KHAC co @Transactional (recordManual, startMoMo) — no da COMMIT that, tien da duoc ghi.
+        // nhaKhoa() xoa dung hang vua chiem (`where response_body is null`), nen lan thu lai cung
+        // Idempotency-Key se chiem duoc khoa MOI va chay viec LAN HAI: hai khoan thu tren cung
+        // mot hoa don, tu mot loi DB thoang qua. De khoa o lai thi lan thu lai nhan 409 — kho
+        // chiu, nhung khong mat tien va doi soat duoc.
+        try {
+            repo.ghiKetQua(key, json.writeValueAsString(ketQua), maTrangThai.value());
+        } catch (Throwable e) {
+            log.error("Idempotency-Key '{}' (endpoint {}): viec DA CHAY XONG (va da commit) nhung "
+                    + "khong ghi duoc ket qua. Hang khoa nam lai voi response_body NULL, nen moi "
+                    + "lan thu lai cung khoa nay se nhan 409 — CO Y, de khong thu tien lan hai. "
+                    + "Can doi soat tay: neu giao dich da vao so thi xoa hang khoa nay.", key, endpoint, e);
+            if (e instanceof RuntimeException re) throw re;
+            if (e instanceof Error err) throw err;
+            throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "khong luu duoc ket qua");
+        }
+        return ketQua;
     }
 
     private <T> T doiKieu(Object ketQua, Class<T> kieu) {
