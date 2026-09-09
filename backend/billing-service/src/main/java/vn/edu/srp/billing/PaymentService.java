@@ -23,7 +23,29 @@ public class PaymentService {
     private static final java.util.Set<Integer> DANG_XU_LY = java.util.Set.of(1000, 7000, 7002, 9000);
 
     /**
-     * Han hieu luc cua mot don MoMo THEO PHIA TA. PHAI DAI HON TTL 15 phut cua MoMo.
+     * TTL cua mot don MoMo THEO PHIA MOMO — bao lau sau khi tao thi MoMo tu dong dong don va
+     * khong nhan tra nua.
+     *
+     * <p>Day la mot GIA DINH ve he thong cua ben thu ba, khong phai mot con so ta dat ra. Ta
+     * KHONG gui {@code orderExpireTime} trong request tao don (xem {@code MoMoGateway#createPayment}),
+     * nen 15 phut la gia tri MAC DINH cua MoMo. Nguon: tai lieu MoMo AIO v2 va hanh vi quan sat
+     * tren sandbox; chua ky duoc hop dong nao buoc MoMo giu con so nay.
+     *
+     * <p>Hai cho khac trong he thong phu thuoc vao no va se lat nguoc thanh lo mat tien neu MoMo
+     * keo dai TTL:
+     * <ul>
+     *   <li>{@link #HAN_DON} ben duoi — phai DAI HON, xem giai thich o do;</li>
+     *   <li>nguong {@code 30 minutes} trong {@code V6__payment_idempotency.sql} — buoc don dep chi
+     *       danh FAILED nhung don PENDING du cu de chac chan MoMo cung da dong don cua no.</li>
+     * </ul>
+     *
+     * <p>Vi vay: doi con so nay thi PHAI xem lai ca hai cho tren. Test
+     * {@code PaymentServiceTest#han_don_phai_dai_hon_ttl_momo} giu quan he thu nhat.
+     */
+    static final Duration TTL_MOMO = Duration.ofMinutes(15);
+
+    /**
+     * Han hieu luc cua mot don MoMo THEO PHIA TA. PHAI DAI HON {@link #TTL_MOMO}.
      *
      * <p>Bien an toan o day chi dung mot huong. Neu han cua ta NGAN hon (truoc day de 10 phut)
      * thi tu phut 10 den phut 15 ta coi don da chet — danh FAILED va mo don moi — trong khi
@@ -32,7 +54,7 @@ public class PaymentService {
      * phut 15 den 20 ta con tra lai payUrl cu ma MoMo da dong, khach bam vao thi thay loi o
      * MoMo roi thu lai — kho chiu, khong mat tien. Chon phia khong mat tien.
      */
-    private static final Duration HAN_DON = Duration.ofMinutes(20);
+    static final Duration HAN_DON = Duration.ofMinutes(20);
 
     private final InvoiceRepository invoices;
     private final PaymentRepository payments;
@@ -61,8 +83,9 @@ public class PaymentService {
         }
         // Thu tien mat xong ma de lai mot don MoMo con song la de nguyen duong thu lan hai:
         // cu dan F5 tab cu van nhan duoc payUrl do va van tra duoc. Vo hieu ngay trong cung
-        // transaction. Lam KE CA khi so tien thu tay chua du: so tien cua don MoMo duoc chot
-        // theo total luc dat cho, thu them tay xong thi no da sai, tra tiep se thanh thua tien.
+        // transaction. Lam KE CA khi so tien thu tay chua du: so tien cua don MoMo duoc chot mot
+        // lan luc dat cho (theo phan con no LUC DO), thu them tay xong thi no da sai — tra tiep la
+        // thua tien.
         payments.findPendingMoMo(inv.getId()).ifPresent(cho -> cho.setStatus("FAILED"));
         // Don MoMo vua chet la mot loi ra khoi PROCESSING: neu so thu tay chua du thi
         // chotHoaDonNeuDuTien ben duoi khong dung toi trang thai, hoa don se ket PROCESSING.
@@ -200,7 +223,7 @@ public class PaymentService {
      * (Invoice#trangThaiKhiRoiXuLy) chu khong nho trang thai cu.
      */
     @Transactional
-    public void goHoaDonKhoiXuLy(UUID invoiceId) {
+    void goHoaDonKhoiXuLy(UUID invoiceId) {
         invoices.findById(invoiceId).ifPresent(PaymentService::roiXuLy);
     }
 
