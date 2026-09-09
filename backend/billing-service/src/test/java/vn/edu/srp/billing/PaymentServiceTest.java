@@ -365,4 +365,62 @@ class PaymentServiceTest {
                 .noneMatch(e -> e.getLevel() == Level.ERROR)
                 .anyMatch(e -> e.getLevel() == Level.WARN);
     }
+
+    // ------------------------------------------- Minor 1 (vong 3): go hoa don cua NGUOI KHAC
+
+    private Invoice processing() {
+        return new Invoice("INV-2026-0003", "A1-103", "2026-09", "PROCESSING",
+                LocalDate.now(), LocalDate.now().plusDays(15), 1000, null);
+    }
+
+    /**
+     * Minor 1 — {@code goHoaDonKhoiXuLy} duoc goi tu nhanh bat loi cua {@code MoMoCheckoutService}:
+     * luong A that bai o nhip 3 nen go hoa don khoi PROCESSING. Nhung 409 o nhip 3 co the den tu
+     * chinh viec mot luong B da dat cho LAI: luc do PROCESSING tren hoa don la cua B, va B da co
+     * mot payUrl CON SONG. Go no di la de cu dan cam mot payUrl hop le tren mot hoa don hien
+     * UNPAID/OVERDUE — tra vao do thi IPN roi vao nhanh "payment khong con PENDING".
+     */
+    @Test @DisplayName("Minor 1: con don MoMo CON HAN -> KHONG duoc go hoa don khoi PROCESSING")
+    void khong_go_hoa_don_khi_con_don_con_han() {
+        Invoice inv = processing();
+        Payment cuaB = new Payment(inv.getId(), 1000, "MOMO", "PENDING", "ORD-B");
+        cuaB.setPayUrl("https://momo.vn/pay/b");
+        cuaB.setExpiresAt(java.time.Instant.now().plusSeconds(600));
+        when(invoices.findById(inv.getId())).thenReturn(Optional.of(inv));
+        when(payments.findPendingMoMo(inv.getId())).thenReturn(Optional.of(cuaB));
+
+        service.goHoaDonKhoiXuLy(inv.getId());
+
+        assertThat(inv.getStatus())
+                .as("PROCESSING nay la cua don B con song, khong phai cua luong vua that bai")
+                .isEqualTo("PROCESSING");
+    }
+
+    @Test @DisplayName("Minor 1: khong con don MoMo nao -> van phai go hoa don khoi PROCESSING")
+    void van_go_hoa_don_khi_khong_con_don() {
+        Invoice inv = processing();
+        when(invoices.findById(inv.getId())).thenReturn(Optional.of(inv));
+        when(payments.findPendingMoMo(inv.getId())).thenReturn(Optional.empty());
+
+        service.goHoaDonKhoiXuLy(inv.getId());
+
+        assertThat(inv.getStatus()).isEqualTo("UNPAID");
+    }
+
+    /**
+     * I4 phai con nguyen: MoMo loi o nhip 2 thi hang Payment CO Y giu PENDING (de con khop IPN ve
+     * sau) nhung no chua co payUrl — khong ai cam duoc cai gi de tra. Hoa don PHAI roi PROCESSING,
+     * neu khong no ket vinh vien vi QuaHanJob chi quet UNPAID.
+     */
+    @Test @DisplayName("Minor 1: don PENDING chua co payUrl (MoMo loi o nhip 2) -> van phai go hoa don")
+    void van_go_hoa_don_khi_don_pending_chua_co_payUrl() {
+        Invoice inv = processing();
+        Payment chuaCoUrl = new Payment(inv.getId(), 1000, "MOMO", "PENDING", "ORD-A");
+        when(invoices.findById(inv.getId())).thenReturn(Optional.of(inv));
+        when(payments.findPendingMoMo(inv.getId())).thenReturn(Optional.of(chuaCoUrl));
+
+        service.goHoaDonKhoiXuLy(inv.getId());
+
+        assertThat(inv.getStatus()).isEqualTo("UNPAID");
+    }
 }
