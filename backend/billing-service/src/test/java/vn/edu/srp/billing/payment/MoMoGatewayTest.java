@@ -137,4 +137,63 @@ class MoMoGatewayTest {
         assertThat(n.path("orderId").asText()).isEqualTo("DH001");
         assertThat(n.path("transId").asText()).isEqualTo("999");
     }
+
+    // ---- orderExpireTime: trong BODY nhung NGOAI chu ky ----
+
+    /** Nhu gatewayTraVe nhung giu lai body da gui di de kiem chung. */
+    private MoMoGateway gatewayGhiLaiBody(java.util.concurrent.atomic.AtomicReference<String> hop) {
+        var http = org.springframework.web.client.RestClient.builder()
+                .requestInterceptor((req, reqBody, exec) -> {
+                    hop.set(new String(reqBody, java.nio.charset.StandardCharsets.UTF_8));
+                    return new org.springframework.mock.http.client.MockClientHttpResponse(
+                            "{\"resultCode\":0,\"payUrl\":\"https://momo.vn/pay/x\"}"
+                                    .getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                            org.springframework.http.HttpStatus.OK);
+                })
+                .build();
+        return new MoMoGateway(props, http, new com.fasterxml.jackson.databind.ObjectMapper());
+    }
+
+    /**
+     * Han cua don phai do TA dat, khong duoc de mac dinh: MoMo KHONG cong bo han mac dinh nao cho
+     * don {@code /create} (con so 15 phut tung duoc ghim trong code la han URL lien ket vi trong
+     * tai lieu tokenization, gan nham). Khong gui {@code orderExpireTime} thi bien an toan
+     * {@code HAN_DON > han cua MoMo} khong dua tren gi ca.
+     *
+     * <p>Va no phai nam NGOAI chuoi ky. Kiem chung tren sandbox that (3 lenh /create, cung mot bo
+     * creds, khac orderId):
+     * <ul>
+     *   <li>khong gui truong nay -> resultCode 0;</li>
+     *   <li>gui trong body, ngoai chu ky -> resultCode 0 (chinh la cach lam o day);</li>
+     *   <li>gui trong body VA trong chu ky -> HTTP 400, resultCode 11007 "Chu ky khong hop le",
+     *       va MoMo doc nguoc lai chuoi goc no MONG DOI: dung 10 truong, KHONG co orderExpireTime.</li>
+     * </ul>
+     */
+    @Test @DisplayName("createPayment: gui orderExpireTime trong body nhung KHONG dua vao chuoi ky")
+    void createPayment_gui_orderExpireTime_ngoai_chu_ky() throws Exception {
+        var hop = new java.util.concurrent.atomic.AtomicReference<String>();
+
+        gatewayGhiLaiBody(hop).createPayment("DH001", 50_000, "Thanh toan DH001");
+
+        var body = new com.fasterxml.jackson.databind.ObjectMapper().readTree(hop.get());
+        assertThat(body.path("orderExpireTime").asLong())
+                .as("don vi cua orderExpireTime la PHUT")
+                .isEqualTo(MoMoGateway.HAN_DON_GUI_MOMO.toMinutes());
+
+        // Chu ky phai van la chu ky cua DUNG 10 truong. Viet lai chuoi o day (khong goi lai code
+        // san xuat) de test that su rang buoc danh sach truong, chu khong chi lap lai no.
+        String raw = "accessKey=" + props.accessKey()
+                + "&amount=50000"
+                + "&extraData="
+                + "&ipnUrl=" + props.ipnUrl()
+                + "&orderId=DH001"
+                + "&orderInfo=Thanh toan DH001"
+                + "&partnerCode=" + props.partnerCode()
+                + "&redirectUrl=" + props.redirectUrl()
+                + "&requestId=DH001"
+                + "&requestType=captureWallet";
+        assertThat(body.path("signature").asText())
+                .as("them orderExpireTime vao chuoi ky lam MoMo tra 11007 — sandbox da xac nhan")
+                .isEqualTo(gw.kyHmac(raw));
+    }
 }

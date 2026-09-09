@@ -93,8 +93,9 @@ class MoMoCheckoutServiceTest {
     /**
      * Minor — nhip 0b hoi MoMo trang thai don cu. createPayment da co try/catch, queryStatus thi
      * chua: MoMo /query chet la cu dan co don het han khong mo duoc don moi suot thoi gian do,
-     * va loi tho loang ra thanh 500. Don cu da qua HAN_DON (20') > TTL cua MoMo (15') nen no chac
-     * chan da dong o phia MoMo — di tiep la an toan, chi can de lai dau vet.
+     * va loi tho loang ra thanh 500. Don cu da qua HAN_DON, dai hon han ta bao MoMo qua
+     * orderExpireTime, nen no gan nhu chac chan da dong o phia MoMo — di tiep la an toan, chi can
+     * de lai dau vet.
      */
     @Test
     @DisplayName("Minor: MoMo /query chet o nhip 0b -> van tao duoc don moi, co canh bao")
