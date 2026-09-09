@@ -61,15 +61,13 @@ public class CuDanPaymentService {
     private final CuDanService cuDan;
     private final IdempotencyService idem;
     private final MoMoCheckoutService checkout;
-    private final PaymentService paymentService;
     private final PaymentRepository payments;
     private final InvoiceRepository invoices;
 
     CuDanPaymentService(CuDanService cuDan, IdempotencyService idem, MoMoCheckoutService checkout,
-                        PaymentService paymentService, PaymentRepository payments,
-                        InvoiceRepository invoices) {
+                        PaymentRepository payments, InvoiceRepository invoices) {
         this.cuDan = cuDan; this.idem = idem; this.checkout = checkout;
-        this.paymentService = paymentService; this.payments = payments; this.invoices = invoices;
+        this.payments = payments; this.invoices = invoices;
     }
 
     /**
@@ -141,7 +139,10 @@ public class CuDanPaymentService {
                 throw new ApiException(HttpStatus.NOT_FOUND, "khong tim thay giao dich");
             }
         }
-        return paymentService.confirm(orderId);
+        // Qua MoMoCheckoutService chu khong goi thang PaymentService: viec hoi MoMo phai nam
+        // NGOAI transaction (xem javadoc MoMoCheckoutService#xacNhan), va lop dieu phoi do la cho
+        // duy nhat trong billing giu duoc ranh gioi ay.
+        return checkout.xacNhan(orderId);
     }
 
     /** Ma hoa don cho ca trang trong MOT truy van, thay vi mot truy van moi dong (N+1). */

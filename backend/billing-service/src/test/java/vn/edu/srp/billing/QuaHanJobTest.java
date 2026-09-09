@@ -100,7 +100,9 @@ class QuaHanJobTest {
     void go_hoa_don_ket_processing() {
         Invoice ket = hoaDon("PROCESSING", LocalDate.now().minusDays(1));
         when(invoices.findProcessingKhongConDonMoMoSong(any())).thenReturn(List.of(ket));
-        when(invoices.findById(ket.getId())).thenReturn(java.util.Optional.of(ket));
+        // goHoaDonKhoiXuLy doc hoa don CO KHOA (Minor k): khong khoa thi mot lan quet co the ghi
+        // de len PAID vua commit va de tien da nhan tren mot hoa don hien UNPAID.
+        when(invoices.findByIdForUpdate(ket.getId())).thenReturn(java.util.Optional.of(ket));
         when(invoices.findByStatusAndDueDateBefore(eq("UNPAID"), any())).thenReturn(List.of());
 
         job.danhDauQuaHan();

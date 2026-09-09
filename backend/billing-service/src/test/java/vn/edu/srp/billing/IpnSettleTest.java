@@ -82,9 +82,31 @@ class IpnSettleTest {
     void confirm_doc_payment_co_khoa() {
         momoBaoTienDaVe();
 
-        service.confirm("ORD-1");
+        when(payments.existsByOurOrderId("ORD-1")).thenReturn(true);
+
+        new MoMoCheckoutService(service, momo).xacNhan("ORD-1");
 
         verify(payments).findByOurOrderIdForUpdate("ORD-1");
+    }
+
+    /**
+     * I3 (vong cuoi) — loi goi ra MoMo phai nam NGOAI transaction cua phep chot. Truoc day
+     * {@code confirm} lay khoa hang payment ROI moi goi {@code /query}: mot /query cham giu khoa
+     * do suot thoi gian cho, chan moi IPN cua chinh don do. Thu tu o day la dau vet don vi cua bat
+     * bien do — hoi MoMo TRUOC, chi khi da co ket qua moi mo transaction ghi va lay khoa.
+     * {@link MoMoCheckoutPersistenceTest} lo phan con lai tren DB that.
+     */
+    @Test
+    @DisplayName("I3: xac nhan hoi MoMo TRUOC khi lay khoa hang payment")
+    void xac_nhan_hoi_momo_truoc_khi_khoa() {
+        momoBaoTienDaVe();
+        when(payments.existsByOurOrderId("ORD-1")).thenReturn(true);
+
+        new MoMoCheckoutService(service, momo).xacNhan("ORD-1");
+
+        InOrder thuTu = inOrder(momo, payments);
+        thuTu.verify(momo).queryStatus("ORD-1");
+        thuTu.verify(payments).findByOurOrderIdForUpdate("ORD-1");
     }
 
     @Test

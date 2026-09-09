@@ -157,10 +157,35 @@ public class PaymentService {
         return payments.findPendingMoMo(invoiceId).orElse(null);
     }
 
-    /** Chot mot giao dich theo ket qua da lay tu MoMo. */
+    /**
+     * Nhip 0 cua luong xac nhan (xem {@link MoMoCheckoutService#xacNhan}). Don phai ton tai TRUOC
+     * khi ta goi MoMo: mot orderId la khong duoc bien thanh mot loi goi mang ra ngoai, va
+     * "khong tim thay giao dich" phai ra 404 chu khong phai 500 khi /query hong.
+     *
+     * <p>Doc KHONG khoa la dung o day: no khong dan toi phep ghi nao: chinh phep chot ben duoi moi
+     * doc lai CO KHOA. Va truy van tra ve boolean chu khong phai entity Payment, nen bat bien
+     * "moi lan doc Payment theo orderId deu la doc co khoa" (xem {@link PaymentRepository}) van con.
+     */
+    @Transactional(readOnly = true)
+    void kiemDonTonTai(String orderId) {
+        if (!payments.existsByOurOrderId(orderId)) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "khong tim thay giao dich");
+        }
+    }
+
+    /**
+     * Chot mot giao dich theo ket qua DA LAY TU MoMo. Nguoi goi phai lay ket qua do NGOAI
+     * transaction (xem {@link MoMoCheckoutService}); day la nhip ghi, chi cham DB.
+     *
+     * <p>Tra ve rong khi khong co don nao mang orderId do — nhip 0b cua startMoMo bo qua, con
+     * duong xac nhan doi no thanh 404.
+     */
     @Transactional
-    void chotTheoKetQua(String orderId, PaymentGateway.MoMoResult r) {
-        payments.findByOurOrderIdForUpdate(orderId).ifPresent(p -> settle(p, r));
+    java.util.Optional<PaymentResponse> chotTheoKetQua(String orderId, PaymentGateway.MoMoResult r) {
+        return payments.findByOurOrderIdForUpdate(orderId).map(p -> {
+            settle(p, r);
+            return toResponse(p);
+        });
     }
 
     @Transactional
@@ -184,19 +209,37 @@ public class PaymentService {
             throw new ApiException(HttpStatus.CONFLICT, "hoa don da thu du tien, khong con gi de thanh toan");
         }
 
-        // Don cu het han ma van PENDING sau khi da hoi MoMo -> nhuong cho cho don moi.
+        // Doc LAI, CO KHOA, NGAY TRUOC khi quyet dinh — khong duoc dua vao ket luan "con han hay
+        // khong" ma nhip 0 cua startMoMo da lay TU TRUOC mot vong goi /query sang MoMo.
         //
-        // flush() o day la BAT BUOC, khong phai cho chac. setStatus() chi lam ban entity, tuc la
-        // xep mot EntityUpdateAction; payments.save() ben duoi co id gan san nen Spring Data goi
-        // em.merge(), xep mot EntityInsertAction. Giua hai dong khong co JPQL nao nen khong auto
-        // flush, va khi commit thi ActionQueue chay INSERT TRUOC UPDATE: hang PENDING moi dap vao
-        // partial index payment_mot_don_cho_moi_hoa_don trong khi hang cu VAN con PENDING -> 409.
-        // Nhanh nay khong phai truong hop hiem: moi hang payment co truoc V6 deu co expires_at
-        // NULL -> conHan() false -> di thang vao day ngay sau khi deploy.
-        payments.findPendingMoMo(invoiceId).ifPresent(cu -> {
+        // Cua so rong dung bang mot vong goi MoMo: luong A commit hang PENDING roi di goi /create;
+        // luong B doc hang do (pay_url con NULL -> conHan() false) roi vao /query; A ghi xong
+        // payUrl va DA TRA payUrl_A cho trinh duyet; B quay lai voi ket luan cu, danh FAILED hang
+        // cua A va mo don thu hai. Hai don MoMo cung song cho MOT hoa don, ca hai deu dang nam
+        // trong tay cu dan — tra ca hai la tru tien hai lan, va IPN cua don A roi vao nhanh
+        // "payment khong con PENDING" chi de lai mot dong log.
+        //
+        // findPendingMoMoForUpdate cung giu THU TU KHOA CO DINH (payment truoc, hoa don sau) va
+        // buoc Postgres doi chieu LAI dieu kien WHERE sau khi lay duoc khoa.
+        Payment cu = payments.findPendingMoMoForUpdate(invoiceId).orElse(null);
+        if (cu != null && cu.conHan()) {
+            // Don cu VAN SONG: nhuong lai chinh no, dung nhu Lop 2 o nhip 0 cua startMoMo. Nguoi
+            // goi thay payUrl da co san thi tra luon, khong goi /create lan hai.
+            return cu;
+        }
+        if (cu != null) {
+            // Don cu het han ma van PENDING sau khi da hoi MoMo -> nhuong cho cho don moi.
+            //
+            // flush() o day la BAT BUOC, khong phai cho chac. setStatus() chi lam ban entity, tuc la
+            // xep mot EntityUpdateAction; payments.save() ben duoi co id gan san nen Spring Data goi
+            // em.merge(), xep mot EntityInsertAction. Giua hai dong khong co JPQL nao nen khong auto
+            // flush, va khi commit thi ActionQueue chay INSERT TRUOC UPDATE: hang PENDING moi dap vao
+            // partial index payment_mot_don_cho_moi_hoa_don trong khi hang cu VAN con PENDING -> 409.
+            // Nhanh nay khong phai truong hop hiem: moi hang payment co truoc V6 deu co expires_at
+            // NULL -> conHan() false -> di thang vao day ngay sau khi deploy.
             cu.setStatus("FAILED");
             payments.flush();
-        });
+        }
 
         // Dung inv.getCode() (VD "INV-2026-0001", toi da 30 ky tu) chu KHONG dung invoiceId
         // (UUID 36 ky tu): our_order_id la VARCHAR(50), ghep voi UUID se vuot qua 50 ky tu va
@@ -211,6 +254,16 @@ public class PaymentService {
     @Transactional
     String luuPayUrl(UUID paymentId, PaymentGateway.CreateResult res) {
         Payment p = payments.findById(paymentId).orElseThrow();
+        // Luoi cuoi cho mot payUrl rong. MoMoGateway da tu choi tu tang cong (resultCode != 0 ->
+        // nem), nhung khong duoc de bat bien nay phu thuoc mot cai gateway duy nhat: mot payUrl
+        // null di het duong nay se duoc lop idempotency CACHE LAI, va tu do moi lan bam sau deu
+        // nhan lai 200 kem payUrl null — trinh duyet chay `location.href = null`.
+        if (res.payUrl() == null || res.payUrl().isBlank()) {
+            log.error("DOI SOAT TAY: MoMo tra ve khong co payUrl nhung khong bao loi. "
+                            + "paymentId={} orderId={} rawResponse={}",
+                    p.getId(), p.getOurOrderId(), res.rawResponse());
+            throw new ApiException(HttpStatus.BAD_GATEWAY, "khong tao duoc don thanh toan MoMo");
+        }
         if (!"PENDING".equals(p.getStatus())) {
             // Cua so hep giua nhip 2 va nhip 3: mot IPN da chot don nay, hoac mot request F5 song
             // song da buoc no nhuong cho. MoMo VAN co mot don that ung voi payUrl nay, nen phat no
@@ -251,7 +304,12 @@ public class PaymentService {
     @Transactional
     void goHoaDonKhoiXuLy(UUID invoiceId) {
         if (payments.findPendingMoMo(invoiceId).filter(Payment::conHan).isPresent()) return;
-        invoices.findById(invoiceId).ifPresent(PaymentService::roiXuLy);
+        // Doc CO KHOA (thu tu co dinh: payment truoc, hoa don sau). Khong khoa thi day la
+        // doc-roi-ghi: mot IPN vua chot hoa don thanh PAID, ta doc ban cu thay PROCESSING roi ghi
+        // de UNPAID/OVERDUE len — tien da nhan nam tren mot hoa don hien "chua thanh toan". Cung ho
+        // voi cua so ma datChoDon vua bit; vong quet cua QuaHanJob goi thang vao day nen no chay
+        // song song voi moi IPN dang ve.
+        invoices.findByIdForUpdate(invoiceId).ifPresent(PaymentService::roiXuLy);
     }
 
     /** Cung viec do, tren mot Invoice DA nam trong transaction dang mo. Tach ra de cac nhanh ben
@@ -259,15 +317,6 @@ public class PaymentService {
      *  khong di qua AOP proxy, dung o day nhung la cai bay cho nguoi doc sau. */
     private static void roiXuLy(Invoice inv) {
         if ("PROCESSING".equals(inv.getStatus())) inv.setStatus(inv.trangThaiKhiRoiXuLy());
-    }
-
-    @Transactional
-    public PaymentResponse confirm(String orderId) {
-        Payment p = payments.findByOurOrderIdForUpdate(orderId)
-                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "khong tim thay giao dich"));
-        var r = momo.queryStatus(orderId);
-        settle(p, r);
-        return toResponse(p);
     }
 
     @Transactional
