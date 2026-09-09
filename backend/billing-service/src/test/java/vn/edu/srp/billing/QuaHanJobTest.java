@@ -31,6 +31,9 @@ class QuaHanJobTest {
     void unpaid_qua_han_thi_overdue() {
         Invoice inv = hoaDon("UNPAID", LocalDate.now().minusDays(1));
         when(invoices.findByStatusAndDueDateBefore(eq("UNPAID"), any())).thenReturn(List.of(inv));
+        // danhDauMotHoaDon doc lai CO KHOA truoc khi ghi (khe C1/(k)/I8 cung ho): stub cho no thay
+        // dung anh chup con UNPAID nay.
+        when(invoices.findByIdForUpdate(inv.getId())).thenReturn(java.util.Optional.of(inv));
 
         int soLuong = job.danhDauQuaHan();
 
@@ -67,6 +70,8 @@ class QuaHanJobTest {
         Invoice loi = hoaDon("UNPAID", LocalDate.now().minusDays(2));
         Invoice on = hoaDon("UNPAID", LocalDate.now().minusDays(1));
         when(invoices.findByStatusAndDueDateBefore(eq("UNPAID"), any())).thenReturn(List.of(loi, on));
+        when(invoices.findByIdForUpdate(loi.getId())).thenReturn(java.util.Optional.of(loi));
+        when(invoices.findByIdForUpdate(on.getId())).thenReturn(java.util.Optional.of(on));
         doThrow(new IllegalArgumentException("khong serialize duoc"))
                 .when(outbox).record(argThat(e -> e instanceof BillingEvent
                         && ((BillingEvent) e).aggregateId().equals(loi.getId().toString())));
@@ -120,8 +125,38 @@ class QuaHanJobTest {
         when(invoices.findProcessingKhongConDonMoMoSong(any())).thenReturn(List.of(loi));
         when(invoices.findById(loi.getId())).thenThrow(new RuntimeException("mat ket noi DB"));
         when(invoices.findByStatusAndDueDateBefore(eq("UNPAID"), any())).thenReturn(List.of(quaHan));
+        when(invoices.findByIdForUpdate(quaHan.getId())).thenReturn(java.util.Optional.of(quaHan));
 
         assertThat(job.danhDauQuaHan()).isEqualTo(1);
         assertThat(quaHan.getStatus()).isEqualTo("OVERDUE");
+    }
+
+    // ---------------------------------------------------------------- khoa hoa don (vong nay)
+
+    /**
+     * Mo phong o muc mock cua khe da bit bang Postgres that trong QuaHanJobPersistenceTest: anh
+     * chup tu vong quet la UNPAID, nhung khi doc lai CO KHOA thi hoa don da duoc mot IPN/lan thu
+     * tien khac chot PAID truoc do. Phai BO QUA, khong duoc dap OVERDUE len, va KHONG duoc dem vao
+     * so "danh dau qua han thanh cong" — bo qua khac voi thanh cong.
+     */
+    @Test
+    @DisplayName("hoa don da duoc chot PAID truoc khi toi luot ghi -> bo qua, khong dap OVERDUE, khong dem thanh cong")
+    void bo_qua_hoa_don_da_chot_truoc_khi_ghi() {
+        Invoice anhChup = hoaDon("UNPAID", LocalDate.now().minusDays(1));
+        when(invoices.findByStatusAndDueDateBefore(eq("UNPAID"), any())).thenReturn(List.of(anhChup));
+        // Doc lai CO KHOA thay ban MOI: mot ban rieng, da PAID — mo phong dung cai IPN xen vao
+        // giua luc quet (khong khoa) va luc ghi.
+        Invoice banMoi = hoaDon("PAID", LocalDate.now().minusDays(1));
+        when(invoices.findByIdForUpdate(anhChup.getId())).thenReturn(java.util.Optional.of(banMoi));
+
+        int soLuong = job.danhDauQuaHan();
+
+        assertThat(soLuong)
+                .as("bo qua vi da PAID khong phai la mot lan danh dau qua han thanh cong")
+                .isZero();
+        assertThat(banMoi.getStatus())
+                .as("khong duoc dap OVERDUE len hoa don da chot")
+                .isEqualTo("PAID");
+        verify(outbox, never()).record(any());
     }
 }

@@ -27,10 +27,28 @@ class QuaHanInvoiceProcessor {
         this.outbox = outbox;
     }
 
+    /**
+     * @param inv anh chup tu vong quet khong khoa cua {@link QuaHanJob} — chi dung de lay id, KHONG
+     *            dung truc tiep gia tri status/field khac cua no de quyet dinh hay ghi.
+     * @return true neu hoa don THUC SU duoc chuyen sang OVERDUE trong lan goi nay; false neu bi bo
+     *         qua vi khi doc lai CO KHOA no khong con o UNPAID nua (mot IPN hoac mot lan thu tien
+     *         mat da chot no truoc). Bo qua KHONG phai that bai — {@link QuaHanJob} chi dem true
+     *         vao so "danh dau thanh cong".
+     */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    void danhDauMotHoaDon(Invoice inv) {
-        inv.setStatus("OVERDUE");
-        invoices.save(inv);
-        outbox.record(BillingEvent.overdue(inv));
+    boolean danhDauMotHoaDon(Invoice inv) {
+        // Doc lai CO KHOA truoc khi quyet dinh, thay vi tin anh chup cua vong quet
+        // findByStatusAndDueDateBefore (khong khoa, nam ngoai transaction nay). Khong doc lai thi
+        // day la doc-roi-ghi: mot IPN hoac recordManual vua chot PAID xen vao giua luc quet va luc
+        // ghi, invoices.save(inv) phat ra mot UPDATE ... WHERE id mu va dap OVERDUE len hoa don vua
+        // PAID — tien da nhan van nam trong bang payment nhung hoa don hien "con no". Cung ho voi
+        // khe C1/(k)/I8 da bit o goHoaDonKhoiXuLy, InvoiceService.update va PaymentService.datChoDon;
+        // day la duong thu ba, dong cuoi cung.
+        Invoice moi = invoices.findByIdForUpdate(inv.getId()).orElse(null);
+        if (moi == null || !"UNPAID".equals(moi.getStatus())) return false;
+        moi.setStatus("OVERDUE");
+        invoices.save(moi);
+        outbox.record(BillingEvent.overdue(moi));
+        return true;
     }
 }
