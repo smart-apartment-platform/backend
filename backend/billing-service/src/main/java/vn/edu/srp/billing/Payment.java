@@ -35,6 +35,7 @@ public class Payment {
     public String getOurOrderId() { return ourOrderId; }
     public String getProviderTxnId() { return providerTxnId; }
     public Instant getPaidAt() { return paidAt; }
+    public Instant getCreatedAt() { return createdAt; }
     public String getPayUrl() { return payUrl; }
     public Instant getExpiresAt() { return expiresAt; }
     void setStatus(String s) { this.status = s; }

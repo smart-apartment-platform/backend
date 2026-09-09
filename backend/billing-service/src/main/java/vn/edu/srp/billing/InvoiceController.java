@@ -50,8 +50,13 @@ public class InvoiceController {
 
     // Gateway cho RESIDENT vao billing/** ca ghi lan doc; chan ghi phai o tang dich vu.
     static void chanGhi(String roles) {
-        boolean duoc = roles != null && java.util.Arrays.stream(roles.split(","))
+        if (!laQuanTri(roles)) throw new ApiException(HttpStatus.FORBIDDEN, "khong du quyen ghi hoa don");
+    }
+
+    /** Cung phep doc vai tro nhu chanGhi, nhung tra ve thay vi nem: co duong (confirm thanh toan)
+     *  ma cu dan KHONG bi chan, chi doi sang nhanh kiem quyen so huu. */
+    static boolean laQuanTri(String roles) {
+        return roles != null && java.util.Arrays.stream(roles.split(","))
                 .map(String::trim).anyMatch(r -> r.equals("ADMIN") || r.equals("MANAGER"));
-        if (!duoc) throw new ApiException(HttpStatus.FORBIDDEN, "khong du quyen ghi hoa don");
     }
 }
