@@ -224,7 +224,14 @@ public class PaymentService {
     public void handleIpn(java.util.Map<String, String> body) {
         String orderId = body.get("orderId");
         Payment p = payments.findByOurOrderId(orderId).orElse(null);
-        if (p == null) return;   // IPN cho giao dich la -> bo qua, MoMo van nhan 204
+        if (p == null) {
+            // IPN cho giao dich la. Van tra 204 cho MoMo (khong co gi de lam), nhung KHONG duoc im
+            // lang: mot orderId ta khong biet co the la don ta da tao roi mat hang (transaction
+            // rollback), tuc la tien that. Duong nay cong khai nen chi WARN — body chua qua chu ky
+            // va ai cung goi duoc, khong duoc phep lam ngap kenh bao dong o muc ERROR.
+            log.warn("IPN MoMo cho orderId khong co trong he thong, bo qua. orderId={}", orderId);
+            return;
+        }
         settle(p, momo.verifyIpn(body));
     }
 

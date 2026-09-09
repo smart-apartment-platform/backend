@@ -332,6 +332,20 @@ class PaymentServiceTest {
                         && e.getFormattedMessage().contains("CANCELLED"));
     }
 
+    @Test @DisplayName("Minor: IPN cho orderId khong co trong he thong -> phai log.warn, khong im lang")
+    void ipn_mo_coi_phai_de_lai_dau_vet() {
+        when(payments.findByOurOrderId("ORD-LA")).thenReturn(Optional.empty());
+        var momo = mock(vn.edu.srp.billing.payment.PaymentGateway.class);
+        PaymentService svc = new PaymentService(invoices, payments, outbox, momo,
+                new com.fasterxml.jackson.databind.ObjectMapper());
+
+        svc.handleIpn(java.util.Map.of("orderId", "ORD-LA"));
+
+        assertThat(logAppender.list)
+                .as("V6 hua 'moi IPN deu ghi lai, ke ca mo coi'; im lang o day la mat dau vet")
+                .anyMatch(e -> e.getLevel() == Level.WARN && e.getFormattedMessage().contains("ORD-LA"));
+    }
+
     @Test @DisplayName("C2: IPN KHONG qua chu ky tren don da chet -> khong duoc keo muc ERROR")
     void ipn_gia_mao_khong_duoc_lam_ngap_kenh_bao_dong() {
         Invoice inv = unpaid(1000);
