@@ -9,6 +9,21 @@ public interface InvoiceRepository extends JpaRepository<Invoice, UUID> {
     Optional<Invoice> findByCode(String code);
     java.util.List<Invoice> findByStatusAndDueDateBefore(String status, java.time.LocalDate ngay);
 
+    Page<Invoice> findByApartmentCode(String apartmentCode, Pageable pageable);
+
+    Page<Invoice> findByApartmentCodeAndPeriod(String apartmentCode, String period, Pageable pageable);
+
+    Page<Invoice> findByApartmentCodeAndStatus(String apartmentCode, String status, Pageable pageable);
+
+    Page<Invoice> findByApartmentCodeAndPeriodAndStatus(String apartmentCode, String period,
+                                                        String status, Pageable pageable);
+
+    /** Tong tien cac hoa don chua thu duoc cua mot can ho. */
+    @org.springframework.data.jpa.repository.Query(
+            "select coalesce(sum(i.totalAmount), 0) from Invoice i where i.apartmentCode = :ma "
+          + "and i.status in ('UNPAID','OVERDUE','PROCESSING')")
+    long sumConNo(@org.springframework.data.repository.query.Param("ma") String apartmentCode);
+
     /**
      * Doc co KHOA HANG, dung tren cac duong GHI TIEN (settle, recordManual). Chot hoa don la
      * mot phep doc-roi-ghi: cong tong cac payment SUCCEEDED roi so voi total_amount roi doi trang

@@ -22,12 +22,14 @@ public class InvoiceService {
     private final ApartmentReadRepository apartments;
     private final FeeTypeRepository feeTypes;
     private final OutboxRecorder outbox;
+    private final CuDanService cuDan;
 
     InvoiceService(InvoiceRepository invoices, PaymentRepository payments,
                    ApartmentReadRepository apartments, FeeTypeRepository feeTypes,
-                   OutboxRecorder outbox) {
+                   OutboxRecorder outbox, CuDanService cuDan) {
         this.invoices = invoices; this.payments = payments;
         this.apartments = apartments; this.feeTypes = feeTypes; this.outbox = outbox;
+        this.cuDan = cuDan;
     }
 
     @Transactional(readOnly = true)
@@ -89,6 +91,39 @@ public class InvoiceService {
         if (req.items() != null) {
             napItems(inv, req.items());
             inv.setTotalAmount(req.items().stream().mapToLong(ItemRequest::amount).sum());
+        }
+        return toResponse(inv);
+    }
+
+    /**
+     * Khoan phi cua can ho dang dang nhap.
+     *
+     * <p>KHONG noi quyen tren list() cho RESIDENT: chi can mot lan quen goi ham loc la
+     * cu dan xem duoc hoa don ca toa nha. Duong rieng thi viec loc nam trong chinh duong di.
+     */
+    @Transactional(readOnly = true)
+    public HoaDonCuaToiResponse hoaDonCuaToi(String userId, String period, String status,
+                                             Integer page, Integer size) {
+        String maCanHo = cuDan.canHoCuaToi(userId);
+        var pageable = PhanTrang.doc(page, size, Sort.by(Sort.Direction.DESC, "period"));
+
+        var trang = (period != null && status != null)
+                ? invoices.findByApartmentCodeAndPeriodAndStatus(maCanHo, period, status, pageable)
+                : period != null ? invoices.findByApartmentCodeAndPeriod(maCanHo, period, pageable)
+                : status != null ? invoices.findByApartmentCodeAndStatus(maCanHo, status, pageable)
+                : invoices.findByApartmentCode(maCanHo, pageable);
+
+        return new HoaDonCuaToiResponse(maCanHo, invoices.sumConNo(maCanHo),
+                Trang.tu(trang, this::toResponse));
+    }
+
+    /** 404 (khong phai 403) khi hoa don thuoc can khac — khong tiet lo no ton tai. */
+    @Transactional(readOnly = true)
+    public InvoiceResponse hoaDonCuaToiChiTiet(String userId, UUID id) {
+        String maCanHo = cuDan.canHoCuaToi(userId);
+        Invoice inv = timHoacBaoLoi(id);
+        if (!maCanHo.equals(inv.getApartmentCode())) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "khong tim thay hoa don");
         }
         return toResponse(inv);
     }
