@@ -68,6 +68,18 @@ public class InvoiceService {
 
     @Transactional
     public InvoiceResponse update(UUID id, UpdateInvoiceRequest req) {
+        // THU TU KHOA CO DINH tren moi duong cham toi payment: payment TRUOC, hoa don SAU (xem
+        // PaymentRepository#findByOurOrderIdForUpdate va spec §5b). Truoc day nhanh huy lay khoa
+        // hoa don o timHoacBaoLoi roi moi doi khoa payment ben duoi — nguoc chieu voi settle va
+        // recordManual, tuc la deadlock khi quan tri bam huy dung luc IPN cua chinh hoa don do dang
+        // ve. Postgres abort mot ben: hoac mot IPN bi huy, hoac lenh huy hoa don tra 500.
+        //
+        // Doc CO KHOA cung la thu buoc Postgres doi chieu LAI dieu kien WHERE sau khi lay duoc
+        // khoa: mot IPN vua chot don do thanh SUCCEEDED thi no khong con khop 'PENDING' nua, nen ta
+        // khong ghi de FAILED len mot khoan tien da thu — giong het recordManual.
+        Payment donMoMoDangCho = "CANCELLED".equals(req.status())
+                ? payments.findPendingMoMoForUpdate(id).orElse(null)
+                : null;
         Invoice inv = timHoacBaoLoi(id);
         if (req.status() != null) {
             if (!"CANCELLED".equals(req.status())) {
@@ -78,10 +90,11 @@ public class InvoiceService {
             }
             inv.setStatus("CANCELLED");
             // Huy hoa don ma de lai don MoMo dang cho la de nguyen mot cua thu tien: payUrl da
-            // phat ra TRUOC luc huy con song ~15 phut o MoMo, cu dan dang mo tab bam tra thi tien
-            // VAN ve va IPN se chot no. Vo hieu ngay trong cung transaction voi viec dat CANCELLED
-            // — dung cach PaymentService.recordManual da lam khi thu tien mat.
-            payments.findPendingMoMo(inv.getId()).ifPresent(cho -> cho.setStatus("FAILED"));
+            // phat ra TRUOC luc huy con song o MoMo, cu dan dang mo tab bam tra thi tien VAN ve va
+            // IPN se chot no. Vo hieu ngay trong cung transaction voi viec dat CANCELLED — dung
+            // cach PaymentService.recordManual da lam khi thu tien mat. (Hang da doc CO KHOA o dau
+            // phuong thuc, truoc hoa don.)
+            if (donMoMoDangCho != null) donMoMoDangCho.setStatus("FAILED");
         }
         if (!"UNPAID".equals(inv.getStatus()) && (req.items() != null || req.dueDate() != null)) {
             throw new ApiException(HttpStatus.CONFLICT, "chi sua duoc hoa don con UNPAID");

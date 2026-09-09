@@ -13,6 +13,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.inOrder;
 
 class InvoiceServiceTest {
 
@@ -112,7 +113,7 @@ class InvoiceServiceTest {
                 LocalDate.now(), LocalDate.now().plusDays(15), 920_000, null);
         Payment dangCho = new Payment(inv.getId(), 920_000, "MOMO", "PENDING", "ORD-CHO");
         when(invoices.findById(inv.getId())).thenReturn(Optional.of(inv));
-        when(payments.findPendingMoMo(inv.getId())).thenReturn(Optional.of(dangCho));
+        when(payments.findPendingMoMoForUpdate(inv.getId())).thenReturn(Optional.of(dangCho));
 
         service.update(inv.getId(), new UpdateInvoiceRequest(null, null, null, "CANCELLED"));
 
@@ -138,5 +139,39 @@ class InvoiceServiceTest {
         assertThat(r.daTao()).isEqualTo(1);
         assertThat(r.boQua()).isEqualTo(1);
         verify(invoices, times(1)).save(any(Invoice.class));
+    }
+
+    /**
+     * I8 — THU TU KHOA. {@link PaymentRepository#findByOurOrderIdForUpdate} va spec §5b tuyen bo
+     * mot bat bien ap dung o MOI duong ghi tien: khoa payment TRUOC, hoa don SAU. Nhanh huy hoa don
+     * lay khoa nguoc chieu, nen no bat tay voi settle/recordManual theo hai huong doi nhau va
+     * Postgres abort mot ben — kich ban that la quan tri bam huy dung luc IPN cua chinh hoa don do
+     * dang ve. Khong hong du lieu, nhung hoac mot IPN bi huy, hoac lenh huy tra 500.
+     */
+    @Test @DisplayName("I8: huy hoa don khoa payment TRUOC roi moi doc hoa don")
+    void huy_hoa_don_khoa_payment_truoc() {
+        Invoice inv = new Invoice("INV-2026-0001", "A1-101", "2026-09", "UNPAID",
+                LocalDate.now(), LocalDate.now().plusDays(15), 920_000, null);
+        Payment dangCho = new Payment(inv.getId(), 920_000, "MOMO", "PENDING", "ORD-CHO");
+        when(invoices.findById(inv.getId())).thenReturn(Optional.of(inv));
+        when(payments.findPendingMoMoForUpdate(inv.getId())).thenReturn(Optional.of(dangCho));
+
+        service.update(inv.getId(), new UpdateInvoiceRequest(null, null, null, "CANCELLED"));
+
+        var thuTu = inOrder(payments, invoices);
+        thuTu.verify(payments).findPendingMoMoForUpdate(inv.getId());
+        thuTu.verify(invoices).findById(inv.getId());
+        verify(payments, never()).findPendingMoMo(any());
+    }
+
+    @Test @DisplayName("I8: sua hoa don khong dung toi trang thai -> khong lay khoa payment vo ich")
+    void sua_thuong_khong_khoa_payment() {
+        Invoice inv = new Invoice("INV-2026-0001", "A1-101", "2026-09", "UNPAID",
+                LocalDate.now(), LocalDate.now().plusDays(15), 920_000, null);
+        when(invoices.findById(inv.getId())).thenReturn(Optional.of(inv));
+
+        service.update(inv.getId(), new UpdateInvoiceRequest(LocalDate.now().plusDays(30), null, null, null));
+
+        verify(payments, never()).findPendingMoMoForUpdate(any());
     }
 }
