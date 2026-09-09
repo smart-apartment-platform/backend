@@ -178,6 +178,25 @@ class PaymentServiceTest {
         verify(payments, never()).save(any());
     }
 
+    @Test @DisplayName("I1: da thu du tien nhung hoa don chua kip PAID -> khong tao don MoMo nao nua")
+    void startMoMo_khong_con_no_thi_khong_tao_don() {
+        Invoice inv = unpaid(500_000);
+        Payment daThu = new Payment(inv.getId(), 500_000, "MANUAL", "SUCCEEDED", null);
+        when(invoices.findById(inv.getId())).thenReturn(Optional.of(inv));
+        when(payments.findByInvoiceIdAndStatus(inv.getId(), "SUCCEEDED")).thenReturn(List.of(daThu));
+
+        var momo = mock(vn.edu.srp.billing.payment.PaymentGateway.class);
+        PaymentService svc = new PaymentService(invoices, payments, outbox, momo,
+                new com.fasterxml.jackson.databind.ObjectMapper());
+
+        assertThatThrownBy(() -> new MoMoCheckoutService(svc, momo).startMoMo(inv.getId()))
+                .isInstanceOf(ApiException.class)
+                .satisfies(e -> assertThat(((ApiException) e).getStatus()).isEqualTo(HttpStatus.CONFLICT));
+
+        verify(momo, never()).createPayment(any(), anyLong(), any());
+        verify(payments, never()).save(any());
+    }
+
     /**
      * C2 — nhanh nguy hiem nhat cua ca luong tien: payment da bi danh nhan khong-PENDING
      * (het han, bi vo hieu khi thu tien mat, hoac bi buoc don cu nhuong cho) MA khach van tra

@@ -131,6 +131,16 @@ public class PaymentService {
         if (inv.getTotalAmount() <= 0) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "hoa don khong co so tien de thanh toan");
         }
+        // Don MoMo phai theo PHAN CON NO, khong theo totalAmount. Thu tay mot phan la luong duoc
+        // ho tro (RecordPaymentRequest chi rang buoc @Positive, chotHoaDonNeuDuTien chot PAID theo
+        // cong don), nen hoa don 500k da thu tay 200k ma tao don MoMo 500k la thu thua 200k.
+        long conNo = inv.getTotalAmount() - daThuDuoc(invoiceId);
+        if (conNo <= 0) {
+            // Khac hoan toan voi totalAmount <= 0 (hoa don lap sai, 400): o day hoa don HOP LE va da
+            // thu du — le ra chotHoaDonNeuDuTien da dua no ve PAID. Con vao duoc day nghia la co gi
+            // do lech, khong duoc am tham tao them mot don thu nua.
+            throw new ApiException(HttpStatus.CONFLICT, "hoa don da thu du tien, khong con gi de thanh toan");
+        }
 
         // Don cu het han ma van PENDING sau khi da hoi MoMo -> nhuong cho cho don moi.
         //
@@ -150,7 +160,7 @@ public class PaymentService {
         // (UUID 36 ky tu): our_order_id la VARCHAR(50), ghep voi UUID se vuot qua 50 ky tu va
         // INSERT loi that su tren Postgres (mock khong bat duoc vi khong ep do dai cot).
         String orderId = "ORD-" + inv.getCode() + "-" + System.currentTimeMillis();
-        Payment p = payments.save(new Payment(invoiceId, inv.getTotalAmount(), "MOMO", "PENDING", orderId));
+        Payment p = payments.save(new Payment(invoiceId, conNo, "MOMO", "PENDING", orderId));
         p.setExpiresAt(Instant.now().plus(HAN_DON));
         inv.setStatus("PROCESSING");
         return p;
