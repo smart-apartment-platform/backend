@@ -28,6 +28,10 @@ public class PaymentController {
      *
      * <p>chanGhi() chay TRUOC khi chiem khoa: mot RESIDENT khong duoc phep tieu mot Idempotency-Key
      * chi de nhan 403.
+     *
+     * <p>THAY DOI HANH VI API: endpoint nay tra <b>201 CREATED</b>, truoc Task 10 no tra 200.
+     * Ma nay cung la thu duoc ghi vao {@code idempotency_key.status_code} va phat lai o lan gui
+     * trung khoa, nen client nao dang so khop {@code === 200} phai sua theo.
      */
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
