@@ -225,6 +225,42 @@ class PaymentServiceTest {
                 .noneMatch(e -> e.getLevel() == Level.ERROR);
     }
 
+    /**
+     * Nhanh cuoi cung con lat duoc mot hoa don DA HUY thanh PAID: payUrl phat ra TRUOC khi quan ly
+     * bam huy van song o MoMo, cu dan tra vao do, IPN ve gap payment con PENDING nen settle chot
+     * SUCCEEDED roi goi chotHoaDonNeuDuTien. Dieu kien cu chi loai "PAID" nen CANCELLED lot qua.
+     * Neu hoa don bi huy vi lap sai va da co hoa don thay the, cu dan tra ca hai.
+     */
+    @Test @DisplayName("C: tien ve du tren hoa don DA HUY -> KHONG lat thanh PAID, khong phat event, co log.error")
+    void tien_ve_tren_hoa_don_da_huy_khong_duoc_lat_thanh_PAID() {
+        Invoice daHuy = new Invoice("INV-2026-0001", "A1-101", "2026-09", "CANCELLED",
+                LocalDate.now(), LocalDate.now().plusDays(15), 1000, null);
+        Payment pending = new Payment(daHuy.getId(), 1000, "MOMO", "PENDING", "ORD-HUY");
+        when(payments.findByOurOrderId("ORD-HUY")).thenReturn(Optional.of(pending));
+        when(invoices.findById(daHuy.getId())).thenReturn(Optional.of(daHuy));
+        when(payments.findByInvoiceIdAndStatus(daHuy.getId(), "SUCCEEDED")).thenReturn(List.of(pending));
+
+        var momo = mock(vn.edu.srp.billing.payment.PaymentGateway.class);
+        when(momo.verifyIpn(any())).thenReturn(
+                new vn.edu.srp.billing.payment.PaymentGateway.MoMoResult(true, 0, "TXN-H", 1000, "{}"));
+        PaymentService svc = new PaymentService(invoices, payments, outbox, momo,
+                new com.fasterxml.jackson.databind.ObjectMapper());
+
+        svc.handleIpn(java.util.Map.of("orderId", "ORD-HUY"));
+
+        assertThat(daHuy.getStatus())
+                .as("InvoiceService cam tuyet doi viec hoa don da CANCELLED quay lai trang thai khac")
+                .isEqualTo("CANCELLED");
+        verify(outbox, never()).record(any());
+        // Tien ve la co that va da verified -> payment phai ghi nhan SUCCEEDED de con doi soat.
+        assertThat(pending.getStatus()).isEqualTo("SUCCEEDED");
+        assertThat(logAppender.list)
+                .as("tien nam tren mot hoa don da huy phai de lai dau vet doi soat, kem orderId")
+                .anyMatch(e -> e.getLevel() == Level.ERROR
+                        && e.getFormattedMessage().contains("ORD-HUY")
+                        && e.getFormattedMessage().contains("CANCELLED"));
+    }
+
     @Test @DisplayName("C2: IPN KHONG qua chu ky tren don da chet -> khong duoc keo muc ERROR")
     void ipn_gia_mao_khong_duoc_lam_ngap_kenh_bao_dong() {
         Invoice inv = unpaid(1000);

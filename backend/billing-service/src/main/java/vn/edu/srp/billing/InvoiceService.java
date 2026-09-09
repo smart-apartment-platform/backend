@@ -75,6 +75,11 @@ public class InvoiceService {
                 throw new ApiException(HttpStatus.CONFLICT, "khong huy duoc hoa don da PAID/CANCELLED");
             }
             inv.setStatus("CANCELLED");
+            // Huy hoa don ma de lai don MoMo dang cho la de nguyen mot cua thu tien: payUrl da
+            // phat ra TRUOC luc huy con song ~15 phut o MoMo, cu dan dang mo tab bam tra thi tien
+            // VAN ve va IPN se chot no. Vo hieu ngay trong cung transaction voi viec dat CANCELLED
+            // — dung cach PaymentService.recordManual da lam khi thu tien mat.
+            payments.findPendingMoMo(inv.getId()).ifPresent(cho -> cho.setStatus("FAILED"));
         }
         if (!"UNPAID".equals(inv.getStatus()) && (req.items() != null || req.dueDate() != null)) {
             throw new ApiException(HttpStatus.CONFLICT, "chi sua duoc hoa don con UNPAID");
