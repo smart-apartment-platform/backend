@@ -21,8 +21,11 @@ public interface InvoiceRepository extends JpaRepository<Invoice, UUID> {
      * deadlock voi cac duong con lai.
      *
      * <p>PHAM VI: cac duong CHI doi trang thai hien thi ma khong dung toi tien (datChoDon,
-     * goHoaDonKhoiXuLy, QuaHanJob, InvoiceService.update) van doc bang findById khong khoa. Chung
-     * co the ghi de trang thai cua nhau, nhung khong nhan doi mot khoan thu nao.
+     * goHoaDonKhoiXuLy, QuaHanJob) van doc bang findById khong khoa. Chung co the ghi de trang
+     * thai cua nhau, nhung khong nhan doi mot khoan thu nao. InvoiceService.update van doc bang
+     * findById khong khoa va co the ghi de SUCCEEDED thanh FAILED hoac PAID thanh CANCELLED tu mot
+     * anh cu, sau khi payment.received da phat roi. Khe hiem nay dang cho mot task khac, khong the
+     * xem an toan.
      */
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     @org.springframework.data.jpa.repository.Query("select i from Invoice i where i.id = :id")

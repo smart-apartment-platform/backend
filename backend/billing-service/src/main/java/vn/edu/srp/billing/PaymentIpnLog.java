@@ -16,8 +16,10 @@ import java.util.UUID;
  *
  * <p>Ly do ton tai: /payments/momo/ipn tra 204 cho moi thu no khong xu ly duoc, nen mot IPN bi bo
  * qua khong de lai gi ca — trong khi phia MoMo tien CO THE da tru cua khach. Bang nay la doi
- * chung duy nhat de doi soat voi sao ke MoMo. Vi vay {@code raw_body} giu NGUYEN body nhan duoc,
- * khong phai ban da duoc ta dien giai.
+ * chung duy nhat de doi soat voi sao ke MoMo: match theo orderId, amount, transId. {@code
+ * raw_body} la ket qua cua Map<String, String> binding, khong byte-identical voi body MoMo gui
+ * (vi JSON numbers duoc coerce thanh String), nen khong the kiem chung chu ky byte-exact. De
+ * kiem chung byte-exact, can doc raw_body la raw String tai controller.
  */
 @Entity
 @Table(name = "payment_ipn_log")
