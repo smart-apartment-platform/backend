@@ -23,38 +23,42 @@ public class PaymentService {
     private static final java.util.Set<Integer> DANG_XU_LY = java.util.Set.of(1000, 7000, 7002, 9000);
 
     /**
-     * TTL cua mot don MoMo THEO PHIA MOMO — bao lau sau khi tao thi MoMo tu dong dong don va
-     * khong nhan tra nua.
+     * Han hieu luc cua mot don MoMo THEO PHIA TA. PHAI DAI HON
+     * {@link vn.edu.srp.billing.payment.MoMoGateway#HAN_DON_GUI_MOMO} — han ma ta chu dong bao cho
+     * MoMo qua {@code orderExpireTime}.
      *
-     * <p>Day la mot GIA DINH ve he thong cua ben thu ba, khong phai mot con so ta dat ra. Ta
-     * KHONG gui {@code orderExpireTime} trong request tao don (xem {@code MoMoGateway#createPayment}),
-     * nen 15 phut la gia tri MAC DINH cua MoMo. Nguon: tai lieu MoMo AIO v2 va hanh vi quan sat
-     * tren sandbox; chua ky duoc hop dong nao buoc MoMo giu con so nay.
+     * <p>Bien an toan o day chi dung mot huong. Neu han cua ta NGAN hon thi co mot cua so ta coi
+     * don da chet — danh FAILED va mo don moi — trong khi MoMo VAN nhan tien cho don cu; khach tra
+     * vao do thi IPN roi vao nhanh "payment khong con PENDING", tien ve ma he thong khong chot
+     * duoc. Nguoc lai, de dai hon chi gay phien: co mot khoang ta con tra lai payUrl cu ma MoMo da
+     * dong, khach bam vao thi thay loi o MoMo roi thu lai — kho chiu, khong mat tien. Chon phia
+     * khong mat tien.
      *
-     * <p>Hai cho khac trong he thong phu thuoc vao no va se lat nguoc thanh lo mat tien neu MoMo
-     * keo dai TTL:
+     * <p>LUU Y — bang chung cho bien an toan nay yeu hon ve ngoai cua no. Tai lieu MoMo chi ghi
+     * {@code orderExpireTime} cho {@code requestType: payWithMethod}, con {@code captureWallet}
+     * (cai ta dung) khong liet ke no; sandbox nhan request va tra 0 nhung khong xac nhan gia tri
+     * da duoc AP DUNG. Neu MoMo lo truong nay, han that cua don la mot con so ta khong biet — MoMo
+     * KHONG cong bo han mac dinh nao cho {@code /create}. Chon 25 phut cho han cua ta la de no dai
+     * hon phan lon cac gia tri hop ly ma MoMo co the dang dung, chu khong phai vi da chung minh
+     * duoc dieu do.
+     *
+     * <p>SUA MOT SU THAT SAI (vong 3): truoc day o day co hang so {@code TTL_MOMO = 15 phut}, mo ta
+     * la "han MAC DINH cua MoMo". Con so 15 phut do la GAN NHAM — no la han cua URL lien ket vi
+     * trong tai lieu tokenization ({@code pay-with-token}), khong lien quan gi den han don
+     * {@code /create}. Nay khong con hang so nao doan ve MoMo: ta DAT han va gui no di.
+     *
+     * <p>Doi con so nay thi PHAI xem lai:
      * <ul>
-     *   <li>{@link #HAN_DON} ben duoi — phai DAI HON, xem giai thich o do;</li>
-     *   <li>nguong {@code 30 minutes} trong {@code V6__payment_idempotency.sql} — buoc don dep chi
-     *       danh FAILED nhung don PENDING du cu de chac chan MoMo cung da dong don cua no.</li>
+     *   <li>{@code MoMoGateway.HAN_DON_GUI_MOMO} — phai NHO HON;</li>
+     *   <li>nguong {@code interval '30 minutes'} trong {@code V6__payment_idempotency.sql} — buoc
+     *       don dep chi danh FAILED nhung don PENDING du cu de chac chan khong con don nao con
+     *       tra duoc, nen phai LON HON han nay. (Comment trong V6 con nhac "TTL 15 phut" theo cach
+     *       hieu cu; file da chay tren cac DB dev nen KHONG sua de khoi lech checksum Flyway —
+     *       nguon su that la javadoc nay.)</li>
      * </ul>
-     *
-     * <p>Vi vay: doi con so nay thi PHAI xem lai ca hai cho tren. Test
-     * {@code PaymentServiceTest#han_don_phai_dai_hon_ttl_momo} giu quan he thu nhat.
+     * Test {@code MoMoIdempotencyTest#han_don_phai_dai_hon_han_gui_momo} giu quan he thu nhat.
      */
-    static final Duration TTL_MOMO = Duration.ofMinutes(15);
-
-    /**
-     * Han hieu luc cua mot don MoMo THEO PHIA TA. PHAI DAI HON {@link #TTL_MOMO}.
-     *
-     * <p>Bien an toan o day chi dung mot huong. Neu han cua ta NGAN hon (truoc day de 10 phut)
-     * thi tu phut 10 den phut 15 ta coi don da chet — danh FAILED va mo don moi — trong khi
-     * MoMo VAN nhan tien cho don cu; khach tra vao do thi IPN roi vao nhanh "payment khong con
-     * PENDING", tien ve ma he thong khong chot duoc. Nguoc lai, de dai hon chi gay phien: tu
-     * phut 15 den 20 ta con tra lai payUrl cu ma MoMo da dong, khach bam vao thi thay loi o
-     * MoMo roi thu lai — kho chiu, khong mat tien. Chon phia khong mat tien.
-     */
-    static final Duration HAN_DON = Duration.ofMinutes(20);
+    static final Duration HAN_DON = Duration.ofMinutes(25);
 
     private final InvoiceRepository invoices;
     private final PaymentRepository payments;

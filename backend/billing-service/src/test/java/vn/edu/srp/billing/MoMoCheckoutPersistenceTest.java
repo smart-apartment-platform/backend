@@ -137,7 +137,7 @@ class MoMoCheckoutPersistenceTest {
 
     /**
      * Duong mat tien day du, chay tren DB that: cu dan dang mo tab MoMo voi mot payUrl con song
-     * thi quan ly bam huy hoa don. payUrl do MoMo van nhan tra trong 15 phut. Neu viec huy khong
+     * thi quan ly bam huy hoa don. payUrl do MoMo van nhan tra cho toi khi don het han. Neu viec huy khong
      * giet don dang treo, cu dan bam tra -> IPN ve -> hoa don CANCELLED bi lat thanh PAID.
      */
     @Test

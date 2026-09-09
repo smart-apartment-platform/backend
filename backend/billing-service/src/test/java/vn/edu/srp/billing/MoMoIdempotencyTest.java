@@ -173,20 +173,22 @@ class MoMoIdempotencyTest {
     }
 
     /**
-     * C2 — bien an toan phai dat DUNG HUONG. MoMo giu don song {@link PaymentService#TTL_MOMO};
-     * neu han cua ta NGAN hon thi co mot cua so ta coi don da chet (danh FAILED, mo don moi)
-     * trong khi MoMo van nhan tien cho don do — va IPN ve sau roi vao dung nhanh "payment khong
-     * con PENDING". Han cua ta phai DAI hon de "het han theo ta" luon xay ra SAU "het han theo
-     * MoMo".
+     * C2 — bien an toan phai dat DUNG HUONG. MoMo dong don sau
+     * {@link vn.edu.srp.billing.payment.MoMoGateway#HAN_DON_GUI_MOMO}; neu han cua ta NGAN hon thi
+     * co mot cua so ta coi don da chet (danh FAILED, mo don moi) trong khi MoMo van nhan tien cho
+     * don do — va IPN ve sau roi vao dung nhanh "payment khong con PENDING". Han cua ta phai DAI
+     * hon de "het han theo ta" luon xay ra SAU "het han theo MoMo".
      *
-     * <p>I3 (vong 2) — moc so sanh doc tu {@code PaymentService.TTL_MOMO} chu KHONG con viet
-     * cung 15 phut o day. Truoc day con so 15 nam roi rac trong test nay va trong comment cua
-     * V6, khong o dau la nguon su that: sua {@code HAN_DON} thi phai nho sua ca test, va TTL cua
-     * MoMo doi thi khong co gi do.
+     * <p>I3 (vong 2) — moc so sanh doc tu hang so chu KHONG viet cung con so o day: sua mot dau ma
+     * quen dau kia thi test nay do, khong phai doi mot kich ban chay dung sai thoi diem.
+     *
+     * <p>Vong 3 — moc doi tu {@code PaymentService.TTL_MOMO} (mot GIA DINH ve MoMo, va la gia dinh
+     * SAI: 15 phut la han URL lien ket vi trong tai lieu tokenization) sang gia tri ta CHU DONG
+     * gui cho MoMo qua {@code orderExpireTime}. Bien an toan nay chi con dung mot chieu.
      */
     @Test
-    @DisplayName("C2/I3: han don cua ta phai DAI HON TTL cua MoMo (PaymentService.TTL_MOMO)")
-    void han_don_phai_dai_hon_ttl_momo() {
+    @DisplayName("C2/I3: han don cua ta phai DAI HON han ta bao MoMo (MoMoGateway.HAN_DON_GUI_MOMO)")
+    void han_don_phai_dai_hon_han_gui_momo() {
         when(payments.findPendingMoMo(inv.getId())).thenReturn(Optional.empty());
         Instant truocKhiGoi = Instant.now();
 
@@ -196,9 +198,10 @@ class MoMoIdempotencyTest {
         verify(payments).save(captor.capture());
         assertThat(captor.getValue().getExpiresAt())
                 .as("han cua ta phai vuot qua moc het han cua MoMo")
-                .isAfter(truocKhiGoi.plus(PaymentService.TTL_MOMO));
+                .isAfter(truocKhiGoi.plus(vn.edu.srp.billing.payment.MoMoGateway.HAN_DON_GUI_MOMO));
         // Va quan he giua hai hang so, doc tuc thi khong qua mot loi goi nao — de ai rut HAN_DON
         // xuong deu do o day chu khong phai doi mot kich ban chay dung sai thoi diem.
-        assertThat(PaymentService.HAN_DON).isGreaterThan(PaymentService.TTL_MOMO);
+        assertThat(PaymentService.HAN_DON)
+                .isGreaterThan(vn.edu.srp.billing.payment.MoMoGateway.HAN_DON_GUI_MOMO);
     }
 }

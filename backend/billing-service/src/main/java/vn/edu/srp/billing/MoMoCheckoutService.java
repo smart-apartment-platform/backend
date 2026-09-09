@@ -96,8 +96,10 @@ public class MoMoCheckoutService {
      * <p>Buoc nay chi la lop phong cho truong hop khach vua tra sat gio het han, khong phai dieu
      * kien de di tiep. De no nem thi MoMo /query chet dong nghia voi: cu dan nao co don het han
      * deu khong mo duoc don moi suot thoi gian do, va loi tho loang ra thanh 500. Don cu da qua
-     * han cua TA (20 phut, xem PaymentService#HAN_DON) — dai hon TTL cua MoMo — nen no chac chan
-     * da dong o phia MoMo; di tiep la an toan. Neu tien van ve tren no thi IPN roi vao nhanh
+     * han cua TA ({@link PaymentService#HAN_DON}) — dai hon han ta bao MoMo qua
+     * {@code orderExpireTime} ({@link vn.edu.srp.billing.payment.MoMoGateway#HAN_DON_GUI_MOMO}) —
+     * nen no gan nhu chac chan da dong o phia MoMo; di tiep la an toan. Neu tien van ve tren no
+     * thi IPN roi vao nhanh
      * "payment khong con PENDING" cua PaymentService va o do da co log.error de doi soat.
      */
     private PaymentGateway.MoMoResult hoiTrangThai(String orderId) {
