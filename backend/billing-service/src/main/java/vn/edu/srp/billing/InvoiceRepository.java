@@ -35,12 +35,14 @@ public interface InvoiceRepository extends JpaRepository<Invoice, UUID> {
      * {@link PaymentRepository#findPendingMoMoForUpdate}), hoa don SAU. Khoa nguoc thu tu gay
      * deadlock voi cac duong con lai.
      *
-     * <p>PHAM VI: cac duong CHI doi trang thai hien thi ma khong dung toi tien (datChoDon,
-     * goHoaDonKhoiXuLy, QuaHanJob) van doc bang findById khong khoa. Chung co the ghi de trang
-     * thai cua nhau, nhung khong nhan doi mot khoan thu nao. InvoiceService.update van doc bang
-     * findById khong khoa va co the ghi de SUCCEEDED thanh FAILED hoac PAID thanh CANCELLED tu mot
-     * anh cu, sau khi payment.received da phat roi. Khe hiem nay dang cho mot task khac, khong the
-     * xem an toan.
+     * <p>PHAM VI: moi duong doi trang thai hoa don theo yeu cau cua MOT hoa don deu di qua day —
+     * settle, recordManual, datChoDon, goHoaDonKhoiXuLy va InvoiceService.update.
+     *
+     * <p>Con dung MOT duong ghi trang thai hoa don tu anh chup KHONG khoa: {@link QuaHanJob} quet
+     * ca lo bang {@link #findByStatusAndDueDateBefore} roi giao tung {@code Invoice} do sang
+     * {@code QuaHanInvoiceProcessor} de ghi OVERDUE. Mot IPN chot PAID xen vao giua lan quet va
+     * lan ghi thi OVERDUE van dap len PAID, va {@link #sumConNo} dem hoa don do la con no. Vong
+     * nay CO Y khong dong no: pham vi da chot o hai duong tren.
      */
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     @org.springframework.data.jpa.repository.Query("select i from Invoice i where i.id = :id")

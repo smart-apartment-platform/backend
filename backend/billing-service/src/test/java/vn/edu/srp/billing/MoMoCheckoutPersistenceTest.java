@@ -42,6 +42,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.when;
 
 /**
@@ -611,5 +612,154 @@ class MoMoCheckoutPersistenceTest {
         assertThat(trangThaiHoaDon(inv.getId()))
                 .as("nhip 1 da COMMIT PROCESSING; khong go thi hoa don ket vinh vien")
                 .isEqualTo("UNPAID");
+    }
+
+    // ------------------------------- Khoa hang hoa don o update() va datChoDon() (vong nay)
+
+    /**
+     * Giu luong "chot tien" lai NGAY SAU khi no da khoa hang hoa don va dat PAID + ghi
+     * payment.received, nhung TRUOC khi commit. Doi lai:
+     *
+     * <ul>
+     *   <li>{@code chotHoaDonNeuDuTien} goi {@code outbox.record(...)} ngay sau
+     *       {@code inv.setStatus("PAID")}, tuc la ben trong transaction va sau khi khoa hang hoa
+     *       don da nam trong tay — dung diem hen can thiet;</li>
+     *   <li>ngu MOT KHOANG CO DINH chu khong doi latch: khoang do phai du dai de luong kia chay
+     *       TRON VEN neu khong co gi chan no. Neu duong kia doc hoa don CO KHOA thi no ket lai o
+     *       chinh phep doc va latch/sleep nay thanh mot may do khoa.</li>
+     * </ul>
+     */
+    private CountDownLatch chanLaiOTruocLucCommitTien() {
+        var dangGhiSuKien = new CountDownLatch(1);
+        doAnswer(a -> {
+            dangGhiSuKien.countDown();
+            Thread.sleep(400);
+            return null;
+        }).when(outbox).record(any());
+        return dangGhiSuKien;
+    }
+
+    /**
+     * Khe cuoi cung cua ho "doc hoa don khong khoa roi ghi": {@code InvoiceService.update}.
+     *
+     * <p>Vong truoc da bat no khoa hang PAYMENT truoc (thu tu co dinh §5b), nhung hang HOA DON
+     * van doc bang {@code findById} khong khoa. Khi hoa don KHONG co don MoMo dang cho, phep doc
+     * co khoa kia khong tra ve gi ca — tuc la lenh huy khong giu bat ky khoa nao — va toan bo
+     * quyet dinh "hoa don con UNPAID nen huy duoc" dua tren mot anh chup co the da cu.
+     *
+     * <p>Kich ban o day la duong ngan nhat toi ket cuc do: ke toan thu tien mat (mot duong CHOT
+     * PAID that su, di qua {@code chotHoaDonNeuDuTien} va phat {@code payment.received}) trong khi
+     * quan tri bam huy. Khong khoa: lenh huy doc thay UNPAID, quyet dinh huy, roi {@code UPDATE}
+     * cua no xep hang sau luong thu tien va DAP CANCELLED len mot hoa don vua thanh PAID.
+     * Ket cuc: tien da nhan, su kien da phat, hoa don hien "da huy" — tien mat dau.
+     *
+     * <p>Chu y vi sao khong dung IPN lam luong chot tien o day: IPN doc hang payment CO KHOA
+     * ({@code findByOurOrderIdForUpdate}), va lenh huy cung doi dung hang do qua
+     * {@code findPendingMoMoForUpdate}, nen hai duong da bi khoa payment xep hang san — test do
+     * XANH ca khi chua sua. Cua so that su nam o dung cho hoa don KHONG co don MoMo dang cho.
+     */
+    @Test
+    @DisplayName("huy hoa don dung luc tien dang duoc chot -> KHONG duoc dap CANCELLED len hoa don da PAID")
+    void huy_khong_duoc_dap_len_hoa_don_vua_PAID() throws Exception {
+        Invoice inv = hoaDonUnpaid();                                    // 500_000, khong co don MoMo
+        CountDownLatch dangChotTien = chanLaiOTruocLucCommitTien();
+
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try {
+            Future<Throwable> luongThuTien = pool.submit(() -> {
+                try {
+                    paymentService.recordManual(inv.getId(), new RecordPaymentRequest(500_000));
+                    return null;
+                } catch (RuntimeException e) {
+                    return e;
+                }
+            });
+            assertThat(dangChotTien.await(30, TimeUnit.SECONDS)).isTrue();
+
+            Object ketQuaHuy;
+            try {
+                ketQuaHuy = invoiceService.update(inv.getId(),
+                        new UpdateInvoiceRequest(null, null, null, "CANCELLED"));
+            } catch (RuntimeException e) {
+                ketQuaHuy = e;
+            }
+            assertThat(luongThuTien.get(30, TimeUnit.SECONDS)).isNull();
+
+            // Tien DA nhan va su kien DA phat — do la nua dau cua ket cuc xau.
+            assertThat(paymentCuaHoaDon(inv.getId()))
+                    .hasSize(1)
+                    .allSatisfy(r -> assertThat(r).containsEntry("status", "SUCCEEDED"));
+            org.mockito.Mockito.verify(outbox).record(any());
+
+            // Nua sau khong duoc phep xay ra.
+            assertThat(trangThaiHoaDon(inv.getId()))
+                    .as("tien da nhan + payment.received da phat: hoa don KHONG duoc hien CANCELLED")
+                    .isEqualTo("PAID");
+            assertThat(ketQuaHuy)
+                    .as("hoa don da PAID thi lenh huy phai bi tu choi, khong duoc am tham thanh cong")
+                    .isInstanceOf(ApiException.class);
+            assertThat(((ApiException) ketQuaHuy).getStatus()).isEqualTo(HttpStatus.CONFLICT);
+        } finally {
+            pool.shutdownNow();
+            assertThat(pool.awaitTermination(10, TimeUnit.SECONDS)).isTrue();
+        }
+    }
+
+    /**
+     * Cung mot khe, tren duong con lai: {@code PaymentService.datChoDon}.
+     *
+     * <p>Guard {@code khongConThuDuoc(inv)} la thu duy nhat chan viec mo them mot cua thu tien tren
+     * hoa don da PAID/CANCELLED, va no doc hoa don bang {@code findById} khong khoa. Trong khi ke
+     * toan dang chot 500_000 tien mat (chua commit), luong startMoMo doc ban cu thay UNPAID, cong
+     * {@code daThuDuoc} ra 0 -> con no 500_000, mo mot don MoMo PENDING 500_000 va DAP PROCESSING
+     * len hoa don vua thanh PAID.
+     *
+     * <p>Ket cuc: hoa don da thu du tien nhung mang mot payUrl con song trong tay cu dan — bam vao
+     * la tru tien lan hai, va IPN ve se roi vao nhanh "payment khong con PENDING"/"hoa don da PAID"
+     * chi de lai mot dong log.
+     */
+    @Test
+    @DisplayName("dat cho don MoMo dung luc tien dang duoc chot -> KHONG duoc mo don tren hoa don da PAID")
+    void dat_cho_don_khong_duoc_mo_cua_thu_tien_tren_hoa_don_vua_PAID() throws Exception {
+        Invoice inv = hoaDonUnpaid();                                    // 500_000, khong co don MoMo
+        when(momo.createPayment(anyString(), anyLong(), anyString()))
+                .thenAnswer(a -> new PaymentGateway.CreateResult("https://momo.vn/pay/" + a.getArgument(0), "{}"));
+        CountDownLatch dangChotTien = chanLaiOTruocLucCommitTien();
+
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try {
+            Future<Throwable> luongThuTien = pool.submit(() -> {
+                try {
+                    paymentService.recordManual(inv.getId(), new RecordPaymentRequest(500_000));
+                    return null;
+                } catch (RuntimeException e) {
+                    return e;
+                }
+            });
+            assertThat(dangChotTien.await(30, TimeUnit.SECONDS)).isTrue();
+
+            Object ketQuaMoDon;
+            try {
+                ketQuaMoDon = checkout.startMoMo(inv.getId());
+            } catch (RuntimeException e) {
+                ketQuaMoDon = e;
+            }
+            assertThat(luongThuTien.get(30, TimeUnit.SECONDS)).isNull();
+
+            assertThat(trangThaiHoaDon(inv.getId()))
+                    .as("hoa don da thu du tien khong duoc quay lai PROCESSING")
+                    .isEqualTo("PAID");
+            assertThat(paymentCuaHoaDon(inv.getId()))
+                    .as("mot don MoMo PENDING tren hoa don da PAID la mot cua tru tien lan hai")
+                    .hasSize(1)
+                    .allSatisfy(r -> assertThat(r).containsEntry("status", "SUCCEEDED"));
+            assertThat(ketQuaMoDon)
+                    .as("hoa don da PAID thi khong con gi de tra: phai tu choi ro rang")
+                    .isInstanceOf(ApiException.class);
+            assertThat(((ApiException) ketQuaMoDon).getStatus()).isEqualTo(HttpStatus.CONFLICT);
+        } finally {
+            pool.shutdownNow();
+            assertThat(pool.awaitTermination(10, TimeUnit.SECONDS)).isTrue();
+        }
     }
 }

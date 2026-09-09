@@ -92,7 +92,7 @@ class InvoiceServiceTest {
         UUID id = UUID.randomUUID();
         Invoice inv = new Invoice("INV-2026-0001", "A1-101", "2026-09", "PAID",
                 LocalDate.now(), LocalDate.now().plusDays(15), 920_000, null);
-        when(invoices.findById(id)).thenReturn(Optional.of(inv));
+        when(invoices.findByIdForUpdate(id)).thenReturn(Optional.of(inv));
 
         UpdateInvoiceRequest req = new UpdateInvoiceRequest(null, null, null, "CANCELLED");
 
@@ -112,7 +112,7 @@ class InvoiceServiceTest {
         Invoice inv = new Invoice("INV-2026-0001", "A1-101", "2026-09", "UNPAID",
                 LocalDate.now(), LocalDate.now().plusDays(15), 920_000, null);
         Payment dangCho = new Payment(inv.getId(), 920_000, "MOMO", "PENDING", "ORD-CHO");
-        when(invoices.findById(inv.getId())).thenReturn(Optional.of(inv));
+        when(invoices.findByIdForUpdate(inv.getId())).thenReturn(Optional.of(inv));
         when(payments.findPendingMoMoForUpdate(inv.getId())).thenReturn(Optional.of(dangCho));
 
         service.update(inv.getId(), new UpdateInvoiceRequest(null, null, null, "CANCELLED"));
@@ -153,22 +153,23 @@ class InvoiceServiceTest {
         Invoice inv = new Invoice("INV-2026-0001", "A1-101", "2026-09", "UNPAID",
                 LocalDate.now(), LocalDate.now().plusDays(15), 920_000, null);
         Payment dangCho = new Payment(inv.getId(), 920_000, "MOMO", "PENDING", "ORD-CHO");
-        when(invoices.findById(inv.getId())).thenReturn(Optional.of(inv));
+        when(invoices.findByIdForUpdate(inv.getId())).thenReturn(Optional.of(inv));
         when(payments.findPendingMoMoForUpdate(inv.getId())).thenReturn(Optional.of(dangCho));
 
         service.update(inv.getId(), new UpdateInvoiceRequest(null, null, null, "CANCELLED"));
 
         var thuTu = inOrder(payments, invoices);
         thuTu.verify(payments).findPendingMoMoForUpdate(inv.getId());
-        thuTu.verify(invoices).findById(inv.getId());
+        thuTu.verify(invoices).findByIdForUpdate(inv.getId());
         verify(payments, never()).findPendingMoMo(any());
+        verify(invoices, never()).findById(any());
     }
 
     @Test @DisplayName("I8: sua hoa don khong dung toi trang thai -> khong lay khoa payment vo ich")
     void sua_thuong_khong_khoa_payment() {
         Invoice inv = new Invoice("INV-2026-0001", "A1-101", "2026-09", "UNPAID",
                 LocalDate.now(), LocalDate.now().plusDays(15), 920_000, null);
-        when(invoices.findById(inv.getId())).thenReturn(Optional.of(inv));
+        when(invoices.findByIdForUpdate(inv.getId())).thenReturn(Optional.of(inv));
 
         service.update(inv.getId(), new UpdateInvoiceRequest(LocalDate.now().plusDays(30), null, null, null));
 
