@@ -48,6 +48,16 @@ public class CuDanPaymentService {
     private static final Instant SOM_NHAT = Instant.EPOCH;
     private static final Instant MUON_NHAT = Instant.parse("9999-12-31T00:00:00Z");
 
+    /**
+     * Bien cua {@code from}/{@code to}. {@code DateTimeFormatter.ISO_DATE} nhan ca NAM MO RONG,
+     * nen {@code ?to=%2B999999999-12-31} la mot URL hop le — va o do {@code to.plusDays(1)} nem
+     * DateTimeException, con {@code atStartOfDay(...).toInstant()} tran voi nam cuc lon: endpoint
+     * tra 500 cho mot loi cua THAM SO. Bien lay dung theo SOM_NHAT/MUON_NHAT: ngoai khoang nay
+     * vua khong co giao dich nao, vua khong bieu dien duoc.
+     */
+    private static final LocalDate NGAY_SOM_NHAT = LocalDate.of(1970, 1, 1);
+    private static final LocalDate NGAY_MUON_NHAT = LocalDate.of(9999, 12, 31);
+
     private final CuDanService cuDan;
     private final IdempotencyService idem;
     private final MoMoCheckoutService checkout;
@@ -86,6 +96,8 @@ public class CuDanPaymentService {
     @Transactional(readOnly = true)
     public Trang<GiaoDichResponse> lichSuCuaToi(String userId, LocalDate from, LocalDate to,
                                                 Integer page, Integer size) {
+        kiemBienNgay(from, "from");
+        kiemBienNgay(to, "to");
         String maCanHo = cuDan.canHoCuaToi(userId);
         Instant tu = from == null ? SOM_NHAT : dauNgay(from);
         // Moc tren MO: "den ngay 30/9" phai gom ca cac giao dich TRONG ngay 30/9, nen bien la dau
@@ -144,6 +156,13 @@ public class CuDanPaymentService {
         return new GiaoDichResponse(p.getId(), p.getInvoiceId(), maHoaDon, p.getAmount(),
                 p.getMethod(), p.getStatus(), p.getOurOrderId(), p.getProviderTxnId(),
                 p.getPaidAt(), p.getCreatedAt());
+    }
+
+    private static void kiemBienNgay(LocalDate ngay, String ten) {
+        if (ngay != null && (ngay.isBefore(NGAY_SOM_NHAT) || ngay.isAfter(NGAY_MUON_NHAT))) {
+            throw new ApiException(HttpStatus.BAD_REQUEST,
+                    ten + " phai trong khoang " + NGAY_SOM_NHAT + " den " + NGAY_MUON_NHAT);
+        }
     }
 
     /** Ngay lich (client gui yyyy-MM-dd) doi ra moc thoi gian theo mui gio may chu, giong LocalDate.now(). */

@@ -179,6 +179,33 @@ class CuDanThanhToanTest {
                 .isEqualTo(CuDanPaymentService.dauNgay(LocalDate.of(2026, 10, 1)));
     }
 
+    /**
+     * {@code DateTimeFormatter.ISO_DATE} nhan ca nam mo rong, nen {@code ?to=%2B999999999-12-31}
+     * la mot URL hop le va cham toi duoc {@code to.plusDays(1)} — no nem DateTimeException va
+     * endpoint tra 500 cho mot loi cua THAM SO. Tham so vo ly phai la 400.
+     */
+    @Test
+    @DisplayName("'to' voi nam mo rong (LocalDate.MAX) -> 400 co thong diep, khong phai 500")
+    void to_ngoai_bien_thi_400() {
+        ApiException loi = catchThrowableOfType(ApiException.class,
+                () -> service.lichSuCuaToi(userId.toString(), null, LocalDate.MAX, null, null));
+
+        assertThat(loi.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(loi.getMessage()).contains("to");
+        verify(payments, never()).lichSuCuaCanHo(anyString(), any(), any(), any(Pageable.class));
+    }
+
+    @Test
+    @DisplayName("'from' voi nam mo rong (LocalDate.MIN) -> 400, khong ban mot Instant vo nghia xuong DB")
+    void from_ngoai_bien_thi_400() {
+        ApiException loi = catchThrowableOfType(ApiException.class,
+                () -> service.lichSuCuaToi(userId.toString(), LocalDate.MIN, null, null, null));
+
+        assertThat(loi.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(loi.getMessage()).contains("from");
+        verify(payments, never()).lichSuCuaCanHo(anyString(), any(), any(), any(Pageable.class));
+    }
+
     @Test
     @DisplayName("chi tiet giao dich cua CAN KHAC -> 404 trung khit voi giao dich khong ton tai")
     void chi_tiet_giao_dich_can_khac_thi_404() {
