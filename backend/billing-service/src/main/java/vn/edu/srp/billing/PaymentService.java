@@ -284,6 +284,23 @@ public class PaymentService {
         if (r.amount() != p.getAmount()) {
             // KHONG throw: throw se rollback ca transaction va mat luon update FAILED nay.
             // Ghi nhan FAILED de doi soat, KHONG chot hoa don.
+            //
+            // Voi resultCode == 0 thi day la mot duong TIEN THAT: MoMo bao da thu duoc, chi la
+            // khong khop so ta cho. Truoc day nhanh nay khong ghi gi — tien ve ma khong con dau
+            // vet nao, giong het nhung duong im lang da bit o ghiNhanTienVeTrenDonDaChot.
+            if (r.resultCode() == 0) {
+                log.error("DOI SOAT TAY: MoMo bao TIEN DA VE nhung SO TIEN LECH — KHONG chot hoa don. "
+                                + "orderId={} paymentId={} invoiceId={} soTienKyVong={} soTienMoMoBao={} "
+                                + "resultCode={} transId={}",
+                        p.getOurOrderId(), p.getId(), p.getInvoiceId(), p.getAmount(), r.amount(),
+                        r.resultCode(), r.transId());
+            } else {
+                // Khong co tien nao ve; van la mot su co dang biet, nhung keo muc ERROR o day la
+                // bao dong gia — IPN la duong public, ai cung gui duoc mot body lech so.
+                log.warn("Ket qua MoMo co so tien lech tren don that bai, danh FAILED. "
+                                + "orderId={} soTienKyVong={} soTienMoMoBao={} resultCode={}",
+                        p.getOurOrderId(), p.getAmount(), r.amount(), r.resultCode());
+            }
             danhFailed(p);
             return;
         }
