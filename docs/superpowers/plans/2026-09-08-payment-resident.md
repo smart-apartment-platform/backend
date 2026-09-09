@@ -1981,7 +1981,7 @@ Trong `PaymentRepository.java`, thêm:
      * SELECT ... FOR UPDATE. Chi @Transactional khong du: duoi READ COMMITTED, hai IPN cung
      * orderId (MoMo CO retry) deu doc thay PENDING roi cung ghi SUCCEEDED, phat su kien hai lan.
      */
-    @jakarta.persistence.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     @org.springframework.data.jpa.repository.Query("select p from Payment p where p.ourOrderId = :orderId")
     Optional<Payment> findByOurOrderIdForUpdate(
             @org.springframework.data.repository.query.Param("orderId") String orderId);
@@ -1991,7 +1991,7 @@ Trong `InvoiceRepository.java`, thêm:
 
 ```java
     /** Khoa hang hoa don khi chot tien. Thu tu khoa CO DINH: payment truoc, invoice sau. */
-    @jakarta.persistence.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     @org.springframework.data.jpa.repository.Query("select i from Invoice i where i.id = :id")
     Optional<Invoice> findByIdForUpdate(
             @org.springframework.data.repository.query.Param("id") UUID id);
