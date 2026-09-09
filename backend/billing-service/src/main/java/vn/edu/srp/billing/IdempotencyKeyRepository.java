@@ -38,11 +38,17 @@ public interface IdempotencyKeyRepository extends JpaRepository<IdempotencyKey, 
            nativeQuery = true)
     int chiemKhoa(@Param("key") String key, @Param("endpoint") String endpoint, @Param("hash") String hash);
 
+    /**
+     * Ma trang thai la THAM SO, khong dong cung 200. Endpoint dau tien dung idempotency
+     * ({@code POST /invoices/toi/{id}/pay/momo}) tra 200, nhung {@code POST /invoices/{id}/payments}
+     * tra 201 CREATED — ghi cung 200 cho ca hai la de lai du lieu doi soat SAI ngay tren bang
+     * duoc dung de doi soat.
+     */
     @Modifying
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    @Query(value = "update billing.idempotency_key set status_code = 200, "
+    @Query(value = "update billing.idempotency_key set status_code = :ma, "
                  + "response_body = cast(:body as jsonb) where key = :key", nativeQuery = true)
-    int ghiKetQua(@Param("key") String key, @Param("body") String body);
+    int ghiKetQua(@Param("key") String key, @Param("body") String body, @Param("ma") int maTrangThai);
 
     /** Viec that bai -> nha khoa, neu khong lan sau se ket vinh vien o 409. */
     @Modifying

@@ -28,7 +28,7 @@ class IdempotencyServiceTest {
 
         assertThat(soLan.get()).isEqualTo(1);
         assertThat(((PayResponse) r).payUrl()).isEqualTo("https://momo.vn/x");
-        verify(repo).ghiKetQua(eq("k1"), anyString());
+        verify(repo).ghiKetQua(eq("k1"), anyString(), eq(200));
     }
 
     @Test
@@ -83,7 +83,7 @@ class IdempotencyServiceTest {
                 .isInstanceOf(IllegalStateException.class);
 
         verify(repo).nhaKhoa("k1");
-        verify(repo, never()).ghiKetQua(anyString(), anyString());
+        verify(repo, never()).ghiKetQua(anyString(), anyString(), anyInt());
     }
 
     @Test
@@ -96,5 +96,44 @@ class IdempotencyServiceTest {
                 .isInstanceOf(ApiException.class)
                 .satisfies(e -> assertThat(((ApiException) e).getStatus()).isEqualTo(HttpStatus.BAD_REQUEST));
         assertThat(soLan.get()).isZero();
+    }
+
+    @Test
+    @DisplayName("viec nem ERROR (khong phai Exception) -> VAN nha khoa, khong ket vinh vien o 409")
+    void viec_nem_error_thi_van_nha_khoa() {
+        when(repo.chiemKhoa(eq("k1"), anyString(), anyString())).thenReturn(1);
+
+        // catch (Exception e) khong bat duoc Error: khoa da COMMIT o chiemKhoa se nam lai vinh vien
+        // voi response_body NULL, va MOI lan thu lai sau do deu nhan 409 — endpoint chet han voi
+        // khoa do. Phai la catch (Throwable).
+        assertThatThrownBy(() -> service.chay("k1", "/pay/momo", "{\"a\":1}",
+                () -> { throw new StackOverflowError("het stack"); }))
+                .isInstanceOf(StackOverflowError.class);
+
+        verify(repo).nhaKhoa("k1");
+    }
+
+    @Test
+    @DisplayName("ma trang thai cua endpoint duoc ghi dung, khong dong cung 200")
+    void ghi_dung_ma_trang_thai_cua_endpoint() {
+        when(repo.chiemKhoa(eq("k1"), anyString(), anyString())).thenReturn(1);
+
+        service.chay("k1", "POST /invoices/x/payments", "{}", HttpStatus.CREATED, PayResponse.class,
+                () -> new PayResponse("https://momo.vn/x"));
+
+        verify(repo).ghiKetQua(eq("k1"), anyString(), eq(201));
+    }
+
+    @Test
+    @DisplayName("ket qua cu doc lai duoc ve dung kieu DTO, khong con la JsonNode tho")
+    void ket_qua_cu_tra_ve_dung_kieu() {
+        when(repo.chiemKhoa(eq("k1"), anyString(), anyString())).thenReturn(0);
+        when(repo.findById("k1")).thenReturn(Optional.of(new IdempotencyKey("k1", "/pay/momo",
+                IdempotencyService.bam("{}"), 200, "{\"payUrl\":\"https://momo.vn/x\"}")));
+
+        PayResponse r = service.chay("k1", "/pay/momo", "{}", HttpStatus.OK, PayResponse.class,
+                () -> new PayResponse("khong duoc chay"));
+
+        assertThat(r.payUrl()).isEqualTo("https://momo.vn/x");
     }
 }

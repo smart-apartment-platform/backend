@@ -45,4 +45,63 @@ public interface PaymentRepository extends JpaRepository<Payment, UUID> {
           + "and p.status = 'PENDING' and p.method = 'MOMO'")
     Optional<Payment> findPendingMoMoForUpdate(
             @org.springframework.data.repository.query.Param("invoiceId") UUID invoiceId);
+
+    // --- duong /toi cua cu dan (cay 3.3) ---
+    //
+    // Bang payment CHI co invoice_id, khong co apartment_code, nen moi truy van phia cu dan deu
+    // phai join sang invoice. Dieu kien can ho nam NGAY TRONG truy van chu khong loc o tang dich
+    // vu: cung ly do voi javadoc cua CuDanService — chi can mot lan quen goi ham loc la cu dan
+    // doc duoc giao dich cua ca toa nha. O day compiler khong the quen, vi khong ton tai phien
+    // ban truy van nao KHONG mang :ma.
+    //
+    // He qua thu hai, cung quan trong: "khong ton tai" va "cua can khac" deu ra ket qua RONG,
+    // nen cho goi chi co MOT nhanh loi de viet — 404 cua hai truong hop trung khit tu dong,
+    // khong the lech nhau vi so xuat.
+
+    /**
+     * Lich su giao dich cua mot can ho trong khoang [tu, den). Sap xep DESC theo createdAt ngay
+     * trong truy van thay vi qua {@code Sort} cua Pageable: menh de FROM co HAI goc (Payment,
+     * Invoice) nen viec Spring Data tu doan alias cho "createdAt" la khong can thiet phai dat cuoc.
+     *
+     * <p>Loc theo {@code createdAt} chu khong phai {@code paidAt}: don PENDING va FAILED khong co
+     * paidAt, ma cu dan can thay ca nhung lan tra hut trong lich su.
+     */
+    @org.springframework.data.jpa.repository.Query(
+            value = "select p from Payment p, Invoice i "
+                  + "where p.invoiceId = i.id and i.apartmentCode = :ma "
+                  + "and p.createdAt >= :tu and p.createdAt < :den "
+                  + "order by p.createdAt desc",
+            countQuery = "select count(p) from Payment p, Invoice i "
+                  + "where p.invoiceId = i.id and i.apartmentCode = :ma "
+                  + "and p.createdAt >= :tu and p.createdAt < :den")
+    org.springframework.data.domain.Page<Payment> lichSuCuaCanHo(
+            @org.springframework.data.repository.query.Param("ma") String apartmentCode,
+            @org.springframework.data.repository.query.Param("tu") java.time.Instant tu,
+            @org.springframework.data.repository.query.Param("den") java.time.Instant den,
+            org.springframework.data.domain.Pageable pageable);
+
+    /** Chi tiet mot giao dich, chi khi no thuoc can ho dang hoi. */
+    @org.springframework.data.jpa.repository.Query(
+            "select p from Payment p, Invoice i "
+          + "where p.invoiceId = i.id and p.id = :id and i.apartmentCode = :ma")
+    Optional<Payment> timTheoIdVaCanHo(
+            @org.springframework.data.repository.query.Param("id") UUID id,
+            @org.springframework.data.repository.query.Param("ma") String apartmentCode);
+
+    /**
+     * Can ho so huu mot giao dich, de kiem quyen truoc khi cho cu dan goi confirm.
+     *
+     * <p>CO Y tra ve mot chuoi chu KHONG phai entity Payment. Task 7 da XOA
+     * {@code findByOurOrderId} (ban khong khoa) de compiler giu bat bien "moi lan doc Payment
+     * theo orderId deu la doc CO KHOA, vi moi lan doc do deu dan toi mot phep ghi tien". Them lai
+     * mot ban khong khoa tra ve Payment se pha bat bien do. Doc co khoa cung khong dung: phep
+     * kiem quyen nay chay o mot transaction khac (va ket thuc truoc) transaction cua confirm(),
+     * nen khoa lay o day nha ra ngay — chi ton them thoi gian giu khoa ma khong bao ve gi.
+     * Truy van nay tra ve du dung mot chuoi, khong the lo tay ghi len.
+     */
+    @org.springframework.data.jpa.repository.Query(
+            "select i.apartmentCode from Payment p, Invoice i "
+          + "where p.invoiceId = i.id and p.ourOrderId = :orderId")
+    Optional<String> maCanHoTheoOrderId(
+            @org.springframework.data.repository.query.Param("orderId") String orderId);
 }

@@ -37,22 +37,50 @@ public class IdempotencyService {
         this.repo = repo; this.json = json;
     }
 
+    /** Endpoint tra 200 va nguoi goi tu xu ly kieu ket qua. */
     public Object chay(String key, String endpoint, String body, Supplier<Object> viec) {
+        return chay(key, endpoint, body, HttpStatus.OK, Object.class, viec::get);
+    }
+
+    /**
+     * Ban co kieu: ket qua phat lai tu ban ghi cu duoc doi ve dung {@code kieu} thay vi de nguoi
+     * goi tu do JsonNode ra. Khong co no, moi endpoint dung idempotency phai tu viet lai mot doan
+     * "neu la DTO thi cast, neu khong thi boc tung truong cua JsonNode" — sai mot truong o do la
+     * lan phat lai tra ve du lieu khuyet ma khong ai bao loi.
+     *
+     * @param maTrangThai ma HTTP cua endpoint, duoc ghi vao idempotency_key.status_code
+     */
+    public <T> T chay(String key, String endpoint, String body, HttpStatus maTrangThai,
+                      Class<T> kieu, Supplier<T> viec) {
         if (key == null || key.isBlank() || key.length() > 64) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "thieu hoac sai header Idempotency-Key");
         }
         String hash = bam(body == null ? "" : body);
 
-        if (repo.chiemKhoa(key, endpoint, hash) == 0) return ketQuaCu(key, hash);
+        if (repo.chiemKhoa(key, endpoint, hash) == 0) return doiKieu(ketQuaCu(key, hash), kieu);
 
         try {
-            Object ketQua = viec.get();
-            repo.ghiKetQua(key, json.writeValueAsString(ketQua));
+            T ketQua = viec.get();
+            repo.ghiKetQua(key, json.writeValueAsString(ketQua), maTrangThai.value());
             return ketQua;
-        } catch (Exception e) {
-            repo.nhaKhoa(key);   // that bai -> nha khoa, neu khong lan sau ket vinh vien o 409
+        } catch (Throwable e) {
+            // Throwable chu KHONG phai Exception: mot Error (OutOfMemory, StackOverflow, loi nap
+            // lop) bay qua day ma khong nha khoa se de lai hang khoa DA COMMIT voi response_body
+            // NULL — va moi lan thu lai sau do deu roi vao nhanh "yeu cau truoc dang duoc xu ly"
+            // cua ketQuaCu, tuc la khoa do KET VINH VIEN o 409.
+            repo.nhaKhoa(key);
             if (e instanceof RuntimeException re) throw re;
+            if (e instanceof Error err) throw err;
             throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "khong luu duoc ket qua");
+        }
+    }
+
+    private <T> T doiKieu(Object ketQua, Class<T> kieu) {
+        if (kieu.isInstance(ketQua)) return kieu.cast(ketQua);
+        try {
+            return json.convertValue(ketQua, kieu);
+        } catch (IllegalArgumentException e) {
+            throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "khong doc lai duoc ket qua da luu");
         }
     }
 
