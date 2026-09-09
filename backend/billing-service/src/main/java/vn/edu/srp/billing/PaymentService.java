@@ -71,16 +71,31 @@ public class PaymentService {
         return toResponse(p);
     }
 
-    /** Cong tong payment SUCCEEDED; du total thi hoa don -> PAID va phat payment.received.
-     *  Chi dua vao repository (da gom ban vua luu vi cung transaction, Hibernate flush truoc
-     *  query) — tranh dem doi so voi cong tay them vuaLuu.getAmount(). */
+    /** Cong tong payment SUCCEEDED; du total thi hoa don -> PAID va phat payment.received. */
     void chotHoaDonNeuDuTien(Invoice inv, Payment vuaLuu) {
-        long daTra = payments.findByInvoiceIdAndStatus(inv.getId(), "SUCCEEDED").stream()
-                .mapToLong(Payment::getAmount).sum();
+        if ("CANCELLED".equals(inv.getStatus())) {
+            // InvoiceService cam tuyet doi viec hoa don da CANCELLED quay lai trang thai khac, va
+            // lat no thanh PAID la thu nguy hiem nhat: hoa don thuong bi huy vi lap sai va da co
+            // hoa don thay the — chot PAID o day nghia la cu dan tra ca hai ma he thong bao on.
+            // Chi de lai dau vet, giong nhanh ghiNhanTienVeTrenDonDaChot; nguoi doi soat quyet dinh.
+            log.error("DOI SOAT TAY: tien ve tren hoa don DA HUY (status=CANCELLED) — KHONG chot PAID. "
+                            + "invoiceId={} code={} paymentId={} orderId={} method={} amount={}",
+                    inv.getId(), inv.getCode(), vuaLuu.getId(), vuaLuu.getOurOrderId(),
+                    vuaLuu.getMethod(), vuaLuu.getAmount());
+            return;
+        }
+        long daTra = daThuDuoc(inv.getId());
         if (!"PAID".equals(inv.getStatus()) && daTra >= inv.getTotalAmount()) {
             inv.setStatus("PAID");
             outbox.record(BillingEvent.paymentReceived(inv, vuaLuu));
         }
+    }
+
+    /** Tong cac payment DA THU DUOC cua mot hoa don. Chi dua vao repository (da gom ban vua luu
+     *  vi cung transaction, Hibernate flush truoc query) — tranh dem doi so voi cong tay. */
+    private long daThuDuoc(UUID invoiceId) {
+        return payments.findByInvoiceIdAndStatus(invoiceId, "SUCCEEDED").stream()
+                .mapToLong(Payment::getAmount).sum();
     }
 
     /**

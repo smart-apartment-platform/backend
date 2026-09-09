@@ -99,6 +99,28 @@ class InvoiceServiceTest {
         assertThat(inv.getStatus()).isEqualTo("PAID");
     }
 
+    /**
+     * Huy hoa don ma de lai don MoMo dang cho la de nguyen mot cua tra tien: payUrl da phat ra
+     * truoc do con song 15 phut o MoMo, cu dan dang mo tab bam tra thi tien VAN ve. Phai vo hieu
+     * don ngay trong cung transaction voi viec dat CANCELLED — dung cach recordManual da lam.
+     */
+    @Test @DisplayName("update CANCELLED: don MoMo dang cho phai bi vo hieu ngay trong cung transaction")
+    void update_huy_hoa_don_vo_hieu_don_momo_dang_cho() {
+        Invoice inv = new Invoice("INV-2026-0001", "A1-101", "2026-09", "UNPAID",
+                LocalDate.now(), LocalDate.now().plusDays(15), 920_000, null);
+        Payment dangCho = new Payment(inv.getId(), 920_000, "MOMO", "PENDING", "ORD-CHO");
+        when(invoices.findById(inv.getId())).thenReturn(Optional.of(inv));
+        when(payments.findPendingMoMo(inv.getId())).thenReturn(Optional.of(dangCho));
+
+        service.update(inv.getId(), new UpdateInvoiceRequest(null, null, null, "CANCELLED"));
+
+        assertThat(inv.getStatus()).isEqualTo("CANCELLED");
+        assertThat(dangCho.getStatus())
+                .as("payUrl da phat ra truoc do van song o MoMo; khong vo hieu la con thu duoc tien "
+                        + "tren mot hoa don da huy")
+                .isEqualTo("FAILED");
+    }
+
     @Test @DisplayName("generate: moi can OCCUPIED mot hoa don, bo qua can da co ky do")
     void generate_idempotent() {
         when(apartments.findByStatus("OCCUPIED")).thenReturn(java.util.List.of(

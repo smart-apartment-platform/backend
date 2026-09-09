@@ -19,6 +19,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import vn.edu.srp.billing.dto.PayResponse;
+import vn.edu.srp.billing.dto.UpdateInvoiceRequest;
 import vn.edu.srp.billing.payment.PaymentGateway;
 import vn.edu.srp.common.outbox.OutboxRecorder;
 
@@ -57,7 +58,8 @@ import static org.mockito.Mockito.when;
  */
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Import({PaymentService.class, MoMoCheckoutService.class, MoMoCheckoutPersistenceTest.Beans.class})
+@Import({PaymentService.class, MoMoCheckoutService.class, InvoiceService.class,
+        MoMoCheckoutPersistenceTest.Beans.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class MoMoCheckoutPersistenceTest {
 
@@ -90,6 +92,7 @@ class MoMoCheckoutPersistenceTest {
 
     @Autowired MoMoCheckoutService checkout;
     @Autowired PaymentService paymentService;
+    @Autowired InvoiceService invoiceService;
     @Autowired InvoiceRepository invoices;
     @Autowired JdbcTemplate jdbc;
 
@@ -126,6 +129,41 @@ class MoMoCheckoutPersistenceTest {
 
     private String trangThaiHoaDon(UUID invoiceId) {
         return jdbc.queryForObject("SELECT status FROM billing.invoice WHERE id = ?", String.class, invoiceId);
+    }
+
+    // ------------------------------------------------------- Huy hoa don (Critical vong 2)
+
+    /**
+     * Duong mat tien day du, chay tren DB that: cu dan dang mo tab MoMo voi mot payUrl con song
+     * thi quan ly bam huy hoa don. payUrl do MoMo van nhan tra trong 15 phut. Neu viec huy khong
+     * giet don dang treo, cu dan bam tra -> IPN ve -> hoa don CANCELLED bi lat thanh PAID.
+     */
+    @Test
+    @DisplayName("C: huy hoa don giet don MoMo dang treo; tien ve sau do KHONG lat CANCELLED thanh PAID")
+    void huy_hoa_don_giet_don_momo_dang_treo() {
+        Invoice inv = hoaDonUnpaid();
+        when(momo.createPayment(anyString(), anyLong(), anyString()))
+                .thenReturn(new PaymentGateway.CreateResult("https://momo.vn/pay/treo", "{}"));
+        assertThat(checkout.startMoMo(inv.getId()).payUrl()).isEqualTo("https://momo.vn/pay/treo");
+
+        invoiceService.update(inv.getId(), new UpdateInvoiceRequest(null, null, null, "CANCELLED"));
+
+        var rows = paymentCuaHoaDon(inv.getId());
+        assertThat(rows).hasSize(1);
+        assertThat(rows.get(0))
+                .as("payUrl da phat ra van song o MoMo: khong giet don la de nguyen cua thu tien")
+                .containsEntry("status", "FAILED");
+        assertThat(trangThaiHoaDon(inv.getId())).isEqualTo("CANCELLED");
+
+        // Cu dan bam tra o tab cu truoc khi don kip chet o MoMo -> tien tru that -> IPN ve.
+        String orderId = (String) rows.get(0).get("our_order_id");
+        when(momo.verifyIpn(any()))
+                .thenReturn(new PaymentGateway.MoMoResult(true, 0, "TXN-TREO", 500_000, "{}"));
+        paymentService.handleIpn(Map.of("orderId", orderId));
+
+        assertThat(trangThaiHoaDon(inv.getId()))
+                .as("hoa don da huy khong duoc quay lai bat ky trang thai nao khac, nhat la PAID")
+                .isEqualTo("CANCELLED");
     }
 
     // ---------------------------------------------------------------- I2
