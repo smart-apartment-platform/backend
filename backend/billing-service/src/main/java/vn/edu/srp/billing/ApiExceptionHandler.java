@@ -45,9 +45,12 @@ public class ApiExceptionHandler {
 
     // Hai request dong thoi cung ghi trung du lieu (vd. ma hoa don) thi kiem tra truoc trong
     // service khong chan duoc; rang buoc UNIQUE cua database moi la chot chan.
+    //
+    // Cau nay hien ra tren duong tien: nguoi thua cuoc dua khi bam thanh toan hai lan se doc no.
+    // Phai la mot cau cu dan hieu va biet lam gi tiep, khong phai thuat ngu noi bo.
     @ExceptionHandler(DataIntegrityViolationException.class)
     ProblemDetail handle(DataIntegrityViolationException e) {
-        return problem(HttpStatus.CONFLICT, "du lieu vi pham rang buoc toan ven");
+        return problem(HttpStatus.CONFLICT, "thao tac nay da duoc thuc hien, vui long tai lai trang de xem trang thai moi nhat");
     }
 
     private static ProblemDetail problem(HttpStatusCode status, String detail) {
