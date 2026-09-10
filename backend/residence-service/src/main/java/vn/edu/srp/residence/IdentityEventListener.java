@@ -9,10 +9,15 @@ import org.springframework.stereotype.Component;
 import vn.edu.srp.common.event.Topics;
 import vn.edu.srp.residence.dto.CreateResidentRequest;
 
+import java.time.LocalDate;
 import java.util.UUID;
 
 /**
  * Lắng nghe sự kiện từ identity-service để tự động tạo hồ sơ Resident.
+ *
+ * <p>Sự kiện thiếu trường bắt buộc KHÔNG được vứt im lặng: tài khoản sẽ không bao giờ
+ * có hồ sơ cư dân, và người đó đăng nhập vào chỉ thấy màn hình trống. Ghi vào
+ * identity_event_dlq để đối soát.
  */
 @Component
 public class IdentityEventListener {
@@ -21,60 +26,62 @@ public class IdentityEventListener {
 
     private final ObjectMapper objectMapper;
     private final ResidentService residentService;
+    private final IdentityEventDlqRepository dlq;
 
-    public IdentityEventListener(ObjectMapper objectMapper, ResidentService residentService) {
+    public IdentityEventListener(ObjectMapper objectMapper, ResidentService residentService,
+                                 IdentityEventDlqRepository dlq) {
         this.objectMapper = objectMapper;
         this.residentService = residentService;
+        this.dlq = dlq;
     }
 
     @KafkaListener(topics = Topics.IDENTITY_EVENTS, groupId = "residence-service")
     public void handle(String payload) {
         try {
             JsonNode node = objectMapper.readTree(payload);
-            String eventType = node.path("eventType").asText();
+            if (!"UserRegisteredEvent".equals(node.path("eventType").asText())) return;
 
-            if ("UserRegisteredEvent".equals(eventType)) {
-                String userIdStr = node.path("userId").asText(null);
-                String fullName  = node.path("fullName").asText(null);
-                String idCard    = nonBlank(node.path("idCard").asText(null));
-                String apartmentCode = nonBlank(node.path("apartmentCode").asText(null));
-                String block     = nonBlank(node.path("block").asText(null));
-                String gender    = nonBlank(node.path("gender").asText(null));
-                String email     = nonBlank(node.path("email").asText(null));
+            String userIdStr = nonBlank(node.path("userId").asText(null));
+            String fullName = node.path("fullName").asText(null);
+            String idCard = nonBlank(node.path("idCard").asText(null));
+            String apartmentCode = nonBlank(node.path("apartmentCode").asText(null));
+            String block = nonBlank(node.path("block").asText(null));
+            String gender = nonBlank(node.path("gender").asText(null));
+            String email = nonBlank(node.path("email").asText(null));
 
-                if (idCard == null) {
-                    log.warn("Bỏ qua tạo Resident do thiếu CCCD cho user: {}", userIdStr);
-                    return;
-                }
-                if (gender == null) {
-                    log.warn("Bỏ qua tạo Resident do thiếu giới tính cho user: {}", userIdStr);
-                    return;
-                }
-                if (apartmentCode == null) {
-                    log.warn("Bỏ qua tạo Resident do thiếu mã căn hộ cho user: {}", userIdStr);
-                    return;
-                }
+            if (idCard == null) { boQua(payload, "thiếu CCCD"); return; }
+            if (gender == null) { boQua(payload, "thiếu giới tính"); return; }
+            if (apartmentCode == null) { boQua(payload, "thiếu mã căn hộ"); return; }
 
-                log.info("Tự động tạo hồ sơ Resident cho user: {}", userIdStr);
-                
-                CreateResidentRequest req = new CreateResidentRequest(
-                        fullName,
-                        block != null ? block : "",
-                        apartmentCode,
-                        null,
-                        email,
-                        idCard,
-                        gender,
-                        "ACTIVE",
-                        java.time.LocalDate.now(),
-                        null
-                );
-                
-                // UUID id = UUID.fromString(userIdStr);
-                residentService.create(req);
+            UUID userId;
+            try {
+                userId = UUID.fromString(userIdStr);
+            } catch (IllegalArgumentException | NullPointerException e) {
+                boQua(payload, "userId không phải UUID hợp lệ");
+                return;
             }
+
+            CreateResidentRequest req = new CreateResidentRequest(
+                    fullName, block != null ? block : "", apartmentCode,
+                    null, email, idCard, gender, "ACTIVE", LocalDate.now(), null);
+
+            residentService.taoTuTaiKhoan(req, userId);
+            log.info("Đã tạo hồ sơ cư dân cho tài khoản {}", userId);
         } catch (Exception e) {
-            log.error("Lỗi xử lý sự kiện identity: {}", payload, e);
+            // Không ném tiếp: một message hỏng không được chặn cả consumer group.
+            log.error("identity.events không xử lý được: {}", payload, e);
+            boQua(payload, "lỗi xử lý: " + e.getClass().getSimpleName());
+        }
+    }
+
+    private void boQua(String payload, String lyDo) {
+        log.warn("Bỏ qua sự kiện identity ({}): {}", lyDo, payload);
+        try {
+            dlq.save(new IdentityEventDlq(payload, lyDo));
+        } catch (Exception e) {
+            // Ghi DLQ thất bại không được ném tiếp: đây là lưới an toàn cuối cùng của
+            // handle(), không còn chỗ nào khác để bắt.
+            log.error("Không ghi được DLQ cho sự kiện identity ({}): {}", lyDo, payload, e);
         }
     }
 

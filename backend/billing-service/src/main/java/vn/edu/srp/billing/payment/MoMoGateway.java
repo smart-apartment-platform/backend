@@ -8,10 +8,40 @@ import org.springframework.web.client.RestClient;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.*;
 
 @Component
 public class MoMoGateway implements PaymentGateway {
+
+    /**
+     * Han cua don MoMo ma TA CHU DONG bao cho MoMo, qua truong {@code orderExpireTime} cua
+     * {@code /create}. Don vi truyen di la PHUT.
+     *
+     * <p>Truoc day cho nay la mot hang so {@code TTL_MOMO = 15 phut} trong {@code PaymentService},
+     * duoc mo ta la "han MAC DINH cua MoMo". Do la mot GAN NHAM: 15 phut la han cua URL lien ket
+     * vi trong tai lieu tokenization ({@code pay-with-token}), khong phai han cua don
+     * {@code /create}. MoMo KHONG cong bo han mac dinh nao cho don. Nen thay vi doan, ta dat.
+     *
+     * <p>Truong nay nam trong body nhung NGOAI chuoi ky — chuoi ky cua {@code /create} van la
+     * dung 10 truong. Da kiem chung tren sandbox that: gui trong body thi {@code resultCode 0};
+     * chen them vao chuoi ky thi HTTP 400 / {@code resultCode 11007} "Chu ky khong hop le", va
+     * MoMo doc nguoc lai chuoi goc no mong doi — dung 10 truong, khong co truong nay.
+     *
+     * <p>CANH BAO — tai lieu MoMo chi ghi {@code orderExpireTime} cho {@code requestType:
+     * payWithMethod}; bang tham so cua {@code captureWallet} (cai ta dung) KHONG liet ke no. MoMo
+     * nhan request va tra 0, nhung KHONG co gi trong response xac nhan gia tri da duoc ap dung:
+     * hoan toan co the no bi lo di. Neu bi lo, han that cua don la mot con so ta khong biet — nen
+     * dung doc gia tri nay nhu mot bao dam. No la thu tot nhat ta co: mot han ta chu dong khai bao,
+     * thay cho mot con so doan bua. Xem {@link vn.edu.srp.billing.PaymentService#HAN_DON} de biet
+     * bien an toan duoc dat the nao va no dua tren gi.
+     *
+     * <p>Doi con so nay thi PHAI xem lai {@code PaymentService.HAN_DON} (phai LON HON) va nguong
+     * {@code interval '30 minutes'} trong {@code V6__payment_idempotency.sql} (phai lon hon
+     * {@code HAN_DON}). Test {@code MoMoIdempotencyTest#han_don_phai_dai_hon_han_gui_momo} giu
+     * quan he thu nhat.
+     */
+    public static final Duration HAN_DON_GUI_MOMO = Duration.ofMinutes(20);
 
     private final MoMoProperties props;
     private final RestClient http;
@@ -47,17 +77,39 @@ public class MoMoGateway implements PaymentGateway {
         body.put("ipnUrl", props.ipnUrl());
         body.put("requestType", "captureWallet");
         body.put("extraData", "");
+        // CO Y dat SAU khi chuoi ky da dung xong: orderExpireTime KHONG nam trong chuoi ky cua
+        // /create (xem HAN_DON_GUI_MOMO). Chen no vao chuoi ky la 11007 tren sandbox.
+        body.put("orderExpireTime", HAN_DON_GUI_MOMO.toMinutes());
         body.put("lang", "vi");
         body.put("signature", kyHmac(raw));
 
         String resp = http.post().uri(props.endpoint() + "/create")
                 .body(body).retrieve().body(String.class);
+        JsonNode n;
         try {
-            JsonNode n = json.readTree(resp);
-            return new CreateResult(n.path("payUrl").asText(null), resp);
+            n = json.readTree(resp);
         } catch (Exception e) {
             throw new IllegalStateException("MoMo create tra ve khong doc duoc: " + resp, e);
         }
+        // MoMo bao loi NGHIEP VU trong body voi HTTP 200: so tien duoi muc toi thieu, chu ky sai,
+        // partnerCode sai... Truoc day chi doc payUrl va tra ve nguyen si, nen mot loi nhu vay di
+        // tiep thanh CreateResult(null, ...) -> luu vao payment -> tra PayResponse(null) voi HTTP
+        // 200 -> lop idempotency CACHE cai null do -> trinh duyet chay `location.href = null`, va
+        // moi lan bam lai deu nhan lai dung cai null da cache. Duong toi day co that: datChoDon tao
+        // don theo PHAN CON NO, nen mot phan du nho sau khi da thu tay mot phan roi xuong duoi muc
+        // toi thieu cua MoMo.
+        //
+        // Nem RuntimeException la dung khuon ma MoMoCheckoutService nhip 2 dang cho: go hoa don
+        // khoi PROCESSING, log kem nguyen nhan goc, tra 502. Hang Payment PENDING CO Y o lai —
+        // no la thu duy nhat khop duoc IPN neu MoMo van tao don that.
+        int resultCode = n.path("resultCode").asInt(-1);
+        String payUrl = n.path("payUrl").asText(null);
+        if (resultCode != 0 || payUrl == null || payUrl.isBlank()) {
+            throw new IllegalStateException("MoMo /create tu choi don: resultCode=" + resultCode
+                    + " message=" + n.path("message").asText("") + " orderId=" + orderId
+                    + " payUrl=" + payUrl);
+        }
+        return new CreateResult(payUrl, resp);
     }
 
     @Override

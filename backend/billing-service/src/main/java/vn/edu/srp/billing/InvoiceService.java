@@ -20,12 +20,16 @@ public class InvoiceService {
     private final InvoiceRepository invoices;
     private final PaymentRepository payments;
     private final ApartmentReadRepository apartments;
+    private final FeeTypeRepository feeTypes;
     private final OutboxRecorder outbox;
+    private final CuDanService cuDan;
 
     InvoiceService(InvoiceRepository invoices, PaymentRepository payments,
-                   ApartmentReadRepository apartments, OutboxRecorder outbox) {
+                   ApartmentReadRepository apartments, FeeTypeRepository feeTypes,
+                   OutboxRecorder outbox, CuDanService cuDan) {
         this.invoices = invoices; this.payments = payments;
-        this.apartments = apartments; this.outbox = outbox;
+        this.apartments = apartments; this.feeTypes = feeTypes; this.outbox = outbox;
+        this.cuDan = cuDan;
     }
 
     @Transactional(readOnly = true)
@@ -64,7 +68,31 @@ public class InvoiceService {
 
     @Transactional
     public InvoiceResponse update(UUID id, UpdateInvoiceRequest req) {
-        Invoice inv = timHoacBaoLoi(id);
+        // THU TU KHOA CO DINH tren moi duong cham toi payment: payment TRUOC, hoa don SAU (xem
+        // PaymentRepository#findByOurOrderIdForUpdate va spec §5b). Truoc day nhanh huy cham hang
+        // hoa don truoc (va khoa no o lenh UPDATE) roi moi doi khoa payment — nguoc chieu voi settle va
+        // recordManual, tuc la deadlock khi quan tri bam huy dung luc IPN cua chinh hoa don do dang
+        // ve. Postgres abort mot ben: hoac mot IPN bi huy, hoac lenh huy hoa don tra 500.
+        //
+        // Doc CO KHOA cung la thu buoc Postgres doi chieu LAI dieu kien WHERE sau khi lay duoc
+        // khoa: mot IPN vua chot don do thanh SUCCEEDED thi no khong con khop 'PENDING' nua, nen ta
+        // khong ghi de FAILED len mot khoan tien da thu — giong het recordManual.
+        //
+        // Hang HOA DON cung phai doc CO KHOA, va vi cung ly do. Khi hoa don khong co don MoMo dang
+        // cho thi phep doc ben tren khong tra ve gi — tuc la lenh huy khong giu MOT khoa nao — va
+        // ca quyet dinh "hoa don con UNPAID nen huy duoc" nam tren mot anh chup co the da cu. Ke
+        // toan thu tien mat song song (recordManual -> chotHoaDonNeuDuTien -> PAID +
+        // payment.received) thi lenh huy doc thay UNPAID, quyet dinh huy, roi UPDATE cua no xep
+        // hang sau va DAP CANCELLED len hoa don vua PAID: tien da nhan, su kien da phat, hoa don
+        // hien "da huy". Doc co khoa buoc ta doi den luot roi doc lai ban MOI NHAT — luc do
+        // guard PAID/CANCELLED ben duoi moi that su la mot guard.
+        //
+        // Thu tu van la payment TRUOC, hoa don SAU.
+        Payment donMoMoDangCho = "CANCELLED".equals(req.status())
+                ? payments.findPendingMoMoForUpdate(id).orElse(null)
+                : null;
+        Invoice inv = invoices.findByIdForUpdate(id)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "khong tim thay hoa don"));
         if (req.status() != null) {
             if (!"CANCELLED".equals(req.status())) {
                 throw new ApiException(HttpStatus.BAD_REQUEST, "chi cho phep chuyen trang thai CANCELLED");
@@ -73,6 +101,12 @@ public class InvoiceService {
                 throw new ApiException(HttpStatus.CONFLICT, "khong huy duoc hoa don da PAID/CANCELLED");
             }
             inv.setStatus("CANCELLED");
+            // Huy hoa don ma de lai don MoMo dang cho la de nguyen mot cua thu tien: payUrl da
+            // phat ra TRUOC luc huy con song o MoMo, cu dan dang mo tab bam tra thi tien VAN ve va
+            // IPN se chot no. Vo hieu ngay trong cung transaction voi viec dat CANCELLED — dung
+            // cach PaymentService.recordManual da lam khi thu tien mat. (Hang da doc CO KHOA o dau
+            // phuong thuc, truoc hoa don.)
+            if (donMoMoDangCho != null) donMoMoDangCho.setStatus("FAILED");
         }
         if (!"UNPAID".equals(inv.getStatus()) && (req.items() != null || req.dueDate() != null)) {
             throw new ApiException(HttpStatus.CONFLICT, "chi sua duoc hoa don con UNPAID");
@@ -86,6 +120,39 @@ public class InvoiceService {
         return toResponse(inv);
     }
 
+    /**
+     * Khoan phi cua can ho dang dang nhap.
+     *
+     * <p>KHONG noi quyen tren list() cho RESIDENT: chi can mot lan quen goi ham loc la
+     * cu dan xem duoc hoa don ca toa nha. Duong rieng thi viec loc nam trong chinh duong di.
+     */
+    @Transactional(readOnly = true)
+    public HoaDonCuaToiResponse hoaDonCuaToi(String userId, String period, String status,
+                                             Integer page, Integer size) {
+        String maCanHo = cuDan.canHoCuaToi(userId);
+        var pageable = PhanTrang.doc(page, size, Sort.by(Sort.Direction.DESC, "period"));
+
+        var trang = (period != null && status != null)
+                ? invoices.findByApartmentCodeAndPeriodAndStatus(maCanHo, period, status, pageable)
+                : period != null ? invoices.findByApartmentCodeAndPeriod(maCanHo, period, pageable)
+                : status != null ? invoices.findByApartmentCodeAndStatus(maCanHo, status, pageable)
+                : invoices.findByApartmentCode(maCanHo, pageable);
+
+        return new HoaDonCuaToiResponse(maCanHo, invoices.sumConNo(maCanHo),
+                Trang.tu(trang, this::toResponse));
+    }
+
+    /** 404 (khong phai 403) khi hoa don thuoc can khac — khong tiet lo no ton tai. */
+    @Transactional(readOnly = true)
+    public InvoiceResponse hoaDonCuaToiChiTiet(String userId, UUID id) {
+        String maCanHo = cuDan.canHoCuaToi(userId);
+        Invoice inv = timHoacBaoLoi(id);
+        if (!maCanHo.equals(inv.getApartmentCode())) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "khong tim thay hoa don");
+        }
+        return toResponse(inv);
+    }
+
     @Transactional
     public GenerateResponse generate(String period) {
         int daTao = 0, boQua = 0;
@@ -93,7 +160,7 @@ public class InvoiceService {
             if (invoices.existsByApartmentCodeAndPeriod(a.getCode(), period)) { boQua++; continue; }
             Invoice inv = new Invoice(sinhMa(), a.getCode(), period, "UNPAID",
                     LocalDate.now(), LocalDate.now().plusDays(15), a.getMonthlyFee(), null);
-            inv.replaceItems(List.of(new InvoiceItem("Phi quan ly", a.getMonthlyFee(), (short) 0)));
+            inv.replaceItems(List.of(new InvoiceItem("Phi quan ly", a.getMonthlyFee(), (short) 0, "MANAGEMENT")));
             invoices.save(inv);
             outbox.record(BillingEvent.invoiceIssued(inv));
             daTao++;
@@ -110,7 +177,12 @@ public class InvoiceService {
     private void napItems(Invoice inv, List<ItemRequest> items) {
         List<InvoiceItem> ns = new ArrayList<>();
         for (int i = 0; i < items.size(); i++) {
-            ns.add(new InvoiceItem(items.get(i).name(), items.get(i).amount(), (short) i));
+            ItemRequest it = items.get(i);
+            if (!feeTypes.existsByCodeAndActiveTrue(it.feeTypeCode())) {
+                throw new ApiException(HttpStatus.BAD_REQUEST,
+                        "loai phi khong hop le hoac da vo hieu hoa: " + it.feeTypeCode());
+            }
+            ns.add(new InvoiceItem(it.name(), it.amount(), (short) i, it.feeTypeCode()));
         }
         inv.replaceItems(ns);
     }
@@ -121,7 +193,8 @@ public class InvoiceService {
 
     InvoiceResponse toResponse(Invoice i) {
         var items = i.getItems().stream()
-                .map(it -> new InvoiceItemResponse(it.getId(), it.getName(), it.getAmount())).toList();
+                .map(it -> new InvoiceItemResponse(it.getId(), it.getName(), it.getAmount(),
+                        it.getFeeTypeCode())).toList();
         var pays = payments.findByInvoiceIdAndStatus(i.getId(), "SUCCEEDED").stream()
                 .map(p -> new PaymentResponse(p.getId(), p.getAmount(), p.getMethod(), p.getStatus(),
                         p.getProviderTxnId(), p.getPaidAt())).toList();
