@@ -38,6 +38,19 @@ class HouseholdPersistenceTest {
         registry.add("spring.flyway.create-schemas", () -> "true");
         registry.add("spring.jpa.hibernate.ddl-auto", () -> "validate");
         registry.add("spring.jpa.properties.hibernate.default_schema", () -> "residence");
+
+        // Ghim pool nho: Spring TestContext giu moi context da nap (va nguyen pool Hikari
+        // cua no) cho den het lan chay, mac dinh 10 ket noi mo san moi context. DB dev chi
+        // co max_connections=100.
+        registry.add("spring.datasource.hikari.maximum-pool-size", () -> "5");
+        registry.add("spring.datasource.hikari.minimum-idle", () -> "1");
+        // De o day thay vi mot file src/test/resources/application.yml rieng: file do se
+        // nam truoc src/main/resources/application.yml tren classpath test (Maven dat
+        // target/test-classes truoc target/classes) va Spring Boot chi doc file
+        // application.yml DAU TIEN no thay — im lang xoa toan bo cau hinh cua main (bao gom
+        // spring.mvc.problemdetails.enabled ma ResidentControllerTest can). Ca module nay
+        // chi co dung mot lop test cham DB nen mot file dung chung khong loi duoc gi, ma con
+        // gay mat cau hinh nhu vay.
     }
 
     @Autowired
