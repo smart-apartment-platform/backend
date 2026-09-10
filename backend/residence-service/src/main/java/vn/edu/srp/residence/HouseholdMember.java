@@ -26,7 +26,10 @@ public class HouseholdMember {
     @Column(name = "full_name", nullable = false)
     private String fullName;
 
-    @Column(nullable = false)
+    @Column(name = "is_head", nullable = false)
+    private boolean head;
+
+    @Column
     private String relation;
 
     @Column(nullable = false)
@@ -40,9 +43,10 @@ public class HouseholdMember {
         // JPA
     }
 
-    public HouseholdMember(String fullName, String relation, LocalDate dob, String phone, String job) {
+    public HouseholdMember(String fullName, boolean head, String relation, LocalDate dob, String phone, String job) {
         this.id = UUID.randomUUID();
         this.fullName = fullName;
+        this.head = head;
         this.relation = relation;
         this.dob = dob;
         this.phone = phone;
@@ -52,6 +56,7 @@ public class HouseholdMember {
     public UUID getId() { return id; }
     public Household getHousehold() { return household; }
     public String getFullName() { return fullName; }
+    public boolean isHead() { return head; }
     public String getRelation() { return relation; }
     public LocalDate getDob() { return dob; }
     public String getPhone() { return phone; }
@@ -59,6 +64,7 @@ public class HouseholdMember {
 
     void setHousehold(Household household) { this.household = household; }
     void setFullName(String fullName) { this.fullName = fullName; }
+    void setHead(boolean head) { this.head = head; }
     void setRelation(String relation) { this.relation = relation; }
     void setDob(LocalDate dob) { this.dob = dob; }
     void setPhone(String phone) { this.phone = phone; }

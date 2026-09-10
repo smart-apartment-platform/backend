@@ -43,22 +43,6 @@ public class HouseholdService {
         }
     }
 
-    private String timTenChuHo(List<HouseholdMemberDto> members) {
-        if (members == null || members.isEmpty()) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "ho gia dinh phai co it nhat mot thanh vien");
-        }
-        List<HouseholdMemberDto> chuHoList = members.stream()
-                .filter(m -> "Chủ hộ".equals(m.relation()))
-                .toList();
-        if (chuHoList.isEmpty()) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "phai co dung 1 thanh vien la Chu ho");
-        }
-        if (chuHoList.size() > 1) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "chi duoc phep co 1 Chu ho");
-        }
-        return chuHoList.get(0).name();
-    }
-
     private static List<String> docVaiTro(String header) {
         if (header == null || header.isBlank()) return List.of();
         return Arrays.stream(header.split(",")).map(String::trim).filter(v -> !v.isEmpty()).toList();
@@ -79,12 +63,10 @@ public class HouseholdService {
         kiemTraTrangThai(req.status());
         kiemTraMaCanHo(req.apartment(), null);
 
-        String headName = timTenChuHo(req.members());
-
-        Household h = new Household(req.apartment(), headName, req.moveInDate(), req.status());
+        Household h = new Household(req.apartment(), req.moveInDate(), req.status());
         if (req.members() != null) {
             for (HouseholdMemberDto dto : req.members()) {
-                h.addMember(new HouseholdMember(dto.name(), dto.relation(), dto.dob(), dto.phone(), dto.job()));
+                h.addMember(new HouseholdMember(dto.name(), false, dto.relation(), dto.dob(), dto.phone(), dto.job()));
             }
         }
         h = householdRepository.save(h);
@@ -107,11 +89,9 @@ public class HouseholdService {
         }
 
         if (req.members() != null) {
-            String headName = timTenChuHo(req.members());
-            h.setHeadName(headName);
             h.clearMembers();
             for (HouseholdMemberDto dto : req.members()) {
-                h.addMember(new HouseholdMember(dto.name(), dto.relation(), dto.dob(), dto.phone(), dto.job()));
+                h.addMember(new HouseholdMember(dto.name(), false, dto.relation(), dto.dob(), dto.phone(), dto.job()));
             }
         }
 
@@ -137,7 +117,7 @@ public class HouseholdService {
                 .map(m -> new HouseholdMemberDto(m.getId().toString(), m.getFullName(), m.getRelation(), m.getDob(), m.getPhone(), m.getJob()))
                 .collect(Collectors.toList());
         return new HouseholdResponse(
-                h.getId(), h.getApartmentCode(), h.getHeadName(), h.getMoveInDate(), h.getStatus(), memberDtos
+                h.getId(), h.getApartmentCode(), "", h.getMoveInDate(), h.getStatus(), memberDtos
         );
     }
 }

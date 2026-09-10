@@ -24,9 +24,6 @@ public class Household {
     @Column(name = "apartment_code", nullable = false)
     private String apartmentCode;
 
-    @Column(name = "head_name", nullable = false)
-    private String headName;
-
     @Column(name = "move_in_date", nullable = false)
     private LocalDate moveInDate;
 
@@ -43,24 +40,21 @@ public class Household {
         // JPA
     }
 
-    public Household(String apartmentCode, String headName, LocalDate moveInDate, String status) {
+    public Household(String apartmentCode, LocalDate moveInDate, String status) {
         this.id = UUID.randomUUID();
         this.apartmentCode = apartmentCode;
-        this.headName = headName;
         this.moveInDate = moveInDate;
         this.status = status;
     }
 
     public UUID getId() { return id; }
     public String getApartmentCode() { return apartmentCode; }
-    public String getHeadName() { return headName; }
     public LocalDate getMoveInDate() { return moveInDate; }
     public String getStatus() { return status; }
     public Instant getCreatedAt() { return createdAt; }
     public List<HouseholdMember> getMembers() { return members; }
 
     void setApartmentCode(String apartmentCode) { this.apartmentCode = apartmentCode; }
-    void setHeadName(String headName) { this.headName = headName; }
     void setMoveInDate(LocalDate moveInDate) { this.moveInDate = moveInDate; }
     void setStatus(String status) { this.status = status; }
 
