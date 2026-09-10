@@ -2,6 +2,7 @@ package vn.edu.srp.residence;
 
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -11,9 +12,13 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 import vn.edu.srp.common.web.Trang;
+import vn.edu.srp.residence.dto.CccdOcrResult;
+import vn.edu.srp.residence.dto.ConfirmCccdRequest;
 import vn.edu.srp.residence.dto.CreateResidentRequest;
 import vn.edu.srp.residence.dto.ResidentResponse;
 import vn.edu.srp.residence.dto.UpdateResidentRequest;
@@ -27,6 +32,9 @@ import java.util.UUID;
  * {@code /api/v1/residence/residents} va rot vao luat da co san:
  * GET cho ADMIN/MANAGER/RESIDENT, con POST/PATCH/DELETE chi ADMIN/MANAGER.
  * Khong phai them luat moi o gateway.
+ *
+ * <p>Cac endpoint /me yeu cau header {@code X-User-Id} do gateway chuyen xuong
+ * sau khi xac thuc JWT. Cu dan chi thao tac duoc tren ban ghi cua chinh minh.
  */
 @RestController
 @RequestMapping("/residents")
@@ -64,5 +72,47 @@ public class ResidentController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void delete(@PathVariable UUID id) {
         residentService.delete(id);
+    }
+
+    // -------------------------------------------------------------------------
+    // /me — cu dan xem va xac thuc ho so cua chinh minh
+    // -------------------------------------------------------------------------
+
+    /**
+     * Cu dan xem ho so cua chinh minh.
+     * Header {@code X-User-Id} do gateway chuyen xuong sau khi verify JWT.
+     */
+    @GetMapping("/me")
+    ResidentResponse getMe(@RequestHeader("X-User-Id") UUID userId) {
+        return residentService.getMe(userId);
+    }
+
+    /**
+     * Buoc 1 xac thuc CCCD: cu dan upload anh CCCD.
+     * Backend gui den FPT.AI OCR, tra ket qua de Frontend hien thi cho cu dan kiem tra.
+     * KHONG luu du lieu o buoc nay.
+     *
+     * @param userId Header {@code X-User-Id} tu gateway
+     * @param image  File anh CCCD (jpg/png/webp, toi da 5 MB)
+     */
+    @PostMapping(value = "/me/verify-cccd", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    CccdOcrResult verifyCccd(
+            @RequestHeader("X-User-Id") UUID userId,
+            @RequestPart("image") MultipartFile image) {
+        return residentService.ocrCccd(userId, image);
+    }
+
+    /**
+     * Buoc 2 xac thuc CCCD: cu dan xac nhan thong tin da kiem tra.
+     * Backend luu chinh thuc vao DB va chuyen verificationStatus = VERIFIED.
+     *
+     * @param userId Header {@code X-User-Id} tu gateway
+     * @param req    Du lieu CCCD cu dan da xac nhan
+     */
+    @PostMapping("/me/confirm-cccd")
+    ResidentResponse confirmCccd(
+            @RequestHeader("X-User-Id") UUID userId,
+            @Valid @RequestBody ConfirmCccdRequest req) {
+        return residentService.confirmCccd(userId, req);
     }
 }
