@@ -1,0 +1,8 @@
+# Nap TU DONG cho MOI test cua residence-service (Maven dat target/test-classes truoc
+# target/classes tren classpath). Ghim pool nho vi Spring TestContext giu moi context da
+# nap cho den het lan chay — xem chu thich cung loai o billing-service.
+spring:
+  datasource:
+    hikari:
+      maximum-pool-size: 5
+      minimum-idle: 1

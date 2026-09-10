@@ -1,0 +1,64 @@
+package vn.edu.srp.residence;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
+import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+
+import java.time.LocalDate;
+
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/**
+ * Chot "moi ho nhieu nhat MOT chu ho" nam o tang DB, khong chi o tang service.
+ *
+ * <p>Luat o service van can (no cho ra loi tieng Viet tu te va bat ca truong hop
+ * KHONG co chu ho nao — dieu partial unique index khong dien dat duoc). Nhung mot
+ * client khac, mot script sua tay, hay mot dong code sau nay quen goi service deu
+ * khong pha duoc rang buoc nay. Chay tren Postgres that (khong H2).
+ */
+@DataJpaTest
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+class HouseholdPersistenceTest {
+
+    @DynamicPropertySource
+    static void datasourceProps(DynamicPropertyRegistry registry) {
+        String url = System.getenv().getOrDefault("TEST_DB_URL", "jdbc:postgresql://localhost:55432/srp");
+        String user = System.getenv().getOrDefault("TEST_DB_USER", "residence_user");
+        String pass = System.getenv().getOrDefault("TEST_DB_PASSWORD", "residence_dev");
+        registry.add("spring.datasource.url", () -> url);
+        registry.add("spring.datasource.username", () -> user);
+        registry.add("spring.datasource.password", () -> pass);
+        registry.add("spring.flyway.enabled", () -> "true");
+        registry.add("spring.flyway.schemas", () -> "residence");
+        registry.add("spring.flyway.default-schema", () -> "residence");
+        registry.add("spring.flyway.create-schemas", () -> "true");
+        registry.add("spring.jpa.hibernate.ddl-auto", () -> "validate");
+        registry.add("spring.jpa.properties.hibernate.default_schema", () -> "residence");
+    }
+
+    @Autowired
+    private HouseholdRepository households;
+
+    @Test
+    void haiChuHoTrongCungMotHoBiDbTuChoi() {
+        Household h = new Household("A1-101", LocalDate.of(2023, 1, 15), "APPROVED");
+        h.addMember(new HouseholdMember("Nguyen Van A", true, null, LocalDate.of(1985, 5, 12), null, null));
+        h.addMember(new HouseholdMember("Tran Thi B", true, null, LocalDate.of(1987, 8, 22), null, null));
+
+        assertThatThrownBy(() -> households.saveAndFlush(h))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void motChuHoVaMotThanhVienThiLuuDuoc() {
+        Household h = new Household("A1-102", LocalDate.of(2023, 1, 15), "APPROVED");
+        h.addMember(new HouseholdMember("Le Van C", true, null, LocalDate.of(1985, 5, 12), null, null));
+        h.addMember(new HouseholdMember("Le Thi D", false, "SPOUSE", LocalDate.of(1987, 8, 22), null, null));
+
+        households.saveAndFlush(h);
+    }
+}
