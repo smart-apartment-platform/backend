@@ -57,12 +57,14 @@ public class ApartmentService {
         if (apartments.existsByCode(req.code())) {
             throw new ApiException(HttpStatus.CONFLICT, "ma can ho nay da ton tai");
         }
+        boolean baoTri = "MAINTENANCE".equals(req.status());
+        String trangThai = tinhTrangThai(baoTri, false);   // can vua tao thi chua ai o
         Apartment a = apartments.save(new Apartment(
                 req.code(), req.block(), req.floor(), req.areaSqm(), req.bedrooms(),
-                req.bathrooms(), req.status(), req.monthlyFee(), rongThanhNull(req.note())));
+                req.bathrooms(), trangThai, req.monthlyFee(), rongThanhNull(req.note())));
 
-        outbox.record(ApartmentEvent.daTao(a));
-        return toResponse(a, nguoiDangO(a.getCode()));
+        outbox.record(ApartmentEvent.daTao(a, trangThai));
+        return toResponse(a, List.of());
     }
 
     @Transactional
@@ -77,13 +79,20 @@ public class ApartmentService {
         if (req.bathrooms() != null) a.setBathrooms(req.bathrooms());
         if (req.monthlyFee() != null) a.setMonthlyFee(req.monthlyFee());
         if (req.note() != null) a.setNote(rongThanhNull(req.note()));
+
+        // Tu nay `status` khong con la "dat trang thai" ma la Y DINH bat/tat bao tri:
+        // gui MAINTENANCE la bat, gui OCCUPIED hay VACANT la tat. Gia tri that van do
+        // tinhTrangThai quyet dinh.
+        boolean baoTri = req.status() != null ? "MAINTENANCE".equals(req.status()) : dangBaoTri(a);
         if (req.status() != null) {
             kiemTraTrangThai(req.status());
-            a.setStatus(req.status());
         }
+        List<String> nguoiO = nguoiDangO(a.getCode());
+        String trangThai = tinhTrangThai(baoTri, !nguoiO.isEmpty());
+        a.setStatus(trangThai);
 
-        outbox.record(ApartmentEvent.daCapNhat(a));
-        return toResponse(a, nguoiDangO(a.getCode()));
+        outbox.record(ApartmentEvent.daCapNhat(a, trangThai));
+        return toResponse(a, nguoiO);
     }
 
     @Transactional
@@ -99,8 +108,30 @@ public class ApartmentService {
                     "can ho dang co " + dangO.size() + " cu dan cu tru — chuyen ho di truoc khi xoa");
         }
 
-        outbox.record(ApartmentEvent.daXoa(a));
+        outbox.record(ApartmentEvent.daXoa(a, a.getStatus()));
         apartments.delete(a);
+    }
+
+    /**
+     * Tinh lai trang thai cua mot can ho roi ghi cot va phat su kien — NOI DUY NHAT
+     * duoc ghi {@code apartment.status}.
+     *
+     * <p>Goi tu ResidentService moi khi so cu dan doi. Chay trong transaction cua thao tac
+     * goi no, nen ban ghi outbox va thay doi du lieu cung song cung chet (Outbox Pattern).
+     */
+    @Transactional
+    public void dongBoTrangThai(String maCanHo) {
+        Apartment a = apartments.findByCode(maCanHo).orElse(null);
+        if (a == null) {
+            return;   // ma can ho khong con trong danh muc — khong co gi de dong bo
+        }
+        String moi = tinhTrangThai(dangBaoTri(a),
+                residents.countByApartmentCodeAndStatus(maCanHo, "ACTIVE") > 0);
+        if (moi.equals(a.getStatus())) {
+            return;   // khong doi thi khong lam ban topic
+        }
+        a.setStatus(moi);
+        outbox.record(ApartmentEvent.daCapNhat(a, moi));
     }
 
     private List<String> nguoiDangO(String code) {
@@ -121,23 +152,27 @@ public class ApartmentService {
     }
 
     /**
-     * Trang thai TRA VE luon dung voi thuc te.
+     * Luat trang thai, mot cho duy nhat.
      *
-     * <p>Truoc day {@code status} la truong nhap tay trong khi danh sach nguoi o la suy ra,
-     * ma khong gi buoc chung dong bo — dat can VACANT roi them cu dan vao la co ngay du lieu
-     * tu mau thuan. Nay chi MAINTENANCE la quyet dinh cua con nguoi (may moc khong suy ra
-     * duoc "dang sua chua"); con co nguoi o hay khong thi dem la biet.
+     * <p>Hai nguoi goi cap "co nguoi o" tu hai nguon khac nhau — {@code list()} da co san
+     * danh sach nen dung {@code !nguoiO.isEmpty()}, {@code dongBoTrangThai} thi dem bang
+     * mot cau COUNT. Neu tach thanh hai ham thi som muon cung lech nhau.
      */
-    private static String trangThaiThuc(Apartment a, List<String> nguoiO) {
-        if ("MAINTENANCE".equals(a.getStatus())) {
+    private static String tinhTrangThai(boolean baoTri, boolean coNguoiO) {
+        if (baoTri) {
             return "MAINTENANCE";
         }
-        return nguoiO.isEmpty() ? "VACANT" : "OCCUPIED";
+        return coNguoiO ? "OCCUPIED" : "VACANT";
+    }
+
+    private static boolean dangBaoTri(Apartment a) {
+        return "MAINTENANCE".equals(a.getStatus());
     }
 
     private static ApartmentResponse toResponse(Apartment a, List<String> nguoiO) {
         return new ApartmentResponse(a.getId(), a.getCode(), a.getBlock(), a.getFloor(),
-                a.getAreaSqm(), a.getBedrooms(), a.getBathrooms(), trangThaiThuc(a, nguoiO),
+                a.getAreaSqm(), a.getBedrooms(), a.getBathrooms(),
+                tinhTrangThai(dangBaoTri(a), !nguoiO.isEmpty()),
                 a.getMonthlyFee(), a.getNote(), nguoiO);
     }
 }

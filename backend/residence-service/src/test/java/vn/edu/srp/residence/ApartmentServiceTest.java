@@ -136,7 +136,7 @@ class ApartmentServiceTest {
         void ghiKemSuKien() {
             when(apartments.existsByCode("A1-101")).thenReturn(false);
             when(apartments.save(any(Apartment.class))).thenAnswer(i -> i.getArgument(0));
-            when(residents.findAllByStatus("ACTIVE")).thenReturn(List.of());
+            // create() khong con hoi bang cu dan: can vua tao thi chua the co ai o.
 
             apartmentService.create(yeuCauTao("A1-101", "VACANT"));
 
@@ -227,5 +227,71 @@ class ApartmentServiceTest {
         assertThat(kq.note()).isEqualTo("Sua dien");
         assertThat(kq.code()).isEqualTo("A1-101");
         assertThat(kq.monthlyFee()).isEqualTo(3_500_000L);
+    }
+
+    @Nested
+    @DisplayName("dongBoTrangThai")
+    class DongBoTrangThai {
+
+        @Test
+        void khongConAiOThiThanhVacantVaPhatSuKien() {
+            when(apartments.findByCode("A1-101")).thenReturn(Optional.of(a1101));
+            when(residents.countByApartmentCodeAndStatus("A1-101", "ACTIVE")).thenReturn(0L);
+
+            apartmentService.dongBoTrangThai("A1-101");
+
+            assertThat(a1101.getStatus()).isEqualTo("VACANT");
+            ArgumentCaptor<ApartmentEvent> bat = ArgumentCaptor.forClass(ApartmentEvent.class);
+            verify(outbox).record(bat.capture());
+            assertThat(bat.getValue().eventType()).isEqualTo("apartment.updated");
+            // TomTat la record nen toString() co ca gia tri cac truong — du de chung minh
+            // su kien mang trang thai MOI chu khong phai gia tri cu con nam trong cot.
+            assertThat(bat.getValue().data().toString()).contains("VACANT");
+        }
+
+        @Test
+        void dangBaoTriThiKhongBiDeLen() {
+            Apartment baoTri = new Apartment("A1-102", "A1", (short) 1, new BigDecimal("65.0"),
+                    (short) 2, (short) 1, "MAINTENANCE", 3_500_000L, null);
+            when(apartments.findByCode("A1-102")).thenReturn(Optional.of(baoTri));
+
+            apartmentService.dongBoTrangThai("A1-102");
+
+            assertThat(baoTri.getStatus()).isEqualTo("MAINTENANCE");
+            // Trang thai khong doi thi khong duoc phat su kien thua.
+            verify(outbox, never()).record(any());
+        }
+
+        @Test
+        void trangThaiKhongDoiThiKhongPhatSuKien() {
+            when(apartments.findByCode("A1-101")).thenReturn(Optional.of(a1101));
+            when(residents.countByApartmentCodeAndStatus("A1-101", "ACTIVE")).thenReturn(2L);
+
+            apartmentService.dongBoTrangThai("A1-101");   // a1101 von da la OCCUPIED
+
+            verify(outbox, never()).record(any());
+        }
+
+        @Test
+        void maCanHoKhongConTrongDanhMucThiBoQua() {
+            when(apartments.findByCode("XX-999")).thenReturn(Optional.empty());
+
+            apartmentService.dongBoTrangThai("XX-999");
+
+            verify(outbox, never()).record(any());
+        }
+    }
+
+    @Test
+    void updateGuiStatusOccupiedLenCanTrongVanRaVacant() {
+        // Cot status nay chi con mang nghia BAT/TAT bao tri. Gui OCCUPIED cho mot can
+        // khong co cu dan nao thi ket qua van phai la VACANT — cot khong ghi tu do duoc nua.
+        when(apartments.findById(any())).thenReturn(Optional.of(a1101));
+        when(residents.findAllByStatus("ACTIVE")).thenReturn(List.of());
+
+        var r = apartmentService.update(UUID.randomUUID(),
+                new UpdateApartmentRequest(null, null, null, null, null, "OCCUPIED", null, null));
+
+        assertThat(r.status()).isEqualTo("VACANT");
     }
 }
