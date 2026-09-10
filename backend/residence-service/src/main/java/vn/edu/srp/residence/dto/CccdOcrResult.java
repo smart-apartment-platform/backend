@@ -1,0 +1,20 @@
+package vn.edu.srp.residence.dto;
+
+import java.time.LocalDate;
+
+/**
+ * Ket qua OCR CCCD tu FPT.AI, tra ve cho Frontend de cu dan kiem tra.
+ *
+ * <p>Day la du lieu TAM THOI — chua duoc luu chinh thuc vao ho so cu dan.
+ * Chi luu sau khi cu dan bam nut "Xac nhan thong tin" va goi /confirm-cccd.
+ */
+public record CccdOcrResult(
+        String citizenId,
+        String fullName,
+        LocalDate dateOfBirth,
+        String gender,
+        String nationality,
+        String address,
+        LocalDate issueDate,
+        LocalDate expiryDate) {
+}

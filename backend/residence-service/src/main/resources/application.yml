@@ -38,6 +38,12 @@ spring:
       value-serializer: org.apache.kafka.common.serialization.StringSerializer   # payload JSON dạng String
       acks: all   # mục 5.5 — không được mất sự kiện
 
+  # Tang gioi han upload file len 10 MB de ho tro anh CCCD chat luong cao.
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 10MB
+
 management:
   endpoints:
     web:
@@ -51,8 +57,13 @@ management:
       # chay truc tiep dich vu tu IDE (Cach 1 trong README).
       show-details: when-authorized
 
-# TODO tuần 3: bảng residents/apartments/vehicles/visitors (mục 6.2) và
-# phát sự kiện resident.events qua outbox (mục 5.3).
+# Tich hop FPT.AI OCR CCCD (xem FptAiService.java).
+# API key PHAI duoc set qua bien moi truong FPT_AI_API_KEY — khong hard-code.
+fpt:
+  ai:
+    api-key: ${FPT_AI_API_KEY:}
+
+
 
 # Moi dong log mang theo ma request do gateway sinh (RequestIdLogFilter dat vao MDC).
 logging:

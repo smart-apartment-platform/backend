@@ -101,6 +101,12 @@ public class SecurityConfig {
                         // CU DAN chi duoc DOC. Tao/sua/xoa ban ghi cu dan, can ho, ho gia dinh
                         // la viec cua ban quan ly; truoc day ca hai deu lot vi anyExchange()
                         // chi doi "da dang nhap".
+                        //
+                        // NGOAI LE: /residents/me/** cho phep RESIDENT ghi de xac thuc CCCD.
+                        // Phai dat TRUOC luat /residence/** tong quat de Spring Security uu tien dung.
+                        .pathMatchers("/api/v1/residence/residents/me",
+                                      "/api/v1/residence/residents/me/**")
+                                .hasAnyRole("ADMIN", "MANAGER", "RESIDENT")
                         .pathMatchers(HttpMethod.GET, "/api/v1/residence/**")
                                 .hasAnyRole("ADMIN", "MANAGER", "RESIDENT")
                         .pathMatchers("/api/v1/residence/**").hasAnyRole("ADMIN", "MANAGER")

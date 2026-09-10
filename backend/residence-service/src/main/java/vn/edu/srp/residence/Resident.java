@@ -9,7 +9,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
 
-/** Cu dan cua chung cu (bang `residence.resident` — xem V2__resident.sql). */
+/** Cu dan cua chung cu (bang `residence.resident` — xem V2__resident.sql + V5__verification.sql). */
 @Entity
 @Table(name = "resident")
 public class Resident {
@@ -49,6 +49,45 @@ public class Resident {
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
 
+    // -------------------------------------------------------------------------
+    // Cac truong them tu V5__verification.sql (tich hop FPT.AI CCCD)
+    // -------------------------------------------------------------------------
+
+    /** Lien ket toi AppUser trong identity-service; dung de cu dan tim ban ghi cua minh. */
+    @Column(name = "user_id", unique = true)
+    private UUID userId;
+
+    /**
+     * Trang thai xac thuc CCCD.
+     * NOT_VERIFIED → PENDING_VERIFICATION → VERIFIED / VERIFICATION_FAILED
+     */
+    @Column(name = "verification_status", nullable = false)
+    private String verificationStatus = "NOT_VERIFIED";
+
+    /** Ngay sinh lay tu OCR CCCD. */
+    @Column(name = "date_of_birth")
+    private LocalDate dateOfBirth;
+
+    /** Quoc tich lay tu OCR CCCD. */
+    @Column(name = "nationality")
+    private String nationality;
+
+    /** Dia chi thuong tru lay tu OCR CCCD. */
+    @Column(name = "address")
+    private String address;
+
+    /** Ngay cap CCCD. */
+    @Column(name = "issue_date")
+    private LocalDate issueDate;
+
+    /** Ngay het han CCCD (co the null). */
+    @Column(name = "expiry_date")
+    private LocalDate expiryDate;
+
+    /** Thoi diem xac thuc thanh cong. */
+    @Column(name = "verified_at")
+    private Instant verifiedAt;
+
     protected Resident() {
         // JPA
     }
@@ -66,6 +105,7 @@ public class Resident {
         this.status = status;
         this.joinDate = joinDate;
         this.avatarUrl = avatarUrl;
+        this.verificationStatus = "NOT_VERIFIED";
     }
 
     public UUID getId() { return id; }
@@ -80,6 +120,14 @@ public class Resident {
     public LocalDate getJoinDate() { return joinDate; }
     public String getAvatarUrl() { return avatarUrl; }
     public Instant getCreatedAt() { return createdAt; }
+    public UUID getUserId() { return userId; }
+    public String getVerificationStatus() { return verificationStatus; }
+    public LocalDate getDateOfBirth() { return dateOfBirth; }
+    public String getNationality() { return nationality; }
+    public String getAddress() { return address; }
+    public LocalDate getIssueDate() { return issueDate; }
+    public LocalDate getExpiryDate() { return expiryDate; }
+    public Instant getVerifiedAt() { return verifiedAt; }
 
     // --- Thay doi ------------------------------------------------------------
     // Khong co setter cho `id` va `idCard`: id la tham chieu cua cac dich vu khac,
@@ -94,4 +142,12 @@ public class Resident {
     void setStatus(String status) { this.status = status; }
     void setJoinDate(LocalDate joinDate) { this.joinDate = joinDate; }
     void setAvatarUrl(String avatarUrl) { this.avatarUrl = avatarUrl; }
+    void setUserId(UUID userId) { this.userId = userId; }
+    void setVerificationStatus(String verificationStatus) { this.verificationStatus = verificationStatus; }
+    void setDateOfBirth(LocalDate dateOfBirth) { this.dateOfBirth = dateOfBirth; }
+    void setNationality(String nationality) { this.nationality = nationality; }
+    void setAddress(String address) { this.address = address; }
+    void setIssueDate(LocalDate issueDate) { this.issueDate = issueDate; }
+    void setExpiryDate(LocalDate expiryDate) { this.expiryDate = expiryDate; }
+    void setVerifiedAt(Instant verifiedAt) { this.verifiedAt = verifiedAt; }
 }
