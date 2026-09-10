@@ -167,7 +167,6 @@ Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>"
 Task này cố tình đi **đỏ trước**: viết test khi chưa có index để thấy DB nhận hai chủ hộ, rồi mới thêm index. Nếu viết index trước thì test xanh ngay và không chứng minh được index làm việc gì.
 
 **Files:**
-- Create: `backend/residence-service/src/test/resources/application.yml`
 - Create: `backend/residence-service/src/test/java/vn/edu/srp/residence/HouseholdPersistenceTest.java`
 - Create: `backend/residence-service/src/main/resources/db/migration/V7__household_mot_chu_ho.sql`
 - Modify: `.github/workflows/ci.yml` (chỉ phần chú thích)
@@ -175,21 +174,27 @@ Task này cố tình đi **đỏ trước**: viết test khi chưa có index đ�
 **Interfaces:**
 - Consumes: `Household`, `HouseholdMember` từ Task 1.
 
-- [ ] **Step 1: Thêm cấu hình test cho residence-service**
+- [ ] **Step 1: Ghim pool kết nối — KHÔNG tạo `src/test/resources/application.yml`**
 
-`residence-service` chưa từng có test chạm DB nên chưa có file này. Nội dung theo đúng lý do đã ghi ở `billing-service`: Spring giữ mọi context đã nạp cùng nguyên pool Hikari của nó cho tới hết lần chạy, mặc định 10 kết nối mở sẵn mỗi context sẽ chạm trần `max_connections`.
+Cần ghim pool nhỏ vì Spring TestContext giữ mọi context đã nạp cùng nguyên pool Hikari của nó cho tới hết lần chạy, mặc định 10 kết nối mở sẵn mỗi context sẽ chạm trần `max_connections`.
 
-```yaml
-# backend/residence-service/src/test/resources/application.yml
-# Nap TU DONG cho MOI test cua residence-service (Maven dat target/test-classes truoc
-# target/classes tren classpath). Ghim pool nho vi Spring TestContext giu moi context da
-# nap cho den het lan chay — xem chu thich cung loai o billing-service.
-spring:
-  datasource:
-    hikari:
-      maximum-pool-size: 5
-      minimum-idle: 1
+**Đừng làm theo cách của `billing-service`** (một `src/test/resources/application.yml` dùng chung). File đó **che khuất** `src/main/resources/application.yml` — Maven đặt `target/test-classes` trước `target/classes`, và Spring Boot chỉ nạp `classpath:/application.yml` **đầu tiên** nó thấy. Toàn bộ cấu hình chính biến mất khỏi mọi test của module, trong đó có `spring.mvc.problemdetails.enabled: true` mà `ResidentControllerTest` phụ thuộc — chính `ResidentControllerTest` đã có Javadoc cảnh báo đúng cái bẫy này.
+
+Module này chỉ có **một** lớp test chạm DB, nên file dùng chung không được lợi gì mà lại xóa sạch cấu hình. Đặt thẳng vào `@DynamicPropertySource` của `HouseholdPersistenceTest` ở Step 2:
+
+```java
+        // Ghim pool nho: Spring TestContext giu moi context da nap (va nguyen pool Hikari
+        // cua no) cho den het lan chay, mac dinh 10 ket noi mo san moi context. DB dev chi
+        // co max_connections=100.
+        //
+        // KHONG dat vao src/test/resources/application.yml: file do che khuat
+        // src/main/resources/application.yml (Maven dat test-classes truoc classes), lam
+        // moi test trong module mat spring.mvc.problemdetails.enabled va het thay.
+        registry.add("spring.datasource.hikari.maximum-pool-size", () -> "5");
+        registry.add("spring.datasource.hikari.minimum-idle", () -> "1");
 ```
+
+Nếu phải kiểm chứng một giả thuyết về file cấu hình test, **luôn `mvn clean` trước**: gỡ file khỏi `src/test/resources` mà không dọn thì bản đã sao chép vẫn nằm nguyên trong `target/test-classes` và cho kết quả sai.
 
 - [ ] **Step 2: Viết test đỏ**
 
