@@ -37,8 +37,10 @@ jobs:
   # identity/residence/access/billing/common o tren da san sang de tach thanh
   # job rieng khi thoi gian build tro nen dang ke.
   #
-  # billing-service co mot test JPA chay tren Postgres THAT (InvoicePersistenceTest);
-  # service `postgres` duoi day cung cap DB do. Test tu bat Flyway (create-schemas)
+  # billing-service co bon test JPA chay tren Postgres THAT: InvoicePersistenceTest,
+  # ResidentEventListenerPersistenceTest, PaymentConcurrencyTest (partial unique index)
+  # va MoMoCheckoutPersistenceTest (ranh gioi transaction cua luong tao don MoMo).
+  # Service `postgres` duoi day cung cap DB do. Test tu bat Flyway (create-schemas)
   # nen tu dung schema `billing` + bang truoc khi chay — khong can nap init.sql.
   # Cac module con lai chi co unit/@WebMvcTest nen khong dung toi DB nay.
   build-backend:

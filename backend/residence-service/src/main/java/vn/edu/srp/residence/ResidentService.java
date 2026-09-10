@@ -182,19 +182,29 @@ public class ResidentService {
 
     @Transactional
     public ResidentResponse create(CreateResidentRequest req) {
+        return taoTuTaiKhoan(req, null);
+    }
+
+    /**
+     * Tao ho so cu dan tu su kien identity, gan luon userId de billing-service
+     * tra duoc "can ho cua toi". userId null nghia la ho so do quan tri tao tay.
+     */
+    @Transactional
+    public ResidentResponse taoTuTaiKhoan(CreateResidentRequest req, UUID userId) {
         kiemTraGioiTinh(req.gender());
         kiemTraTrangThai(req.status());
         kiemTraMaCanHo(req.apartmentCode());
         if (residents.existsByIdCard(req.idCard())) {
             throw new ApiException(HttpStatus.CONFLICT, "CCCD nay da co trong danh ba");
         }
-        Resident r = residents.save(new Resident(
+        Resident r = new Resident(
                 req.fullName(), req.block(), req.apartmentCode(),
                 rongThanhNull(req.phone()), rongThanhNull(req.email()), req.idCard(),
-                req.gender(), req.status(), req.joinDate(), rongThanhNull(req.avatarUrl())));
+                req.gender(), req.status(), req.joinDate(), rongThanhNull(req.avatarUrl()));
+        r.setUserId(userId);
+        r = residents.save(r);
 
-        // Cung transaction voi INSERT o tren — day chinh la diem cot loi cua Outbox Pattern
-        // (muc 5.5): du lieu va su kien commit chung mot lan, khong the co cai nay ma thieu cai kia.
+        // Cung transaction voi INSERT o tren — diem cot loi cua Outbox Pattern (muc 5.5).
         outbox.record(ResidentEvent.daTao(r));
         return toResponse(r);
     }

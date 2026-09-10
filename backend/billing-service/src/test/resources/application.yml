@@ -1,0 +1,21 @@
+# Nap TU DONG cho MOI test cua billing-service (Maven dat target/test-classes truoc
+# target/classes tren classpath), de tren src/main/resources/application.yml — khong test nao
+# phai @Import hay @ActiveProfiles gi them.
+#
+# Vi sao can mot noi tap trung: Spring TestContext GIU moi context da nap (va nguyen pool Hikari
+# cua no) cho den het lan chay. Module nay co nhieu context @DataJpaTest/@SpringBootTest khac nhau
+# chay tren Postgres THAT (khong H2) — moi cai mac dinh 10 ket noi mo san (Hikari minimum-idle
+# mac dinh = maximum-pool-size). Postgres dev chi co max_connections=100 va da co connection khac
+# dung san; cong don vai context * 10 la cham tran ("remaining connection slots are reserved for
+# roles with the SUPERUSER attribute"), lam nhung test hoan toan doc lap (vi du
+# IdempotencyConcurrencyPersistenceTest) do khi chay CHUNG ca bo du xanh khi chay RIENG.
+#
+# 5 la du cho test dong thoi trong module: cao nhat can toi da ~4 ket noi cung luc (mot luong giu
+# transaction ngoai + xin them mot ket noi qua REQUIRES_NEW/@Lock trong khi luong kia lam tuong tu).
+# Ghim thap hon se bien "cho khoa" (dieu test dinh chung minh) thanh "cho connection" — test van
+# xanh nhung khong con chung minh dung dieu no noi, hoac treo toi timeout.
+spring:
+  datasource:
+    hikari:
+      maximum-pool-size: 5
+      minimum-idle: 1

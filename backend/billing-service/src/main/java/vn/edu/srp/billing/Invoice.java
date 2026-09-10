@@ -74,6 +74,14 @@ public class Invoice {
     public Instant getCreatedAt() { return createdAt; }
     public List<InvoiceItem> getItems() { return items; }
 
+    /**
+     * Trang thai khi roi PROCESSING. Tinh LAI tu due_date chu khong nho trang thai cu:
+     * tranh phai them cot, va tranh hoa don da qua han quay ve UNPAID.
+     */
+    public String trangThaiKhiRoiXuLy() {
+        return dueDate.isBefore(LocalDate.now()) ? "OVERDUE" : "UNPAID";
+    }
+
     // Khong co setter cho id/code/apartmentCode/period — la khoa dinh danh.
     void setStatus(String status) { this.status = status; }
     void setDueDate(LocalDate dueDate) { this.dueDate = dueDate; }
