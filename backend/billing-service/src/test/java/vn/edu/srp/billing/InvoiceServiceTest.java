@@ -129,16 +129,67 @@ class InvoiceServiceTest {
         when(apartments.findByStatus("OCCUPIED")).thenReturn(java.util.List.of(
                 new ApartmentRead("A1-101","A1",800_000,"OCCUPIED"),
                 new ApartmentRead("A1-102","A1",700_000,"OCCUPIED")));
+        when(apartments.findById("A1-101")).thenReturn(java.util.Optional.of(
+                new ApartmentRead("A1-101","A1",800_000,"OCCUPIED")));
+        when(apartments.findById("A1-102")).thenReturn(java.util.Optional.of(
+                new ApartmentRead("A1-102","A1",700_000,"OCCUPIED")));
         when(invoices.existsByApartmentCodeAndPeriod("A1-101","2026-09")).thenReturn(true);   // da co
         when(invoices.existsByApartmentCodeAndPeriod("A1-102","2026-09")).thenReturn(false);
         when(invoices.count()).thenReturn(5L);
         when(invoices.save(any(Invoice.class))).thenAnswer(a -> a.getArgument(0));
 
-        var r = service.generate("2026-09");
+        var r = service.generate(new vn.edu.srp.billing.dto.GenerateRequest(
+                "2026-09", java.time.LocalDate.now().plusDays(15), null));
 
         assertThat(r.daTao()).isEqualTo(1);
         assertThat(r.boQua()).isEqualTo(1);
+        assertThat(r.daCoHoaDon()).isEqualTo(1);
         verify(invoices, times(1)).save(any(Invoice.class));
+    }
+
+    @Test @DisplayName("generate: chi tao cho danh sach ma can duoc gui xuong")
+    void generate_theo_danh_sach() {
+        when(apartments.findById("B2-101")).thenReturn(java.util.Optional.of(
+                new ApartmentRead("B2-101","B2",900_000,"OCCUPIED")));
+        when(invoices.existsByApartmentCodeAndPeriod(any(), any())).thenReturn(false);
+        when(invoices.count()).thenReturn(0L);
+        when(invoices.save(any(Invoice.class))).thenAnswer(a -> a.getArgument(0));
+
+        var r = service.generate(new vn.edu.srp.billing.dto.GenerateRequest(
+                "2026-09", java.time.LocalDate.now().plusDays(15), java.util.List.of("B2-101")));
+
+        assertThat(r.daTao()).isEqualTo(1);
+        // KHONG duoc dung findByStatus khi da co danh sach ma can tuong minh
+        verify(apartments, never()).findByStatus(any());
+    }
+
+    /**
+     * Hoa don 0 dong khong ai tra duoc — {@code datChoDon} tu choi so tien <= 0 — va cung
+     * khong tu mat di. Sinh no ra la tao rac vinh vien, nen bo qua ngay tu dau.
+     */
+    @Test @DisplayName("generate: bo qua can co monthly_fee = 0, dem rieng")
+    void generate_bo_qua_can_khong_co_phi() {
+        when(apartments.findById("A1-302")).thenReturn(java.util.Optional.of(
+                new ApartmentRead("A1-302","A1",0,"VACANT")));
+
+        var r = service.generate(new vn.edu.srp.billing.dto.GenerateRequest(
+                "2026-09", java.time.LocalDate.now().plusDays(15), java.util.List.of("A1-302")));
+
+        assertThat(r.daTao()).isZero();
+        assertThat(r.khongCoPhi()).isEqualTo(1);
+        verify(invoices, never()).save(any(Invoice.class));
+    }
+
+    @Test @DisplayName("generate: ma can khong co trong danh muc thi dem rieng, khong no")
+    void generate_ma_can_la() {
+        when(apartments.findById("ZZ-999")).thenReturn(java.util.Optional.empty());
+
+        var r = service.generate(new vn.edu.srp.billing.dto.GenerateRequest(
+                "2026-09", java.time.LocalDate.now().plusDays(15), java.util.List.of("ZZ-999")));
+
+        assertThat(r.daTao()).isZero();
+        assertThat(r.khongTonTai()).isEqualTo(1);
+        verify(invoices, never()).save(any(Invoice.class));
     }
 
     /**
