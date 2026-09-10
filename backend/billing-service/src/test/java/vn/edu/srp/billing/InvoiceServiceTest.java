@@ -13,18 +13,28 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.inOrder;
 
 class InvoiceServiceTest {
 
     InvoiceRepository invoices = mock(InvoiceRepository.class);
     PaymentRepository payments = mock(PaymentRepository.class);
     ApartmentReadRepository apartments = mock(ApartmentReadRepository.class);
+    FeeTypeRepository feeTypes = mock(FeeTypeRepository.class);
     OutboxRecorder outbox = mock(OutboxRecorder.class);
-    InvoiceService service = new InvoiceService(invoices, payments, apartments, outbox);
+    ResidentReadRepository residents = mock(ResidentReadRepository.class);
+    CuDanService cuDan = new CuDanService(residents);
+    InvoiceService service = new InvoiceService(invoices, payments, apartments, feeTypes, outbox, cuDan);
+
+    @BeforeEach
+    void setUp() {
+        when(feeTypes.existsByCodeAndActiveTrue(any())).thenReturn(true);
+    }
 
     CreateInvoiceRequest hopLe() {
         return new CreateInvoiceRequest("A1-101", "2026-09", LocalDate.of(2026, 9, 15),
-                List.of(new ItemRequest("Phi quan ly", 800_000), new ItemRequest("Phi gui xe", 120_000)), null);
+                List.of(new ItemRequest("Phi quan ly", 800_000, "MANAGEMENT"),
+                        new ItemRequest("Phi gui xe", 120_000, "PARKING")), null);
     }
 
     @Test @DisplayName("tao hoa don: tong = tong item, trang thai UNPAID, phat su kien")
@@ -46,7 +56,7 @@ class InvoiceServiceTest {
     void tao_can_khong_ton_tai() {
         when(apartments.findById("Z9-999")).thenReturn(Optional.empty());
         CreateInvoiceRequest req = new CreateInvoiceRequest("Z9-999","2026-09", LocalDate.now(),
-                List.of(new ItemRequest("Phi", 1000)), null);
+                List.of(new ItemRequest("Phi", 1000, "OTHER")), null);
         assertThatThrownBy(() -> service.create(req))
                 .isInstanceOf(ApiException.class)
                 .satisfies(e -> assertThat(((ApiException) e).getStatus()).isEqualTo(HttpStatus.BAD_REQUEST));
@@ -82,7 +92,7 @@ class InvoiceServiceTest {
         UUID id = UUID.randomUUID();
         Invoice inv = new Invoice("INV-2026-0001", "A1-101", "2026-09", "PAID",
                 LocalDate.now(), LocalDate.now().plusDays(15), 920_000, null);
-        when(invoices.findById(id)).thenReturn(Optional.of(inv));
+        when(invoices.findByIdForUpdate(id)).thenReturn(Optional.of(inv));
 
         UpdateInvoiceRequest req = new UpdateInvoiceRequest(null, null, null, "CANCELLED");
 
@@ -90,6 +100,28 @@ class InvoiceServiceTest {
                 .isInstanceOf(ApiException.class)
                 .satisfies(e -> assertThat(((ApiException) e).getStatus()).isEqualTo(HttpStatus.CONFLICT));
         assertThat(inv.getStatus()).isEqualTo("PAID");
+    }
+
+    /**
+     * Huy hoa don ma de lai don MoMo dang cho la de nguyen mot cua tra tien: payUrl da phat ra
+     * truoc do con song 15 phut o MoMo, cu dan dang mo tab bam tra thi tien VAN ve. Phai vo hieu
+     * don ngay trong cung transaction voi viec dat CANCELLED — dung cach recordManual da lam.
+     */
+    @Test @DisplayName("update CANCELLED: don MoMo dang cho phai bi vo hieu ngay trong cung transaction")
+    void update_huy_hoa_don_vo_hieu_don_momo_dang_cho() {
+        Invoice inv = new Invoice("INV-2026-0001", "A1-101", "2026-09", "UNPAID",
+                LocalDate.now(), LocalDate.now().plusDays(15), 920_000, null);
+        Payment dangCho = new Payment(inv.getId(), 920_000, "MOMO", "PENDING", "ORD-CHO");
+        when(invoices.findByIdForUpdate(inv.getId())).thenReturn(Optional.of(inv));
+        when(payments.findPendingMoMoForUpdate(inv.getId())).thenReturn(Optional.of(dangCho));
+
+        service.update(inv.getId(), new UpdateInvoiceRequest(null, null, null, "CANCELLED"));
+
+        assertThat(inv.getStatus()).isEqualTo("CANCELLED");
+        assertThat(dangCho.getStatus())
+                .as("payUrl da phat ra truoc do van song o MoMo; khong vo hieu la con thu duoc tien "
+                        + "tren mot hoa don da huy")
+                .isEqualTo("FAILED");
     }
 
     @Test @DisplayName("generate: moi can OCCUPIED mot hoa don, bo qua can da co ky do")
@@ -107,5 +139,40 @@ class InvoiceServiceTest {
         assertThat(r.daTao()).isEqualTo(1);
         assertThat(r.boQua()).isEqualTo(1);
         verify(invoices, times(1)).save(any(Invoice.class));
+    }
+
+    /**
+     * I8 — THU TU KHOA. {@link PaymentRepository#findByOurOrderIdForUpdate} va spec §5b tuyen bo
+     * mot bat bien ap dung o MOI duong ghi tien: khoa payment TRUOC, hoa don SAU. Nhanh huy hoa don
+     * lay khoa nguoc chieu, nen no bat tay voi settle/recordManual theo hai huong doi nhau va
+     * Postgres abort mot ben — kich ban that la quan tri bam huy dung luc IPN cua chinh hoa don do
+     * dang ve. Khong hong du lieu, nhung hoac mot IPN bi huy, hoac lenh huy tra 500.
+     */
+    @Test @DisplayName("I8: huy hoa don khoa payment TRUOC roi moi doc hoa don")
+    void huy_hoa_don_khoa_payment_truoc() {
+        Invoice inv = new Invoice("INV-2026-0001", "A1-101", "2026-09", "UNPAID",
+                LocalDate.now(), LocalDate.now().plusDays(15), 920_000, null);
+        Payment dangCho = new Payment(inv.getId(), 920_000, "MOMO", "PENDING", "ORD-CHO");
+        when(invoices.findByIdForUpdate(inv.getId())).thenReturn(Optional.of(inv));
+        when(payments.findPendingMoMoForUpdate(inv.getId())).thenReturn(Optional.of(dangCho));
+
+        service.update(inv.getId(), new UpdateInvoiceRequest(null, null, null, "CANCELLED"));
+
+        var thuTu = inOrder(payments, invoices);
+        thuTu.verify(payments).findPendingMoMoForUpdate(inv.getId());
+        thuTu.verify(invoices).findByIdForUpdate(inv.getId());
+        verify(payments, never()).findPendingMoMo(any());
+        verify(invoices, never()).findById(any());
+    }
+
+    @Test @DisplayName("I8: sua hoa don khong dung toi trang thai -> khong lay khoa payment vo ich")
+    void sua_thuong_khong_khoa_payment() {
+        Invoice inv = new Invoice("INV-2026-0001", "A1-101", "2026-09", "UNPAID",
+                LocalDate.now(), LocalDate.now().plusDays(15), 920_000, null);
+        when(invoices.findByIdForUpdate(inv.getId())).thenReturn(Optional.of(inv));
+
+        service.update(inv.getId(), new UpdateInvoiceRequest(LocalDate.now().plusDays(30), null, null, null));
+
+        verify(payments, never()).findPendingMoMoForUpdate(any());
     }
 }

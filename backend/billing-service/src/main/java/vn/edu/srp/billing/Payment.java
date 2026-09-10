@@ -19,6 +19,8 @@ public class Payment {
     @Column(name = "paid_at") private Instant paidAt;
     @JdbcTypeCode(SqlTypes.JSON) @Column(name = "raw_response") private String rawResponse;
     @Column(name = "created_at", nullable = false) private Instant createdAt = Instant.now();
+    @Column(name = "pay_url") private String payUrl;
+    @Column(name = "expires_at") private Instant expiresAt;
 
     protected Payment() { }
     Payment(UUID invoiceId, long amount, String method, String status, String ourOrderId) {
@@ -33,8 +35,18 @@ public class Payment {
     public String getOurOrderId() { return ourOrderId; }
     public String getProviderTxnId() { return providerTxnId; }
     public Instant getPaidAt() { return paidAt; }
+    public Instant getCreatedAt() { return createdAt; }
+    public String getPayUrl() { return payUrl; }
+    public Instant getExpiresAt() { return expiresAt; }
     void setStatus(String s) { this.status = s; }
     void setProviderTxnId(String t) { this.providerTxnId = t; }
     void setPaidAt(Instant t) { this.paidAt = t; }
     void setRawResponse(String r) { this.rawResponse = r; }
+    void setPayUrl(String payUrl) { this.payUrl = payUrl; }
+    void setExpiresAt(Instant expiresAt) { this.expiresAt = expiresAt; }
+
+    /** Don MoMo con hieu luc de tai dung thay vi tao don moi. */
+    boolean conHan() {
+        return payUrl != null && expiresAt != null && expiresAt.isAfter(Instant.now());
+    }
 }
