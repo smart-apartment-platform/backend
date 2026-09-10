@@ -9,9 +9,12 @@ import org.springframework.http.HttpStatus;
 import vn.edu.srp.residence.dto.CreateHouseholdRequest;
 import vn.edu.srp.residence.dto.HouseholdMemberDto;
 import vn.edu.srp.residence.dto.HouseholdResponse;
+import vn.edu.srp.residence.dto.UpdateHouseholdRequest;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -108,5 +111,21 @@ class HouseholdServiceTest {
 
         assertThatThrownBy(() -> householdService.create(yeuCau(chuHo("Nguyen Van A"), thieu)))
                 .isInstanceOf(ApiException.class);
+    }
+
+    @Test
+    void doiTenChuHoThiHeadNameDoiTheo() {
+        canHoTonTaiVaTrong();
+        Household h = new Household("A1-101", LocalDate.of(2023, 1, 15), "APPROVED");
+        h.addMember(new HouseholdMember("Nguyen Van A", true, null, LocalDate.of(1985, 5, 12), null, null));
+        when(households.findById(any())).thenReturn(Optional.of(h));
+
+        HouseholdResponse r = householdService.update(UUID.randomUUID(),
+                new UpdateHouseholdRequest(null, null, null, List.of(chuHo("Nguyen Van A Da Sua"))));
+
+        // Day la ly do cot head_name bi bo o Task 1: neu con cot do, doi ten thanh vien
+        // ma quen cap nhat cot la co ngay du lieu tu mau thuan. Suy ra tu thanh vien
+        // is_head thi khong con duong nao de lech.
+        assertThat(r.headName()).isEqualTo("Nguyen Van A Da Sua");
     }
 }
