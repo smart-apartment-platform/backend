@@ -43,9 +43,10 @@ public class InvoiceController {
 
     @PostMapping("/generate")
     @ResponseStatus(HttpStatus.CREATED)
-    GenerateResponse generate(@RequestHeader("X-Roles") String roles, @RequestParam String period) {
+    GenerateResponse generate(@RequestHeader("X-Roles") String roles,
+                              @Valid @RequestBody GenerateRequest req) {
         chanGhi(roles);
-        return service.generate(period);
+        return service.generate(req);
     }
 
     // Gateway cho RESIDENT vao billing/** ca ghi lan doc; chan ghi phai o tang dich vu.

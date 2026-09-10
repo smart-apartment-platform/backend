@@ -66,8 +66,11 @@ class FeeTypeTest {
     void generate_gan_management() {
         when(apartments.findByStatus("OCCUPIED")).thenReturn(List.of(
                 new ApartmentRead("A1-101", "A1", 500_000, "OCCUPIED")));
+        when(apartments.findById("A1-101")).thenReturn(Optional.of(
+                new ApartmentRead("A1-101", "A1", 500_000, "OCCUPIED")));
 
-        service.generate("2026-09");
+        service.generate(new vn.edu.srp.billing.dto.GenerateRequest(
+                "2026-09", LocalDate.now().plusDays(15), null));
 
         var captor = org.mockito.ArgumentCaptor.forClass(Invoice.class);
         verify(invoices).save(captor.capture());

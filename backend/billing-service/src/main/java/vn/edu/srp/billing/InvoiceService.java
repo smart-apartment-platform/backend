@@ -153,19 +153,41 @@ public class InvoiceService {
         return toResponse(inv);
     }
 
+    /**
+     * Tao hoa don hang loat cho mot danh sach can.
+     *
+     * <p>Danh sach ma can do GIAO DIEN gui xuong (xem javadoc {@link GenerateRequest} ve ly do).
+     * De trong thi lay moi can dang o, giu dung hanh vi cu cua endpoint.
+     *
+     * <p>Ba truong hop bi bo qua deu duoc DEM RIENG chu khong gop lam mot, de nguoi dung
+     * biet vi sao 20 can chon ma chi ra 12 hoa don.
+     */
     @Transactional
-    public GenerateResponse generate(String period) {
-        int daTao = 0, boQua = 0;
-        for (ApartmentRead a : apartments.findByStatus("OCCUPIED")) {
-            if (invoices.existsByApartmentCodeAndPeriod(a.getCode(), period)) { boQua++; continue; }
-            Invoice inv = new Invoice(sinhMa(), a.getCode(), period, "UNPAID",
-                    LocalDate.now(), LocalDate.now().plusDays(15), a.getMonthlyFee(), null);
+    public GenerateResponse generate(GenerateRequest req) {
+        List<ApartmentRead> canHo = (req.apartmentCodes() == null || req.apartmentCodes().isEmpty())
+                ? apartments.findByStatus("OCCUPIED")
+                : null;
+
+        int daTao = 0, daCoHoaDon = 0, khongCoPhi = 0, khongTonTai = 0;
+        List<String> ma = canHo != null
+                ? canHo.stream().map(ApartmentRead::getCode).toList()
+                : req.apartmentCodes().stream().distinct().toList();
+
+        for (String code : ma) {
+            ApartmentRead a = apartments.findById(code).orElse(null);
+            if (a == null) { khongTonTai++; continue; }
+            if (a.getMonthlyFee() <= 0) { khongCoPhi++; continue; }
+            if (invoices.existsByApartmentCodeAndPeriod(code, req.period())) { daCoHoaDon++; continue; }
+
+            Invoice inv = new Invoice(sinhMa(), code, req.period(), "UNPAID",
+                    LocalDate.now(), req.dueDate(), a.getMonthlyFee(), null);
             inv.replaceItems(List.of(new InvoiceItem("Phi quan ly", a.getMonthlyFee(), (short) 0, "MANAGEMENT")));
             invoices.save(inv);
             outbox.record(BillingEvent.invoiceIssued(inv));
             daTao++;
         }
-        return new GenerateResponse(daTao, boQua);
+        return new GenerateResponse(daTao, daCoHoaDon + khongCoPhi + khongTonTai,
+                daCoHoaDon, khongCoPhi, khongTonTai);
     }
 
     // --- dung chung ---
