@@ -30,7 +30,8 @@ public record ResidentEvent(String aggregateId, String eventType, Object data) i
      */
     public static ResidentEvent daXoa(Resident r) {
         return new ResidentEvent(r.getId().toString(), "resident.deleted",
-                new TomTat(r.getId().toString(), r.getFullName(), r.getApartmentCode(), "MOVED_OUT"));
+                new TomTat(r.getId().toString(), nullAnToan(r.getUserId()),
+                        r.getFullName(), r.getApartmentCode(), "MOVED_OUT"));
     }
 
     /**
@@ -39,10 +40,14 @@ public record ResidentEvent(String aggregateId, String eventType, Object data) i
      * lan doi hop dong, va CCCD/email lo ra nhung noi khong can den.
      */
     private static Object tomTat(Resident r) {
-        return new TomTat(r.getId().toString(), r.getFullName(), r.getApartmentCode(), r.getStatus());
+        return new TomTat(r.getId().toString(), nullAnToan(r.getUserId()),
+                r.getFullName(), r.getApartmentCode(), r.getStatus());
     }
 
-    private record TomTat(String residentId, String fullName, String apartmentCode, String status) {}
+    private static String nullAnToan(java.util.UUID v) { return v == null ? null : v.toString(); }
+
+    private record TomTat(String residentId, String userId, String fullName,
+                          String apartmentCode, String status) {}
 
     @Override
     public String topic() {

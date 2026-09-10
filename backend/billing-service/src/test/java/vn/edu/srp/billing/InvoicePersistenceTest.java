@@ -52,8 +52,8 @@ class InvoicePersistenceTest {
                 "INV-TEST-0001", "A-0101", "2026-08", "UNPAID",
                 LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 15), 920000, null);
         inv.replaceItems(List.of(
-                new InvoiceItem("Phi quan ly", 800000, (short) 0),
-                new InvoiceItem("Phi gui xe", 120000, (short) 1)));
+                new InvoiceItem("Phi quan ly", 800000, (short) 0, "MANAGEMENT"),
+                new InvoiceItem("Phi gui xe", 120000, (short) 1, "PARKING")));
 
         invoiceRepository.saveAndFlush(inv);
         entityManager.clear();
