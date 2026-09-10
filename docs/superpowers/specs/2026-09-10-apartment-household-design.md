@@ -73,12 +73,34 @@ ALTER TABLE household_member ADD CONSTRAINT household_member_quan_he_hop_le
 ALTER TABLE household_member ADD CONSTRAINT household_member_vai_tro_quan_he
   CHECK (is_head <> (relation IS NOT NULL));
 
--- ÉP ở tầng DB: mỗi hộ nhiều nhất MỘT chủ hộ
-CREATE UNIQUE INDEX household_mot_chu_ho ON household_member (household_id) WHERE is_head;
-
 -- head_name suy ra từ thành viên is_head, không lưu lặp nữa
 ALTER TABLE household DROP COLUMN head_name;
 ```
+
+Partial unique index đi **riêng** ở `V7__household_mot_chu_ho.sql`:
+
+```sql
+CREATE UNIQUE INDEX household_mot_chu_ho ON household_member (household_id) WHERE is_head;
+```
+
+Tách ra không phải để cho gọn mà để test đi được **đỏ trước**: viết test khi chưa có
+index thì thấy DB nhận hai chủ hộ, thêm index vào thì test xanh. Gộp vào V6 thì test
+xanh ngay từ đầu và không chứng minh được index làm việc gì.
+
+Và `V8__dong_bo_trang_thai_can_ho.sql` sửa **một lần** cột `apartment.status` đang cũ:
+
+```sql
+UPDATE apartment a SET status = CASE
+        WHEN a.status = 'MAINTENANCE' THEN 'MAINTENANCE'
+        WHEN EXISTS (SELECT 1 FROM resident r WHERE r.apartment_code = a.code AND r.status = 'ACTIVE')
+            THEN 'OCCUPIED'
+        ELSE 'VACANT'
+    END;
+```
+
+Giới hạn của V8, phải nói rõ: nó sửa được cột ở schema `residence` nhưng **không** sửa
+được `billing.apartment_read` — bảng đó ở service khác và chỉ Kafka cập nhật. Bản đọc bên
+billing sẽ đúng dần khi từng căn có thay đổi tiếp theo.
 
 ### 2.1 Giới hạn phải nói rõ
 
