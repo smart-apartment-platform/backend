@@ -58,13 +58,18 @@ public class ApartmentService {
             throw new ApiException(HttpStatus.CONFLICT, "ma can ho nay da ton tai");
         }
         boolean baoTri = "MAINTENANCE".equals(req.status());
-        String trangThai = tinhTrangThai(baoTri, false);   // can vua tao thi chua ai o
+        // Khong mac dinh "chua ai o": can bi xoa roi tao lai cung ma van co the da co
+        // cu dan ACTIVE tro toi tu truoc (chuyen trang thai cu dan xay ra khi ma can
+        // khong con trong danh muc). Mac dinh sai se phat VACANT len billing.apartment_read
+        // va lam mat hoa don cua can do.
+        List<String> nguoiO = nguoiDangO(req.code());
+        String trangThai = tinhTrangThai(baoTri, !nguoiO.isEmpty());
         Apartment a = apartments.save(new Apartment(
                 req.code(), req.block(), req.floor(), req.areaSqm(), req.bedrooms(),
                 req.bathrooms(), trangThai, req.monthlyFee(), rongThanhNull(req.note())));
 
         outbox.record(ApartmentEvent.daTao(a, trangThai));
-        return toResponse(a, List.of());
+        return toResponse(a, nguoiO);
     }
 
     @Transactional
@@ -113,8 +118,11 @@ public class ApartmentService {
     }
 
     /**
-     * Tinh lai trang thai cua mot can ho roi ghi cot va phat su kien — NOI DUY NHAT
-     * duoc ghi {@code apartment.status}.
+     * Tinh lai trang thai cua mot can ho roi ghi cot va phat su kien.
+     *
+     * <p>Khong phai noi duy nhat ghi {@code apartment.status} — create() va update() cung
+     * ghi. Bat bien thuc su can giu la MOI lan ghi cot nay, o bat ky noi nao, deu phai la
+     * gia tri tra ve tu {@link #tinhTrangThai}, khong duoc gan tay mot chuoi khac.
      *
      * <p>Goi tu ResidentService moi khi so cu dan doi. Chay trong transaction cua thao tac
      * goi no, nen ban ghi outbox va thay doi du lieu cung song cung chet (Outbox Pattern).
