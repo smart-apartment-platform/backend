@@ -22,8 +22,8 @@ class FeeTypeTest {
     FeeTypeRepository feeTypes = mock(FeeTypeRepository.class);
     OutboxRecorder outbox = mock(OutboxRecorder.class);
     ResidentReadRepository residents = mock(ResidentReadRepository.class);
-    CuDanService cuDan = new CuDanService(residents);
-    InvoiceService service = new InvoiceService(invoices, payments, apartments, feeTypes, outbox, cuDan);
+    ResidentService residentService = new ResidentService(residents);
+    InvoiceService service = new InvoiceService(invoices, payments, apartments, feeTypes, outbox, residentService);
 
     @BeforeEach
     void setUp() {
@@ -42,7 +42,7 @@ class FeeTypeTest {
 
     @Test
     @DisplayName("tao hoa don giu lai ma loai phi tren tung dong")
-    void giu_ma_loai_phi() {
+    void keepsFeeTypeCode() {
         var res = service.create(req("MANAGEMENT"));
 
         assertThat(res.items()).hasSize(1);
@@ -51,7 +51,7 @@ class FeeTypeTest {
 
     @Test
     @DisplayName("loai phi khong ton tai hoac da vo hieu hoa -> 400")
-    void loai_phi_la_thi_400() {
+    void unknownFeeType_returns400() {
         when(feeTypes.existsByCodeAndActiveTrue("KHONG_CO")).thenReturn(false);
 
         assertThatThrownBy(() -> service.create(req("KHONG_CO")))
@@ -63,7 +63,7 @@ class FeeTypeTest {
 
     @Test
     @DisplayName("generate() gan loai MANAGEMENT cho dong sinh tu monthly_fee")
-    void generate_gan_management() {
+    void generate_assignsManagementFeeType() {
         when(apartments.findByStatus("OCCUPIED")).thenReturn(List.of(
                 new ApartmentRead("A1-101", "A1", 500_000, "OCCUPIED")));
         when(apartments.findById("A1-101")).thenReturn(Optional.of(

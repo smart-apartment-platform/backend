@@ -20,55 +20,55 @@ class IdempotencyServiceTest {
 
     @Test
     @DisplayName("chiem duoc khoa -> chay viec dung mot lan va ghi ket qua")
-    void chiem_duoc_khoa_thi_chay() {
-        when(repo.chiemKhoa(eq("k1"), anyString(), anyString())).thenReturn(1);
-        AtomicInteger soLan = new AtomicInteger();
+    void acquiresLock_runsAction() {
+        when(repo.acquireLock(eq("k1"), anyString(), anyString())).thenReturn(1);
+        AtomicInteger callCount = new AtomicInteger();
 
-        Object r = service.chay("k1", "/pay/momo", "{\"a\":1}",
-                () -> { soLan.incrementAndGet(); return new PayResponse("https://momo.vn/x"); });
+        Object r = service.run("k1", "/pay/momo", "{\"a\":1}",
+                () -> { callCount.incrementAndGet(); return new PayResponse("https://momo.vn/x"); });
 
-        assertThat(soLan.get()).isEqualTo(1);
+        assertThat(callCount.get()).isEqualTo(1);
         assertThat(((PayResponse) r).payUrl()).isEqualTo("https://momo.vn/x");
-        verify(repo).ghiKetQua(eq("k1"), anyString(), eq(200));
+        verify(repo).recordResult(eq("k1"), anyString(), eq(200));
     }
 
     @Test
     @DisplayName("chiem TRUOT + body giong + da co ket qua -> tra ket qua cu, KHONG chay lai")
-    void chiem_truot_thi_tra_ket_qua_cu() {
-        when(repo.chiemKhoa(eq("k1"), anyString(), anyString())).thenReturn(0);
+    void loseRace_returnsPreviousResult() {
+        when(repo.acquireLock(eq("k1"), anyString(), anyString())).thenReturn(0);
         when(repo.findById("k1")).thenReturn(Optional.of(new IdempotencyKey("k1", "/pay/momo",
-                IdempotencyService.bam("{\"a\":1}"), 200, "{\"payUrl\":\"https://momo.vn/x\"}")));
-        AtomicInteger soLan = new AtomicInteger();
+                IdempotencyService.sha256Hex("{\"a\":1}"), 200, "{\"payUrl\":\"https://momo.vn/x\"}")));
+        AtomicInteger callCount = new AtomicInteger();
 
-        service.chay("k1", "/pay/momo", "{\"a\":1}",
-                () -> { soLan.incrementAndGet(); return new PayResponse("khac"); });
+        service.run("k1", "/pay/momo", "{\"a\":1}",
+                () -> { callCount.incrementAndGet(); return new PayResponse("khac"); });
 
-        assertThat(soLan.get()).isZero();
+        assertThat(callCount.get()).isZero();
     }
 
     @Test
     @DisplayName("chiem TRUOT nhung yeu cau truoc CHUA xong -> 409, khong chay song song")
-    void chiem_truot_va_chua_xong_thi_409() {
-        when(repo.chiemKhoa(eq("k1"), anyString(), anyString())).thenReturn(0);
+    void loseRaceNotFinished_returns409() {
+        when(repo.acquireLock(eq("k1"), anyString(), anyString())).thenReturn(0);
         when(repo.findById("k1")).thenReturn(Optional.of(new IdempotencyKey("k1", "/pay/momo",
-                IdempotencyService.bam("{\"a\":1}"), 0, null)));
-        AtomicInteger soLan = new AtomicInteger();
+                IdempotencyService.sha256Hex("{\"a\":1}"), 0, null)));
+        AtomicInteger callCount = new AtomicInteger();
 
-        assertThatThrownBy(() -> service.chay("k1", "/pay/momo", "{\"a\":1}",
-                () -> { soLan.incrementAndGet(); return null; }))
+        assertThatThrownBy(() -> service.run("k1", "/pay/momo", "{\"a\":1}",
+                () -> { callCount.incrementAndGet(); return null; }))
                 .isInstanceOf(ApiException.class)
                 .satisfies(e -> assertThat(((ApiException) e).getStatus()).isEqualTo(HttpStatus.CONFLICT));
-        assertThat(soLan.get()).isZero();
+        assertThat(callCount.get()).isZero();
     }
 
     @Test
     @DisplayName("chiem truot + body KHAC -> 422, client dung lai khoa cho yeu cau khac")
-    void khoa_cu_body_khac_thi_422() {
-        when(repo.chiemKhoa(eq("k1"), anyString(), anyString())).thenReturn(0);
+    void sameKeyDifferentBody_returns422() {
+        when(repo.acquireLock(eq("k1"), anyString(), anyString())).thenReturn(0);
         when(repo.findById("k1")).thenReturn(Optional.of(new IdempotencyKey("k1", "/pay/momo",
-                IdempotencyService.bam("{\"a\":1}"), 200, "{}")));
+                IdempotencyService.sha256Hex("{\"a\":1}"), 200, "{}")));
 
-        assertThatThrownBy(() -> service.chay("k1", "/pay/momo", "{\"a\":2}", () -> null))
+        assertThatThrownBy(() -> service.run("k1", "/pay/momo", "{\"a\":2}", () -> null))
                 .isInstanceOf(ApiException.class)
                 .satisfies(e -> assertThat(((ApiException) e).getStatus())
                         .isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY));
@@ -76,63 +76,63 @@ class IdempotencyServiceTest {
 
     @Test
     @DisplayName("viec NEM LOI -> nha khoa de lan sau con thu lai duoc")
-    void viec_nem_loi_thi_nha_khoa() {
-        when(repo.chiemKhoa(eq("k1"), anyString(), anyString())).thenReturn(1);
+    void actionThrows_releasesLock() {
+        when(repo.acquireLock(eq("k1"), anyString(), anyString())).thenReturn(1);
 
-        assertThatThrownBy(() -> service.chay("k1", "/pay/momo", "{\"a\":1}",
+        assertThatThrownBy(() -> service.run("k1", "/pay/momo", "{\"a\":1}",
                 () -> { throw new IllegalStateException("MoMo chet"); }))
                 .isInstanceOf(IllegalStateException.class);
 
-        verify(repo).nhaKhoa("k1");
-        verify(repo, never()).ghiKetQua(anyString(), anyString(), anyInt());
+        verify(repo).releaseLock("k1");
+        verify(repo, never()).recordResult(anyString(), anyString(), anyInt());
     }
 
     @Test
     @DisplayName("khong gui Idempotency-Key -> 400, khong chay viec")
-    void thieu_khoa_thi_400() {
-        AtomicInteger soLan = new AtomicInteger();
+    void missingKey_returns400() {
+        AtomicInteger callCount = new AtomicInteger();
 
-        assertThatThrownBy(() -> service.chay(null, "/pay/momo", "{}",
-                () -> { soLan.incrementAndGet(); return null; }))
+        assertThatThrownBy(() -> service.run(null, "/pay/momo", "{}",
+                () -> { callCount.incrementAndGet(); return null; }))
                 .isInstanceOf(ApiException.class)
                 .satisfies(e -> assertThat(((ApiException) e).getStatus()).isEqualTo(HttpStatus.BAD_REQUEST));
-        assertThat(soLan.get()).isZero();
+        assertThat(callCount.get()).isZero();
     }
 
     @Test
     @DisplayName("viec nem ERROR (khong phai Exception) -> VAN nha khoa, khong ket vinh vien o 409")
-    void viec_nem_error_thi_van_nha_khoa() {
-        when(repo.chiemKhoa(eq("k1"), anyString(), anyString())).thenReturn(1);
+    void actionThrowsError_stillReleasesLock() {
+        when(repo.acquireLock(eq("k1"), anyString(), anyString())).thenReturn(1);
 
         // catch (Exception e) khong bat duoc Error: khoa da COMMIT o chiemKhoa se nam lai vinh vien
         // voi response_body NULL, va MOI lan thu lai sau do deu nhan 409 — endpoint chet han voi
         // khoa do. Phai la catch (Throwable).
-        assertThatThrownBy(() -> service.chay("k1", "/pay/momo", "{\"a\":1}",
+        assertThatThrownBy(() -> service.run("k1", "/pay/momo", "{\"a\":1}",
                 () -> { throw new StackOverflowError("het stack"); }))
                 .isInstanceOf(StackOverflowError.class);
 
-        verify(repo).nhaKhoa("k1");
+        verify(repo).releaseLock("k1");
     }
 
     @Test
     @DisplayName("ma trang thai cua endpoint duoc ghi dung, khong dong cung 200")
-    void ghi_dung_ma_trang_thai_cua_endpoint() {
-        when(repo.chiemKhoa(eq("k1"), anyString(), anyString())).thenReturn(1);
+    void recordsCorrectStatusCode() {
+        when(repo.acquireLock(eq("k1"), anyString(), anyString())).thenReturn(1);
 
-        service.chay("k1", "POST /invoices/x/payments", "{}", HttpStatus.CREATED, PayResponse.class,
+        service.run("k1", "POST /invoices/x/payments", "{}", HttpStatus.CREATED, PayResponse.class,
                 () -> new PayResponse("https://momo.vn/x"));
 
-        verify(repo).ghiKetQua(eq("k1"), anyString(), eq(201));
+        verify(repo).recordResult(eq("k1"), anyString(), eq(201));
     }
 
     @Test
     @DisplayName("ket qua cu doc lai duoc ve dung kieu DTO, khong con la JsonNode tho")
     void ket_qua_cu_tra_ve_dung_kieu() {
-        when(repo.chiemKhoa(eq("k1"), anyString(), anyString())).thenReturn(0);
+        when(repo.acquireLock(eq("k1"), anyString(), anyString())).thenReturn(0);
         when(repo.findById("k1")).thenReturn(Optional.of(new IdempotencyKey("k1", "/pay/momo",
-                IdempotencyService.bam("{}"), 200, "{\"payUrl\":\"https://momo.vn/x\"}")));
+                IdempotencyService.sha256Hex("{}"), 200, "{\"payUrl\":\"https://momo.vn/x\"}")));
 
-        PayResponse r = service.chay("k1", "/pay/momo", "{}", HttpStatus.OK, PayResponse.class,
+        PayResponse r = service.run("k1", "/pay/momo", "{}", HttpStatus.OK, PayResponse.class,
                 () -> new PayResponse("khong duoc chay"));
 
         assertThat(r.payUrl()).isEqualTo("https://momo.vn/x");
@@ -147,36 +147,36 @@ class IdempotencyServiceTest {
      */
     @Test
     @DisplayName("viec DA CHAY XONG ma ghiKetQua nem -> KHONG nha khoa (nha la mo duong thu tien lan hai)")
-    void ghi_ket_qua_nem_thi_khong_nha_khoa() {
-        when(repo.chiemKhoa(eq("k1"), anyString(), anyString())).thenReturn(1);
-        when(repo.ghiKetQua(eq("k1"), anyString(), anyInt()))
+    void recordResultThrows_doesNotReleaseLock() {
+        when(repo.acquireLock(eq("k1"), anyString(), anyString())).thenReturn(1);
+        when(repo.recordResult(eq("k1"), anyString(), anyInt()))
                 .thenThrow(new DataAccessResourceFailureException("mat ket noi DB"));
-        AtomicInteger soLan = new AtomicInteger();
+        AtomicInteger callCount = new AtomicInteger();
 
-        assertThatThrownBy(() -> service.chay("k1", "POST /invoices/x/payments", "{}",
+        assertThatThrownBy(() -> service.run("k1", "POST /invoices/x/payments", "{}",
                 HttpStatus.CREATED, PayResponse.class,
-                () -> { soLan.incrementAndGet(); return new PayResponse("https://momo.vn/x"); }))
+                () -> { callCount.incrementAndGet(); return new PayResponse("https://momo.vn/x"); }))
                 .isInstanceOf(DataAccessResourceFailureException.class);
 
-        assertThat(soLan.get()).as("viec da chay va da commit").isEqualTo(1);
-        verify(repo, never()).nhaKhoa(anyString());
+        assertThat(callCount.get()).as("viec da chay va da commit").isEqualTo(1);
+        verify(repo, never()).releaseLock(anyString());
     }
 
     /** Cung khoi try do, nhung diem hong la {@code writeValueAsString} chu khong phai DB. */
     @Test
     @DisplayName("viec DA CHAY XONG ma khong serialize duoc ket qua -> van KHONG nha khoa")
-    void loi_serialize_ket_qua_thi_khong_nha_khoa() {
-        when(repo.chiemKhoa(eq("k1"), anyString(), anyString())).thenReturn(1);
-        AtomicInteger soLan = new AtomicInteger();
+    void serializeError_doesNotReleaseLock() {
+        when(repo.acquireLock(eq("k1"), anyString(), anyString())).thenReturn(1);
+        AtomicInteger callCount = new AtomicInteger();
 
-        assertThatThrownBy(() -> service.chay("k1", "POST /invoices/x/payments", "{}",
+        assertThatThrownBy(() -> service.run("k1", "POST /invoices/x/payments", "{}",
                 HttpStatus.CREATED, Object.class,
-                () -> { soLan.incrementAndGet(); return new Object(); }))
+                () -> { callCount.incrementAndGet(); return new Object(); }))
                 .isInstanceOf(ApiException.class)
                 .satisfies(e -> assertThat(((ApiException) e).getStatus())
                         .isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR));
 
-        assertThat(soLan.get()).isEqualTo(1);
-        verify(repo, never()).nhaKhoa(anyString());
+        assertThat(callCount.get()).isEqualTo(1);
+        verify(repo, never()).releaseLock(anyString());
     }
 }

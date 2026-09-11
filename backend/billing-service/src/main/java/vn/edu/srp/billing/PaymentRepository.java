@@ -32,7 +32,7 @@ public interface PaymentRepository extends JpaRepository<Payment, UUID> {
 
     /**
      * Chi de tra loi "co don nao mang orderId nay khong", truoc khi duong xac nhan goi ra MoMo
-     * (xem {@link PaymentService#kiemDonTonTai}). Tra ve boolean chu KHONG phai entity Payment,
+     * (xem {@link PaymentService#validateOrderExists}). Tra ve boolean chu KHONG phai entity Payment,
      * nen bat bien "moi lan doc Payment theo orderId deu la doc CO KHOA" o tren van nguyen ven:
      * khong the lo tay ghi len thu khong doc ra.
      */
@@ -82,17 +82,17 @@ public interface PaymentRepository extends JpaRepository<Payment, UUID> {
             countQuery = "select count(p) from Payment p, Invoice i "
                   + "where p.invoiceId = i.id and i.apartmentCode = :ma "
                   + "and p.createdAt >= :tu and p.createdAt < :den")
-    org.springframework.data.domain.Page<Payment> lichSuCuaCanHo(
+    org.springframework.data.domain.Page<Payment> apartmentHistory(
             @org.springframework.data.repository.query.Param("ma") String apartmentCode,
-            @org.springframework.data.repository.query.Param("tu") java.time.Instant tu,
-            @org.springframework.data.repository.query.Param("den") java.time.Instant den,
+            @org.springframework.data.repository.query.Param("tu") java.time.Instant from,
+            @org.springframework.data.repository.query.Param("den") java.time.Instant to,
             org.springframework.data.domain.Pageable pageable);
 
     /** Chi tiet mot giao dich, chi khi no thuoc can ho dang hoi. */
     @org.springframework.data.jpa.repository.Query(
             "select p from Payment p, Invoice i "
           + "where p.invoiceId = i.id and p.id = :id and i.apartmentCode = :ma")
-    Optional<Payment> timTheoIdVaCanHo(
+    Optional<Payment> findByIdAndApartmentCode(
             @org.springframework.data.repository.query.Param("id") UUID id,
             @org.springframework.data.repository.query.Param("ma") String apartmentCode);
 
@@ -110,6 +110,6 @@ public interface PaymentRepository extends JpaRepository<Payment, UUID> {
     @org.springframework.data.jpa.repository.Query(
             "select i.apartmentCode from Payment p, Invoice i "
           + "where p.invoiceId = i.id and p.ourOrderId = :orderId")
-    Optional<String> maCanHoTheoOrderId(
+    Optional<String> apartmentCodeByOrderId(
             @org.springframework.data.repository.query.Param("orderId") String orderId);
 }

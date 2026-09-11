@@ -33,15 +33,15 @@ public class MoMoGateway implements PaymentGateway {
      * nhan request va tra 0, nhung KHONG co gi trong response xac nhan gia tri da duoc ap dung:
      * hoan toan co the no bi lo di. Neu bi lo, han that cua don la mot con so ta khong biet — nen
      * dung doc gia tri nay nhu mot bao dam. No la thu tot nhat ta co: mot han ta chu dong khai bao,
-     * thay cho mot con so doan bua. Xem {@link vn.edu.srp.billing.PaymentService#HAN_DON} de biet
+     * thay cho mot con so doan bua. Xem {@link vn.edu.srp.billing.PaymentService#ORDER_TTL} de biet
      * bien an toan duoc dat the nao va no dua tren gi.
      *
-     * <p>Doi con so nay thi PHAI xem lai {@code PaymentService.HAN_DON} (phai LON HON) va nguong
+     * <p>Doi con so nay thi PHAI xem lai {@code PaymentService.ORDER_TTL} (phai LON HON) va nguong
      * {@code interval '30 minutes'} trong {@code V6__payment_idempotency.sql} (phai lon hon
-     * {@code HAN_DON}). Test {@code MoMoIdempotencyTest#han_don_phai_dai_hon_han_gui_momo} giu
+     * {@code ORDER_TTL}). Test {@code MoMoIdempotencyTest#han_don_phai_dai_hon_han_gui_momo} giu
      * quan he thu nhat.
      */
-    public static final Duration HAN_DON_GUI_MOMO = Duration.ofMinutes(20);
+    public static final Duration MOMO_ORDER_EXPIRY = Duration.ofMinutes(20);
 
     private final MoMoProperties props;
     private final RestClient http;
@@ -79,9 +79,9 @@ public class MoMoGateway implements PaymentGateway {
         body.put("extraData", "");
         // CO Y dat SAU khi chuoi ky da dung xong: orderExpireTime KHONG nam trong chuoi ky cua
         // /create (xem HAN_DON_GUI_MOMO). Chen no vao chuoi ky la 11007 tren sandbox.
-        body.put("orderExpireTime", HAN_DON_GUI_MOMO.toMinutes());
+        body.put("orderExpireTime", MOMO_ORDER_EXPIRY.toMinutes());
         body.put("lang", "vi");
-        body.put("signature", kyHmac(raw));
+        body.put("signature", signHmac(raw));
 
         String resp = http.post().uri(props.endpoint() + "/create")
                 .body(body).retrieve().body(String.class);
@@ -124,11 +124,11 @@ public class MoMoGateway implements PaymentGateway {
         body.put("requestId", requestId);
         body.put("orderId", orderId);
         body.put("lang", "vi");
-        body.put("signature", kyHmac(raw));
+        body.put("signature", signHmac(raw));
 
         String resp = http.post().uri(props.endpoint() + "/query")
                 .body(body).retrieve().body(String.class);
-        return docKetQua(orderId, resp);
+        return parseResult(orderId, resp);
     }
 
     @Override
@@ -147,15 +147,15 @@ public class MoMoGateway implements PaymentGateway {
                 + "&responseTime=" + b.getOrDefault("responseTime", "")
                 + "&resultCode=" + b.get("resultCode")
                 + "&transId=" + b.get("transId");
-        boolean verified = chuKyKhop(raw, b.get("signature"));
-        int rc = docInt(b.getOrDefault("resultCode", "-1"), -1);
-        long amount = docLong(b.getOrDefault("amount", "0"), 0);
-        return new MoMoResult(verified, rc, b.get("transId"), amount, thanhJson(b));
+        boolean verified = signatureMatches(raw, b.get("signature"));
+        int rc = parseInt(b.getOrDefault("resultCode", "-1"), -1);
+        long amount = parseLong(b.getOrDefault("amount", "0"), 0);
+        return new MoMoResult(verified, rc, b.get("transId"), amount, toJson(b));
     }
 
     /** IPN la endpoint cong khai, khong xac thuc — khong duoc de input rac lam nem loi 500;
      *  parse loi thi tra ve gia tri mac dinh, chu ky khong khop da lam verified=false roi. */
-    private static int docInt(String s, int def) {
+    private static int parseInt(String s, int def) {
         try {
             return Integer.parseInt(s);
         } catch (NumberFormatException e) {
@@ -163,7 +163,7 @@ public class MoMoGateway implements PaymentGateway {
         }
     }
 
-    private static long docLong(String s, long def) {
+    private static long parseLong(String s, long def) {
         try {
             return Long.parseLong(s);
         } catch (NumberFormatException e) {
@@ -171,7 +171,7 @@ public class MoMoGateway implements PaymentGateway {
         }
     }
 
-    private MoMoResult docKetQua(String orderId, String resp) {
+    private MoMoResult parseResult(String orderId, String resp) {
         try {
             JsonNode n = json.readTree(resp);
             int rc = n.path("resultCode").asInt(-1);
@@ -194,8 +194,8 @@ public class MoMoGateway implements PaymentGateway {
             // MoMo chi ky IPN, KHONG ky phan hoi /query (kiem chung tren sandbox: phan hoi
             // khong co truong "signature"). Huong nay la request do ta chu dong goi qua HTTPS
             // toi endpoint MoMo nen TLS da xac thuc may chu; van verify neu MoMo co gui chu ky.
-            String chuKy = n.path("signature").asText(null);
-            boolean verified = chuKy == null || chuKy.isBlank() || chuKyKhop(raw, chuKy);
+            String signature = n.path("signature").asText(null);
+            boolean verified = signature == null || signature.isBlank() || signatureMatches(raw, signature);
             return new MoMoResult(verified, rc, transId, amount, resp);
         } catch (Exception e) {
             throw new IllegalStateException("MoMo query tra ve khong doc duoc: " + resp, e);
@@ -204,7 +204,7 @@ public class MoMoGateway implements PaymentGateway {
 
     /** Cot billing.payment.raw_response la jsonb — Map.toString() cua Java KHONG phai JSON
      *  hop le va lam ca transaction chot tien bi rollback. Phai serialize dang hoang. */
-    private String thanhJson(Map<String, String> b) {
+    private String toJson(Map<String, String> b) {
         try {
             return json.writeValueAsString(b);
         } catch (Exception e) {
@@ -213,15 +213,15 @@ public class MoMoGateway implements PaymentGateway {
     }
 
     /** So sanh chu ky hang thoi gian, tranh ro ri qua timing side-channel (CWE-208). */
-    private boolean chuKyKhop(String rawData, String chuKyMoMo) {
-        if (chuKyMoMo == null) return false;
+    private boolean signatureMatches(String rawData, String momoSignature) {
+        if (momoSignature == null) return false;
         return java.security.MessageDigest.isEqual(
-                kyHmac(rawData).getBytes(java.nio.charset.StandardCharsets.UTF_8),
-                chuKyMoMo.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                signHmac(rawData).getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                momoSignature.getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
 
     /** HMAC-SHA256 hex thuong. */
-    public String kyHmac(String rawData) {
+    public String signHmac(String rawData) {
         try {
             Mac mac = Mac.getInstance("HmacSHA256");
             mac.init(new SecretKeySpec(props.secretKey().getBytes(StandardCharsets.UTF_8), "HmacSHA256"));

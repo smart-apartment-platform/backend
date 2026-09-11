@@ -30,14 +30,14 @@ public class InvoiceController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     InvoiceResponse create(@RequestHeader("X-Roles") String roles, @Valid @RequestBody CreateInvoiceRequest req) {
-        chanGhi(roles);
+        requireAdminAccess(roles);
         return service.create(req);
     }
 
     @PatchMapping("/{id}")
     InvoiceResponse update(@RequestHeader("X-Roles") String roles, @PathVariable UUID id,
                            @Valid @RequestBody UpdateInvoiceRequest req) {
-        chanGhi(roles);
+        requireAdminAccess(roles);
         return service.update(id, req);
     }
 
@@ -45,18 +45,18 @@ public class InvoiceController {
     @ResponseStatus(HttpStatus.CREATED)
     GenerateResponse generate(@RequestHeader("X-Roles") String roles,
                               @Valid @RequestBody GenerateRequest req) {
-        chanGhi(roles);
+        requireAdminAccess(roles);
         return service.generate(req);
     }
 
     // Gateway cho RESIDENT vao billing/** ca ghi lan doc; chan ghi phai o tang dich vu.
-    static void chanGhi(String roles) {
-        if (!laQuanTri(roles)) throw new ApiException(HttpStatus.FORBIDDEN, "khong du quyen ghi hoa don");
+    static void requireAdminAccess(String roles) {
+        if (!isAdmin(roles)) throw new ApiException(HttpStatus.FORBIDDEN, "khong du quyen ghi hoa don");
     }
 
     /** Cung phep doc vai tro nhu chanGhi, nhung tra ve thay vi nem: co duong (confirm thanh toan)
      *  ma cu dan KHONG bi chan, chi doi sang nhanh kiem quyen so huu. */
-    static boolean laQuanTri(String roles) {
+    static boolean isAdmin(String roles) {
         return roles != null && java.util.Arrays.stream(roles.split(","))
                 .map(String::trim).anyMatch(r -> r.equals("ADMIN") || r.equals("MANAGER"));
     }

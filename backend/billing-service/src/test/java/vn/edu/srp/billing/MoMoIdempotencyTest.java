@@ -21,9 +21,9 @@ class MoMoIdempotencyTest {
     InvoiceRepository invoices = mock(InvoiceRepository.class);
     PaymentRepository payments = mock(PaymentRepository.class);
     OutboxRecorder outbox = mock(OutboxRecorder.class);
-    PaymentIpnLogWriter nhatKy = mock(PaymentIpnLogWriter.class);
+    PaymentIpnLogWriter ipnLogWriter = mock(PaymentIpnLogWriter.class);
     PaymentGateway momo = mock(PaymentGateway.class);
-    PaymentService service = new PaymentService(invoices, payments, outbox, momo, new ObjectMapper(), nhatKy);
+    PaymentService service = new PaymentService(invoices, payments, outbox, momo, new ObjectMapper(), ipnLogWriter);
     // startMoMo song o bean dieu phoi rieng (xem javadoc MoMoCheckoutService); ngoai container
     // no chi la mot object binh thuong boc lay PaymentService.
     MoMoCheckoutService checkout = new MoMoCheckoutService(service, momo);
@@ -54,28 +54,28 @@ class MoMoIdempotencyTest {
 
     @Test
     @DisplayName("F5: goi startMoMo lan hai tra lai payUrl cu, KHONG goi MoMo lan hai")
-    void goi_lan_hai_tai_dung_don_cu() {
+    void secondCall_reusesOldOrder() {
         when(payments.findPendingMoMo(inv.getId())).thenReturn(Optional.empty());
-        var lan1 = checkout.startMoMo(inv.getId());
+        var attempt1 = checkout.startMoMo(inv.getId());
 
-        Payment dangCho = new Payment(inv.getId(), 500_000, "MOMO", "PENDING", "ORD-cu");
-        dangCho.setPayUrl("https://momo.vn/pay/abc");
-        dangCho.setExpiresAt(Instant.now().plusSeconds(600));
-        when(payments.findPendingMoMo(inv.getId())).thenReturn(Optional.of(dangCho));
+        Payment pending = new Payment(inv.getId(), 500_000, "MOMO", "PENDING", "ORD-cu");
+        pending.setPayUrl("https://momo.vn/pay/abc");
+        pending.setExpiresAt(Instant.now().plusSeconds(600));
+        when(payments.findPendingMoMo(inv.getId())).thenReturn(Optional.of(pending));
 
-        var lan2 = checkout.startMoMo(inv.getId());
+        var attempt2 = checkout.startMoMo(inv.getId());
 
-        assertThat(lan2.payUrl()).isEqualTo(lan1.payUrl());
+        assertThat(attempt2.payUrl()).isEqualTo(attempt1.payUrl());
         verify(momo, times(1)).createPayment(anyString(), anyLong(), anyString());
     }
 
     @Test
     @DisplayName("don cu HET HAN -> hoi lai trang thai that o MoMo truoc khi tao don moi")
-    void don_het_han_hoi_lai_truoc() {
-        Payment hetHan = new Payment(inv.getId(), 500_000, "MOMO", "PENDING", "ORD-cu");
-        hetHan.setPayUrl("https://momo.vn/pay/cu");
-        hetHan.setExpiresAt(Instant.now().minusSeconds(60));
-        when(payments.findPendingMoMo(inv.getId())).thenReturn(Optional.of(hetHan));
+    void expiredOrder_queriesFirst() {
+        Payment expired = new Payment(inv.getId(), 500_000, "MOMO", "PENDING", "ORD-cu");
+        expired.setPayUrl("https://momo.vn/pay/cu");
+        expired.setExpiresAt(Instant.now().minusSeconds(60));
+        when(payments.findPendingMoMo(inv.getId())).thenReturn(Optional.of(expired));
         when(momo.queryStatus("ORD-cu"))
                 .thenReturn(new PaymentGateway.MoMoResult(true, 1006, null, 500_000, "{}"));
 
@@ -87,22 +87,22 @@ class MoMoIdempotencyTest {
 
     @Test
     @DisplayName("don cu het han nhung khach DA TRA -> khong tao don moi, khong trong tien hai lan")
-    void don_het_han_nhung_da_tra() {
-        Payment hetHan = new Payment(inv.getId(), 500_000, "MOMO", "PENDING", "ORD-cu");
-        hetHan.setExpiresAt(Instant.now().minusSeconds(60));
-        when(payments.findPendingMoMo(inv.getId())).thenReturn(Optional.of(hetHan));
-        when(payments.findByOurOrderIdForUpdate("ORD-cu")).thenReturn(Optional.of(hetHan));
+    void expiredButAlreadyPaid_doesNotDuplicate() {
+        Payment expired = new Payment(inv.getId(), 500_000, "MOMO", "PENDING", "ORD-cu");
+        expired.setExpiresAt(Instant.now().minusSeconds(60));
+        when(payments.findPendingMoMo(inv.getId())).thenReturn(Optional.of(expired));
+        when(payments.findByOurOrderIdForUpdate("ORD-cu")).thenReturn(Optional.of(expired));
         when(momo.queryStatus("ORD-cu"))
                 .thenReturn(new PaymentGateway.MoMoResult(true, 0, "TXN-1", 500_000, "{}"));
         when(payments.findByInvoiceIdAndStatus(inv.getId(), "SUCCEEDED"))
-                .thenReturn(java.util.List.of(hetHan));
+                .thenReturn(java.util.List.of(expired));
 
-        assertThatThrownByTraDu(() -> checkout.startMoMo(inv.getId()));
+        assertThatThrownByReturnsConflict(() -> checkout.startMoMo(inv.getId()));
 
         verify(momo, never()).createPayment(anyString(), anyLong(), anyString());
     }
 
-    static void assertThatThrownByTraDu(org.assertj.core.api.ThrowableAssert.ThrowingCallable c) {
+    static void assertThatThrownByReturnsConflict(org.assertj.core.api.ThrowableAssert.ThrowingCallable c) {
         org.assertj.core.api.Assertions.assertThatThrownBy(c)
                 .isInstanceOf(ApiException.class)
                 .satisfies(e -> assertThat(((ApiException) e).getStatus())
@@ -119,14 +119,14 @@ class MoMoIdempotencyTest {
     @ParameterizedTest(name = "hoa don {0}")
     @ValueSource(strings = {"PAID", "CANCELLED"})
     @DisplayName("C1: don con han nhung hoa don khong con tra duoc -> 409, KHONG tra lai payUrl")
-    void duong_nhanh_van_phai_guard_hoa_don(String trangThai) {
-        Payment dangCho = new Payment(inv.getId(), 500_000, "MOMO", "PENDING", "ORD-cu");
-        dangCho.setPayUrl("https://momo.vn/pay/abc");
-        dangCho.setExpiresAt(Instant.now().plusSeconds(600));
-        when(payments.findPendingMoMo(inv.getId())).thenReturn(Optional.of(dangCho));
-        inv.setStatus(trangThai);
+    void fastPath_stillGuardsInvoiceStatus(String status) {
+        Payment pending = new Payment(inv.getId(), 500_000, "MOMO", "PENDING", "ORD-cu");
+        pending.setPayUrl("https://momo.vn/pay/abc");
+        pending.setExpiresAt(Instant.now().plusSeconds(600));
+        when(payments.findPendingMoMo(inv.getId())).thenReturn(Optional.of(pending));
+        inv.setStatus(status);
 
-        assertThatThrownByTraDu(() -> checkout.startMoMo(inv.getId()));
+        assertThatThrownByReturnsConflict(() -> checkout.startMoMo(inv.getId()));
 
         verify(momo, never()).createPayment(anyString(), anyLong(), anyString());
     }
@@ -139,20 +139,20 @@ class MoMoIdempotencyTest {
      */
     @Test
     @DisplayName("C1: recordManual phai vo hieu don MoMo dang cho cua chinh hoa don do")
-    void recordManual_vo_hieu_don_momo_dang_cho() {
-        Payment dangCho = new Payment(inv.getId(), 500_000, "MOMO", "PENDING", "ORD-cu");
-        dangCho.setPayUrl("https://momo.vn/pay/abc");
-        dangCho.setExpiresAt(Instant.now().plusSeconds(600));
-        when(payments.findPendingMoMoForUpdate(inv.getId())).thenReturn(Optional.of(dangCho));
+    void recordManual_invalidatesPendingMomoOrder() {
+        Payment pending = new Payment(inv.getId(), 500_000, "MOMO", "PENDING", "ORD-cu");
+        pending.setPayUrl("https://momo.vn/pay/abc");
+        pending.setExpiresAt(Instant.now().plusSeconds(600));
+        when(payments.findPendingMoMoForUpdate(inv.getId())).thenReturn(Optional.of(pending));
 
         service.recordManual(inv.getId(), new RecordPaymentRequest(500_000));
 
-        assertThat(dangCho.getStatus()).isEqualTo("FAILED");
+        assertThat(pending.getStatus()).isEqualTo("FAILED");
     }
 
     @Test
     @DisplayName("MoMo timeout khi tao don -> ban ghi payment VAN CON de IPN ve sau con khop")
-    void momo_timeout_van_giu_payment() {
+    void momoTimeout_stillKeepsPaymentRow() {
         when(payments.findPendingMoMo(inv.getId())).thenReturn(Optional.empty());
         when(momo.createPayment(anyString(), anyLong(), anyString()))
                 .thenThrow(new RuntimeException("timeout"));
@@ -167,7 +167,7 @@ class MoMoIdempotencyTest {
 
     @Test
     @DisplayName("hoa don chuyen sang PROCESSING khi tao don MoMo")
-    void tao_don_thi_hoa_don_processing() {
+    void createOrder_setsInvoiceProcessing() {
         when(payments.findPendingMoMo(inv.getId())).thenReturn(Optional.empty());
 
         checkout.startMoMo(inv.getId());
@@ -177,7 +177,7 @@ class MoMoIdempotencyTest {
 
     /**
      * C2 — bien an toan phai dat DUNG HUONG. MoMo dong don sau
-     * {@link vn.edu.srp.billing.payment.MoMoGateway#HAN_DON_GUI_MOMO}; neu han cua ta NGAN hon thi
+     * {@link vn.edu.srp.billing.payment.MoMoGateway#MOMO_ORDER_EXPIRY}; neu han cua ta NGAN hon thi
      * co mot cua so ta coi don da chet (danh FAILED, mo don moi) trong khi MoMo van nhan tien cho
      * don do — va IPN ve sau roi vao dung nhanh "payment khong con PENDING". Han cua ta phai DAI
      * hon de "het han theo ta" luon xay ra SAU "het han theo MoMo".
@@ -191,9 +191,9 @@ class MoMoIdempotencyTest {
      */
     @Test
     @DisplayName("C2/I3: han don cua ta phai DAI HON han ta bao MoMo (MoMoGateway.HAN_DON_GUI_MOMO)")
-    void han_don_phai_dai_hon_han_gui_momo() {
+    void orderTtl_mustExceedMomoExpiry() {
         when(payments.findPendingMoMo(inv.getId())).thenReturn(Optional.empty());
-        Instant truocKhiGoi = Instant.now();
+        Instant beforeCall = Instant.now();
 
         checkout.startMoMo(inv.getId());
 
@@ -201,10 +201,10 @@ class MoMoIdempotencyTest {
         verify(payments).save(captor.capture());
         assertThat(captor.getValue().getExpiresAt())
                 .as("han cua ta phai vuot qua moc het han cua MoMo")
-                .isAfter(truocKhiGoi.plus(vn.edu.srp.billing.payment.MoMoGateway.HAN_DON_GUI_MOMO));
+                .isAfter(beforeCall.plus(vn.edu.srp.billing.payment.MoMoGateway.MOMO_ORDER_EXPIRY));
         // Va quan he giua hai hang so, doc tuc thi khong qua mot loi goi nao — de ai rut HAN_DON
         // xuong deu do o day chu khong phai doi mot kich ban chay dung sai thoi diem.
-        assertThat(PaymentService.HAN_DON)
-                .isGreaterThan(vn.edu.srp.billing.payment.MoMoGateway.HAN_DON_GUI_MOMO);
+        assertThat(PaymentService.ORDER_TTL)
+                .isGreaterThan(vn.edu.srp.billing.payment.MoMoGateway.MOMO_ORDER_EXPIRY);
     }
 }

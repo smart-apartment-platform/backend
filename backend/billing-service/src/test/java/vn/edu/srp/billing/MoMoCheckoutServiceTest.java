@@ -39,20 +39,20 @@ class MoMoCheckoutServiceTest {
             (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(MoMoCheckoutService.class);
 
     @BeforeEach
-    void batLog() {
+    void startLog() {
         logAppender = new ListAppender<>();
         logAppender.start();
         serviceLogger.addAppender(logAppender);
     }
 
     @AfterEach
-    void tatLog() {
+    void stopLog() {
         serviceLogger.detachAppender(logAppender);
     }
 
-    private Payment donMoi() {
+    private Payment newOrder() {
         Payment p = new Payment(invoiceId, 500_000, "MOMO", "PENDING", "ORD-MOI");
-        when(paymentService.datChoDon(invoiceId)).thenReturn(p);
+        when(paymentService.reserveOrder(invoiceId)).thenReturn(p);
         return p;
     }
 
@@ -63,31 +63,31 @@ class MoMoCheckoutServiceTest {
      */
     @Test
     @DisplayName("I2: nhip 3 (luu payUrl) nem 409 -> van phai go hoa don khoi PROCESSING")
-    void luu_payUrl_that_bai_van_go_hoa_don() {
-        donMoi();
+    void savePayUrlFails_stillReleasesInvoice() {
+        newOrder();
         when(momo.createPayment(anyString(), anyLong(), anyString()))
                 .thenReturn(new PaymentGateway.CreateResult("https://momo.vn/pay/x", "{}"));
-        when(paymentService.luuPayUrl(any(), any()))
+        when(paymentService.savePayUrl(any(), any()))
                 .thenThrow(new ApiException(HttpStatus.CONFLICT, "don thanh toan da doi trang thai"));
 
         assertThatThrownBy(() -> checkout.startMoMo(invoiceId))
                 .isInstanceOf(ApiException.class)
                 .satisfies(e -> assertThat(((ApiException) e).getStatus()).isEqualTo(HttpStatus.CONFLICT));
 
-        verify(paymentService).goHoaDonKhoiXuLy(invoiceId);
+        verify(paymentService).releaseInvoiceFromProcessing(invoiceId);
     }
 
     @Test
     @DisplayName("duong thanh cong: KHONG duoc go hoa don khoi PROCESSING")
-    void duong_thanh_cong_khong_go_hoa_don() {
-        donMoi();
+    void happyPath_doesNotReleaseInvoice() {
+        newOrder();
         when(momo.createPayment(anyString(), anyLong(), anyString()))
                 .thenReturn(new PaymentGateway.CreateResult("https://momo.vn/pay/ok", "{}"));
-        when(paymentService.luuPayUrl(any(), any())).thenReturn("https://momo.vn/pay/ok");
+        when(paymentService.savePayUrl(any(), any())).thenReturn("https://momo.vn/pay/ok");
 
         assertThat(checkout.startMoMo(invoiceId).payUrl()).isEqualTo("https://momo.vn/pay/ok");
 
-        verify(paymentService, never()).goHoaDonKhoiXuLy(any());
+        verify(paymentService, never()).releaseInvoiceFromProcessing(any());
     }
 
     /**
@@ -99,14 +99,14 @@ class MoMoCheckoutServiceTest {
      */
     @Test
     @DisplayName("Minor: MoMo /query chet o nhip 0b -> van tao duoc don moi, co canh bao")
-    void query_chet_van_tao_duoc_don_moi() {
+    void queryFails_stillCreatesNewOrder() {
         Payment donCu = new Payment(invoiceId, 500_000, "MOMO", "PENDING", "ORD-CU");
-        when(paymentService.timDonDangCho(invoiceId)).thenReturn(donCu);   // het han: conHan() false
+        when(paymentService.findPendingOrder(invoiceId)).thenReturn(donCu);   // het han: conHan() false
         when(momo.queryStatus("ORD-CU")).thenThrow(new RuntimeException("MoMo /query 503"));
-        donMoi();
+        newOrder();
         when(momo.createPayment(anyString(), anyLong(), anyString()))
                 .thenReturn(new PaymentGateway.CreateResult("https://momo.vn/pay/moi", "{}"));
-        when(paymentService.luuPayUrl(any(), any())).thenReturn("https://momo.vn/pay/moi");
+        when(paymentService.savePayUrl(any(), any())).thenReturn("https://momo.vn/pay/moi");
 
         assertThat(checkout.startMoMo(invoiceId).payUrl()).isEqualTo("https://momo.vn/pay/moi");
 

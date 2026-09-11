@@ -9,43 +9,43 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-class CuDanServiceTest {
+class ResidentServiceTest {
 
     ResidentReadRepository repo = mock(ResidentReadRepository.class);
-    CuDanService service = new CuDanService(repo);
+    ResidentService service = new ResidentService(repo);
 
     @Test
     @DisplayName("co ban ghi -> tra ma can ho")
-    void co_ban_ghi() {
+    void hasRecord_returnsApartmentCode() {
         UUID userId = UUID.randomUUID();
         when(repo.findById(userId)).thenReturn(Optional.of(
                 new ResidentRead(userId, UUID.randomUUID(), "A1-101", "Nguyen Van A", "ACTIVE")));
 
-        assertThat(service.canHoCuaToi(userId.toString())).isEqualTo("A1-101");
+        assertThat(service.myApartment(userId.toString())).isEqualTo("A1-101");
     }
 
     @Test
     @DisplayName("chua co ho so cu dan -> 403 kem thong bao ro rang")
-    void chua_co_ho_so() {
+    void noProfile_returns403WithMessage() {
         when(repo.findById(any(UUID.class))).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.canHoCuaToi(UUID.randomUUID().toString()))
+        assertThatThrownBy(() -> service.myApartment(UUID.randomUUID().toString()))
                 .isInstanceOf(ApiException.class)
                 .satisfies(e -> assertThat(((ApiException) e).getStatus()).isEqualTo(HttpStatus.FORBIDDEN));
     }
 
     @Test
     @DisplayName("header X-User-Id rong -> 403, khong ne UUID parse loi")
-    void header_rong() {
-        assertThatThrownBy(() -> service.canHoCuaToi(null))
+    void emptyHeader_returns403() {
+        assertThatThrownBy(() -> service.myApartment(null))
                 .isInstanceOf(ApiException.class)
                 .satisfies(e -> assertThat(((ApiException) e).getStatus()).isEqualTo(HttpStatus.FORBIDDEN));
     }
 
     @Test
     @DisplayName("header X-User-Id khong phai UUID hop le -> 403, khong ne UUID parse loi")
-    void header_khong_phai_uuid() {
-        assertThatThrownBy(() -> service.canHoCuaToi("abc"))
+    void invalidUuidHeader_returns403() {
+        assertThatThrownBy(() -> service.myApartment("abc"))
                 .isInstanceOf(ApiException.class)
                 .satisfies(e -> assertThat(((ApiException) e).getStatus()).isEqualTo(HttpStatus.FORBIDDEN));
     }
@@ -58,37 +58,37 @@ class CuDanServiceTest {
      */
     @Test
     @DisplayName("cu dan da chuyen di (MOVED_OUT) -> 403, khong doc duoc hoa don cua can ho cu")
-    void da_chuyen_di() {
+    void movedOut_returns403() {
         UUID userId = UUID.randomUUID();
         when(repo.findById(userId)).thenReturn(Optional.of(
                 new ResidentRead(userId, UUID.randomUUID(), "A1-101", "Nguyen Van A", "MOVED_OUT")));
 
-        assertThatThrownBy(() -> service.canHoCuaToi(userId.toString()))
+        assertThatThrownBy(() -> service.myApartment(userId.toString()))
                 .isInstanceOf(ApiException.class)
                 .satisfies(e -> assertThat(((ApiException) e).getStatus()).isEqualTo(HttpStatus.FORBIDDEN));
     }
 
     @Test
     @DisplayName("thong diep cua 'da chuyen di' phai phan biet duoc voi 'chua co ho so'")
-    void hai_thong_diep_khac_nhau() {
-        UUID daChuyenDi = UUID.randomUUID();
-        when(repo.findById(daChuyenDi)).thenReturn(Optional.of(
-                new ResidentRead(daChuyenDi, UUID.randomUUID(), "A1-101", "Nguyen Van A", "MOVED_OUT")));
-        UUID chuaCo = UUID.randomUUID();
-        when(repo.findById(chuaCo)).thenReturn(Optional.empty());
+    void twoMessages_areDifferent() {
+        UUID movedOutId = UUID.randomUUID();
+        when(repo.findById(movedOutId)).thenReturn(Optional.of(
+                new ResidentRead(movedOutId, UUID.randomUUID(), "A1-101", "Nguyen Van A", "MOVED_OUT")));
+        UUID noProfileId = UUID.randomUUID();
+        when(repo.findById(noProfileId)).thenReturn(Optional.empty());
 
-        String cuaNguoiChuyenDi = batLoi(daChuyenDi);
-        String cuaNguoiChuaCoHoSo = batLoi(chuaCo);
+        String movedOutMessage = captureError(movedOutId);
+        String noProfileMessage = captureError(noProfileId);
 
-        assertThat(cuaNguoiChuyenDi)
+        assertThat(movedOutMessage)
                 .as("giao dien phai xu ly hai tinh huong nay khac nhau: mot cai la thieu thiet lap, "
                         + "cai kia la khong con quyen")
-                .isNotEqualTo(cuaNguoiChuaCoHoSo);
+                .isNotEqualTo(noProfileMessage);
     }
 
-    private String batLoi(UUID userId) {
+    private String captureError(UUID userId) {
         try {
-            service.canHoCuaToi(userId.toString());
+            service.myApartment(userId.toString());
             throw new AssertionError("phai nem ApiException");
         } catch (ApiException e) {
             return e.getMessage();

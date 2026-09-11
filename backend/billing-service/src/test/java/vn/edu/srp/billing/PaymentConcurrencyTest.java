@@ -59,7 +59,7 @@ class PaymentConcurrencyTest {
     @Autowired InvoiceRepository invoices;
     @Autowired JdbcTemplate jdbc;
 
-    private UUID hoaDonDaTao;
+    private UUID createdInvoiceId;
 
     /**
      * Test nay tat rollback (xem chu thich lop) nen du lieu O LAI that trong DB dev dung chung.
@@ -67,17 +67,17 @@ class PaymentConcurrencyTest {
      * viet han mot buoc don dep de xu ly.
      */
     @AfterEach
-    void don_du_lieu() {
-        if (hoaDonDaTao == null) return;
-        jdbc.update("DELETE FROM billing.payment WHERE invoice_id = ?", hoaDonDaTao);
-        jdbc.update("DELETE FROM billing.invoice_item WHERE invoice_id = ?", hoaDonDaTao);
-        jdbc.update("DELETE FROM billing.invoice WHERE id = ?", hoaDonDaTao);
-        hoaDonDaTao = null;
+    void cleanUp() {
+        if (createdInvoiceId == null) return;
+        jdbc.update("DELETE FROM billing.payment WHERE invoice_id = ?", createdInvoiceId);
+        jdbc.update("DELETE FROM billing.invoice_item WHERE invoice_id = ?", createdInvoiceId);
+        jdbc.update("DELETE FROM billing.invoice WHERE id = ?", createdInvoiceId);
+        createdInvoiceId = null;
     }
 
     @Test
     @DisplayName("hai luong cung tao don MoMo cho MOT hoa don -> DB chi cho MOT don PENDING ton tai")
-    void hai_luong_chi_mot_don_pending() throws Exception {
+    void twoThreads_onlyOnePendingOrder() throws Exception {
         // apartment_code duoc sinh rieng cho tung lan chay (khong phai "A-0101" co dinh): test
         // nay tat rollback (xem chu thich lop) nen du lieu O LAI that trong DB sau khi chay —
         // apartment_code co dinh se dinh unique constraint invoice_mot_ky_mot_can (apartment_code,
@@ -87,41 +87,41 @@ class PaymentConcurrencyTest {
                 LocalDate.now(), LocalDate.now().plusDays(15), 500_000, null);
         inv.replaceItems(List.of(new InvoiceItem("Phi quan ly", 500_000, (short) 0, "MANAGEMENT")));
         invoices.saveAndFlush(inv);
-        hoaDonDaTao = inv.getId();
+        createdInvoiceId = inv.getId();
 
-        int soLuong = 2;
-        var batDau = new CountDownLatch(1);
-        var xong = new CountDownLatch(soLuong);
-        var thanhCong = new AtomicInteger();
+        int threadCount = 2;
+        var start = new CountDownLatch(1);
+        var done = new CountDownLatch(threadCount);
+        var succeededCount = new AtomicInteger();
         // Giu lai ngoai le that: dem "that bai" khong thoi thi assert van xanh ke ca khi luong
         // thua chet vi mot ly do hoan toan khac (khoa ngoai, mat ket noi...), tuc la test khong
         // con chung minh dieu no noi la chung minh.
-        var loi = new java.util.concurrent.ConcurrentLinkedQueue<Throwable>();
-        ExecutorService pool = Executors.newFixedThreadPool(soLuong);
+        var errors = new java.util.concurrent.ConcurrentLinkedQueue<Throwable>();
+        ExecutorService pool = Executors.newFixedThreadPool(threadCount);
 
-        for (int i = 0; i < soLuong; i++) {
+        for (int i = 0; i < threadCount; i++) {
             pool.submit(() -> {
                 try {
-                    batDau.await();
+                    start.await();
                     Payment p = new Payment(inv.getId(), 500_000, "MOMO", "PENDING",
                             "ORD-" + UUID.randomUUID());
                     p.setExpiresAt(Instant.now().plusSeconds(600));
                     payments.saveAndFlush(p);
-                    thanhCong.incrementAndGet();
+                    succeededCount.incrementAndGet();
                 } catch (Exception e) {
-                    loi.add(e);
+                    errors.add(e);
                 } finally {
-                    xong.countDown();
+                    done.countDown();
                 }
             });
         }
-        batDau.countDown();
-        assertThat(xong.await(30, TimeUnit.SECONDS)).isTrue();
+        start.countDown();
+        assertThat(done.await(30, TimeUnit.SECONDS)).isTrue();
         pool.shutdown();
 
-        assertThat(thanhCong.get()).isEqualTo(1);
-        assertThat(loi).hasSize(1);
-        assertThat(loi.peek())
+        assertThat(succeededCount.get()).isEqualTo(1);
+        assertThat(errors).hasSize(1);
+        assertThat(errors.peek())
                 .as("luong thua phai chet DUNG vi partial unique index, khong phai vi mot ly do khac")
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasStackTraceContaining("payment_mot_don_cho_moi_hoa_don");

@@ -47,7 +47,7 @@ class InvoicePersistenceTest {
     private jakarta.persistence.EntityManager entityManager;
 
     @Test
-    void luuHoaDonKemItem_khongViPhamNotNull() {
+    void savesInvoiceWithItems_doesNotViolateNotNull() {
         Invoice inv = new Invoice(
                 "INV-TEST-0001", "A-0101", "2026-08", "UNPAID",
                 LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 15), 920000, null);

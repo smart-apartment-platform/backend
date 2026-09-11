@@ -23,7 +23,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * nap mot lat ({@code @DataJpaTest} cho JPA, {@code @WebMvcTest(InvoiceController.class)} cho web).
  * Khong test nao bat duoc ba loai hong CHET NGUOI luc khoi dong: vong phu thuoc constructor,
  * context khong dung duoc, va endpoint khong duoc dang ky request mapping. Lap luan "tach
- * {@link CuDanPaymentService} ra bean rieng de tranh vong phu thuoc PaymentService ->
+ * {@link ResidentPaymentService} ra bean rieng de tranh vong phu thuoc PaymentService ->
  * MoMoCheckoutService -> PaymentService" vi the chi la lap luan. Test nay bien no thanh bang chung:
  * neu ai do noi lai vong do, context khong refresh duoc va test nay DO.
  *
@@ -62,8 +62,8 @@ class BillingContextLoadTest {
      */
     @MockitoBean OutboxPublisher outboxPublisher;
 
-    @Autowired CuDanPaymentService cuDanPaymentService;
-    @Autowired CuDanBillingController cuDanBillingController;
+    @Autowired ResidentPaymentService residentPaymentService;
+    @Autowired ResidentBillingController residentBillingController;
     @Autowired MoMoPaymentController moMoPaymentController;
     @Autowired PaymentController paymentController;
     @Autowired PaymentService paymentService;
@@ -73,9 +73,9 @@ class BillingContextLoadTest {
 
     @Test
     @DisplayName("context that nap duoc: cac bean cua Task 10 ton tai, khong co vong phu thuoc")
-    void context_nap_duoc_va_co_du_bean() {
-        assertThat(cuDanPaymentService).isNotNull();
-        assertThat(cuDanBillingController).isNotNull();
+    void context_loadsWithAllBeans() {
+        assertThat(residentPaymentService).isNotNull();
+        assertThat(residentBillingController).isNotNull();
         assertThat(moMoPaymentController).isNotNull();
         assertThat(paymentController).isNotNull();
         // Ba bean cua vong tung lo: PaymentService <- MoMoCheckoutService <- CuDanPaymentService.
@@ -86,26 +86,26 @@ class BillingContextLoadTest {
 
     @Test
     @DisplayName("ba endpoint moi cua Task 10 duoc dang ky request mapping")
-    void ba_endpoint_moi_duoc_dang_ky() {
-        assertThat(duongDanDaDangKy()).contains(
+    void newEndpoints_areRegistered() {
+        assertThat(registeredPaths()).contains(
                 "POST /invoices/toi/{id}/pay/momo",   // cay 3.2
                 "GET /payments/toi",                  // cay 3.3
                 "GET /payments/toi/{id}");            // cay 3.3
     }
 
     /** "<VERB> <pattern>" cho moi handler method — dang de doc va de so sanh trong assertion. */
-    private Set<String> duongDanDaDangKy() {
-        Set<String> ds = new HashSet<>();
+    private Set<String> registeredPaths() {
+        Set<String> paths = new HashSet<>();
         mappings.getHandlerMethods().forEach((info, handler) -> {
             var patterns = info.getPathPatternsCondition() == null
                     ? info.getPatternValues()
                     : info.getPathPatternsCondition().getPatternValues();
             var verbs = info.getMethodsCondition().getMethods();
             for (String p : patterns) {
-                if (verbs.isEmpty()) ds.add("* " + p);
-                else verbs.forEach(v -> ds.add(v + " " + p));
+                if (verbs.isEmpty()) paths.add("* " + p);
+                else verbs.forEach(v -> paths.add(v + " " + p));
             }
         });
-        return ds;
+        return paths;
     }
 }

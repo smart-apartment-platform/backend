@@ -39,14 +39,14 @@ import static org.mockito.Mockito.verify;
 /**
  * Khoa bi quan tren duong QuaHanJob, kiem tren Postgres THAT.
  *
- * <p>Vi sao khong the dung mock: {@code QuaHanInvoiceProcessor.danhDauMotHoaDon} doc lai hoa don
+ * <p>Vi sao khong the dung mock: {@code OverdueInvoiceProcessor.markOneOverdue} doc lai hoa don
  * bang {@code findByIdForUpdate} roi moi quyet dinh — cai can kiem la hanh vi KHOA cua Postgres
  * (mot SELECT ... FOR UPDATE cho toi khi transaction giu khoa kia commit), khong phai logic Java.
  * Voi repository mock, hai luong dung chung mot doi tuong Invoice trong bo nho nen khong co gi
  * "cho" ca — test se xanh ke ca khi khong co khoa nao trong ma san pham.
  *
- * <p>Khuon mau giong het {@code MoMoCheckoutPersistenceTest#chanLaiOTruocLucCommitTien}: chan
- * luong chot tien lai NGAY SAU khi {@code chotHoaDonNeuDuTien} da set status="PAID" va goi
+ * <p>Khuon mau giong het {@code MoMoCheckoutPersistenceTest#blockBeforePaymentCommit}: chan
+ * luong chot tien lai NGAY SAU khi {@code settleInvoiceIfFullyPaid} da set status="PAID" va goi
  * {@code outbox.record(...)} — tuc la o trong transaction va SAU khi khoa hang hoa don da nam
  * trong tay — roi ngu mot khoang co dinh du de luong QuaHanJob chay TRON VEN neu khong co gi chan
  * no. Neu QuaHanJob doc hoa don CO KHOA thi no ket lai dung o phep doc, va cai ngu nay thanh mot
@@ -58,10 +58,10 @@ import static org.mockito.Mockito.verify;
  */
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Import({PaymentService.class, PaymentIpnLogWriter.class, QuaHanInvoiceProcessor.class,
-        QuaHanJob.class, QuaHanJobPersistenceTest.Beans.class})
+@Import({PaymentService.class, PaymentIpnLogWriter.class, OverdueInvoiceProcessor.class,
+        OverdueJob.class, OverdueJobPersistenceTest.Beans.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
-class QuaHanJobPersistenceTest {
+class OverdueJobPersistenceTest {
 
     @DynamicPropertySource
     static void datasourceProps(DynamicPropertyRegistry registry) {
@@ -91,43 +91,43 @@ class QuaHanJobPersistenceTest {
     @MockitoBean OutboxRecorder outbox;
 
     @Autowired PaymentService paymentService;
-    @Autowired QuaHanJob job;
+    @Autowired OverdueJob job;
     @Autowired InvoiceRepository invoices;
     @Autowired JdbcTemplate jdbc;
 
-    private final List<UUID> hoaDonDaTao = new ArrayList<>();
+    private final List<UUID> createdInvoiceIds = new ArrayList<>();
 
     @AfterEach
-    void don_du_lieu() {
-        for (UUID id : hoaDonDaTao) {
+    void cleanUp() {
+        for (UUID id : createdInvoiceIds) {
             jdbc.update("DELETE FROM billing.payment_ipn_log WHERE order_id IN "
                     + "(SELECT our_order_id FROM billing.payment WHERE invoice_id = ?)", id);
             jdbc.update("DELETE FROM billing.payment WHERE invoice_id = ?", id);
             jdbc.update("DELETE FROM billing.invoice_item WHERE invoice_id = ?", id);
             jdbc.update("DELETE FROM billing.invoice WHERE id = ?", id);
         }
-        hoaDonDaTao.clear();
+        createdInvoiceIds.clear();
     }
 
     /** UNPAID va da qua han 10 ngay: dung diem de vong quet findByStatusAndDueDateBefore nhat
      *  hoa don nay vao lo can xu ly. */
-    private Invoice hoaDonUnpaidQuaHan() {
+    private Invoice overdueUnpaidInvoice() {
         // apartment_code sinh rieng moi lan: test nay khong rollback, apartment_code co dinh se
         // dinh unique constraint invoice_mot_ky_mot_can ngay lan chay thu hai.
-        String ma = "A-" + (System.nanoTime() % 1_000_000);
-        Invoice inv = new Invoice("INV-QH-" + System.nanoTime(), ma, "2026-08", "UNPAID",
+        String apartmentCode = "A-" + (System.nanoTime() % 1_000_000);
+        Invoice inv = new Invoice("INV-QH-" + System.nanoTime(), apartmentCode, "2026-08", "UNPAID",
                 LocalDate.now().minusDays(40), LocalDate.now().minusDays(10), 500_000, null);
         inv.replaceItems(List.of(new InvoiceItem("Phi quan ly", 500_000, (short) 0, "MANAGEMENT")));
         invoices.saveAndFlush(inv);
-        hoaDonDaTao.add(inv.getId());
+        createdInvoiceIds.add(inv.getId());
         return inv;
     }
 
-    private String trangThaiHoaDon(UUID invoiceId) {
+    private String invoiceStatus(UUID invoiceId) {
         return jdbc.queryForObject("SELECT status FROM billing.invoice WHERE id = ?", String.class, invoiceId);
     }
 
-    private List<Map<String, Object>> paymentCuaHoaDon(UUID invoiceId) {
+    private List<Map<String, Object>> paymentsOfInvoice(UUID invoiceId) {
         return jdbc.queryForList(
                 "SELECT status FROM billing.payment WHERE invoice_id = ? ORDER BY created_at", invoiceId);
     }
@@ -137,34 +137,34 @@ class QuaHanJobPersistenceTest {
      * payment.received, nhung TRUOC khi commit — dung khuon mau da duyet o
      * {@code MoMoCheckoutPersistenceTest}.
      */
-    private CountDownLatch chanLaiOTruocLucCommitTien() {
-        var dangGhiSuKien = new CountDownLatch(1);
+    private CountDownLatch blockBeforePaymentCommit() {
+        var recordingEvent = new CountDownLatch(1);
         doAnswer(a -> {
-            dangGhiSuKien.countDown();
+            recordingEvent.countDown();
             Thread.sleep(400);
             return null;
         }).when(outbox).record(any());
-        return dangGhiSuKien;
+        return recordingEvent;
     }
 
     /**
      * Kich ban dung y mo ta trong khe: ke toan thu tien mat dung luc job quet qua han chay. Vong
      * quet {@code findByStatusAndDueDateBefore} (khong khoa, ngoai transaction) doc thay UNPAID
      * (transaction chot tien CHUA commit), dua hoa don vao lo can xu ly. Neu
-     * {@code QuaHanInvoiceProcessor} ghi thang tu anh chup do, {@code invoices.save(inv)} phat ra
+     * {@code OverdueInvoiceProcessor} ghi thang tu anh chup do, {@code invoices.save(inv)} phat ra
      * mot UPDATE ... WHERE id mu, ket lai o khoa hang cua transaction chot tien, roi khi luong kia
      * commit thi UPDATE do chay va DAP OVERDUE len hoa don vua PAID. Doc lai CO KHOA thi luong nay
      * cung ket dung cho, nhung khi qua duoc thi thay PAID va bo qua.
      */
     @Test
     @DisplayName("thu tien mat chot PAID dung luc job quet qua han -> KHONG duoc dap OVERDUE len hoa don vua PAID")
-    void job_khong_duoc_dap_overdue_len_hoa_don_vua_PAID() throws Exception {
-        Invoice inv = hoaDonUnpaidQuaHan();
-        CountDownLatch dangChotTien = chanLaiOTruocLucCommitTien();
+    void job_doesNotOverwriteJustPaidInvoiceWithOverdue() throws Exception {
+        Invoice inv = overdueUnpaidInvoice();
+        CountDownLatch dangChotTien = blockBeforePaymentCommit();
 
         ExecutorService pool = Executors.newSingleThreadExecutor();
         try {
-            Future<Throwable> luongThuTien = pool.submit(() -> {
+            Future<Throwable> cashPaymentThread = pool.submit(() -> {
                 try {
                     paymentService.recordManual(inv.getId(), new RecordPaymentRequest(500_000));
                     return null;
@@ -174,21 +174,21 @@ class QuaHanJobPersistenceTest {
             });
             assertThat(dangChotTien.await(30, TimeUnit.SECONDS)).isTrue();
 
-            int soLuong = job.danhDauQuaHan();
+            int markedCount = job.markOverdue();
 
-            assertThat(luongThuTien.get(30, TimeUnit.SECONDS)).isNull();
+            assertThat(cashPaymentThread.get(30, TimeUnit.SECONDS)).isNull();
 
             // Tien DA nhan va su kien DA phat — nua dau cua ket cuc xau.
-            assertThat(paymentCuaHoaDon(inv.getId()))
+            assertThat(paymentsOfInvoice(inv.getId()))
                     .hasSize(1)
                     .allSatisfy(r -> assertThat(r).containsEntry("status", "SUCCEEDED"));
             verify(outbox).record(any());
 
             // Nua sau khong duoc phep xay ra.
-            assertThat(trangThaiHoaDon(inv.getId()))
+            assertThat(invoiceStatus(inv.getId()))
                     .as("tien da nhan + payment.received da phat: hoa don KHONG duoc hien OVERDUE")
                     .isEqualTo("PAID");
-            assertThat(soLuong)
+            assertThat(markedCount)
                     .as("hoa don bi bo qua vi da PAID: khong duoc dem vao so danh dau qua han THANH CONG")
                     .isZero();
         } finally {

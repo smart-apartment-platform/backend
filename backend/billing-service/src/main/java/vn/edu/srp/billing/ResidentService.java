@@ -13,14 +13,14 @@ import java.util.UUID;
  * chi can mot lan quen goi ham loc la cu dan xem duoc hoa don ca toa nha.
  */
 @Service
-public class CuDanService {
+public class ResidentService {
 
     private final ResidentReadRepository residents;
 
-    CuDanService(ResidentReadRepository residents) { this.residents = residents; }
+    ResidentService(ResidentReadRepository residents) { this.residents = residents; }
 
     @Transactional(readOnly = true)
-    public String canHoCuaToi(String userIdHeader) {
+    public String myApartment(String userIdHeader) {
         UUID userId;
         try {
             userId = UUID.fromString(userIdHeader);

@@ -40,7 +40,7 @@ import static org.assertj.core.api.Assertions.catchThrowable;
  *       minh duoc nhanh re logic doc "chiemKhoa==0 thi khong chay", khong chung minh duoc
  *       INSERT ... ON CONFLICT DO NOTHING that su serialize hai transaction chay THAT SU dong
  *       thoi tren hai ket noi DB khac nhau.</li>
- *   <li>{@code @Transactional(REQUIRES_NEW)} tren {@link IdempotencyKeyRepository#chiemKhoa}
+ *   <li>{@code @Transactional(REQUIRES_NEW)} tren {@link IdempotencyKeyRepository#acquireLock}
  *       COMMIT NGAY, khong doi transaction bao quanh (luong mot duoc boc trong mot transaction
  *       ngoai gia lap {@code @Transactional} cua ham nghiep vu se goi no o Task 10) ket thuc.
  *       Day chinh la cho chung minh proxy chay THAT: neu chiemKhoa chi la annotation vo tac
@@ -87,26 +87,26 @@ class IdempotencyConcurrencyPersistenceTest {
     @Autowired PlatformTransactionManager txManager;
     @Autowired JdbcTemplate jdbc;
 
-    private String khoaDaDung;
+    private String usedKey;
 
     @AfterEach
-    void don_du_lieu() {
-        if (khoaDaDung == null) return;
-        jdbc.update("DELETE FROM billing.idempotency_key WHERE key = ?", khoaDaDung);
-        khoaDaDung = null;
+    void cleanUp() {
+        if (usedKey == null) return;
+        jdbc.update("DELETE FROM billing.idempotency_key WHERE key = ?", usedKey);
+        usedKey = null;
     }
 
     @Test
     @DisplayName("hai luong cung Idempotency-Key: viec chi chay MOT lan, luong sau nhan 409 NGAY du luong truoc con dang trong transaction ngoai chua commit")
-    void hai_luong_cung_khoa_chi_chay_mot_lan_va_khong_doi_outer_tx() throws Exception {
+    void twoThreadsSameKey_runsOnceWithoutWaitingOuterTx() throws Exception {
         String key = "CONC-" + UUID.randomUUID();
-        khoaDaDung = key;
+        usedKey = key;
         String body = "{\"a\":1}";
 
-        AtomicInteger soLanChayThat = new AtomicInteger();
-        CountDownLatch luongMotDaChiemKhoa = new CountDownLatch(1);
-        CountDownLatch choPhepLuongMotXong = new CountDownLatch(1);
-        long ngoaiTxGiuMoMs = 3000;
+        AtomicInteger actualRunCount = new AtomicInteger();
+        CountDownLatch thread1AcquiredLock = new CountDownLatch(1);
+        CountDownLatch allowThread1ToFinish = new CountDownLatch(1);
+        long outerTxHoldMs = 3000;
 
         TransactionTemplate txTemplate = new TransactionTemplate(txManager);
         ExecutorService pool = Executors.newFixedThreadPool(1);
@@ -117,12 +117,12 @@ class IdempotencyConcurrencyPersistenceTest {
         // COMMIT (chiemKhoa) nhung ket qua CHUA ghi (ghiKetQua chua chay) va transaction ngoai
         // VAN CON MO — dung kich ban "yeu cau truoc CHUA xong" cua IdempotencyServiceTest nhung
         // tren Postgres that.
-        Future<Object> luongMot = pool.submit(() -> txTemplate.execute(status -> {
-            Object r = service.chay(key, "/pay/momo", body, () -> {
-                soLanChayThat.incrementAndGet();
-                luongMotDaChiemKhoa.countDown();
+        Future<Object> thread1 = pool.submit(() -> txTemplate.execute(status -> {
+            Object r = service.run(key, "/pay/momo", body, () -> {
+                actualRunCount.incrementAndGet();
+                thread1AcquiredLock.countDown();
                 try {
-                    choPhepLuongMotXong.await(5, TimeUnit.SECONDS);
+                    allowThread1ToFinish.await(5, TimeUnit.SECONDS);
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                 }
@@ -134,7 +134,7 @@ class IdempotencyConcurrencyPersistenceTest {
         // Cho den khi viec cua luong mot da BAT DAU chay: tuc la repo.chiemKhoa() da tra ve 1,
         // nghia la (neu REQUIRES_NEW that su hoat dong) hang khoa da COMMIT that, du transaction
         // ngoai cua luong mot van con mo phia tren VA viec van chua tra ve ket qua.
-        assertThat(luongMotDaChiemKhoa.await(5, TimeUnit.SECONDS)).isTrue();
+        assertThat(thread1AcquiredLock.await(5, TimeUnit.SECONDS)).isTrue();
 
         // Luong hai chay TREN THREAD CHINH cua test, KHONG boc transaction nao — dung mot HTTP
         // request thu hai toi cung endpoint trong luc request dau con dang xu ly. Neu chiemKhoa
@@ -142,30 +142,30 @@ class IdempotencyConcurrencyPersistenceTest {
         // Neu chiemKhoa vo tinh chay trong transaction NGOAI (self-invocation nuot mat REQUIRES_NEW),
         // INSERT ... ON CONFLICT cua luong hai se bi Postgres CHAN cho toi khi transaction ngoai
         // cua luong mot ket thuc — lo ra ngay o thoi gian cho ben duoi.
-        long batDauLuongHai = System.currentTimeMillis();
-        Throwable loiLuongHai = catchThrowable(() -> service.chay(key, "/pay/momo", body, () -> {
-            soLanChayThat.incrementAndGet();
+        long thread2StartMs = System.currentTimeMillis();
+        Throwable thread2Error = catchThrowable(() -> service.run(key, "/pay/momo", body, () -> {
+            actualRunCount.incrementAndGet();
             return new PayResponse("khong duoc chay toi day");
         }));
-        long thoiGianLuongHaiMs = System.currentTimeMillis() - batDauLuongHai;
+        long thread2DurationMs = System.currentTimeMillis() - thread2StartMs;
 
-        choPhepLuongMotXong.countDown();
-        Object ketQuaLuongMot = luongMot.get(5, TimeUnit.SECONDS);
+        allowThread1ToFinish.countDown();
+        Object thread1Result = thread1.get(5, TimeUnit.SECONDS);
         pool.shutdown();
 
-        assertThat(soLanChayThat.get())
+        assertThat(actualRunCount.get())
                 .as("viec nghiep vu chi duoc phep chay DUNG MOT LAN cho ca hai luong cung khoa")
                 .isEqualTo(1);
-        assertThat(((PayResponse) ketQuaLuongMot).payUrl()).isEqualTo("https://momo.vn/luong-mot");
-        assertThat(loiLuongHai)
+        assertThat(((PayResponse) thread1Result).payUrl()).isEqualTo("https://momo.vn/luong-mot");
+        assertThat(thread2Error)
                 .as("luong hai phai bi chan boi ban ghi khoa DA COMMIT, khong phai loi khac")
                 .isInstanceOf(ApiException.class);
-        assertThat(((ApiException) loiLuongHai).getStatus()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(thoiGianLuongHaiMs)
+        assertThat(((ApiException) thread2Error).getStatus()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(thread2DurationMs)
                 .as("luong hai phai nhan 409 NGAY (duoi 1.5s) thay vi bi Postgres chan cho toi khi "
                         + "transaction NGOAI cua luong mot ket thuc (%dms sau) — day la bang chung "
                         + "REQUIRES_NEW da COMMIT that, khong phai chi la mot annotation vo tac dung "
-                        + "do bi self-invocation hoac nham propagation mac dinh", ngoaiTxGiuMoMs)
-                .isLessThan(ngoaiTxGiuMoMs / 2);
+                        + "do bi self-invocation hoac nham propagation mac dinh", outerTxHoldMs)
+                .isLessThan(outerTxHoldMs / 2);
     }
 }
