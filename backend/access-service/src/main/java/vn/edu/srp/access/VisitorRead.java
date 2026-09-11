@@ -60,4 +60,16 @@ public class VisitorRead {
     public boolean isDaHuy() { return daHuy; }
 
     void danhDauDaHuy() { this.daHuy = true; }
+
+    // Cap nhat cho lan `visitor.invited` thu hai tro di (Kafka giao it nhat mot lan, Task 3).
+    // KHONG dong cham den daHuy: neu message invited nay la ban giao lai cua ban tin da xu ly
+    // truoc do (dung noi dung), va giua chung da nhan duoc visitor.cancelled, thi ghi de daHuy
+    // ve false se hoi sinh mot luot tham da bi huy — sai voi hanh vi bat buoc so 3.
+    void apply(String hoTen, String apartmentCode, String bienSoXe, Instant hieuLucTu, Instant hieuLucDen) {
+        this.hoTen = hoTen;
+        this.apartmentCode = apartmentCode;
+        this.bienSoXe = bienSoXe;
+        this.hieuLucTu = hieuLucTu;
+        this.hieuLucDen = hieuLucDen;
+    }
 }
