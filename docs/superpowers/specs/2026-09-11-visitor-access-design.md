@@ -159,8 +159,8 @@ lý thứ hai phải giữ đồng bộ — đúng lớp lỗi mà toàn bộ nh
 
 ### 4.1 Hình dạng
 
-12 ký tự từ bảng chữ 32 ký tự (chữ hoa + số, **bỏ** `0 O 1 I L`) — gõ nhầm khó xảy ra.
-Không gian mã là 32¹² ≈ 10¹⁸.
+12 ký tự từ bảng chữ 31 ký tự (chữ hoa + số, **bỏ** `0 O 1 I L`) — gõ nhầm khó xảy ra.
+Không gian mã là 31¹² ≈ 7,9×10¹⁷.
 
 **Lưu 12 ký tự trần, không có dấu gạch.** Dấu gạch chỉ là cách hiển thị: `A7K2-M9QX-3RTV`
 dễ đọc to cho nhau hơn `A7K2M9QX3RTV`. Cột vẫn để `VARCHAR(16)` chứ không phải `CHAR(12)`

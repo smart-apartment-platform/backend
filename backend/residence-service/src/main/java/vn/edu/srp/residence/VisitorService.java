@@ -1,16 +1,21 @@
 package vn.edu.srp.residence;
 
-import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.edu.srp.common.outbox.OutboxRecorder;
+import vn.edu.srp.common.web.PhanTrang;
+import vn.edu.srp.common.web.Trang;
 import vn.edu.srp.residence.dto.CreateVisitorRequest;
 import vn.edu.srp.residence.dto.VisitorResponse;
 
 import java.security.SecureRandom;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -25,6 +30,8 @@ public class VisitorService {
 
     private static final String BANG_CHU = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
     private static final SecureRandom NGAU_NHIEN = new SecureRandom();
+    private static final int SO_LAN_THU_SINH_MA = 3;
+    private static final Set<String> DUOC_XEM_TAT_CA = Set.of("MANAGER", "SECURITY");
 
     private final VisitorRepository visitors;
     private final ResidentRepository residents;
@@ -73,6 +80,14 @@ public class VisitorService {
             throw new ApiException(HttpStatus.FORBIDDEN, "khong du quyen dang ky khach");
         }
 
+        // Kiem TRUOC khi insert: de DB CHECK visitor_khoang_hieu_luc tu choi thi loi roi
+        // vao ApiExceptionHandler cho DataIntegrityViolationException, tra ve "CCCD da ton
+        // tai?" — sai hoan toan cho mot form khong he hoi CCCD (spec muc 3.1 van giu CHECK
+        // o DB lam chot chan, day chi la kiem som de tra loi dung).
+        if (!req.hieuLucDen().isAfter(req.hieuLucTu())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "hieu luc den phai sau hieu luc tu");
+        }
+
         Visitor v = new Visitor(sinhMa(), req.hoTen(), req.soDienThoai(), req.bienSoXe(),
                 apartmentCode, nguoiMoiId, taoBoi, req.hieuLucTu(), req.hieuLucDen(), req.ghiChu());
         luuVoiMaDuyNhat(v);
@@ -92,7 +107,15 @@ public class VisitorService {
         Visitor v = visitors.findById(id)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "khong tim thay luot tham"));
 
-        if (!docVaiTro(vaiTro).contains("MANAGER")) {
+        List<String> vaiTros = docVaiTro(vaiTro);
+        if (!vaiTros.contains("MANAGER")) {
+            if (!vaiTros.contains("RESIDENT")) {
+                // SECURITY (spec 6.3 cho gateway cho qua toi ca /visitors/**) khong nam
+                // trong danh sach duoc huy (spec 6.1: chi RESIDENT voi luot cua minh, va
+                // MANAGER). Chan rieng o day de khong roi xuong nhanh RESIDENT ben duoi va
+                // bi bao sai "tai khoan chua gan voi ho so cu dan".
+                throw new ApiException(HttpStatus.FORBIDDEN, "vai tro nay khong duoc huy luot tham");
+            }
             // RESIDENT chi huy duoc luot CUA CHINH MINH. Kiem "co phai RESIDENT" ma khong
             // kiem "co phai luot cua minh" thi ai cung huy duoc ma cua nguoi khac — mot kieu
             // pha hoai im lang, nan nhan chi biet khi bi chan o cong.
@@ -109,6 +132,42 @@ public class VisitorService {
     }
 
     /**
+     * GET /visitors/toi (spec 6.1) — cu dan xem luot DO CHINH MINH moi, khong phai moi
+     * luot vao can minh. Loc theo nguoi_moi_id tra tu X-User-Id, KHONG theo apartmentCode:
+     * hai nguoi cung can khong nhat thiet duoc xem khach cua nhau.
+     */
+    @Transactional(readOnly = true)
+    public Trang<VisitorResponse> cuaToi(String vaiTro, UUID userId, Integer page, Integer size) {
+        if (!docVaiTro(vaiTro).contains("RESIDENT")) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "chi cu dan moi xem duoc luot khach cua minh");
+        }
+        Resident cuDan = residents.findByUserId(userId)
+                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST,
+                        "tai khoan chua gan voi ho so cu dan"));
+
+        Page<Visitor> trang = visitors.findAllByNguoiMoiId(cuDan.getId(),
+                PhanTrang.doc(page, size, Sort.by(Sort.Direction.DESC, "createdAt")));
+        return Trang.tu(trang, VisitorService::toResponse);
+    }
+
+    /**
+     * GET /visitors (spec 6.1) — danh cho MANAGER/SECURITY, khong danh cho RESIDENT (spec
+     * 6.3 mo gateway /visitors/** cho ca SECURITY nen phai tu chan o day, khong dua vao
+     * gateway).
+     */
+    @Transactional(readOnly = true)
+    public Trang<VisitorResponse> tatCa(String vaiTro, String apartmentCode, String trangThai,
+                                         Instant tu, Instant den, Integer page, Integer size) {
+        if (docVaiTro(vaiTro).stream().noneMatch(DUOC_XEM_TAT_CA::contains)) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "khong du quyen xem toan bo luot khach");
+        }
+
+        Page<Visitor> trang = visitors.timTheoBoLoc(apartmentCode, trangThai, tu, den,
+                PhanTrang.doc(page, size, Sort.by(Sort.Direction.DESC, "createdAt")));
+        return Trang.tu(trang, VisitorService::toResponse);
+    }
+
+    /**
      * Ma doan duoc la ma vao duoc toa nha — nen dung SecureRandom, khong phai Random.
      * Bang chu bo 0 O 1 I L: bao ve go tay tu man hinh dien thoai cua khach, nham mot
      * ky tu la khach bi chan oan ngay truoc mat.
@@ -122,22 +181,29 @@ public class VisitorService {
     }
 
     /**
-     * Trung ma UNIQUE(ma) co xac suat gan bang khong (khong gian 32^12) nhung khong phai
-     * KHONG THE — bat DataIntegrityViolationException roi sinh lai, toi da 3 lan, thay vi
-     * de cu dan nhan 500 vo co vi mot lan trung hiem hoi.
+     * Kiem TRUOC bang existsByMa roi moi insert — KHONG bat loi tu insert de sinh lai nhu
+     * truoc day. Insert nam trong @Transactional cua dangKy (:51): neu no nem
+     * DataIntegrityViolationException thi Postgres da abort ca transaction va JPA danh dau
+     * rollback-only, lan insert ke tiep trong CUNG transaction se nem mot loai loi KHAC
+     * (TransactionSystemException) chu khong con la DataIntegrityViolationException nua —
+     * bat lai o day khong bao gio thanh cong, roi thanh 500 vo co dung thu ma retry dinh
+     * tranh. Tien kiem nay chi la tien kiem: UNIQUE(ma) o DB moi la chot chan that.
+     *
+     * <p>Trung ma co xac suat gan bang khong (khong gian 31^12 ≈ 7,9×10^17) nhung khong phai
+     * KHONG THE, nen sinh lai toi da {@value #SO_LAN_THU_SINH_MA} lan; het luot ma van trung
+     * thi bao loi ro rang thay vi de nguoi dung doan mo.
      */
     private void luuVoiMaDuyNhat(Visitor v) {
-        for (int lan = 1; lan <= 3; lan++) {
-            try {
-                visitors.saveAndFlush(v);
-                return;
-            } catch (DataIntegrityViolationException e) {
-                if (lan == 3) {
-                    throw e;
-                }
-                v.doiMa(sinhMa());
+        int lan = 0;
+        while (visitors.existsByMa(v.getMa())) {
+            lan++;
+            if (lan >= SO_LAN_THU_SINH_MA) {
+                throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR,
+                        "khong sinh duoc ma khach rieng, vui long thu lai");
             }
+            v.doiMa(sinhMa());
         }
+        visitors.save(v);
     }
 
     private static List<String> docVaiTro(String header) {
