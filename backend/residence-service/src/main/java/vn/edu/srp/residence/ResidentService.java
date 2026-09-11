@@ -156,6 +156,15 @@ public class ResidentService {
         boolean vuaChuyenDi = "MOVED_OUT".equals(r.getStatus()) && !"MOVED_OUT".equals(trangThaiCu);
         boolean vuaQuayLai = "ACTIVE".equals(r.getStatus()) && "MOVED_OUT".equals(trangThaiCu);
 
+        // Request khong gui apartmentCode thi nhanh kiemTraMaCanHo o tren (dong 136) khong
+        // chay — nhung ma can ho cu van co the da bi xoa khoi danh muc trong luc nguoi nay
+        // MOVED_OUT (xoa can chi chan khi con cu dan ACTIVE). Quay lai ACTIVE ma khong kiem
+        // tra lai se tao mot cu dan ACTIVE tro toi ma khong ton tai — vo hinh voi /apartments
+        // va hoa don, y het loi da sua o create().
+        if (vuaQuayLai) {
+            kiemTraMaCanHo(r.getApartmentCode());
+        }
+
         if (vuaChuyenDi) {
             outbox.record(ResidentEvent.daChuyenDi(r));
         } else if (vuaQuayLai) {

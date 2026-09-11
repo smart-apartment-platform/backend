@@ -274,6 +274,25 @@ class ResidentServiceTest {
         assertThat(sk.getValue().eventType()).isEqualTo("resident.reactivated");
     }
 
+    @Test
+    @DisplayName("quay lai nhung ma can ho cu da bi xoa khoi danh muc -> 400, khong phat su kien")
+    void quayLaiMaCanHoDaBiXoaThiBiChan() {
+        // Request khong gui apartmentCode nen nhanh kiemTraMaCanHo o dau update() (chi chay
+        // khi req.apartmentCode() != null) se bo qua — day chinh la ke ho: can ho co the da
+        // bi xoa trong luc nguoi nay MOVED_OUT (xoa can chi chan neu con cu dan ACTIVE).
+        hoa.setStatus("MOVED_OUT");
+        when(residents.findById(hoa.getId())).thenReturn(Optional.of(hoa));
+        when(apartments.existsByCode("A1-101")).thenReturn(false);
+
+        assertThatThrownBy(() -> residentService.update(hoa.getId(),
+                new UpdateResidentRequest(null, null, null, null, null, null, "ACTIVE", null, null)))
+                .isInstanceOf(ApiException.class)
+                .extracting(e -> ((ApiException) e).getStatus())
+                .isEqualTo(HttpStatus.BAD_REQUEST);
+
+        verify(outbox, never()).record(any());
+    }
+
     @Nested
     @DisplayName("dong bo trang thai can ho")
     class DongBoCanHo {
