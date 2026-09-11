@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -24,6 +25,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -283,6 +285,14 @@ class ResidentServiceTest {
             residentService.create(yeuCauTao("001111111111", "MALE", "ACTIVE"));
 
             verify(apartmentService).dongBoTrangThai("A1-101");
+
+            // Chi verify() khong bat duoc thu tu: phai flush truoc khi dong bo, vi
+            // dongBoTrangThai dem cu dan bang COUNT — ban ghi vua save chua xuong DB
+            // thi cau dem se thieu chinh nguoi vua them.
+            InOrder thuTu = inOrder(residents, apartmentService);
+            thuTu.verify(residents).save(any(Resident.class));
+            thuTu.verify(residents).flush();
+            thuTu.verify(apartmentService).dongBoTrangThai("A1-101");
         }
 
         @Test
@@ -292,6 +302,14 @@ class ResidentServiceTest {
             residentService.delete(UUID.randomUUID());
 
             verify(apartmentService).dongBoTrangThai("A1-101");
+
+            // Chi verify() khong bat duoc thu tu: phai xoa VA flush truoc khi dong bo, vi
+            // dongBoTrangThai dem cu dan ACTIVE bang COUNT — ban ghi vua xoa con nam trong DB
+            // thi cau dem van tinh nham nguoi nay, can ho se bi ket OCCUPIED vinh vien.
+            InOrder thuTu = inOrder(residents, apartmentService);
+            thuTu.verify(residents).delete(any(Resident.class));
+            thuTu.verify(residents).flush();
+            thuTu.verify(apartmentService).dongBoTrangThai("A1-101");
         }
 
         @Test

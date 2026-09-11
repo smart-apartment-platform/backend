@@ -44,6 +44,10 @@ class ResidentUserLinkTest {
         ArgumentCaptor<Resident> captor = ArgumentCaptor.forClass(Resident.class);
         verify(residents).save(captor.capture());
         assertThat(captor.getValue().getUserId()).isEqualTo(userId);
+        // Pin duong nay: neu ai do chuyen loi goi dong bo tu taoTuTaiKhoan sang create(),
+        // duong tu identity-service (goi thang taoTuTaiKhoan) se mat dong bo ma test nao
+        // cung xanh, vi test kia chi drive qua create().
+        verify(apartmentService).dongBoTrangThai("A1-101");
     }
 
     @Test
