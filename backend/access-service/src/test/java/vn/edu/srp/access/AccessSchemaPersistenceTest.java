@@ -57,7 +57,7 @@ class AccessSchemaPersistenceTest {
     private VisitorReadRepository visitorReads;
 
     @Test
-    void huongNgoaiVaoRaBiDbTuChoi() {
+    void directionOutsideVaoRaRejectedByDb() {
         AccessEvent su = new AccessEvent("A7K2M9QX3RTV", "SANG_NGANG", "CHO_PHEP", null, "CONG_CHINH", null);
 
         assertThatThrownBy(() -> accessEvents.saveAndFlush(su))
@@ -65,7 +65,7 @@ class AccessSchemaPersistenceTest {
     }
 
     @Test
-    void tuChoiMaKhongCoLyDoBiDbTuChoi() {
+    void tuChoiWithoutReasonRejectedByDb() {
         AccessEvent su = new AccessEvent("A7K2M9QX3RTV", "VAO", "TU_CHOI", null, "CONG_CHINH", null);
 
         assertThatThrownBy(() -> accessEvents.saveAndFlush(su))
@@ -73,14 +73,14 @@ class AccessSchemaPersistenceTest {
     }
 
     @Test
-    void tuChoiCoLyDoThiLuuDuoc() {
+    void tuChoiWithReasonSavesSuccessfully() {
         AccessEvent su = new AccessEvent("A7K2M9QX3RTV", "VAO", "TU_CHOI", "ma da het han", "CONG_CHINH", null);
 
         accessEvents.saveAndFlush(su);
     }
 
     @Test
-    void visitorReadLuuDuoc() {
+    void visitorReadSavesSuccessfully() {
         Instant tu = Instant.now();
         Instant den = tu.plus(1, ChronoUnit.DAYS);
         VisitorRead vr = new VisitorRead("A7K2M9QX3RTV", "Nguyen Van A", "A1-101", "51H-12345", tu, den);

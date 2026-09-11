@@ -34,8 +34,8 @@ public class VisitorEventListener {
         try {
             JsonNode root = json.readTree(message);
             JsonNode d = root.path("data");
-            String ma = d.path("ma").asText(null);
-            if (ma == null) return;
+            String code = d.path("code").asText(null);
+            if (code == null) return;
 
             if ("visitor.cancelled".equals(root.path("eventType").asText(""))) {
                 // Khong tung thay ma nay: co the Kafka giao lech thu tu (hiem, vi cung mot
@@ -46,23 +46,23 @@ public class VisitorEventListener {
                 // (NOT NULL) ma su kien cancelled khong mang du. Bo qua va cho visitor.invited
                 // den sau tu bu; neu no khong bao gio den thi ma nay khong ton tai trong ban
                 // doc — dung voi thuc te la bao ve chua tung thay ma nay.
-                repo.findById(ma).ifPresent(vr -> { vr.danhDauDaHuy(); repo.save(vr); });
+                repo.findById(code).ifPresent(vr -> { vr.markCancelled(); repo.save(vr); });
                 return;
             }
 
-            String hoTen = d.path("hoTen").asText(null);
+            String fullName = d.path("fullName").asText(null);
             String apartmentCode = d.path("apartmentCode").asText(null);
-            String bienSoXe = d.path("bienSoXe").asText(null);
-            Instant hieuLucTu = Instant.parse(d.path("hieuLucTu").asText());
-            Instant hieuLucDen = Instant.parse(d.path("hieuLucDen").asText());
+            String plateNumber = d.path("plateNumber").asText(null);
+            Instant validFrom = Instant.parse(d.path("validFrom").asText());
+            Instant validTo = Instant.parse(d.path("validTo").asText());
 
-            VisitorRead vr = repo.findById(ma).orElse(null);
+            VisitorRead vr = repo.findById(code).orElse(null);
             if (vr == null) {
-                repo.save(new VisitorRead(ma, hoTen, apartmentCode, bienSoXe, hieuLucTu, hieuLucDen));
+                repo.save(new VisitorRead(code, fullName, apartmentCode, plateNumber, validFrom, validTo));
             } else {
                 // Kafka giao it nhat mot lan: visitor.invited lap lai cung ma phai cap nhat,
                 // khong duoc nem loi khoa trung hay tao them hang.
-                vr.apply(hoTen, apartmentCode, bienSoXe, hieuLucTu, hieuLucDen);
+                vr.apply(fullName, apartmentCode, plateNumber, validFrom, validTo);
                 repo.save(vr);
             }
         } catch (Exception e) {
