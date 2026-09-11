@@ -6,27 +6,31 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.http.HttpStatus;
 import vn.edu.srp.common.outbox.OutboxRecorder;
 import vn.edu.srp.common.event.Topics;
+import vn.edu.srp.common.web.Trang;
 import vn.edu.srp.residence.dto.CreateVisitorRequest;
 import vn.edu.srp.residence.dto.VisitorResponse;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Kiem thu nghiep vu dang ky va huy luot khach tham.
+ * Kiem thu nghiep vu dang ky, huy va xem luot khach tham.
  *
  * <p>Trong tam: apartmentCode cua RESIDENT PHAI tra tu ho so cu dan, khong duoc tin tu
  * than request (spec muc 6.1) — day la diem cu dan mot can co the dang ky khach vao can
@@ -48,6 +52,11 @@ class VisitorServiceTest {
         return new CreateVisitorRequest("Nguyen Van Khach", "0909999999", "51F-12345",
                 apartmentCode, Instant.parse("2026-09-11T08:00:00Z"),
                 Instant.parse("2026-09-11T18:00:00Z"), null);
+    }
+
+    private static CreateVisitorRequest yeuCauVoiKhoangHieuLuc(Instant tu, Instant den) {
+        return new CreateVisitorRequest("Nguyen Van Khach", "0909999999", "51F-12345",
+                null, tu, den, null);
     }
 
     private static Visitor luotCua(UUID nguoiMoiId) {
@@ -108,6 +117,24 @@ class VisitorServiceTest {
     }
 
     @Test
+    void khoangHieuLucSaiThiTraLoi400RoRang_khongPhaiLoiCCCD() {
+        // DB CHECK visitor_khoang_hieu_luc se tu choi, nhung neu service khong kiem truoc
+        // thi loi DataIntegrityViolationException roi vao ApiExceptionHandler dung chung,
+        // tra ve "CCCD da ton tai?" — sai hoan toan cho mot form khong he hoi CCCD.
+        when(residents.findByUserId(any())).thenReturn(Optional.of(cuDanA1101));
+        CreateVisitorRequest req = yeuCauVoiKhoangHieuLuc(
+                Instant.parse("2026-09-11T18:00:00Z"), Instant.parse("2026-09-11T08:00:00Z"));
+
+        assertThatThrownBy(() -> visitorService.dangKy(req, "RESIDENT", UUID.randomUUID()))
+                .isInstanceOf(ApiException.class)
+                .extracting(e -> ((ApiException) e).getStatus())
+                .isEqualTo(HttpStatus.BAD_REQUEST);
+
+        verify(visitors, never()).save(any());
+        verify(outbox, never()).record(any());
+    }
+
+    @Test
     void huyLuotCuaNguoiKhacThiBiTuChoi() {
         // Hai cu dan khac nhau. Neu chi kiem "co phai RESIDENT khong" ma khong kiem
         // "co phai luot CUA MINH khong" thi bat ky cu dan nao cung huy duoc ma cua
@@ -123,6 +150,39 @@ class VisitorServiceTest {
                 .isEqualTo(HttpStatus.FORBIDDEN);
 
         assertThat(luot.getTrangThai()).isEqualTo("HIEU_LUC");
+    }
+
+    @Test
+    void baoVeHuyThiBiTuChoi403_khongPhaiLoiThieuHoSoCuDan() {
+        // SECURITY khong nam trong danh sach duoc huy (spec 6.1: chi RESIDENT voi luot
+        // cua minh, va MANAGER), nhung gateway van cho /visitors/** toi SECURITY (spec
+        // 6.3) nen duong nay se bi cham thuc su. Phai chan rieng, khong duoc roi xuong
+        // nhanh RESIDENT ben duoi va bao sai "tai khoan chua gan voi ho so cu dan".
+        Visitor luot = luotCua(UUID.randomUUID());
+        when(visitors.findById(luot.getId())).thenReturn(Optional.of(luot));
+
+        assertThatThrownBy(() -> visitorService.huy(luot.getId(), "SECURITY", null))
+                .isInstanceOf(ApiException.class)
+                .extracting(e -> ((ApiException) e).getStatus())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+
+        assertThat(luot.getTrangThai()).isEqualTo("HIEU_LUC");
+    }
+
+    @Test
+    void quanLyHuyThiChuyenDaHuyVaGhiSuKienVisitorCancelled() {
+        // VisitorEvent.daHuy la duong DUY NHAT thu hoi mot ma da phat: neu outbox.record
+        // o day bi mat, read model access-service khong bao gio nhan da_huy = true, va
+        // ma bi thu hoi van mo duoc cong toi khi het han.
+        Visitor luot = luotCua(UUID.randomUUID());
+        when(visitors.findById(luot.getId())).thenReturn(Optional.of(luot));
+
+        visitorService.huy(luot.getId(), "MANAGER", null);
+
+        assertThat(luot.getTrangThai()).isEqualTo("DA_HUY");
+        ArgumentCaptor<VisitorEvent> bat = ArgumentCaptor.forClass(VisitorEvent.class);
+        verify(outbox).record(bat.capture());
+        assertThat(bat.getValue().eventType()).isEqualTo("visitor.cancelled");
     }
 
     @Test
@@ -142,29 +202,93 @@ class VisitorServiceTest {
     }
 
     @Test
-    void trungMaThiSinhLaiRoiThanhCong() {
-        // Khong gian ma 32^12 khien trung gan nhu khong the, nhung "gan nhu" khong phai
-        // "khong the" — mot lan trung UNIQUE(ma) phai duoc am tham sinh lai, khong duoc
-        // roi thanh 500 vo co cho cu dan.
+    void trungMaThiSinhMaKhacRoiThanhCong() {
+        // Khong gian ma 31^12 khien trung gan nhu khong the, nhung "gan nhu" khong phai
+        // "khong the" — existsByMa bao trung mot lan phai am tham sinh MA KHAC, khong
+        // duoc lap lai cung mot ma (do moi la loi that: sinh lai vo nghia) va khong duoc
+        // roi thanh loi vo co cho cu dan.
         when(residents.findByUserId(any())).thenReturn(Optional.of(cuDanA1101));
-        when(visitors.saveAndFlush(any()))
-                .thenThrow(new DataIntegrityViolationException("trung ma"))
-                .thenReturn(null);
+        when(visitors.existsByMa(any())).thenReturn(true).thenReturn(false);
 
         VisitorResponse r = visitorService.dangKy(yeuCau(null), "RESIDENT", UUID.randomUUID());
 
-        assertThat(r.ma()).hasSize(12);
-        verify(visitors, times(2)).saveAndFlush(any());
+        ArgumentCaptor<String> maDaKiemTra = ArgumentCaptor.forClass(String.class);
+        verify(visitors, times(2)).existsByMa(maDaKiemTra.capture());
+        List<String> cacMa = maDaKiemTra.getAllValues();
+        // Diem then chot: hai lan kiem PHAI la hai ma KHAC nhau. Neu ai do xoa dong
+        // "v.doiMa(sinhMa())" trong luuVoiMaDuyNhat, ca hai lan se cung mot ma va dong
+        // assert nay se bat duoc — khac voi test cu chi dem so lan goi.
+        assertThat(cacMa.get(0)).isNotEqualTo(cacMa.get(1));
+        assertThat(r.ma()).hasSize(12).isEqualTo(cacMa.get(1));
+        verify(visitors, times(1)).save(any());
     }
 
     @Test
     void trungMaBaLanLienTiepThiNemLoiChuKhongLapVoHan() {
         when(residents.findByUserId(any())).thenReturn(Optional.of(cuDanA1101));
-        when(visitors.saveAndFlush(any())).thenThrow(new DataIntegrityViolationException("trung ma"));
+        when(visitors.existsByMa(any())).thenReturn(true);
 
         assertThatThrownBy(() -> visitorService.dangKy(yeuCau(null), "RESIDENT", UUID.randomUUID()))
-                .isInstanceOf(DataIntegrityViolationException.class);
+                .isInstanceOf(ApiException.class)
+                .extracting(e -> ((ApiException) e).getStatus())
+                .isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
 
-        verify(visitors, times(3)).saveAndFlush(any());
+        verify(visitors, times(3)).existsByMa(any());
+        verify(visitors, never()).save(any());
+    }
+
+    @Test
+    void cuaToiChiChoResident_khongChoManagerHaySecurity() {
+        assertThatThrownBy(() -> visitorService.cuaToi("MANAGER", UUID.randomUUID(), null, null))
+                .isInstanceOf(ApiException.class)
+                .extracting(e -> ((ApiException) e).getStatus())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    void cuaToiLocTheoNguoiMoi_khongTheoApartmentCode() {
+        // Hai cu dan CUNG can A1-101 nhung KHAC id — day la ca `spec muc 8` bat buoc:
+        // GET /visitors/toi khong duoc lo mot cai bay loc theo apartmentCode, vi nhu vay
+        // cu dan nay se doc duoc luot khach cu dan kia moi chi vi o chung mot can.
+        Resident cuDanB = new Resident("Tran Thi B", "A1", "A1-101", "0902222222", null,
+                "001234567891", "FEMALE", "ACTIVE", LocalDate.of(2022, 3, 15), null);
+        UUID userIdB = UUID.randomUUID();
+        when(residents.findByUserId(userIdB)).thenReturn(Optional.of(cuDanB));
+
+        Visitor luotCuaB = luotCua(cuDanB.getId());
+        when(visitors.findAllByNguoiMoiId(eq(cuDanB.getId()), any()))
+                .thenReturn(new PageImpl<>(List.of(luotCuaB)));
+        // Co y KHONG stub findAllByNguoiMoiId(cuDanA1101.getId(), ...): neu service lo
+        // loc theo apartmentCode (ca hai cu dan cung "A1-101") thay vi nguoi_moi_id rieng
+        // cua tung nguoi, no se goi repository voi tham so khac va buoc verify ben duoi
+        // se that bai ro rang, khong am tham tra nham du lieu cua nguoi khac.
+
+        Trang<VisitorResponse> ket = visitorService.cuaToi("RESIDENT", userIdB, null, null);
+
+        assertThat(ket.items()).hasSize(1);
+        assertThat(ket.items().get(0).ma()).isEqualTo(luotCuaB.getMa());
+        verify(visitors).findAllByNguoiMoiId(eq(cuDanB.getId()), any());
+    }
+
+    @Test
+    void tatCaChoManagerVaSecurity_khongChoResident() {
+        assertThatThrownBy(() ->
+                visitorService.tatCa("RESIDENT", null, null, null, null, null, null))
+                .isInstanceOf(ApiException.class)
+                .extracting(e -> ((ApiException) e).getStatus())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    void tatCaChoManagerXemDuocToanBo() {
+        Visitor luot = luotCua(UUID.randomUUID());
+        when(visitors.timTheoBoLoc(any(), any(), any(), any(), any()))
+                .thenReturn(new PageImpl<>(List.of(luot)));
+
+        Trang<VisitorResponse> ket = visitorService.tatCa(
+                "MANAGER", "A1-101", null, null, null, null, null);
+
+        assertThat(ket.items()).hasSize(1);
+        assertThat(ket.items().get(0).ma()).isEqualTo(luot.getMa());
     }
 }
