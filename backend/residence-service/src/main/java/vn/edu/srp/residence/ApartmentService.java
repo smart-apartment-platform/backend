@@ -129,7 +129,10 @@ public class ApartmentService {
      */
     @Transactional
     public void dongBoTrangThai(String maCanHo) {
-        Apartment a = apartments.findByCode(maCanHo).orElse(null);
+        // Khoa hang TRUOC khi dem: neu dem truoc, hai giao dich cung can ho co the xen ke
+        // duoi READ COMMITTED, moi ben doc mot snapshot so cu dan cu va cung ket luan
+        // "khong doi" — mot ben ghi sai, ben kia bo qua, can ho lech trang thai that su.
+        Apartment a = apartments.findByCodeDeGhi(maCanHo).orElse(null);
         if (a == null) {
             return;   // ma can ho khong con trong danh muc — khong co gi de dong bo
         }

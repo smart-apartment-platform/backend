@@ -274,7 +274,7 @@ class ApartmentServiceTest {
 
         @Test
         void khongConAiOThiThanhVacantVaPhatSuKien() {
-            when(apartments.findByCode("A1-101")).thenReturn(Optional.of(a1101));
+            when(apartments.findByCodeDeGhi("A1-101")).thenReturn(Optional.of(a1101));
             when(residents.countByApartmentCodeAndStatus("A1-101", "ACTIVE")).thenReturn(0L);
 
             apartmentService.dongBoTrangThai("A1-101");
@@ -295,7 +295,7 @@ class ApartmentServiceTest {
         void dangBaoTriThiKhongBiDeLen() {
             Apartment baoTri = new Apartment("A1-102", "A1", (short) 1, new BigDecimal("65.0"),
                     (short) 2, (short) 1, "MAINTENANCE", 3_500_000L, null);
-            when(apartments.findByCode("A1-102")).thenReturn(Optional.of(baoTri));
+            when(apartments.findByCodeDeGhi("A1-102")).thenReturn(Optional.of(baoTri));
             // Co ca cu dan ACTIVE cung khong duoc de len MAINTENANCE — day moi la truong
             // hop van hanh thuc te (can dang sua nhung dan chua don di het). Neu bo stub nay
             // Mockito tra mac dinh 0, va test chi chung minh duoc "MAINTENANCE thang khi
@@ -311,7 +311,7 @@ class ApartmentServiceTest {
 
         @Test
         void trangThaiKhongDoiThiKhongPhatSuKien() {
-            when(apartments.findByCode("A1-101")).thenReturn(Optional.of(a1101));
+            when(apartments.findByCodeDeGhi("A1-101")).thenReturn(Optional.of(a1101));
             when(residents.countByApartmentCodeAndStatus("A1-101", "ACTIVE")).thenReturn(2L);
 
             apartmentService.dongBoTrangThai("A1-101");   // a1101 von da la OCCUPIED
@@ -321,7 +321,7 @@ class ApartmentServiceTest {
 
         @Test
         void maCanHoKhongConTrongDanhMucThiBoQua() {
-            when(apartments.findByCode("XX-999")).thenReturn(Optional.empty());
+            when(apartments.findByCodeDeGhi("XX-999")).thenReturn(Optional.empty());
 
             apartmentService.dongBoTrangThai("XX-999");
 
