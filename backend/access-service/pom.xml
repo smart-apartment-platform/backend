@@ -17,6 +17,10 @@
     <dependencies>
         <dependency>
             <groupId>vn.edu.srp</groupId>
+            <artifactId>common-web</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>vn.edu.srp</groupId>
             <artifactId>common-lib</artifactId>
         </dependency>
         <dependency>
