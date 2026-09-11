@@ -5,8 +5,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import vn.edu.srp.common.web.PhanTrang;
-import vn.edu.srp.common.web.Trang;
+import vn.edu.srp.common.web.Paging;
+import vn.edu.srp.common.web.PageResponse;
 import vn.edu.srp.identity.dto.CreateUserRequest;
 import vn.edu.srp.identity.dto.UpdateUserRequest;
 import vn.edu.srp.identity.dto.UserResponse;
@@ -41,9 +41,9 @@ public class UserService {
     }
 
     @Transactional(readOnly = true)
-    public Trang<UserResponse> list(Integer page, Integer size) {
-        return Trang.tu(
-                users.findAllBy(PhanTrang.doc(page, size, Sort.by(Sort.Direction.DESC, "createdAt"))),
+    public PageResponse<UserResponse> list(Integer page, Integer size) {
+        return PageResponse.from(
+                users.findAllBy(Paging.read(page, size, Sort.by(Sort.Direction.DESC, "createdAt"))),
                 UserService::toResponse);
     }
 

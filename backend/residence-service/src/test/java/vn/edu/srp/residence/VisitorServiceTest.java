@@ -10,7 +10,7 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.http.HttpStatus;
 import vn.edu.srp.common.outbox.OutboxRecorder;
 import vn.edu.srp.common.event.Topics;
-import vn.edu.srp.common.web.Trang;
+import vn.edu.srp.common.web.PageResponse;
 import vn.edu.srp.residence.dto.CreateVisitorRequest;
 import vn.edu.srp.residence.dto.VisitorResponse;
 
@@ -263,7 +263,7 @@ class VisitorServiceTest {
         // cua tung nguoi, no se goi repository voi tham so khac va buoc verify ben duoi
         // se that bai ro rang, khong am tham tra nham du lieu cua nguoi khac.
 
-        Trang<VisitorResponse> ket = visitorService.cuaToi("RESIDENT", userIdB, null, null);
+        PageResponse<VisitorResponse> ket = visitorService.cuaToi("RESIDENT", userIdB, null, null);
 
         assertThat(ket.items()).hasSize(1);
         assertThat(ket.items().get(0).ma()).isEqualTo(luotCuaB.getMa());
@@ -285,7 +285,7 @@ class VisitorServiceTest {
         when(visitors.timTheoBoLoc(any(), any(), any(), any(), any()))
                 .thenReturn(new PageImpl<>(List.of(luot)));
 
-        Trang<VisitorResponse> ket = visitorService.tatCa(
+        PageResponse<VisitorResponse> ket = visitorService.tatCa(
                 "MANAGER", "A1-101", null, null, null, null, null);
 
         assertThat(ket.items()).hasSize(1);

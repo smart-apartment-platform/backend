@@ -9,7 +9,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
-import vn.edu.srp.common.web.Trang;
+import vn.edu.srp.common.web.PageResponse;
 
 import java.util.List;
 import java.util.UUID;
@@ -94,7 +94,7 @@ class ResidentControllerTest {
     @DisplayName("liet ke -> tra dinh dang phan trang, khong phai mang tran")
     void lietKePhanTrang() throws Exception {
         when(residentService.list(eq("ADMIN"), any(), any()))
-                .thenReturn(new Trang<>(List.of(), 0, 20, 0, 0));
+                .thenReturn(new PageResponse<>(List.of(), 0, 20, 0, 0));
 
         mockMvc.perform(get("/residents").header("X-Roles", "ADMIN"))
                 .andExpect(status().isOk())
@@ -107,7 +107,7 @@ class ResidentControllerTest {
     @Test
     @DisplayName("truyen page va size -> chuyen dung xuong service")
     void truyenThamSoPhanTrang() throws Exception {
-        when(residentService.list(any(), any(), any())).thenReturn(new Trang<>(List.of(), 2, 5, 0, 0));
+        when(residentService.list(any(), any(), any())).thenReturn(new PageResponse<>(List.of(), 2, 5, 0, 0));
 
         mockMvc.perform(get("/residents").header("X-Roles", "ADMIN").param("page", "2").param("size", "5"))
                 .andExpect(status().isOk());

@@ -9,7 +9,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
-import vn.edu.srp.common.web.Trang;
+import vn.edu.srp.common.web.PageResponse;
 
 import java.util.List;
 import java.util.UUID;
@@ -90,7 +90,7 @@ class ApartmentControllerTest {
     @Test
     @DisplayName("liet ke -> dinh dang phan trang")
     void lietKe() throws Exception {
-        when(apartmentService.list(any(), any())).thenReturn(new Trang<>(List.of(), 0, 20, 0, 0));
+        when(apartmentService.list(any(), any())).thenReturn(new PageResponse<>(List.of(), 0, 20, 0, 0));
 
         mockMvc.perform(get("/apartments"))
                 .andExpect(status().isOk())
@@ -101,7 +101,7 @@ class ApartmentControllerTest {
     @Test
     @DisplayName("page va size chuyen dung xuong service")
     void truyenThamSo() throws Exception {
-        when(apartmentService.list(any(), any())).thenReturn(new Trang<>(List.of(), 1, 50, 0, 0));
+        when(apartmentService.list(any(), any())).thenReturn(new PageResponse<>(List.of(), 1, 50, 0, 0));
 
         mockMvc.perform(get("/apartments").param("page", "1").param("size", "50"))
                 .andExpect(status().isOk());

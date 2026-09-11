@@ -6,8 +6,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.edu.srp.common.outbox.OutboxRecorder;
-import vn.edu.srp.common.web.PhanTrang;
-import vn.edu.srp.common.web.Trang;
+import vn.edu.srp.common.web.Paging;
+import vn.edu.srp.common.web.PageResponse;
 import vn.edu.srp.residence.dto.CreateVisitorRequest;
 import vn.edu.srp.residence.dto.VisitorResponse;
 
@@ -137,7 +137,7 @@ public class VisitorService {
      * hai nguoi cung can khong nhat thiet duoc xem khach cua nhau.
      */
     @Transactional(readOnly = true)
-    public Trang<VisitorResponse> cuaToi(String vaiTro, UUID userId, Integer page, Integer size) {
+    public PageResponse<VisitorResponse> cuaToi(String vaiTro, UUID userId, Integer page, Integer size) {
         if (!docVaiTro(vaiTro).contains("RESIDENT")) {
             throw new ApiException(HttpStatus.FORBIDDEN, "chi cu dan moi xem duoc luot khach cua minh");
         }
@@ -146,8 +146,8 @@ public class VisitorService {
                         "tai khoan chua gan voi ho so cu dan"));
 
         Page<Visitor> trang = visitors.findAllByNguoiMoiId(cuDan.getId(),
-                PhanTrang.doc(page, size, Sort.by(Sort.Direction.DESC, "createdAt")));
-        return Trang.tu(trang, VisitorService::toResponse);
+                Paging.read(page, size, Sort.by(Sort.Direction.DESC, "createdAt")));
+        return PageResponse.from(trang, VisitorService::toResponse);
     }
 
     /**
@@ -156,15 +156,15 @@ public class VisitorService {
      * gateway).
      */
     @Transactional(readOnly = true)
-    public Trang<VisitorResponse> tatCa(String vaiTro, String apartmentCode, String trangThai,
+    public PageResponse<VisitorResponse> tatCa(String vaiTro, String apartmentCode, String trangThai,
                                          Instant tu, Instant den, Integer page, Integer size) {
         if (docVaiTro(vaiTro).stream().noneMatch(DUOC_XEM_TAT_CA::contains)) {
             throw new ApiException(HttpStatus.FORBIDDEN, "khong du quyen xem toan bo luot khach");
         }
 
         Page<Visitor> trang = visitors.timTheoBoLoc(apartmentCode, trangThai, tu, den,
-                PhanTrang.doc(page, size, Sort.by(Sort.Direction.DESC, "createdAt")));
-        return Trang.tu(trang, VisitorService::toResponse);
+                Paging.read(page, size, Sort.by(Sort.Direction.DESC, "createdAt")));
+        return PageResponse.from(trang, VisitorService::toResponse);
     }
 
     /**

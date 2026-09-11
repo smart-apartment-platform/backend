@@ -4,7 +4,7 @@ import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 import vn.edu.srp.billing.dto.*;
-import vn.edu.srp.common.web.Trang;
+import vn.edu.srp.common.web.PageResponse;
 import java.util.UUID;
 
 /** Hoa don. Gateway KHONG chan ghi cho billing/** — chan ADMIN/MANAGER o day qua X-Roles. */
@@ -16,7 +16,7 @@ public class InvoiceController {
     InvoiceController(InvoiceService service) { this.service = service; }
 
     @GetMapping
-    Trang<InvoiceResponse> list(@RequestHeader("X-Roles") String roles,
+    PageResponse<InvoiceResponse> list(@RequestHeader("X-Roles") String roles,
                                 @RequestParam(required = false) Integer page,
                                 @RequestParam(required = false) Integer size) {
         return service.list(roles, page, size);

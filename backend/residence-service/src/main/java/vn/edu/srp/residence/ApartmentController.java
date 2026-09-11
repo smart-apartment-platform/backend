@@ -12,7 +12,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
-import vn.edu.srp.common.web.Trang;
+import vn.edu.srp.common.web.PageResponse;
 import vn.edu.srp.residence.dto.ApartmentResponse;
 import vn.edu.srp.residence.dto.CreateApartmentRequest;
 import vn.edu.srp.residence.dto.UpdateApartmentRequest;
@@ -40,7 +40,7 @@ public class ApartmentController {
     }
 
     @GetMapping
-    Trang<ApartmentResponse> list(@RequestParam(required = false) Integer page,
+    PageResponse<ApartmentResponse> list(@RequestParam(required = false) Integer page,
                                   @RequestParam(required = false) Integer size) {
         return apartmentService.list(page, size);
     }

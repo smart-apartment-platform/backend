@@ -5,8 +5,8 @@ import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import vn.edu.srp.common.web.PhanTrang;
-import vn.edu.srp.common.web.Trang;
+import vn.edu.srp.common.web.Paging;
+import vn.edu.srp.common.web.PageResponse;
 import vn.edu.srp.residence.dto.CreateHouseholdRequest;
 import vn.edu.srp.residence.dto.HouseholdMemberDto;
 import vn.edu.srp.residence.dto.HouseholdResponse;
@@ -51,13 +51,13 @@ public class HouseholdService {
     }
 
     @Transactional(readOnly = true)
-    public Trang<HouseholdResponse> list(String vaiTro, Integer page, Integer size) {
+    public PageResponse<HouseholdResponse> list(String vaiTro, Integer page, Integer size) {
         if (docVaiTro(vaiTro).stream().noneMatch(DUOC_XEM_DANH_BA::contains)) {
             throw new ApiException(HttpStatus.FORBIDDEN, "khong du quyen xem danh ba ho gia dinh");
         }
         Page<Household> p = householdRepository.findAllWithMembers(
-                PhanTrang.doc(page, size, Sort.by(Sort.Direction.DESC, "createdAt")));
-        return Trang.tu(p, HouseholdService::toResponse);
+                Paging.read(page, size, Sort.by(Sort.Direction.DESC, "createdAt")));
+        return PageResponse.from(p, HouseholdService::toResponse);
     }
 
     @Transactional

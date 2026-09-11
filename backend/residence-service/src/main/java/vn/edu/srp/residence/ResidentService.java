@@ -6,8 +6,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 import vn.edu.srp.common.outbox.OutboxRecorder;
-import vn.edu.srp.common.web.PhanTrang;
-import vn.edu.srp.common.web.Trang;
+import vn.edu.srp.common.web.Paging;
+import vn.edu.srp.common.web.PageResponse;
 import vn.edu.srp.residence.dto.CccdOcrResult;
 import vn.edu.srp.residence.dto.ConfirmCccdRequest;
 import vn.edu.srp.residence.dto.CreateResidentRequest;
@@ -76,12 +76,12 @@ public class ResidentService {
      *               nay neu client tu gui (JwtClaimsRelayFilter), nen tin duoc.
      */
     @Transactional(readOnly = true)
-    public Trang<ResidentResponse> list(String vaiTro, Integer page, Integer size) {
+    public PageResponse<ResidentResponse> list(String vaiTro, Integer page, Integer size) {
         if (docVaiTro(vaiTro).stream().noneMatch(DUOC_XEM_DANH_BA::contains)) {
             throw new ApiException(HttpStatus.FORBIDDEN, "khong du quyen xem danh ba cu dan");
         }
-        return Trang.tu(
-                residents.findAllBy(PhanTrang.doc(page, size, Sort.by(Sort.Direction.DESC, "createdAt"))),
+        return PageResponse.from(
+                residents.findAllBy(Paging.read(page, size, Sort.by(Sort.Direction.DESC, "createdAt"))),
                 ResidentService::toResponse);
     }
 
