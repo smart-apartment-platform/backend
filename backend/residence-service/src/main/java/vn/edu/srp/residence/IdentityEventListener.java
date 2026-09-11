@@ -9,6 +9,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import vn.edu.srp.common.event.Topics;
 import vn.edu.srp.common.outbox.OutboxRecorder;
+import vn.edu.srp.residence.dto.CreateResidentRequest;
 
 import java.time.LocalDate;
 import java.util.UUID;

@@ -47,9 +47,6 @@ public class Resident {
     private String avatarUrl;
 
     /** Tai khoan dang nhap tuong ung ben identity-service. Null neu ho so tao tay. */
-    @Column(name = "user_id")
-    private UUID userId;
-
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
 
@@ -125,7 +122,6 @@ public class Resident {
     public String getAvatarUrl() { return avatarUrl; }
     public UUID getUserId() { return userId; }
     public Instant getCreatedAt() { return createdAt; }
-    public UUID getUserId() { return userId; }
     public String getVerificationStatus() { return verificationStatus; }
     public LocalDate getDateOfBirth() { return dateOfBirth; }
     public String getNationality() { return nationality; }
