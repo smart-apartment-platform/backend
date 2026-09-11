@@ -15,15 +15,18 @@ import java.time.Instant;
  */
 public record VisitorEvent(String aggregateId, String eventType, Object data) implements DomainEvent {
 
-    public static VisitorEvent daMoi(Visitor v) { return new VisitorEvent(v.getId().toString(), "visitor.invited", tomTat(v)); }
-    public static VisitorEvent daHuy(Visitor v) { return new VisitorEvent(v.getId().toString(), "visitor.cancelled", tomTat(v)); }
+    public static VisitorEvent invited(Visitor v) { return new VisitorEvent(v.getId().toString(), "visitor.invited", summary(v)); }
+    public static VisitorEvent cancelled(Visitor v) { return new VisitorEvent(v.getId().toString(), "visitor.cancelled", summary(v)); }
 
-    private static Object tomTat(Visitor v) {
-        return new TomTat(v.getMa(), v.getHoTen(), v.getApartmentCode(), v.getBienSoXe(),
-                v.getHieuLucTu(), v.getHieuLucDen());
+    private static Object summary(Visitor v) {
+        return new Summary(v.getCode(), v.getFullName(), v.getApartmentCode(), v.getPlateNumber(),
+                v.getValidFrom(), v.getValidTo());
     }
 
-    private record TomTat(String ma, String hoTen, String apartmentCode, String bienSoXe,
+    // Ten thanh phan (ma, hoTen, bienSoXe, hieuLucTu, hieuLucDen) la hop dong JSON tren
+    // topic Kafka ma access-service.VisitorEventListener doc dung theo ten nay — KHONG doi
+    // o day, doi phai lam ca hai phia trong cung mot commit (Stage D).
+    private record Summary(String ma, String hoTen, String apartmentCode, String bienSoXe,
                            Instant hieuLucTu, Instant hieuLucDen) {}
 
     @Override

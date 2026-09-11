@@ -46,49 +46,49 @@ class ApartmentServiceTest {
     private Apartment a1101;
 
     @BeforeEach
-    void chuanBi() {
+    void setUp() {
         a1101 = new Apartment("A1-101", "A1", (short) 1, new BigDecimal("65.0"),
                 (short) 2, (short) 1, "OCCUPIED", 3_500_000L, null);
     }
 
     /** Bao mot danh sach thanh Page de mock repository phan trang. */
-    private static Page<Apartment> trang(Apartment... items) {
+    private static Page<Apartment> page(Apartment... items) {
         return new org.springframework.data.domain.PageImpl<>(List.of(items),
                 PageRequest.of(0, 20), items.length);
     }
 
-    private static Resident cuDan(String hoTen, String maCan, String trangThai) {
-        return new Resident(hoTen, "A1", maCan, "0901111111", null, "001234567890",
-                "FEMALE", trangThai, LocalDate.of(2022, 3, 15), null);
+    private static Resident resident(String fullName, String apartmentCode, String status) {
+        return new Resident(fullName, "A1", apartmentCode, "0901111111", null, "001234567890",
+                "FEMALE", status, LocalDate.of(2022, 3, 15), null);
     }
 
-    private static CreateApartmentRequest yeuCauTao(String code, String status) {
+    private static CreateApartmentRequest createRequest(String code, String status) {
         return new CreateApartmentRequest(code, "A1", (short) 1, new BigDecimal("65.0"),
                 (short) 2, (short) 1, status, 3_500_000L, null);
     }
 
     @Nested
     @DisplayName("Danh sach nguoi o suy ra tu bang cu dan")
-    class NguoiO {
+    class Occupants {
 
         @Test
         @DisplayName("gop dung nguoi theo ma can ho")
-        void gopTheoMaCan() {
-            when(apartments.findAllBy(any())).thenReturn(trang(a1101));
+        void groupedByApartmentCode() {
+            when(apartments.findAllBy(any())).thenReturn(page(a1101));
             when(residents.findAllByStatus("ACTIVE")).thenReturn(List.of(
-                    cuDan("Nguyen Thi Hoa", "A1-101", "ACTIVE"),
-                    cuDan("Tran Van Binh", "A1-202", "ACTIVE")));
+                    resident("Nguyen Thi Hoa", "A1-101", "ACTIVE"),
+                    resident("Tran Van Binh", "A1-202", "ACTIVE")));
 
-            var kq = apartmentService.list(null, null).items();
+            var result = apartmentService.list(null, null).items();
 
-            assertThat(kq).hasSize(1);
-            assertThat(kq.get(0).residentNames()).containsExactly("Nguyen Thi Hoa");
+            assertThat(result).hasSize(1);
+            assertThat(result.get(0).residentNames()).containsExactly("Nguyen Thi Hoa");
         }
 
         @Test
         @DisplayName("chi hoi nguoi ACTIVE — nguoi da chuyen di khong bao gio lot vao")
-        void chiHoiNguoiDangCuTru() {
-            when(apartments.findAllBy(any())).thenReturn(trang(a1101));
+        void onlyQueriesActiveResidents() {
+            when(apartments.findAllBy(any())).thenReturn(page(a1101));
             when(residents.findAllByStatus("ACTIVE")).thenReturn(List.of());
 
             apartmentService.list(null, null);
@@ -101,8 +101,8 @@ class ApartmentServiceTest {
 
         @Test
         @DisplayName("can trong -> danh sach rong, khong null")
-        void canTrong() {
-            when(apartments.findAllBy(any())).thenReturn(trang(a1101));
+        void emptyApartment() {
+            when(apartments.findAllBy(any())).thenReturn(page(a1101));
             when(residents.findAllByStatus("ACTIVE")).thenReturn(List.of());
 
             assertThat(apartmentService.list(null, null).items().get(0).residentNames()).isEmpty();
@@ -110,8 +110,8 @@ class ApartmentServiceTest {
 
         @Test
         @DisplayName("liet ke chi dung DUNG HAI truy van, khong N+1")
-        void khongNCongMot() {
-            when(apartments.findAllBy(any())).thenReturn(trang(
+        void noNPlusOne() {
+            when(apartments.findAllBy(any())).thenReturn(page(
                     a1101,
                     new Apartment("A1-202", "A1", (short) 2, new BigDecimal("80.0"),
                             (short) 3, (short) 2, "OCCUPIED", 4_200_000L, null),
@@ -129,26 +129,26 @@ class ApartmentServiceTest {
 
     @Nested
     @DisplayName("Tao can ho")
-    class Tao {
+    class Create {
 
         @Test
         @DisplayName("ghi ban ghi va su kien apartment.registered")
-        void ghiKemSuKien() {
+        void savesWithEvent() {
             when(apartments.existsByCode("A1-101")).thenReturn(false);
             when(apartments.save(any(Apartment.class))).thenAnswer(i -> i.getArgument(0));
             when(residents.findAllByStatus("ACTIVE")).thenReturn(List.of());
 
-            apartmentService.create(yeuCauTao("A1-101", "VACANT"));
+            apartmentService.create(createRequest("A1-101", "VACANT"));
 
-            ArgumentCaptor<ApartmentEvent> sk = ArgumentCaptor.forClass(ApartmentEvent.class);
-            verify(outbox).record(sk.capture());
-            assertThat(sk.getValue().eventType()).isEqualTo("apartment.registered");
-            assertThat(sk.getValue().topic()).isEqualTo("apartment.events");
+            ArgumentCaptor<ApartmentEvent> captor = ArgumentCaptor.forClass(ApartmentEvent.class);
+            verify(outbox).record(captor.capture());
+            assertThat(captor.getValue().eventType()).isEqualTo("apartment.registered");
+            assertThat(captor.getValue().topic()).isEqualTo("apartment.events");
         }
 
         @Test
         @DisplayName("gui status OCCUPIED nhung can trong -> van ra VACANT")
-        void guiOccupiedNhungCanTrongVanRaVacant() {
+        void sendsOccupiedButEmptyApartmentStaysVacant() {
             // status trong request chi con la Y DINH bat/tat bao tri (giong update()) —
             // OCCUPIED khong phai MAINTENANCE nen khong bat bao tri, va can chua co ai o
             // thi tinhTrangThai() phai tra VACANT chu khong duoc lay nguyen gia tri gui len.
@@ -156,14 +156,14 @@ class ApartmentServiceTest {
             when(apartments.save(any(Apartment.class))).thenAnswer(i -> i.getArgument(0));
             when(residents.findAllByStatus("ACTIVE")).thenReturn(List.of());
 
-            var kq = apartmentService.create(yeuCauTao("A1-101", "OCCUPIED"));
+            var result = apartmentService.create(createRequest("A1-101", "OCCUPIED"));
 
-            assertThat(kq.status()).isEqualTo("VACANT");
+            assertThat(result.status()).isEqualTo("VACANT");
         }
 
         @Test
         @DisplayName("ma can da co cu dan ACTIVE tro toi tu truoc -> tao ra la OCCUPIED")
-        void maCoSanCuDanTuTruocThiTaoRaLaOccupied() {
+        void existingActiveResidentMakesCreateOccupied() {
             // Duong di co that qua API cong khai: can X bi xoa (cho phep vi luc do het
             // cu dan ACTIVE), sau do PATCH cu dan R thanh ACTIVE lai tro ve ma X (ResidentService
             // chi kiem apartmentCode khi request THAY DOI no), roi X duoc tao lai. Neu create()
@@ -173,24 +173,24 @@ class ApartmentServiceTest {
             when(apartments.existsByCode("A1-101")).thenReturn(false);
             when(apartments.save(any(Apartment.class))).thenAnswer(i -> i.getArgument(0));
             when(residents.findAllByStatus("ACTIVE")).thenReturn(List.of(
-                    cuDan("Nguyen Thi Hoa", "A1-101", "ACTIVE")));
+                    resident("Nguyen Thi Hoa", "A1-101", "ACTIVE")));
 
-            var kq = apartmentService.create(yeuCauTao("A1-101", "VACANT"));
+            var result = apartmentService.create(createRequest("A1-101", "VACANT"));
 
-            assertThat(kq.status()).isEqualTo("OCCUPIED");
-            assertThat(kq.residentNames()).containsExactly("Nguyen Thi Hoa");
+            assertThat(result.status()).isEqualTo("OCCUPIED");
+            assertThat(result.residentNames()).containsExactly("Nguyen Thi Hoa");
 
-            ArgumentCaptor<ApartmentEvent> sk = ArgumentCaptor.forClass(ApartmentEvent.class);
-            verify(outbox).record(sk.capture());
-            assertThat(sk.getValue().data().toString()).contains("OCCUPIED");
+            ArgumentCaptor<ApartmentEvent> captor = ArgumentCaptor.forClass(ApartmentEvent.class);
+            verify(outbox).record(captor.capture());
+            assertThat(captor.getValue().data().toString()).contains("OCCUPIED");
         }
 
         @Test
         @DisplayName("ma can ho da ton tai -> 409, khong ghi gi")
-        void trungMa() {
+        void duplicateCode() {
             when(apartments.existsByCode("A1-101")).thenReturn(true);
 
-            assertThatThrownBy(() -> apartmentService.create(yeuCauTao("A1-101", "VACANT")))
+            assertThatThrownBy(() -> apartmentService.create(createRequest("A1-101", "VACANT")))
                     .isInstanceOf(ApiException.class)
                     .hasMessage("ma can ho nay da ton tai");
 
@@ -200,8 +200,8 @@ class ApartmentServiceTest {
 
         @Test
         @DisplayName("trang thai la -> 400, chan truoc khi cham database")
-        void trangThaiLa() {
-            assertThatThrownBy(() -> apartmentService.create(yeuCauTao("A1-101", "DANG_SUA")))
+        void invalidStatus() {
+            assertThatThrownBy(() -> apartmentService.create(createRequest("A1-101", "DANG_SUA")))
                     .isInstanceOf(ApiException.class)
                     .hasMessageContaining("trang thai khong hop le");
 
@@ -211,14 +211,14 @@ class ApartmentServiceTest {
 
     @Nested
     @DisplayName("Xoa can ho")
-    class Xoa {
+    class Delete {
 
         @Test
         @DisplayName("dang co nguoi cu tru -> 409, khong xoa")
-        void dangCoNguoiO() {
+        void hasOccupants() {
             when(apartments.findById(a1101.getId())).thenReturn(Optional.of(a1101));
             when(residents.findAllByStatus("ACTIVE")).thenReturn(List.of(
-                    cuDan("Nguyen Thi Hoa", "A1-101", "ACTIVE")));
+                    resident("Nguyen Thi Hoa", "A1-101", "ACTIVE")));
 
             assertThatThrownBy(() -> apartmentService.delete(a1101.getId()))
                     .isInstanceOf(ApiException.class)
@@ -230,7 +230,7 @@ class ApartmentServiceTest {
 
         @Test
         @DisplayName("chi con nguoi da chuyen di -> cho xoa")
-        void chiConNguoiDaChuyenDi() {
+        void onlyMovedOutResidentsRemain() {
             when(apartments.findById(a1101.getId())).thenReturn(Optional.of(a1101));
             // Truy van chi tra nguoi ACTIVE, nen nguoi da chuyen di khong xuat hien o day.
             when(residents.findAllByStatus("ACTIVE")).thenReturn(List.of());
@@ -242,7 +242,7 @@ class ApartmentServiceTest {
 
         @Test
         @DisplayName("khong tim thay -> 404")
-        void khongTonTai() {
+        void notFound() {
             UUID id = UUID.randomUUID();
             when(apartments.findById(id)).thenReturn(Optional.empty());
 
@@ -255,82 +255,82 @@ class ApartmentServiceTest {
 
     @Test
     @DisplayName("cap nhat mot phan -> truong khong gui giu nguyen")
-    void capNhatMotPhan() {
+    void partialUpdate() {
         when(apartments.findById(a1101.getId())).thenReturn(Optional.of(a1101));
         when(residents.findAllByStatus("ACTIVE")).thenReturn(List.of());
 
-        var kq = apartmentService.update(a1101.getId(),
+        var result = apartmentService.update(a1101.getId(),
                 new UpdateApartmentRequest(null, null, null, null, null, "MAINTENANCE", null, "Sua dien"));
 
-        assertThat(kq.status()).isEqualTo("MAINTENANCE");
-        assertThat(kq.note()).isEqualTo("Sua dien");
-        assertThat(kq.code()).isEqualTo("A1-101");
-        assertThat(kq.monthlyFee()).isEqualTo(3_500_000L);
+        assertThat(result.status()).isEqualTo("MAINTENANCE");
+        assertThat(result.note()).isEqualTo("Sua dien");
+        assertThat(result.code()).isEqualTo("A1-101");
+        assertThat(result.monthlyFee()).isEqualTo(3_500_000L);
     }
 
     @Nested
     @DisplayName("dongBoTrangThai")
-    class DongBoTrangThai {
+    class SyncStatus {
 
         @Test
-        void khongConAiOThiThanhVacantVaPhatSuKien() {
-            when(apartments.findByCodeDeGhi("A1-101")).thenReturn(Optional.of(a1101));
+        void noOccupantsBecomesVacantAndEmitsEvent() {
+            when(apartments.findByCodeForUpdate("A1-101")).thenReturn(Optional.of(a1101));
             when(residents.countByApartmentCodeAndStatus("A1-101", "ACTIVE")).thenReturn(0L);
 
-            apartmentService.dongBoTrangThai("A1-101");
+            apartmentService.syncStatus("A1-101");
 
             assertThat(a1101.getStatus()).isEqualTo("VACANT");
-            ArgumentCaptor<ApartmentEvent> bat = ArgumentCaptor.forClass(ApartmentEvent.class);
-            verify(outbox).record(bat.capture());
-            assertThat(bat.getValue().eventType()).isEqualTo("apartment.updated");
+            ArgumentCaptor<ApartmentEvent> captor = ArgumentCaptor.forClass(ApartmentEvent.class);
+            verify(outbox).record(captor.capture());
+            assertThat(captor.getValue().eventType()).isEqualTo("apartment.updated");
             // TomTat la record nen toString() co ca gia tri cac truong. Kiem tra nay chi
             // chung minh su kien mang dung gia tri MOI cua truong hop nay (VACANT) — no
             // KHONG phan biet duoc voi viec doc lai a.getStatus(), vi cot da duoc ghi VACANT
             // truoc khi su kien duoc dung; muon phan biet phai xem test o update() ben duoi,
             // noi cot va payload co the mang hai gia tri khac nhau.
-            assertThat(bat.getValue().data().toString()).contains("VACANT");
+            assertThat(captor.getValue().data().toString()).contains("VACANT");
         }
 
         @Test
-        void dangBaoTriThiKhongBiDeLen() {
-            Apartment baoTri = new Apartment("A1-102", "A1", (short) 1, new BigDecimal("65.0"),
+        void underMaintenanceIsNotOverridden() {
+            Apartment underMaintenance = new Apartment("A1-102", "A1", (short) 1, new BigDecimal("65.0"),
                     (short) 2, (short) 1, "MAINTENANCE", 3_500_000L, null);
-            when(apartments.findByCodeDeGhi("A1-102")).thenReturn(Optional.of(baoTri));
+            when(apartments.findByCodeForUpdate("A1-102")).thenReturn(Optional.of(underMaintenance));
             // Co ca cu dan ACTIVE cung khong duoc de len MAINTENANCE — day moi la truong
             // hop van hanh thuc te (can dang sua nhung dan chua don di het). Neu bo stub nay
             // Mockito tra mac dinh 0, va test chi chung minh duoc "MAINTENANCE thang khi
             // khong ai o" — tam thuong hon nhieu.
             when(residents.countByApartmentCodeAndStatus("A1-102", "ACTIVE")).thenReturn(2L);
 
-            apartmentService.dongBoTrangThai("A1-102");
+            apartmentService.syncStatus("A1-102");
 
-            assertThat(baoTri.getStatus()).isEqualTo("MAINTENANCE");
+            assertThat(underMaintenance.getStatus()).isEqualTo("MAINTENANCE");
             // Trang thai khong doi thi khong duoc phat su kien thua.
             verify(outbox, never()).record(any());
         }
 
         @Test
-        void trangThaiKhongDoiThiKhongPhatSuKien() {
-            when(apartments.findByCodeDeGhi("A1-101")).thenReturn(Optional.of(a1101));
+        void unchangedStatusDoesNotEmitEvent() {
+            when(apartments.findByCodeForUpdate("A1-101")).thenReturn(Optional.of(a1101));
             when(residents.countByApartmentCodeAndStatus("A1-101", "ACTIVE")).thenReturn(2L);
 
-            apartmentService.dongBoTrangThai("A1-101");   // a1101 von da la OCCUPIED
+            apartmentService.syncStatus("A1-101");   // a1101 von da la OCCUPIED
 
             verify(outbox, never()).record(any());
         }
 
         @Test
-        void maCanHoKhongConTrongDanhMucThiBoQua() {
-            when(apartments.findByCodeDeGhi("XX-999")).thenReturn(Optional.empty());
+        void unknownApartmentCodeIsSkipped() {
+            when(apartments.findByCodeForUpdate("XX-999")).thenReturn(Optional.empty());
 
-            apartmentService.dongBoTrangThai("XX-999");
+            apartmentService.syncStatus("XX-999");
 
             verify(outbox, never()).record(any());
         }
     }
 
     @Test
-    void updateGuiStatusOccupiedLenCanTrongVanRaVacant() {
+    void updateSendingOccupiedToEmptyApartmentStaysVacant() {
         // Cot status nay chi con mang nghia BAT/TAT bao tri. Gui OCCUPIED cho mot can
         // khong co cu dan nao thi ket qua van phai la VACANT — cot khong ghi tu do duoc nua.
         when(apartments.findById(any())).thenReturn(Optional.of(a1101));
@@ -343,7 +343,7 @@ class ApartmentServiceTest {
     }
 
     @Test
-    void updateSuKienMangGiaTriSuyRaChuKhongPhaiCotDaGhi() {
+    void updateEventCarriesComputedValueNotStoredColumn() {
         // Bug ma commit truoc sua: code cu lam a.setStatus(req.status()) roi dung
         // a.getStatus() de dung su kien — gui OCCUPIED cho mot can trong thi ca cot lan
         // payload deu mang "OCCUPIED", va billing.apartment_read tin theo do de chon can
@@ -362,9 +362,9 @@ class ApartmentServiceTest {
         apartmentService.update(UUID.randomUUID(),
                 new UpdateApartmentRequest(null, null, null, null, null, "OCCUPIED", null, null));
 
-        ArgumentCaptor<ApartmentEvent> sk = ArgumentCaptor.forClass(ApartmentEvent.class);
-        verify(outbox).record(sk.capture());
-        String payload = sk.getValue().data().toString();
+        ArgumentCaptor<ApartmentEvent> captor = ArgumentCaptor.forClass(ApartmentEvent.class);
+        verify(outbox).record(captor.capture());
+        String payload = captor.getValue().data().toString();
         assertThat(payload).contains("VACANT");
         assertThat(payload).doesNotContain("OCCUPIED");
     }

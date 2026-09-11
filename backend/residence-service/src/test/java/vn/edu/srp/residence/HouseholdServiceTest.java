@@ -35,30 +35,30 @@ class HouseholdServiceTest {
     @Mock ApartmentRepository apartments;
     @InjectMocks HouseholdService householdService;
 
-    private static HouseholdMemberDto chuHo(String ten) {
-        return new HouseholdMemberDto(null, ten, true, null, LocalDate.of(1985, 5, 12), null, null);
+    private static HouseholdMemberDto head(String name) {
+        return new HouseholdMemberDto(null, name, true, null, LocalDate.of(1985, 5, 12), null, null);
     }
 
-    private static HouseholdMemberDto thanhVien(String ten, String quanHe) {
-        return new HouseholdMemberDto(null, ten, false, quanHe, LocalDate.of(1987, 8, 22), null, null);
+    private static HouseholdMemberDto member(String name, String relation) {
+        return new HouseholdMemberDto(null, name, false, relation, LocalDate.of(1987, 8, 22), null, null);
     }
 
-    private static CreateHouseholdRequest yeuCau(HouseholdMemberDto... members) {
+    private static CreateHouseholdRequest createRequest(HouseholdMemberDto... members) {
         return new CreateHouseholdRequest("A1-101", LocalDate.of(2023, 1, 15), "APPROVED", List.of(members));
     }
 
-    private void canHoTonTaiVaTrong() {
+    private void apartmentExistsAndEmpty() {
         lenient().when(apartments.existsByCode(any())).thenReturn(true);
         lenient().when(households.existsActiveHousehold(any(), any(), any())).thenReturn(false);
         lenient().when(households.save(any(Household.class))).thenAnswer(i -> i.getArgument(0));
     }
 
     @Test
-    void headNameSuyRaTuThanhVienDuocDanhDauChuHo() {
-        canHoTonTaiVaTrong();
+    void headNameDerivedFromMemberMarkedHead() {
+        apartmentExistsAndEmpty();
 
         HouseholdResponse r = householdService.create(
-                yeuCau(thanhVien("Tran Thi B", "SPOUSE"), chuHo("Nguyen Van A")));
+                createRequest(member("Tran Thi B", "SPOUSE"), head("Nguyen Van A")));
 
         // Chu ho dung o VI TRI THU HAI trong danh sach — neu code lay phan tu dau tien
         // thay vi tim theo co thi test nay do.
@@ -66,62 +66,62 @@ class HouseholdServiceTest {
     }
 
     @Test
-    void khongCoChuHoThiTuChoi() {
-        canHoTonTaiVaTrong();
+    void noHeadIsRejected() {
+        apartmentExistsAndEmpty();
 
-        assertThatThrownBy(() -> householdService.create(yeuCau(thanhVien("Tran Thi B", "SPOUSE"))))
+        assertThatThrownBy(() -> householdService.create(createRequest(member("Tran Thi B", "SPOUSE"))))
                 .isInstanceOf(ApiException.class)
                 .hasMessageContaining("chu ho");
     }
 
     @Test
-    void haiChuHoThiTuChoi() {
-        canHoTonTaiVaTrong();
+    void twoHeadsIsRejected() {
+        apartmentExistsAndEmpty();
 
-        assertThatThrownBy(() -> householdService.create(yeuCau(chuHo("Nguyen Van A"), chuHo("Tran Thi B"))))
+        assertThatThrownBy(() -> householdService.create(createRequest(head("Nguyen Van A"), head("Tran Thi B"))))
                 .isInstanceOf(ApiException.class)
                 .hasMessageContaining("1 chu ho");
     }
 
     @Test
-    void quanHeLaBiTuChoiTruocKhiChamDb() {
-        canHoTonTaiVaTrong();
+    void invalidRelationRejectedBeforeTouchingDb() {
+        apartmentExistsAndEmpty();
 
-        assertThatThrownBy(() -> householdService.create(yeuCau(chuHo("Nguyen Van A"), thanhVien("Tran Thi B", "BAN_THAN"))))
+        assertThatThrownBy(() -> householdService.create(createRequest(head("Nguyen Van A"), member("Tran Thi B", "BAN_THAN"))))
                 .isInstanceOf(ApiException.class)
                 .extracting(e -> ((ApiException) e).getStatus())
                 .isEqualTo(HttpStatus.BAD_REQUEST);
     }
 
     @Test
-    void chuHoMaCoQuanHeThiTuChoi() {
-        canHoTonTaiVaTrong();
-        HouseholdMemberDto chuHoCoQuanHe =
+    void headWithRelationIsRejected() {
+        apartmentExistsAndEmpty();
+        HouseholdMemberDto headWithRelation =
                 new HouseholdMemberDto(null, "Nguyen Van A", true, "SPOUSE", LocalDate.of(1985, 5, 12), null, null);
 
-        assertThatThrownBy(() -> householdService.create(yeuCau(chuHoCoQuanHe)))
+        assertThatThrownBy(() -> householdService.create(createRequest(headWithRelation)))
                 .isInstanceOf(ApiException.class);
     }
 
     @Test
-    void thanhVienThuongThieuQuanHeThiTuChoi() {
-        canHoTonTaiVaTrong();
-        HouseholdMemberDto thieu =
+    void memberMissingRelationIsRejected() {
+        apartmentExistsAndEmpty();
+        HouseholdMemberDto missingRelation =
                 new HouseholdMemberDto(null, "Tran Thi B", false, null, LocalDate.of(1987, 8, 22), null, null);
 
-        assertThatThrownBy(() -> householdService.create(yeuCau(chuHo("Nguyen Van A"), thieu)))
+        assertThatThrownBy(() -> householdService.create(createRequest(head("Nguyen Van A"), missingRelation)))
                 .isInstanceOf(ApiException.class);
     }
 
     @Test
-    void doiTenChuHoThiHeadNameDoiTheo() {
-        canHoTonTaiVaTrong();
+    void renamingHeadUpdatesHeadName() {
+        apartmentExistsAndEmpty();
         Household h = new Household("A1-101", LocalDate.of(2023, 1, 15), "APPROVED");
         h.addMember(new HouseholdMember("Nguyen Van A", true, null, LocalDate.of(1985, 5, 12), null, null));
         when(households.findById(any())).thenReturn(Optional.of(h));
 
         HouseholdResponse r = householdService.update(UUID.randomUUID(),
-                new UpdateHouseholdRequest(null, null, null, List.of(chuHo("Nguyen Van A Da Sua"))));
+                new UpdateHouseholdRequest(null, null, null, List.of(head("Nguyen Van A Da Sua"))));
 
         // Day la ly do cot head_name bi bo o Task 1: neu con cot do, doi ten thanh vien
         // ma quen cap nhat cot la co ngay du lieu tu mau thuan. Suy ra tu thanh vien

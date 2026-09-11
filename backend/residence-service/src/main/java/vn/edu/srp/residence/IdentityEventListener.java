@@ -53,15 +53,15 @@ public class IdentityEventListener {
             String gender = nonBlank(node.path("gender").asText(null));
             String email = nonBlank(node.path("email").asText(null));
 
-            if (idCard == null) { boQua(payload, "thiếu CCCD"); return; }
-            if (gender == null) { boQua(payload, "thiếu giới tính"); return; }
-            if (apartmentCode == null) { boQua(payload, "thiếu mã căn hộ"); return; }
+            if (idCard == null) { skip(payload, "thiếu CCCD"); return; }
+            if (gender == null) { skip(payload, "thiếu giới tính"); return; }
+            if (apartmentCode == null) { skip(payload, "thiếu mã căn hộ"); return; }
 
             UUID userId;
             try {
                 userId = UUID.fromString(userIdStr);
             } catch (IllegalArgumentException | NullPointerException e) {
-                boQua(payload, "userId không phải UUID hợp lệ");
+                skip(payload, "userId không phải UUID hợp lệ");
                 return;
             }
 
@@ -69,23 +69,23 @@ public class IdentityEventListener {
                     fullName, block != null ? block : "", apartmentCode,
                     null, email, idCard, gender, "ACTIVE", LocalDate.now(), null);
 
-            residentService.taoTuTaiKhoan(req, userId);
+            residentService.createFromAccount(req, userId);
             log.info("Đã tạo hồ sơ cư dân cho tài khoản {}", userId);
         } catch (Exception e) {
             // Không ném tiếp: một message hỏng không được chặn cả consumer group.
             log.error("identity.events không xử lý được: {}", payload, e);
-            boQua(payload, "lỗi xử lý: " + e.getClass().getSimpleName());
+            skip(payload, "lỗi xử lý: " + e.getClass().getSimpleName());
         }
     }
 
-    private void boQua(String payload, String lyDo) {
-        log.warn("Bỏ qua sự kiện identity ({}): {}", lyDo, payload);
+    private void skip(String payload, String reason) {
+        log.warn("Bỏ qua sự kiện identity ({}): {}", reason, payload);
         try {
-            dlq.save(new IdentityEventDlq(payload, lyDo));
+            dlq.save(new IdentityEventDlq(payload, reason));
         } catch (Exception e) {
             // Ghi DLQ thất bại không được ném tiếp: đây là lưới an toàn cuối cùng của
             // handle(), không còn chỗ nào khác để bắt.
-            log.error("Không ghi được DLQ cho sự kiện identity ({}): {}", lyDo, payload, e);
+            log.error("Không ghi được DLQ cho sự kiện identity ({}): {}", reason, payload, e);
         }
     }
 

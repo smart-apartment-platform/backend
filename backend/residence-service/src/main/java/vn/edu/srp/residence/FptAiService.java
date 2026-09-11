@@ -72,7 +72,7 @@ public class FptAiService {
                     "FPT.AI API key chua duoc cau hinh — lien he quan tri vien");
         }
 
-        kiemTraDinhDangAnh(image);
+        validateImageFormat(image);
 
         byte[] imageBytes;
         String originalFilename;
@@ -117,7 +117,7 @@ public class FptAiService {
     // Noi bo
     // -------------------------------------------------------------------------
 
-    private void kiemTraDinhDangAnh(MultipartFile image) {
+    private void validateImageFormat(MultipartFile image) {
         if (image == null || image.isEmpty()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Anh CCCD khong duoc de trong");
         }

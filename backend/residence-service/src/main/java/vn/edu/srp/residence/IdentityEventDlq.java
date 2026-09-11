@@ -14,19 +14,19 @@ public class IdentityEventDlq {
 
     @Id private UUID id;
     @JdbcTypeCode(SqlTypes.JSON) @Column(nullable = false) private String payload;
-    @Column(name = "reason", nullable = false) private String lyDo;
+    @Column(name = "reason", nullable = false) private String reason;
     @Column(name = "received_at", nullable = false) private Instant receivedAt = Instant.now();
 
     protected IdentityEventDlq() { }
 
-    public IdentityEventDlq(String payload, String lyDo) {
+    public IdentityEventDlq(String payload, String reason) {
         this.id = UUID.randomUUID();
         this.payload = payload;
-        this.lyDo = lyDo;
+        this.reason = reason;
     }
 
     public UUID getId() { return id; }
     public String getPayload() { return payload; }
-    public String getLyDo() { return lyDo; }
+    public String getReason() { return reason; }
     public Instant getReceivedAt() { return receivedAt; }
 }

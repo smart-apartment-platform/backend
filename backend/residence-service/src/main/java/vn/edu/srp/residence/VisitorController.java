@@ -39,36 +39,36 @@ public class VisitorController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    VisitorResponse dangKy(@RequestHeader("X-Roles") String vaiTro,
+    VisitorResponse register(@RequestHeader("X-Roles") String role,
                            @RequestHeader(value = "X-User-Id", required = false) UUID userId,
                            @Valid @RequestBody CreateVisitorRequest req) {
-        return visitorService.dangKy(req, vaiTro, userId);
+        return visitorService.register(req, role, userId);
     }
 
     @PatchMapping("/{id}/huy")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    void huy(@PathVariable UUID id,
-             @RequestHeader("X-Roles") String vaiTro,
+    void cancel(@PathVariable UUID id,
+             @RequestHeader("X-Roles") String role,
              @RequestHeader(value = "X-User-Id", required = false) UUID userId) {
-        visitorService.huy(id, vaiTro, userId);
+        visitorService.cancel(id, role, userId);
     }
 
     @GetMapping("/toi")
-    PageResponse<VisitorResponse> cuaToi(@RequestHeader("X-Roles") String vaiTro,
+    PageResponse<VisitorResponse> myVisits(@RequestHeader("X-Roles") String role,
                                   @RequestHeader(value = "X-User-Id", required = false) UUID userId,
                                   @RequestParam(required = false) Integer page,
                                   @RequestParam(required = false) Integer size) {
-        return visitorService.cuaToi(vaiTro, userId, page, size);
+        return visitorService.myVisits(role, userId, page, size);
     }
 
     @GetMapping
-    PageResponse<VisitorResponse> list(@RequestHeader("X-Roles") String vaiTro,
+    PageResponse<VisitorResponse> list(@RequestHeader("X-Roles") String role,
                                 @RequestParam(required = false) String apartmentCode,
-                                @RequestParam(required = false) String trangThai,
-                                @RequestParam(required = false) Instant tu,
-                                @RequestParam(required = false) Instant den,
+                                @RequestParam(value = "trangThai", required = false) String status,
+                                @RequestParam(value = "tu", required = false) Instant from,
+                                @RequestParam(value = "den", required = false) Instant to,
                                 @RequestParam(required = false) Integer page,
                                 @RequestParam(required = false) Integer size) {
-        return visitorService.tatCa(vaiTro, apartmentCode, trangThai, tu, den, page, size);
+        return visitorService.findAll(role, apartmentCode, status, from, to, page, size);
     }
 }

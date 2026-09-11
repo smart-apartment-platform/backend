@@ -29,8 +29,8 @@ public class RequestIdLogFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
                                     FilterChain chain) throws ServletException, IOException {
-        String ma = request.getHeader(HEADER);
-        MDC.put(MDC_KEY, ma == null || ma.isBlank() ? "-" : ma);
+        String requestId = request.getHeader(HEADER);
+        MDC.put(MDC_KEY, requestId == null || requestId.isBlank() ? "-" : requestId);
         try {
             chain.doFilter(request, response);
         } finally {

@@ -31,10 +31,10 @@ public class HouseholdController {
     }
 
     @GetMapping
-    PageResponse<HouseholdResponse> list(@RequestHeader("X-Roles") String vaiTro,
+    PageResponse<HouseholdResponse> list(@RequestHeader("X-Roles") String role,
                                   @RequestParam(required = false) Integer page,
                                   @RequestParam(required = false) Integer size) {
-        return householdService.list(vaiTro, page, size);
+        return householdService.list(role, page, size);
     }
 
     @PostMapping

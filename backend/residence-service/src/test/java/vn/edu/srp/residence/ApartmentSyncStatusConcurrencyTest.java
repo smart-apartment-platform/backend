@@ -47,7 +47,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
-class ApartmentDongBoTrangThaiConcurrencyTest {
+class ApartmentSyncStatusConcurrencyTest {
 
     @DynamicPropertySource
     static void datasourceProps(DynamicPropertyRegistry registry) {
@@ -76,42 +76,42 @@ class ApartmentDongBoTrangThaiConcurrencyTest {
     @Autowired PlatformTransactionManager txManager;
     @Autowired JdbcTemplate jdbc;
 
-    private String maCanHo;
+    private String apartmentCode;
 
     /**
      * Test nay tat rollback (xem chu thich lop) nen du lieu O LAI that trong DB dev dung
      * chung — don di, cung ly do voi PaymentConcurrencyTest.
      */
     @AfterEach
-    void don_du_lieu() {
-        if (maCanHo == null) return;
-        jdbc.update("DELETE FROM residence.resident WHERE apartment_code = ?", maCanHo);
-        jdbc.update("DELETE FROM residence.apartment WHERE code = ?", maCanHo);
-        maCanHo = null;
+    void cleanUp() {
+        if (apartmentCode == null) return;
+        jdbc.update("DELETE FROM residence.resident WHERE apartment_code = ?", apartmentCode);
+        jdbc.update("DELETE FROM residence.apartment WHERE code = ?", apartmentCode);
+        apartmentCode = null;
     }
 
     @Test
     @DisplayName("hai giao dich cung can ho xen ke -> khong duoc mat cap nhat: con dang co nguoi o phai la OCCUPIED")
-    void haiGiaoDichXenKeKhongDuocMatCapNhat() throws Exception {
+    void interleavedTransactionsDoNotLoseUpdate() throws Exception {
         // Ma can ho rieng cho tung lan chay, tranh dung ma cu con sot lai tu lan chay truoc.
-        maCanHo = "CX-" + (System.nanoTime() % 1_000_000);
-        Apartment canHo = apartments.saveAndFlush(new Apartment(maCanHo, "CX", (short) 1,
+        apartmentCode = "CX-" + (System.nanoTime() % 1_000_000);
+        Apartment apartment = apartments.saveAndFlush(new Apartment(apartmentCode, "CX", (short) 1,
                 new BigDecimal("50.0"), (short) 2, (short) 1, "OCCUPIED", 1_000_000L, null));
-        UUID canHoId = canHo.getId();
+        UUID apartmentId = apartment.getId();
         // id_card la VARCHAR(20) va UNIQUE: chi lay phan du cua nanoTime cho vua cot.
-        String hauTo = String.valueOf(System.nanoTime() % 100_000_000L);
-        Resident r1 = residents.saveAndFlush(new Resident("Nguoi thu nhat", "CX", maCanHo,
-                null, null, "ID1-" + hauTo, "MALE", "ACTIVE",
+        String suffix = String.valueOf(System.nanoTime() % 100_000_000L);
+        Resident r1 = residents.saveAndFlush(new Resident("Nguoi thu nhat", "CX", apartmentCode,
+                null, null, "ID1-" + suffix, "MALE", "ACTIVE",
                 LocalDate.now(), null));
 
         TransactionTemplate txTemplate = new TransactionTemplate(txManager);
         txTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
 
-        // aDaDoc: bao B biet A da doc xong can ho (co khoa hay khong tuy phien ban dang test).
-        // bDaDoc: bao A biet B da doc xong — CHI ban duoc neu doc cua B khong bi khoa chan.
-        var aDaDoc = new CountDownLatch(1);
-        var bDaDoc = new CountDownLatch(1);
-        var loi = new ConcurrentLinkedQueue<Throwable>();
+        // aHasRead: bao B biet A da doc xong can ho (co khoa hay khong tuy phien ban dang test).
+        // bHasRead: bao A biet B da doc xong — CHI ban duoc neu doc cua B khong bi khoa chan.
+        var aHasRead = new CountDownLatch(1);
+        var bHasRead = new CountDownLatch(1);
+        var errors = new ConcurrentLinkedQueue<Throwable>();
         ExecutorService pool = Executors.newFixedThreadPool(2);
 
         // tx A: mo phong ResidentService.update() chuyen R1 di roi goi dongBoTrangThai.
@@ -122,23 +122,23 @@ class ApartmentDongBoTrangThaiConcurrencyTest {
                     r.setStatus("MOVED_OUT");
                     residents.saveAndFlush(r);
 
-                    Apartment a = apartments.findByCodeDeGhi(maCanHo).orElseThrow();
-                    aDaDoc.countDown();
-                    long conActive = residents.countByApartmentCodeAndStatus(maCanHo, "ACTIVE");
+                    Apartment a = apartments.findByCodeForUpdate(apartmentCode).orElseThrow();
+                    aHasRead.countDown();
+                    long activeCount = residents.countByApartmentCodeAndStatus(apartmentCode, "ACTIVE");
 
                     // Doi B kip doc truoc khi A ghi, dung thu tu xen ke cua Finding 1. Neu
                     // findByCodeDeGhi co khoa, B dang bi chan trong chinh cau SELECT cua no
                     // nen se KHONG bao gio ban trong 800ms nay — do la hanh vi DUNG, khong
                     // phai loi: A cu tiep tuc va giai phong khoa bang cach commit.
-                    doiLangLe(bDaDoc, 800);
+                    awaitQuietly(bHasRead, 800);
 
-                    String moi = conActive > 0 ? "OCCUPIED" : "VACANT";
-                    if (!moi.equals(a.getStatus())) {
-                        a.setStatus(moi);
+                    String newStatus = activeCount > 0 ? "OCCUPIED" : "VACANT";
+                    if (!newStatus.equals(a.getStatus())) {
+                        a.setStatus(newStatus);
                     }
                 });
             } catch (Throwable e) {
-                loi.add(e);
+                errors.add(e);
             }
         };
 
@@ -146,25 +146,25 @@ class ApartmentDongBoTrangThaiConcurrencyTest {
         // dongBoTrangThai. Chi bat dau SAU khi A da doc xong can ho, dung thu tu bang xen ke.
         Runnable txB = () -> {
             try {
-                doiLangLe(aDaDoc, 5_000);
+                awaitQuietly(aHasRead, 5_000);
                 txTemplate.executeWithoutResult(status -> {
-                    residents.saveAndFlush(new Resident("Nguoi thu hai", "CX", maCanHo,
-                            null, null, "ID2-" + hauTo, "FEMALE", "ACTIVE",
+                    residents.saveAndFlush(new Resident("Nguoi thu hai", "CX", apartmentCode,
+                            null, null, "ID2-" + suffix, "FEMALE", "ACTIVE",
                             LocalDate.now(), null));
 
                     // Neu findByCodeDeGhi co khoa: cau SELECT nay tu no BI CHAN o day cho
                     // toi khi A commit — dung diem ma ban fix phai bao ve.
-                    Apartment b = apartments.findByCodeDeGhi(maCanHo).orElseThrow();
-                    bDaDoc.countDown();
-                    long conActive = residents.countByApartmentCodeAndStatus(maCanHo, "ACTIVE");
+                    Apartment b = apartments.findByCodeForUpdate(apartmentCode).orElseThrow();
+                    bHasRead.countDown();
+                    long activeCount = residents.countByApartmentCodeAndStatus(apartmentCode, "ACTIVE");
 
-                    String moi = conActive > 0 ? "OCCUPIED" : "VACANT";
-                    if (!moi.equals(b.getStatus())) {
-                        b.setStatus(moi);
+                    String newStatus = activeCount > 0 ? "OCCUPIED" : "VACANT";
+                    if (!newStatus.equals(b.getStatus())) {
+                        b.setStatus(newStatus);
                     }
                 });
             } catch (Throwable e) {
-                loi.add(e);
+                errors.add(e);
             }
         };
 
@@ -172,20 +172,20 @@ class ApartmentDongBoTrangThaiConcurrencyTest {
         pool.submit(txB);
         pool.shutdown();
         assertThat(pool.awaitTermination(30, TimeUnit.SECONDS)).isTrue();
-        assertThat(loi).as("ca hai luong phai chay xong khong ngoai le").isEmpty();
+        assertThat(errors).as("ca hai luong phai chay xong khong ngoai le").isEmpty();
 
-        long conActiveThuc = residents.countByApartmentCodeAndStatus(maCanHo, "ACTIVE");
-        assertThat(conActiveThuc).as("R2 van dang ACTIVE, R1 da MOVED_OUT").isEqualTo(1);
+        long finalActiveCount = residents.countByApartmentCodeAndStatus(apartmentCode, "ACTIVE");
+        assertThat(finalActiveCount).as("R2 van dang ACTIVE, R1 da MOVED_OUT").isEqualTo(1);
 
-        Apartment ketQua = apartments.findById(canHoId).orElseThrow();
-        assertThat(ketQua.getStatus())
+        Apartment result = apartments.findById(apartmentId).orElseThrow();
+        assertThat(result.getStatus())
                 .as("con nguoi o (R2) nhung khong duoc mat cap nhat thanh VACANT")
                 .isEqualTo("OCCUPIED");
     }
 
-    private static void doiLangLe(CountDownLatch chot, long milliGiay) {
+    private static void awaitQuietly(CountDownLatch latch, long millis) {
         try {
-            chot.await(milliGiay, TimeUnit.MILLISECONDS);
+            latch.await(millis, TimeUnit.MILLISECONDS);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }

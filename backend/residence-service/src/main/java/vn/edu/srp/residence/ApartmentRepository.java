@@ -25,5 +25,5 @@ public interface ApartmentRepository extends JpaRepository<Apartment, UUID> {
      */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select a from Apartment a where a.code = :code")
-    Optional<Apartment> findByCodeDeGhi(@Param("code") String code);
+    Optional<Apartment> findByCodeForUpdate(@Param("code") String code);
 }

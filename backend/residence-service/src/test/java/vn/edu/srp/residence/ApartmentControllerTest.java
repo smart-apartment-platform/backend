@@ -35,50 +35,50 @@ class ApartmentControllerTest {
     @MockitoBean
     ApartmentService apartmentService;
 
-    private static final String HOP_LE = """
+    private static final String VALID_BODY = """
             {"code":"A1-101","block":"A1","floor":1,"areaSqm":65.0,"bedrooms":2,
              "bathrooms":1,"status":"VACANT","monthlyFee":3500000}
             """;
 
     @Test
     @DisplayName("ma can ho sai dinh dang -> 400 kem thong bao rang buoc")
-    void maSaiDinhDang() throws Exception {
+    void codeWrongFormat() throws Exception {
         mockMvc.perform(post("/apartments").contentType(MediaType.APPLICATION_JSON)
-                        .content(HOP_LE.replace("A1-101", "CANHO_1")))
+                        .content(VALID_BODY.replace("A1-101", "CANHO_1")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors.code").value("ma can ho phai dang A1-101 hoac A-101"));
     }
 
     @Test
     @DisplayName("tang bang 0 -> 400")
-    void tangBangKhong() throws Exception {
+    void floorIsZero() throws Exception {
         mockMvc.perform(post("/apartments").contentType(MediaType.APPLICATION_JSON)
-                        .content(HOP_LE.replace("\"floor\":1", "\"floor\":0")))
+                        .content(VALID_BODY.replace("\"floor\":1", "\"floor\":0")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors.floor").exists());
     }
 
     @Test
     @DisplayName("dien tich am -> 400")
-    void dienTichAm() throws Exception {
+    void negativeArea() throws Exception {
         mockMvc.perform(post("/apartments").contentType(MediaType.APPLICATION_JSON)
-                        .content(HOP_LE.replace("65.0", "-65.0")))
+                        .content(VALID_BODY.replace("65.0", "-65.0")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors.areaSqm").exists());
     }
 
     @Test
     @DisplayName("phi am -> 400")
-    void phiAm() throws Exception {
+    void negativeFee() throws Exception {
         mockMvc.perform(post("/apartments").contentType(MediaType.APPLICATION_JSON)
-                        .content(HOP_LE.replace("3500000", "-1")))
+                        .content(VALID_BODY.replace("3500000", "-1")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors.monthlyFee").exists());
     }
 
     @Test
     @DisplayName("thieu nhieu truong -> tra ve TAT CA loi, khong phai chi loi dau tien")
-    void thieuNhieuTruong() throws Exception {
+    void missingManyFields() throws Exception {
         mockMvc.perform(post("/apartments").contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors.code").exists())
@@ -89,7 +89,7 @@ class ApartmentControllerTest {
 
     @Test
     @DisplayName("liet ke -> dinh dang phan trang")
-    void lietKe() throws Exception {
+    void list() throws Exception {
         when(apartmentService.list(any(), any())).thenReturn(new PageResponse<>(List.of(), 0, 20, 0, 0));
 
         mockMvc.perform(get("/apartments"))
@@ -100,7 +100,7 @@ class ApartmentControllerTest {
 
     @Test
     @DisplayName("page va size chuyen dung xuong service")
-    void truyenThamSo() throws Exception {
+    void passesParamsThrough() throws Exception {
         when(apartmentService.list(any(), any())).thenReturn(new PageResponse<>(List.of(), 1, 50, 0, 0));
 
         mockMvc.perform(get("/apartments").param("page", "1").param("size", "50"))
@@ -111,7 +111,7 @@ class ApartmentControllerTest {
 
     @Test
     @DisplayName("xoa can ho dang co nguoi -> giu nguyen 409 va cau giai thich")
-    void xoaCanCoNguoi() throws Exception {
+    void deleteApartmentWithOccupants() throws Exception {
         UUID id = UUID.randomUUID();
         doThrow(new ApiException(HttpStatus.CONFLICT,
                 "can ho dang co 3 cu dan cu tru — chuyen ho di truoc khi xoa"))
@@ -125,7 +125,7 @@ class ApartmentControllerTest {
 
     @Test
     @DisplayName("xoa thanh cong -> 204 khong body")
-    void xoaThanhCong() throws Exception {
+    void deleteSucceeds() throws Exception {
         mockMvc.perform(delete("/apartments/{id}", UUID.randomUUID()))
                 .andExpect(status().isNoContent());
     }

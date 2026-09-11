@@ -28,10 +28,10 @@ import java.util.UUID;
 @Service
 public class VisitorService {
 
-    private static final String BANG_CHU = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
-    private static final SecureRandom NGAU_NHIEN = new SecureRandom();
-    private static final int SO_LAN_THU_SINH_MA = 3;
-    private static final Set<String> DUOC_XEM_TAT_CA = Set.of("MANAGER", "SECURITY");
+    private static final String CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+    private static final SecureRandom RANDOM = new SecureRandom();
+    private static final int MAX_GENERATE_CODE_ATTEMPTS = 3;
+    private static final Set<String> VIEW_ALL_ROLES = Set.of("MANAGER", "SECURITY");
 
     private final VisitorRepository visitors;
     private final ResidentRepository residents;
@@ -44,38 +44,38 @@ public class VisitorService {
     }
 
     /**
-     * @param vaiTro chuoi tu header {@code X-Roles}. Mot duong dan, hai duong xu ly: KHONG
+     * @param role chuoi tu header {@code X-Roles}. Mot duong dan, hai duong xu ly: KHONG
      *               bao gio doc apartmentCode tu than request cho nhanh RESIDENT (spec 6.1).
      * @param userId ID tai khoan tu header {@code X-User-Id}; null khi bao ve/quan ly goi.
      */
     @Transactional
-    public VisitorResponse dangKy(CreateVisitorRequest req, String vaiTro, UUID userId) {
-        List<String> vaiTros = docVaiTro(vaiTro);
-        boolean laBaoVeHayQuanLy = vaiTros.contains("MANAGER") || vaiTros.contains("SECURITY");
+    public VisitorResponse register(CreateVisitorRequest req, String role, UUID userId) {
+        List<String> roles = parseRoles(role);
+        boolean isGuardOrManager = roles.contains("MANAGER") || roles.contains("SECURITY");
 
         String apartmentCode;
-        UUID nguoiMoiId;
-        String taoBoi;
+        UUID inviterId;
+        String createdBy;
 
-        if (laBaoVeHayQuanLy) {
+        if (isGuardOrManager) {
             // Vang lai do bao ve/quan ly tao truc tiep tai cong: khong co "nguoi moi" trong
             // he thong, va apartmentCode la thu DUY NHAT cho biet khach den tham can nao.
             if (req.apartmentCode() == null || req.apartmentCode().isBlank()) {
                 throw new ApiException(HttpStatus.BAD_REQUEST, "thieu ma can ho");
             }
             apartmentCode = req.apartmentCode();
-            nguoiMoiId = null;
-            taoBoi = "BAO_VE";
-        } else if (vaiTros.contains("RESIDENT")) {
+            inviterId = null;
+            createdBy = "BAO_VE";
+        } else if (roles.contains("RESIDENT")) {
             // apartmentCode trong than KHONG duoc tin: tra tu ho so cu dan theo X-User-Id.
             // Neu tin than request, nguoi o A1-101 dang ky duoc khach vao B2-305 — gateway
             // khong chan noi vi no khong doc than request.
-            Resident cuDan = residents.findByUserId(userId)
+            Resident resident = residents.findByUserId(userId)
                     .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST,
                             "tai khoan chua gan voi ho so cu dan"));
-            apartmentCode = cuDan.getApartmentCode();
-            nguoiMoiId = cuDan.getId();
-            taoBoi = "CU_DAN";
+            apartmentCode = resident.getApartmentCode();
+            inviterId = resident.getId();
+            createdBy = "CU_DAN";
         } else {
             throw new ApiException(HttpStatus.FORBIDDEN, "khong du quyen dang ky khach");
         }
@@ -88,28 +88,28 @@ public class VisitorService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "hieu luc den phai sau hieu luc tu");
         }
 
-        Visitor v = new Visitor(sinhMa(), req.hoTen(), req.soDienThoai(), req.bienSoXe(),
-                apartmentCode, nguoiMoiId, taoBoi, req.hieuLucTu(), req.hieuLucDen(), req.ghiChu());
-        luuVoiMaDuyNhat(v);
+        Visitor v = new Visitor(generateCode(), req.hoTen(), req.soDienThoai(), req.bienSoXe(),
+                apartmentCode, inviterId, createdBy, req.hieuLucTu(), req.hieuLucDen(), req.ghiChu());
+        saveWithUniqueCode(v);
 
         // Cung transaction voi INSERT o tren — diem cot loi cua Outbox Pattern.
-        outbox.record(VisitorEvent.daMoi(v));
+        outbox.record(VisitorEvent.invited(v));
         return toResponse(v);
     }
 
     /**
-     * @param vaiTro chuoi tu header {@code X-Roles}.
+     * @param role chuoi tu header {@code X-Roles}.
      * @param userId ID tai khoan tu header {@code X-User-Id}, dung de doi chieu quyen so huu
      *               khi nguoi goi khong phai MANAGER.
      */
     @Transactional
-    public void huy(UUID id, String vaiTro, UUID userId) {
+    public void cancel(UUID id, String role, UUID userId) {
         Visitor v = visitors.findById(id)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "khong tim thay luot tham"));
 
-        List<String> vaiTros = docVaiTro(vaiTro);
-        if (!vaiTros.contains("MANAGER")) {
-            if (!vaiTros.contains("RESIDENT")) {
+        List<String> roles = parseRoles(role);
+        if (!roles.contains("MANAGER")) {
+            if (!roles.contains("RESIDENT")) {
                 // SECURITY (spec 6.3 cho gateway cho qua toi ca /visitors/**) khong nam
                 // trong danh sach duoc huy (spec 6.1: chi RESIDENT voi luot cua minh, va
                 // MANAGER). Chan rieng o day de khong roi xuong nhanh RESIDENT ben duoi va
@@ -119,16 +119,16 @@ public class VisitorService {
             // RESIDENT chi huy duoc luot CUA CHINH MINH. Kiem "co phai RESIDENT" ma khong
             // kiem "co phai luot cua minh" thi ai cung huy duoc ma cua nguoi khac — mot kieu
             // pha hoai im lang, nan nhan chi biet khi bi chan o cong.
-            Resident cuDan = residents.findByUserId(userId)
+            Resident resident = residents.findByUserId(userId)
                     .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST,
                             "tai khoan chua gan voi ho so cu dan"));
-            if (!cuDan.getId().equals(v.getNguoiMoiId())) {
+            if (!resident.getId().equals(v.getInviterId())) {
                 throw new ApiException(HttpStatus.FORBIDDEN, "khong duoc huy luot tham cua nguoi khac");
             }
         }
 
-        v.setTrangThai("DA_HUY");
-        outbox.record(VisitorEvent.daHuy(v));
+        v.setStatus("DA_HUY");
+        outbox.record(VisitorEvent.cancelled(v));
     }
 
     /**
@@ -137,17 +137,17 @@ public class VisitorService {
      * hai nguoi cung can khong nhat thiet duoc xem khach cua nhau.
      */
     @Transactional(readOnly = true)
-    public PageResponse<VisitorResponse> cuaToi(String vaiTro, UUID userId, Integer page, Integer size) {
-        if (!docVaiTro(vaiTro).contains("RESIDENT")) {
+    public PageResponse<VisitorResponse> myVisits(String role, UUID userId, Integer page, Integer size) {
+        if (!parseRoles(role).contains("RESIDENT")) {
             throw new ApiException(HttpStatus.FORBIDDEN, "chi cu dan moi xem duoc luot khach cua minh");
         }
-        Resident cuDan = residents.findByUserId(userId)
+        Resident resident = residents.findByUserId(userId)
                 .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST,
                         "tai khoan chua gan voi ho so cu dan"));
 
-        Page<Visitor> trang = visitors.findAllByNguoiMoiId(cuDan.getId(),
+        Page<Visitor> visitorPage = visitors.findAllByInviterId(resident.getId(),
                 Paging.read(page, size, Sort.by(Sort.Direction.DESC, "createdAt")));
-        return PageResponse.from(trang, VisitorService::toResponse);
+        return PageResponse.from(visitorPage, VisitorService::toResponse);
     }
 
     /**
@@ -156,15 +156,15 @@ public class VisitorService {
      * gateway).
      */
     @Transactional(readOnly = true)
-    public PageResponse<VisitorResponse> tatCa(String vaiTro, String apartmentCode, String trangThai,
-                                         Instant tu, Instant den, Integer page, Integer size) {
-        if (docVaiTro(vaiTro).stream().noneMatch(DUOC_XEM_TAT_CA::contains)) {
+    public PageResponse<VisitorResponse> findAll(String role, String apartmentCode, String status,
+                                         Instant from, Instant to, Integer page, Integer size) {
+        if (parseRoles(role).stream().noneMatch(VIEW_ALL_ROLES::contains)) {
             throw new ApiException(HttpStatus.FORBIDDEN, "khong du quyen xem toan bo luot khach");
         }
 
-        Page<Visitor> trang = visitors.timTheoBoLoc(apartmentCode, trangThai, tu, den,
+        Page<Visitor> visitorPage = visitors.findByFilter(apartmentCode, status, from, to,
                 Paging.read(page, size, Sort.by(Sort.Direction.DESC, "createdAt")));
-        return PageResponse.from(trang, VisitorService::toResponse);
+        return PageResponse.from(visitorPage, VisitorService::toResponse);
     }
 
     /**
@@ -172,10 +172,10 @@ public class VisitorService {
      * Bang chu bo 0 O 1 I L: bao ve go tay tu man hinh dien thoai cua khach, nham mot
      * ky tu la khach bi chan oan ngay truoc mat.
      */
-    private static String sinhMa() {
+    private static String generateCode() {
         StringBuilder sb = new StringBuilder(12);
         for (int i = 0; i < 12; i++) {
-            sb.append(BANG_CHU.charAt(NGAU_NHIEN.nextInt(BANG_CHU.length())));
+            sb.append(CODE_ALPHABET.charAt(RANDOM.nextInt(CODE_ALPHABET.length())));
         }
         return sb.toString();
     }
@@ -190,30 +190,30 @@ public class VisitorService {
      * tranh. Tien kiem nay chi la tien kiem: UNIQUE(ma) o DB moi la chot chan that.
      *
      * <p>Trung ma co xac suat gan bang khong (khong gian 31^12 ≈ 7,9×10^17) nhung khong phai
-     * KHONG THE, nen sinh lai toi da {@value #SO_LAN_THU_SINH_MA} lan; het luot ma van trung
+     * KHONG THE, nen sinh lai toi da {@value #MAX_GENERATE_CODE_ATTEMPTS} lan; het luot ma van trung
      * thi bao loi ro rang thay vi de nguoi dung doan mo.
      */
-    private void luuVoiMaDuyNhat(Visitor v) {
-        int lan = 0;
-        while (visitors.existsByMa(v.getMa())) {
-            lan++;
-            if (lan >= SO_LAN_THU_SINH_MA) {
+    private void saveWithUniqueCode(Visitor v) {
+        int attempts = 0;
+        while (visitors.existsByCode(v.getCode())) {
+            attempts++;
+            if (attempts >= MAX_GENERATE_CODE_ATTEMPTS) {
                 throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR,
                         "khong sinh duoc ma khach rieng, vui long thu lai");
             }
-            v.doiMa(sinhMa());
+            v.changeCode(generateCode());
         }
         visitors.save(v);
     }
 
-    private static List<String> docVaiTro(String header) {
+    private static List<String> parseRoles(String header) {
         if (header == null || header.isBlank()) return List.of();
         return Arrays.stream(header.split(",")).map(String::trim).filter(s -> !s.isEmpty()).toList();
     }
 
     private static VisitorResponse toResponse(Visitor v) {
-        return new VisitorResponse(v.getId(), v.getMa(), v.getHoTen(), v.getSoDienThoai(),
-                v.getBienSoXe(), v.getApartmentCode(), v.getTaoBoi(), v.getHieuLucTu(),
-                v.getHieuLucDen(), v.getTrangThai(), v.getGhiChu());
+        return new VisitorResponse(v.getId(), v.getCode(), v.getFullName(), v.getPhoneNumber(),
+                v.getPlateNumber(), v.getApartmentCode(), v.getCreatedBy(), v.getValidFrom(),
+                v.getValidTo(), v.getStatus(), v.getNote());
     }
 }
