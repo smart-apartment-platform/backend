@@ -4,7 +4,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import vn.edu.srp.billing.dto.GiaoDichResponse;
+import vn.edu.srp.billing.dto.TransactionResponse;
 import vn.edu.srp.billing.dto.PayResponse;
 import vn.edu.srp.billing.dto.PaymentResponse;
 import vn.edu.srp.common.web.Paging;
@@ -92,7 +92,7 @@ public class ResidentPaymentService {
 
     /** Cay 3.3 — lich su giao dich cua can ho minh, loc theo khoang ngay va phan trang. */
     @Transactional(readOnly = true)
-    public PageResponse<GiaoDichResponse> myPaymentHistory(String userId, LocalDate from, LocalDate to,
+    public PageResponse<TransactionResponse> myPaymentHistory(String userId, LocalDate from, LocalDate to,
                                                 Integer page, Integer size) {
         validateDateBounds(from, "from");
         validateDateBounds(to, "to");
@@ -110,7 +110,7 @@ public class ResidentPaymentService {
 
     /** Chi tiet mot giao dich cua can ho minh; giao dich cua can khac ra 404 y het khong ton tai. */
     @Transactional(readOnly = true)
-    public GiaoDichResponse myTransactionDetail(String userId, UUID paymentId) {
+    public TransactionResponse myTransactionDetail(String userId, UUID paymentId) {
         String apartmentCode = residentService.myApartment(userId);
         Payment p = payments.findByIdAndApartmentCode(paymentId, apartmentCode)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "khong tim thay giao dich"));
@@ -153,8 +153,8 @@ public class ResidentPaymentService {
                 .collect(Collectors.toMap(Invoice::getId, Invoice::getCode, (a, b) -> a));
     }
 
-    private static GiaoDichResponse toTransactionResponse(Payment p, String invoiceCode) {
-        return new GiaoDichResponse(p.getId(), p.getInvoiceId(), invoiceCode, p.getAmount(),
+    private static TransactionResponse toTransactionResponse(Payment p, String invoiceCode) {
+        return new TransactionResponse(p.getId(), p.getInvoiceId(), invoiceCode, p.getAmount(),
                 p.getMethod(), p.getStatus(), p.getOurOrderId(), p.getProviderTxnId(),
                 p.getPaidAt(), p.getCreatedAt());
     }

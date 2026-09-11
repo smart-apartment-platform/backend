@@ -51,9 +51,9 @@ class ResidentBillingTest {
 
         var res = service.myInvoices(userId.toString(), null, null, null, null);
 
-        assertThat(res.trang().items()).hasSize(1);
-        assertThat(res.trang().items().get(0).apartmentCode()).isEqualTo("A1-101");
-        assertThat(res.tongConNo()).isEqualTo(500_000L);
+        assertThat(res.page().items()).hasSize(1);
+        assertThat(res.page().items().get(0).apartmentCode()).isEqualTo("A1-101");
+        assertThat(res.totalDue()).isEqualTo(500_000L);
         verify(invoices).findByApartmentCode(eq("A1-101"), any(Pageable.class));
     }
 

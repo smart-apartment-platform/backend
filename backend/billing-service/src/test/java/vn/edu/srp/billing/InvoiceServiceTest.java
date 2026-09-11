@@ -141,9 +141,9 @@ class InvoiceServiceTest {
         var r = service.generate(new vn.edu.srp.billing.dto.GenerateRequest(
                 "2026-09", java.time.LocalDate.now().plusDays(15), null));
 
-        assertThat(r.daTao()).isEqualTo(1);
-        assertThat(r.boQua()).isEqualTo(1);
-        assertThat(r.daCoHoaDon()).isEqualTo(1);
+        assertThat(r.created()).isEqualTo(1);
+        assertThat(r.skipped()).isEqualTo(1);
+        assertThat(r.alreadyInvoiced()).isEqualTo(1);
         verify(invoices, times(1)).save(any(Invoice.class));
     }
 
@@ -158,7 +158,7 @@ class InvoiceServiceTest {
         var r = service.generate(new vn.edu.srp.billing.dto.GenerateRequest(
                 "2026-09", java.time.LocalDate.now().plusDays(15), java.util.List.of("B2-101")));
 
-        assertThat(r.daTao()).isEqualTo(1);
+        assertThat(r.created()).isEqualTo(1);
         // KHONG duoc dung findByStatus khi da co danh sach ma can tuong minh
         verify(apartments, never()).findByStatus(any());
     }
@@ -175,8 +175,8 @@ class InvoiceServiceTest {
         var r = service.generate(new vn.edu.srp.billing.dto.GenerateRequest(
                 "2026-09", java.time.LocalDate.now().plusDays(15), java.util.List.of("A1-302")));
 
-        assertThat(r.daTao()).isZero();
-        assertThat(r.khongCoPhi()).isEqualTo(1);
+        assertThat(r.created()).isZero();
+        assertThat(r.noFee()).isEqualTo(1);
         verify(invoices, never()).save(any(Invoice.class));
     }
 
@@ -187,8 +187,8 @@ class InvoiceServiceTest {
         var r = service.generate(new vn.edu.srp.billing.dto.GenerateRequest(
                 "2026-09", java.time.LocalDate.now().plusDays(15), java.util.List.of("ZZ-999")));
 
-        assertThat(r.daTao()).isZero();
-        assertThat(r.khongTonTai()).isEqualTo(1);
+        assertThat(r.created()).isZero();
+        assertThat(r.notFound()).isEqualTo(1);
         verify(invoices, never()).save(any(Invoice.class));
     }
 
