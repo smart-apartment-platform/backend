@@ -16,7 +16,7 @@ import java.util.UUID;
 /**
  * Nghiep vu dang ky va huy luot khach tham (spec muc 2.1, 6.1).
  *
- * <p>Chi phu trach NUA DAU cua khach thăm: ai moi, moi ai, tham can nao, hieu luc tu luc
+ * <p>Chi phu trach NUA DAU cua khach tham: ai moi, moi ai, tham can nao, hieu luc tu luc
  * nao. Quet ma o cong va ghi vao/ra thuoc access-service (task sau) — o day KHONG duoc
  * dong bo cot "da dung": ban da sua dung con bug nay o apartment.status (spec muc 2.2).
  */
