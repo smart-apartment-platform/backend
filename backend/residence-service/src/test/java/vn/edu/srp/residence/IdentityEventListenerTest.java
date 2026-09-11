@@ -19,65 +19,65 @@ class IdentityEventListenerTest {
     IdentityEventListener listener =
             new IdentityEventListener(new ObjectMapper(), residentService, dlq);
 
-    String suKien(String userId, String idCard, String gender, String apartmentCode) {
+    String event(String userId, String idCard, String gender, String apartmentCode) {
         return """
                {"eventType":"UserRegisteredEvent","userId":"%s","fullName":"Nguyen Van A",
                 "idCard":%s,"apartmentCode":%s,"block":"A1","gender":%s,"email":"a@srp.local"}
-               """.formatted(userId, trichDan(idCard), trichDan(apartmentCode), trichDan(gender));
+               """.formatted(userId, quote(idCard), quote(apartmentCode), quote(gender));
     }
 
-    static String trichDan(String v) { return v == null ? "null" : "\"" + v + "\""; }
+    static String quote(String v) { return v == null ? "null" : "\"" + v + "\""; }
 
     @Test
     @DisplayName("su kien du truong -> tao ho so cu dan kem userId")
-    void su_kien_du_truong() {
+    void event_has_all_fields() {
         UUID userId = UUID.randomUUID();
 
-        listener.handle(suKien(userId.toString(), "012345678901", "MALE", "A1-101"));
+        listener.handle(event(userId.toString(), "012345678901", "MALE", "A1-101"));
 
-        verify(residentService).taoTuTaiKhoan(any(), eq(userId));
+        verify(residentService).createFromAccount(any(), eq(userId));
         verify(dlq, never()).save(any());
     }
 
     @Test
     @DisplayName("thieu CCCD -> khong tao ho so, ghi dead-letter thay vi vut im lang")
-    void thieu_cccd_ghi_dlq() {
-        listener.handle(suKien(UUID.randomUUID().toString(), null, "MALE", "A1-101"));
+    void missing_idCard_writes_dlq() {
+        listener.handle(event(UUID.randomUUID().toString(), null, "MALE", "A1-101"));
 
-        verify(residentService, never()).taoTuTaiKhoan(any(), any());
+        verify(residentService, never()).createFromAccount(any(), any());
         ArgumentCaptor<IdentityEventDlq> captor = ArgumentCaptor.forClass(IdentityEventDlq.class);
         verify(dlq).save(captor.capture());
-        assertThat(captor.getValue().getLyDo()).contains("CCCD");
+        assertThat(captor.getValue().getReason()).contains("CCCD");
     }
 
     @Test
     @DisplayName("thieu ma can ho -> ghi dead-letter")
-    void thieu_can_ho_ghi_dlq() {
-        listener.handle(suKien(UUID.randomUUID().toString(), "012345678901", "MALE", null));
+    void missing_apartmentCode_writes_dlq() {
+        listener.handle(event(UUID.randomUUID().toString(), "012345678901", "MALE", null));
 
-        verify(residentService, never()).taoTuTaiKhoan(any(), any());
+        verify(residentService, never()).createFromAccount(any(), any());
         verify(dlq).save(any(IdentityEventDlq.class));
     }
 
     @Test
     @DisplayName("userId khong phai UUID -> ghi dead-letter, khong nem ra ngoai consumer")
-    void userId_hong_ghi_dlq() {
-        listener.handle(suKien("khong-phai-uuid", "012345678901", "MALE", "A1-101"));
+    void invalid_userId_writes_dlq() {
+        listener.handle(event("khong-phai-uuid", "012345678901", "MALE", "A1-101"));
 
-        verify(residentService, never()).taoTuTaiKhoan(any(), any());
+        verify(residentService, never()).createFromAccount(any(), any());
         verify(dlq).save(any(IdentityEventDlq.class));
     }
 
     @Test
     @DisplayName("dlq.save that bai -> handle() van khong nem ra ngoai va khong goi boQua hai lan")
-    void dlq_save_that_bai_khong_nem_ra_ngoai() {
+    void dlq_save_failure_does_not_throw() {
         when(dlq.save(any())).thenThrow(new RuntimeException("DB down"));
 
         assertThatCode(() ->
-                listener.handle(suKien(UUID.randomUUID().toString(), null, "MALE", "A1-101"))
+                listener.handle(event(UUID.randomUUID().toString(), null, "MALE", "A1-101"))
         ).doesNotThrowAnyException();
 
-        verify(residentService, never()).taoTuTaiKhoan(any(), any());
+        verify(residentService, never()).createFromAccount(any(), any());
         verify(dlq, times(1)).save(any());
     }
 }

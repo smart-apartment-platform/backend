@@ -17,17 +17,17 @@ public class Visitor {
     private UUID id;
 
     /** Chuoi trong QR, 12 ky tu — xem VisitorService.sinhMa(). */
-    @Column(nullable = false, unique = true)
-    private String ma;
+    @Column(name = "ma", nullable = false, unique = true)
+    private String code;
 
     @Column(name = "ho_ten", nullable = false)
-    private String hoTen;
+    private String fullName;
 
     @Column(name = "so_dien_thoai")
-    private String soDienThoai;
+    private String phoneNumber;
 
     @Column(name = "bien_so_xe")
-    private String bienSoXe;
+    private String plateNumber;
 
     @Column(name = "apartment_code", nullable = false)
     private String apartmentCode;
@@ -35,27 +35,27 @@ public class Visitor {
     // Khong dat khoa ngoai toi resident: luot khach la ban ghi lich su, xoa cu dan
     // khong duoc xoa theo dau vet ai da moi ai vao toa nha (spec muc 3.1).
     @Column(name = "nguoi_moi_id")
-    private UUID nguoiMoiId;
+    private UUID inviterId;
 
     /** CU_DAN | BAO_VE. */
     @Column(name = "tao_boi", nullable = false)
-    private String taoBoi;
+    private String createdBy;
 
     @Column(name = "hieu_luc_tu", nullable = false)
-    private Instant hieuLucTu;
+    private Instant validFrom;
 
     @Column(name = "hieu_luc_den", nullable = false)
-    private Instant hieuLucDen;
+    private Instant validTo;
 
     /**
      * CHI hai gia tri: HIEU_LUC | DA_HUY. HET_HAN suy ra tu hieu_luc_den luc doc, khong
      * luu cot — va "da dung" thuoc ve access-service, khong thuoc bang nay (spec muc 2).
      */
     @Column(name = "trang_thai", nullable = false)
-    private String trangThai;
+    private String status;
 
     @Column(name = "ghi_chu")
-    private String ghiChu;
+    private String note;
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
@@ -64,41 +64,41 @@ public class Visitor {
         // JPA
     }
 
-    Visitor(String ma, String hoTen, String soDienThoai, String bienSoXe, String apartmentCode,
-            UUID nguoiMoiId, String taoBoi, Instant hieuLucTu, Instant hieuLucDen, String ghiChu) {
+    Visitor(String code, String fullName, String phoneNumber, String plateNumber, String apartmentCode,
+            UUID inviterId, String createdBy, Instant validFrom, Instant validTo, String note) {
         this.id = UUID.randomUUID();
-        this.ma = ma;
-        this.hoTen = hoTen;
-        this.soDienThoai = soDienThoai;
-        this.bienSoXe = bienSoXe;
+        this.code = code;
+        this.fullName = fullName;
+        this.phoneNumber = phoneNumber;
+        this.plateNumber = plateNumber;
         this.apartmentCode = apartmentCode;
-        this.nguoiMoiId = nguoiMoiId;
-        this.taoBoi = taoBoi;
-        this.hieuLucTu = hieuLucTu;
-        this.hieuLucDen = hieuLucDen;
-        this.trangThai = "HIEU_LUC";
-        this.ghiChu = ghiChu;
+        this.inviterId = inviterId;
+        this.createdBy = createdBy;
+        this.validFrom = validFrom;
+        this.validTo = validTo;
+        this.status = "HIEU_LUC";
+        this.note = note;
     }
 
     public UUID getId() { return id; }
-    public String getMa() { return ma; }
-    public String getHoTen() { return hoTen; }
-    public String getSoDienThoai() { return soDienThoai; }
-    public String getBienSoXe() { return bienSoXe; }
+    public String getCode() { return code; }
+    public String getFullName() { return fullName; }
+    public String getPhoneNumber() { return phoneNumber; }
+    public String getPlateNumber() { return plateNumber; }
     public String getApartmentCode() { return apartmentCode; }
-    public UUID getNguoiMoiId() { return nguoiMoiId; }
-    public String getTaoBoi() { return taoBoi; }
-    public Instant getHieuLucTu() { return hieuLucTu; }
-    public Instant getHieuLucDen() { return hieuLucDen; }
-    public String getTrangThai() { return trangThai; }
-    public String getGhiChu() { return ghiChu; }
+    public UUID getInviterId() { return inviterId; }
+    public String getCreatedBy() { return createdBy; }
+    public Instant getValidFrom() { return validFrom; }
+    public Instant getValidTo() { return validTo; }
+    public String getStatus() { return status; }
+    public String getNote() { return note; }
     public Instant getCreatedAt() { return createdAt; }
 
     // Khong co setter cho `id`, `ma` (ngoai doiMa) hay cac truong con lai: mot luot khach
     // la ban ghi lich su, sua tay cac truong nghiep vu se lam sai lich su thuc te.
 
-    void setTrangThai(String trangThai) { this.trangThai = trangThai; }
+    void setStatus(String status) { this.status = status; }
 
     /** Sinh lai ma khi dung UNIQUE(ma) — xem VisitorService.luuVoiMaDuyNhat. */
-    void doiMa(String maMoi) { this.ma = maMoi; }
+    void changeCode(String newCode) { this.code = newCode; }
 }

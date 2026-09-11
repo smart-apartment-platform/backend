@@ -51,10 +51,10 @@ public class ResidentController {
      * doc duoc — gateway moi chan toi muc duong dan, con muc ban ghi phai chan o day.
      */
     @GetMapping
-    PageResponse<ResidentResponse> list(@RequestHeader("X-Roles") String vaiTro,
+    PageResponse<ResidentResponse> list(@RequestHeader("X-Roles") String role,
                                  @RequestParam(required = false) Integer page,
                                  @RequestParam(required = false) Integer size) {
-        return residentService.list(vaiTro, page, size);
+        return residentService.list(role, page, size);
     }
 
     @PostMapping

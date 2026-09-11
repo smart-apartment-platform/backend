@@ -12,9 +12,9 @@ import vn.edu.srp.common.event.Topics;
  */
 public record ApartmentEvent(String aggregateId, String eventType, Object data) implements DomainEvent {
 
-    public static ApartmentEvent daTao(Apartment a, String trangThai)     { return new ApartmentEvent(a.getId().toString(), "apartment.registered", tomTat(a, trangThai)); }
-    public static ApartmentEvent daCapNhat(Apartment a, String trangThai) { return new ApartmentEvent(a.getId().toString(), "apartment.updated", tomTat(a, trangThai)); }
-    public static ApartmentEvent daXoa(Apartment a, String trangThai)     { return new ApartmentEvent(a.getId().toString(), "apartment.deleted", tomTat(a, trangThai)); }
+    public static ApartmentEvent created(Apartment a, String status) { return new ApartmentEvent(a.getId().toString(), "apartment.registered", summary(a, status)); }
+    public static ApartmentEvent updated(Apartment a, String status) { return new ApartmentEvent(a.getId().toString(), "apartment.updated", summary(a, status)); }
+    public static ApartmentEvent deleted(Apartment a, String status) { return new ApartmentEvent(a.getId().toString(), "apartment.deleted", summary(a, status)); }
 
     /**
      * Chi gui truong consumer thuc su can, khong gui ca ban ghi (xem ResidentEvent).
@@ -23,11 +23,11 @@ public record ApartmentEvent(String aggregateId, String eventType, Object data) 
      * ghi tu do trong khi API tra ve gia tri suy ra, nen billing.apartment_read nhan phai
      * gia tri cu — va chinh no quyet dinh can nao duoc lap hoa don.
      */
-    private static Object tomTat(Apartment a, String trangThai) {
-        return new TomTat(a.getId().toString(), a.getCode(), trangThai, a.getMonthlyFee());
+    private static Object summary(Apartment a, String status) {
+        return new Summary(a.getId().toString(), a.getCode(), status, a.getMonthlyFee());
     }
 
-    private record TomTat(String apartmentId, String code, String status, long monthlyFee) {}
+    private record Summary(String apartmentId, String code, String status, long monthlyFee) {}
 
     @Override
     public String topic() {

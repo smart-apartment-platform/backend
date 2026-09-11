@@ -57,7 +57,7 @@ class HouseholdPersistenceTest {
     private HouseholdRepository households;
 
     @Test
-    void haiChuHoTrongCungMotHoBiDbTuChoi() {
+    void twoHeadsInSameHouseholdRejectedByDb() {
         Household h = new Household("A1-101", LocalDate.of(2023, 1, 15), "APPROVED");
         h.addMember(new HouseholdMember("Nguyen Van A", true, null, LocalDate.of(1985, 5, 12), null, null));
         h.addMember(new HouseholdMember("Tran Thi B", true, null, LocalDate.of(1987, 8, 22), null, null));
@@ -67,7 +67,7 @@ class HouseholdPersistenceTest {
     }
 
     @Test
-    void motChuHoVaMotThanhVienThiLuuDuoc() {
+    void oneHeadAndOneMemberSavesSuccessfully() {
         Household h = new Household("A1-102", LocalDate.of(2023, 1, 15), "APPROVED");
         h.addMember(new HouseholdMember("Le Van C", true, null, LocalDate.of(1985, 5, 12), null, null));
         h.addMember(new HouseholdMember("Le Thi D", false, "SPOUSE", LocalDate.of(1987, 8, 22), null, null));
