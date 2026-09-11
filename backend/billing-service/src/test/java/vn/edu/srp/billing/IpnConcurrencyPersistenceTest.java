@@ -59,7 +59,7 @@ import static org.mockito.Mockito.when;
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class IpnConcurrencyPersistenceTest {
 
-    private static final long TIEN_HOA_DON = 500_000L;
+    private static final long INVOICE_AMOUNT = 500_000L;
 
     @DynamicPropertySource
     static void datasourceProps(DynamicPropertyRegistry registry) {
@@ -89,71 +89,71 @@ class IpnConcurrencyPersistenceTest {
     @Autowired InvoiceRepository invoices;
     @Autowired JdbcTemplate jdbc;
 
-    private final List<UUID> hoaDonDaTao = new ArrayList<>();
-    private final List<String> orderIdDaTao = new ArrayList<>();
+    private final List<UUID> createdInvoiceIds = new ArrayList<>();
+    private final List<String> createdOrderIds = new ArrayList<>();
 
     @AfterEach
-    void don_du_lieu() {
-        for (String orderId : orderIdDaTao) {
+    void cleanUp() {
+        for (String orderId : createdOrderIds) {
             jdbc.update("DELETE FROM billing.payment_ipn_log WHERE order_id = ?", orderId);
         }
-        for (UUID id : hoaDonDaTao) {
+        for (UUID id : createdInvoiceIds) {
             jdbc.update("DELETE FROM billing.outbox WHERE aggregate_id = ?", id.toString());
             jdbc.update("DELETE FROM billing.payment WHERE invoice_id = ?", id);
             jdbc.update("DELETE FROM billing.invoice_item WHERE invoice_id = ?", id);
             jdbc.update("DELETE FROM billing.invoice WHERE id = ?", id);
         }
-        orderIdDaTao.clear();
-        hoaDonDaTao.clear();
+        createdOrderIds.clear();
+        createdInvoiceIds.clear();
     }
 
     /** Hoa don da qua nhip 1 cua startMoMo: PROCESSING, co dung mot don MoMo PENDING con han. */
-    private Invoice hoaDonDangTra() {
+    private Invoice invoiceBeingPaid() {
         // apartment_code sinh rieng moi lan: test nay khong rollback, ma co dinh se dinh unique
         // constraint invoice_mot_ky_mot_can ngay lan chay thu hai.
-        String ma = "A-" + (System.nanoTime() % 1_000_000);
-        Invoice inv = new Invoice("INV-IPN-" + System.nanoTime(), ma, "2026-09", "PROCESSING",
-                LocalDate.now(), LocalDate.now().plusDays(15), TIEN_HOA_DON, null);
-        inv.replaceItems(List.of(new InvoiceItem("Phi quan ly", TIEN_HOA_DON, (short) 0, "MANAGEMENT")));
+        String apartmentCode = "A-" + (System.nanoTime() % 1_000_000);
+        Invoice inv = new Invoice("INV-IPN-" + System.nanoTime(), apartmentCode, "2026-09", "PROCESSING",
+                LocalDate.now(), LocalDate.now().plusDays(15), INVOICE_AMOUNT, null);
+        inv.replaceItems(List.of(new InvoiceItem("Phi quan ly", INVOICE_AMOUNT, (short) 0, "MANAGEMENT")));
         invoices.saveAndFlush(inv);
-        hoaDonDaTao.add(inv.getId());
+        createdInvoiceIds.add(inv.getId());
         return inv;
     }
 
-    private String donMoMoDangCho(Invoice inv) {
+    private String pendingMomoOrder(Invoice inv) {
         String orderId = "ORD-IPN-" + System.nanoTime();
         jdbc.update("INSERT INTO billing.payment (id, invoice_id, amount, method, status, "
                         + "our_order_id, pay_url, expires_at, created_at) "
                         + "VALUES (?, ?, ?, 'MOMO', 'PENDING', ?, ?, now() + interval '10 minutes', now())",
-                UUID.randomUUID(), inv.getId(), TIEN_HOA_DON, orderId, "https://momo.vn/pay/" + orderId);
-        orderIdDaTao.add(orderId);
+                UUID.randomUUID(), inv.getId(), INVOICE_AMOUNT, orderId, "https://momo.vn/pay/" + orderId);
+        createdOrderIds.add(orderId);
         return orderId;
     }
 
-    private PaymentGateway.MoMoResult tienDaVe() {
-        return new PaymentGateway.MoMoResult(true, 0, "TXN-1", TIEN_HOA_DON, "{}");
+    private PaymentGateway.MoMoResult moneyArrived() {
+        return new PaymentGateway.MoMoResult(true, 0, "TXN-1", INVOICE_AMOUNT, "{}");
     }
 
-    private String trangThaiHoaDon(UUID invoiceId) {
+    private String invoiceStatus(UUID invoiceId) {
         return jdbc.queryForObject("SELECT status FROM billing.invoice WHERE id = ?", String.class, invoiceId);
     }
 
-    private int soPaymentThanhCong(UUID invoiceId) {
+    private int succeededPaymentCount(UUID invoiceId) {
         return jdbc.queryForObject("SELECT count(*) FROM billing.payment WHERE invoice_id = ? "
                 + "AND status = 'SUCCEEDED'", Integer.class, invoiceId);
     }
 
-    private long tongDaThu(UUID invoiceId) {
+    private long totalCollected(UUID invoiceId) {
         return jdbc.queryForObject("SELECT coalesce(sum(amount), 0) FROM billing.payment "
                 + "WHERE invoice_id = ? AND status = 'SUCCEEDED'", Long.class, invoiceId);
     }
 
-    private int soSuKienTienVe(UUID invoiceId) {
+    private int paymentReceivedEventCount(UUID invoiceId) {
         return jdbc.queryForObject("SELECT count(*) FROM billing.outbox WHERE aggregate_id = ? "
                 + "AND event_type = 'payment.received'", Integer.class, invoiceId.toString());
     }
 
-    private List<Map<String, Object>> nhatKyIpn(String orderId) {
+    private List<Map<String, Object>> ipnLogRows(String orderId) {
         return jdbc.queryForList("SELECT matched, raw_body FROM billing.payment_ipn_log "
                 + "WHERE order_id = ?", orderId);
     }
@@ -165,30 +165,30 @@ class IpnConcurrencyPersistenceTest {
      * cung luc: duoi READ COMMITTED ca hai deu doc thay PENDING, cung ghi SUCCEEDED va cung phat
      * payment.received — hoa don duoc bao "da thu tien" hai lan.
      *
-     * <p>{@code caHaiDaDocPayment} la diem hen dat NGAY SAU khi doc hang payment: khong co khoa thi
+     * <p>{@code bothReadPayment} la diem hen dat NGAY SAU khi doc hang payment: khong co khoa thi
      * ca hai luong toi day cung luc (latch ve 0, ca hai di tiep ngay); co khoa thi luong thu hai
      * con dang ket o SELECT ... FOR UPDATE va khong bao gio toi, nen luong thu nhat cho het gio
      * roi di tiep mot minh.
      */
     @Test
     @DisplayName("hai IPN cung orderId chay song song -> chot DUNG MOT lan, DUNG MOT su kien")
-    void hai_ipn_cung_orderId_chi_chot_mot_lan() throws Exception {
-        Invoice inv = hoaDonDangTra();
-        String orderId = donMoMoDangCho(inv);
+    void twoIpnsSameOrderId_settleOnce() throws Exception {
+        Invoice inv = invoiceBeingPaid();
+        String orderId = pendingMomoOrder(inv);
 
-        CountDownLatch caHaiDaDocPayment = new CountDownLatch(2);
+        CountDownLatch bothReadPayment = new CountDownLatch(2);
         when(momo.verifyIpn(any())).thenAnswer(a -> {
-            caHaiDaDocPayment.countDown();
-            caHaiDaDocPayment.await(500, TimeUnit.MILLISECONDS);
-            return tienDaVe();
+            bothReadPayment.countDown();
+            bothReadPayment.await(500, TimeUnit.MILLISECONDS);
+            return moneyArrived();
         });
 
-        var batDau = new CountDownLatch(1);
+        var start = new CountDownLatch(1);
         ExecutorService pool = Executors.newFixedThreadPool(2);
-        List<Future<Throwable>> ketQua = new ArrayList<>();
+        List<Future<Throwable>> results = new ArrayList<>();
         for (int i = 0; i < 2; i++) {
-            ketQua.add(pool.submit(() -> {
-                batDau.await();
+            results.add(pool.submit(() -> {
+                start.await();
                 try {
                     paymentService.handleIpn(Map.of("orderId", orderId));
                     return null;
@@ -197,21 +197,21 @@ class IpnConcurrencyPersistenceTest {
                 }
             }));
         }
-        batDau.countDown();
-        for (Future<Throwable> f : ketQua) {
+        start.countDown();
+        for (Future<Throwable> f : results) {
             assertThat(f.get(30, TimeUnit.SECONDS)).as("khong luong nao duoc chet").isNull();
         }
         pool.shutdown();
         assertThat(pool.awaitTermination(10, TimeUnit.SECONDS)).isTrue();
 
-        assertThat(trangThaiHoaDon(inv.getId())).isEqualTo("PAID");
-        assertThat(soPaymentThanhCong(inv.getId()))
+        assertThat(invoiceStatus(inv.getId())).isEqualTo("PAID");
+        assertThat(succeededPaymentCount(inv.getId()))
                 .as("hai IPN cua CUNG mot don chi duoc chot mot lan")
                 .isEqualTo(1);
-        assertThat(soSuKienTienVe(inv.getId()))
+        assertThat(paymentReceivedEventCount(inv.getId()))
                 .as("payment.received phat hai lan la bao voi ca he thong rang hoa don thu duoc hai lan")
                 .isEqualTo(1);
-        assertThat(nhatKyIpn(orderId))
+        assertThat(ipnLogRows(orderId))
                 .as("moi IPN deu phai co dau vet, ke ca ban sao thu hai")
                 .hasSize(2);
     }
@@ -230,21 +230,21 @@ class IpnConcurrencyPersistenceTest {
      */
     @Test
     @DisplayName("IPN va thu tien mat cung chot mot hoa don -> chi MOT khoan duoc ghi nhan")
-    void ipn_va_thu_tien_mat_song_song() throws Exception {
-        Invoice inv = hoaDonDangTra();
-        String orderId = donMoMoDangCho(inv);
+    void ipnAndManualPayment_concurrent_recordsOnlyOne() throws Exception {
+        Invoice inv = invoiceBeingPaid();
+        String orderId = pendingMomoOrder(inv);
 
         // Giu luong IPN lai ngay sau khi no doc hang payment: du lau de luong thu tien mat chay
         // TRON VEN neu khong co gi chan no.
-        CountDownLatch dangTrongSettle = new CountDownLatch(1);
+        CountDownLatch inSettle = new CountDownLatch(1);
         when(momo.verifyIpn(any())).thenAnswer(a -> {
-            dangTrongSettle.countDown();
+            inSettle.countDown();
             Thread.sleep(400);
-            return tienDaVe();
+            return moneyArrived();
         });
 
         ExecutorService pool = Executors.newSingleThreadExecutor();
-        Future<Throwable> luongIpn = pool.submit(() -> {
+        Future<Throwable> ipnThread = pool.submit(() -> {
             try {
                 paymentService.handleIpn(Map.of("orderId", orderId));
                 return null;
@@ -252,24 +252,24 @@ class IpnConcurrencyPersistenceTest {
                 return e;
             }
         });
-        assertThat(dangTrongSettle.await(30, TimeUnit.SECONDS)).isTrue();
+        assertThat(inSettle.await(30, TimeUnit.SECONDS)).isTrue();
 
         try {
-            paymentService.recordManual(inv.getId(), new RecordPaymentRequest(TIEN_HOA_DON));
-        } catch (ApiException mongDoi) {
+            paymentService.recordManual(inv.getId(), new RecordPaymentRequest(INVOICE_AMOUNT));
+        } catch (ApiException expected) {
             // 409 khi luong IPN da chot xong truoc: hoa don khong con o trang thai thu duoc.
-            assertThat(mongDoi.getStatus().value()).isEqualTo(409);
+            assertThat(expected.getStatus().value()).isEqualTo(409);
         }
-        assertThat(luongIpn.get(30, TimeUnit.SECONDS)).isNull();
+        assertThat(ipnThread.get(30, TimeUnit.SECONDS)).isNull();
         pool.shutdown();
         assertThat(pool.awaitTermination(10, TimeUnit.SECONDS)).isTrue();
 
-        assertThat(trangThaiHoaDon(inv.getId())).isEqualTo("PAID");
-        assertThat(soPaymentThanhCong(inv.getId()))
+        assertThat(invoiceStatus(inv.getId())).isEqualTo("PAID");
+        assertThat(succeededPaymentCount(inv.getId()))
                 .as("chi MOT trong hai duong duoc ghi nhan; ca hai la thu tien hai lan tren mot hoa don")
                 .isEqualTo(1);
-        assertThat(tongDaThu(inv.getId())).isEqualTo(TIEN_HOA_DON);
-        assertThat(soSuKienTienVe(inv.getId())).isEqualTo(1);
+        assertThat(totalCollected(inv.getId())).isEqualTo(INVOICE_AMOUNT);
+        assertThat(paymentReceivedEventCount(inv.getId())).isEqualTo(1);
     }
 
     // ------------------------------------------------------------------ nhat ky IPN
@@ -281,35 +281,35 @@ class IpnConcurrencyPersistenceTest {
      */
     @Test
     @DisplayName("chu ky sai -> transaction xu ly rollback nhung dong nhat ky IPN VAN CON")
-    void nhat_ky_song_sot_qua_rollback() {
-        Invoice inv = hoaDonDangTra();
-        String orderId = donMoMoDangCho(inv);
+    void ipnLog_survivesRollback() {
+        Invoice inv = invoiceBeingPaid();
+        String orderId = pendingMomoOrder(inv);
         when(momo.verifyIpn(any()))
-                .thenReturn(new PaymentGateway.MoMoResult(false, 0, "TXN-X", TIEN_HOA_DON, "{}"));
+                .thenReturn(new PaymentGateway.MoMoResult(false, 0, "TXN-X", INVOICE_AMOUNT, "{}"));
 
         assertThatThrownBy(() -> paymentService.handleIpn(Map.of("orderId", orderId)))
                 .isInstanceOf(ApiException.class);
 
-        assertThat(nhatKyIpn(orderId))
+        assertThat(ipnLogRows(orderId))
                 .as("ghi chung transaction voi settle thi dong nay rollback theo")
                 .hasSize(1);
-        assertThat(soPaymentThanhCong(inv.getId())).isZero();
-        assertThat(trangThaiHoaDon(inv.getId())).isEqualTo("PROCESSING");
+        assertThat(succeededPaymentCount(inv.getId())).isZero();
+        assertThat(invoiceStatus(inv.getId())).isEqualTo("PROCESSING");
     }
 
     @Test
     @DisplayName("IPN MO COI -> nhat ky matched=false giu nguyen body, khong nem loi")
-    void ipn_mo_coi_van_co_dau_vet() {
-        String orderIdLa = "ORD-LA-" + System.nanoTime();
-        orderIdDaTao.add(orderIdLa);
+    void orphanIpn_stillLeavesTrace() {
+        String unknownOrderId = "ORD-LA-" + System.nanoTime();
+        createdOrderIds.add(unknownOrderId);
 
-        paymentService.handleIpn(Map.of("orderId", orderIdLa, "transId", "9999"));
+        paymentService.handleIpn(Map.of("orderId", unknownOrderId, "transId", "9999"));
 
-        var dong = nhatKyIpn(orderIdLa);
-        assertThat(dong).hasSize(1);
-        assertThat(dong.get(0)).containsEntry("matched", false);
+        var row = ipnLogRows(unknownOrderId);
+        assertThat(row).hasSize(1);
+        assertThat(row.get(0)).containsEntry("matched", false);
         // jsonb ve tu JDBC la PGobject, khong phai String.
-        assertThat(String.valueOf(dong.get(0).get("raw_body")))
+        assertThat(String.valueOf(row.get(0).get("raw_body")))
                 .as("body phai con nguyen de doi soat voi sao ke MoMo")
                 .contains("9999");
     }

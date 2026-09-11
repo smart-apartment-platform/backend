@@ -46,7 +46,7 @@ public class Payment {
     void setExpiresAt(Instant expiresAt) { this.expiresAt = expiresAt; }
 
     /** Don MoMo con hieu luc de tai dung thay vi tao don moi. */
-    boolean conHan() {
+    boolean stillValid() {
         return payUrl != null && expiresAt != null && expiresAt.isAfter(Instant.now());
     }
 }

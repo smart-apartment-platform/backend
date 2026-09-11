@@ -15,38 +15,38 @@ import java.util.*;
 @Service
 public class InvoiceService {
 
-    private static final Set<String> DUOC_XEM = Set.of("ADMIN", "MANAGER");
+    private static final Set<String> INVOICE_VIEWER_ROLES = Set.of("ADMIN", "MANAGER");
 
     private final InvoiceRepository invoices;
     private final PaymentRepository payments;
     private final ApartmentReadRepository apartments;
     private final FeeTypeRepository feeTypes;
     private final OutboxRecorder outbox;
-    private final CuDanService cuDan;
+    private final ResidentService residentService;
 
     InvoiceService(InvoiceRepository invoices, PaymentRepository payments,
                    ApartmentReadRepository apartments, FeeTypeRepository feeTypes,
-                   OutboxRecorder outbox, CuDanService cuDan) {
+                   OutboxRecorder outbox, ResidentService residentService) {
         this.invoices = invoices; this.payments = payments;
         this.apartments = apartments; this.feeTypes = feeTypes; this.outbox = outbox;
-        this.cuDan = cuDan;
+        this.residentService = residentService;
     }
 
     @Transactional(readOnly = true)
     public PageResponse<InvoiceResponse> list(String roles, Integer page, Integer size) {
-        if (docVaiTro(roles).stream().noneMatch(DUOC_XEM::contains)) {
+        if (parseRoles(roles).stream().noneMatch(INVOICE_VIEWER_ROLES::contains)) {
             throw new ApiException(HttpStatus.FORBIDDEN, "khong du quyen xem hoa don");
         }
-        var trang = invoices.findAllBy(Paging.read(page, size, Sort.by(Sort.Direction.DESC, "createdAt")));
-        return PageResponse.from(trang, this::toResponse);
+        var invoicePage = invoices.findAllBy(Paging.read(page, size, Sort.by(Sort.Direction.DESC, "createdAt")));
+        return PageResponse.from(invoicePage, this::toResponse);
     }
 
     @Transactional(readOnly = true)
     public InvoiceResponse get(String roles, UUID id) {
-        if (docVaiTro(roles).stream().noneMatch(DUOC_XEM::contains)) {
+        if (parseRoles(roles).stream().noneMatch(INVOICE_VIEWER_ROLES::contains)) {
             throw new ApiException(HttpStatus.FORBIDDEN, "khong du quyen xem hoa don");
         }
-        return toResponse(timHoacBaoLoi(id));
+        return toResponse(findOrThrow(id));
     }
 
     @Transactional
@@ -57,10 +57,10 @@ public class InvoiceService {
         if (invoices.existsByApartmentCodeAndPeriod(req.apartmentCode(), req.period())) {
             throw new ApiException(HttpStatus.CONFLICT, "can ho da co hoa don ky " + req.period());
         }
-        long tong = req.items().stream().mapToLong(ItemRequest::amount).sum();
-        Invoice inv = new Invoice(sinhMa(), req.apartmentCode(), req.period(), "UNPAID",
-                LocalDate.now(), req.dueDate(), tong, rongThanhNull(req.note()));
-        napItems(inv, req.items());
+        long total = req.items().stream().mapToLong(ItemRequest::amount).sum();
+        Invoice inv = new Invoice(generateCode(), req.apartmentCode(), req.period(), "UNPAID",
+                LocalDate.now(), req.dueDate(), total, blankToNull(req.note()));
+        loadItems(inv, req.items());
         inv = invoices.save(inv);
         outbox.record(BillingEvent.invoiceIssued(inv));
         return toResponse(inv);
@@ -88,7 +88,7 @@ public class InvoiceService {
         // guard PAID/CANCELLED ben duoi moi that su la mot guard.
         //
         // Thu tu van la payment TRUOC, hoa don SAU.
-        Payment donMoMoDangCho = "CANCELLED".equals(req.status())
+        Payment pendingMomoOrder = "CANCELLED".equals(req.status())
                 ? payments.findPendingMoMoForUpdate(id).orElse(null)
                 : null;
         Invoice inv = invoices.findByIdForUpdate(id)
@@ -106,15 +106,15 @@ public class InvoiceService {
             // IPN se chot no. Vo hieu ngay trong cung transaction voi viec dat CANCELLED — dung
             // cach PaymentService.recordManual da lam khi thu tien mat. (Hang da doc CO KHOA o dau
             // phuong thuc, truoc hoa don.)
-            if (donMoMoDangCho != null) donMoMoDangCho.setStatus("FAILED");
+            if (pendingMomoOrder != null) pendingMomoOrder.setStatus("FAILED");
         }
         if (!"UNPAID".equals(inv.getStatus()) && (req.items() != null || req.dueDate() != null)) {
             throw new ApiException(HttpStatus.CONFLICT, "chi sua duoc hoa don con UNPAID");
         }
         if (req.dueDate() != null) inv.setDueDate(req.dueDate());
-        if (req.note() != null) inv.setNote(rongThanhNull(req.note()));
+        if (req.note() != null) inv.setNote(blankToNull(req.note()));
         if (req.items() != null) {
-            napItems(inv, req.items());
+            loadItems(inv, req.items());
             inv.setTotalAmount(req.items().stream().mapToLong(ItemRequest::amount).sum());
         }
         return toResponse(inv);
@@ -127,27 +127,27 @@ public class InvoiceService {
      * cu dan xem duoc hoa don ca toa nha. Duong rieng thi viec loc nam trong chinh duong di.
      */
     @Transactional(readOnly = true)
-    public HoaDonCuaToiResponse hoaDonCuaToi(String userId, String period, String status,
+    public HoaDonCuaToiResponse myInvoices(String userId, String period, String status,
                                              Integer page, Integer size) {
-        String maCanHo = cuDan.canHoCuaToi(userId);
+        String apartmentCode = residentService.myApartment(userId);
         var pageable = Paging.read(page, size, Sort.by(Sort.Direction.DESC, "period"));
 
-        var trang = (period != null && status != null)
-                ? invoices.findByApartmentCodeAndPeriodAndStatus(maCanHo, period, status, pageable)
-                : period != null ? invoices.findByApartmentCodeAndPeriod(maCanHo, period, pageable)
-                : status != null ? invoices.findByApartmentCodeAndStatus(maCanHo, status, pageable)
-                : invoices.findByApartmentCode(maCanHo, pageable);
+        var invoicePage = (period != null && status != null)
+                ? invoices.findByApartmentCodeAndPeriodAndStatus(apartmentCode, period, status, pageable)
+                : period != null ? invoices.findByApartmentCodeAndPeriod(apartmentCode, period, pageable)
+                : status != null ? invoices.findByApartmentCodeAndStatus(apartmentCode, status, pageable)
+                : invoices.findByApartmentCode(apartmentCode, pageable);
 
-        return new HoaDonCuaToiResponse(maCanHo, invoices.sumConNo(maCanHo),
-                PageResponse.from(trang, this::toResponse));
+        return new HoaDonCuaToiResponse(apartmentCode, invoices.sumDue(apartmentCode),
+                PageResponse.from(invoicePage, this::toResponse));
     }
 
     /** 404 (khong phai 403) khi hoa don thuoc can khac — khong tiet lo no ton tai. */
     @Transactional(readOnly = true)
-    public InvoiceResponse hoaDonCuaToiChiTiet(String userId, UUID id) {
-        String maCanHo = cuDan.canHoCuaToi(userId);
-        Invoice inv = timHoacBaoLoi(id);
-        if (!maCanHo.equals(inv.getApartmentCode())) {
+    public InvoiceResponse myInvoiceDetail(String userId, UUID id) {
+        String apartmentCode = residentService.myApartment(userId);
+        Invoice inv = findOrThrow(id);
+        if (!apartmentCode.equals(inv.getApartmentCode())) {
             throw new ApiException(HttpStatus.NOT_FOUND, "khong tim thay hoa don");
         }
         return toResponse(inv);
@@ -164,39 +164,39 @@ public class InvoiceService {
      */
     @Transactional
     public GenerateResponse generate(GenerateRequest req) {
-        List<ApartmentRead> canHo = (req.apartmentCodes() == null || req.apartmentCodes().isEmpty())
+        List<ApartmentRead> apartmentList = (req.apartmentCodes() == null || req.apartmentCodes().isEmpty())
                 ? apartments.findByStatus("OCCUPIED")
                 : null;
 
-        int daTao = 0, daCoHoaDon = 0, khongCoPhi = 0, khongTonTai = 0;
-        List<String> ma = canHo != null
-                ? canHo.stream().map(ApartmentRead::getCode).toList()
+        int created = 0, alreadyInvoiced = 0, noFee = 0, notFound = 0;
+        List<String> codes = apartmentList != null
+                ? apartmentList.stream().map(ApartmentRead::getCode).toList()
                 : req.apartmentCodes().stream().distinct().toList();
 
-        for (String code : ma) {
+        for (String code : codes) {
             ApartmentRead a = apartments.findById(code).orElse(null);
-            if (a == null) { khongTonTai++; continue; }
-            if (a.getMonthlyFee() <= 0) { khongCoPhi++; continue; }
-            if (invoices.existsByApartmentCodeAndPeriod(code, req.period())) { daCoHoaDon++; continue; }
+            if (a == null) { notFound++; continue; }
+            if (a.getMonthlyFee() <= 0) { noFee++; continue; }
+            if (invoices.existsByApartmentCodeAndPeriod(code, req.period())) { alreadyInvoiced++; continue; }
 
-            Invoice inv = new Invoice(sinhMa(), code, req.period(), "UNPAID",
+            Invoice inv = new Invoice(generateCode(), code, req.period(), "UNPAID",
                     LocalDate.now(), req.dueDate(), a.getMonthlyFee(), null);
             inv.replaceItems(List.of(new InvoiceItem("Phi quan ly", a.getMonthlyFee(), (short) 0, "MANAGEMENT")));
             invoices.save(inv);
             outbox.record(BillingEvent.invoiceIssued(inv));
-            daTao++;
+            created++;
         }
-        return new GenerateResponse(daTao, daCoHoaDon + khongCoPhi + khongTonTai,
-                daCoHoaDon, khongCoPhi, khongTonTai);
+        return new GenerateResponse(created, alreadyInvoiced + noFee + notFound,
+                alreadyInvoiced, noFee, notFound);
     }
 
     // --- dung chung ---
 
-    Invoice timHoacBaoLoi(UUID id) {
+    Invoice findOrThrow(UUID id) {
         return invoices.findById(id).orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "khong tim thay hoa don"));
     }
 
-    private void napItems(Invoice inv, List<ItemRequest> items) {
+    private void loadItems(Invoice inv, List<ItemRequest> items) {
         List<InvoiceItem> ns = new ArrayList<>();
         for (int i = 0; i < items.size(); i++) {
             ItemRequest it = items.get(i);
@@ -209,7 +209,7 @@ public class InvoiceService {
         inv.replaceItems(ns);
     }
 
-    private String sinhMa() {
+    private String generateCode() {
         return String.format("INV-%d-%04d", LocalDate.now().getYear(), invoices.count() + 1);
     }
 
@@ -224,9 +224,9 @@ public class InvoiceService {
                 i.getStatus(), i.getIssueDate(), i.getDueDate(), i.getTotalAmount(), i.getNote(), items, pays);
     }
 
-    private static String rongThanhNull(String s) { return s == null || s.isBlank() ? null : s.trim(); }
+    private static String blankToNull(String s) { return s == null || s.isBlank() ? null : s.trim(); }
 
-    private static List<String> docVaiTro(String header) {
+    private static List<String> parseRoles(String header) {
         if (header == null || header.isBlank()) return List.of();
         return Arrays.stream(header.split(",")).map(String::trim).filter(v -> !v.isEmpty()).toList();
     }

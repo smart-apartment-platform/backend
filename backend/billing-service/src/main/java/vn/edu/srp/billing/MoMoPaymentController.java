@@ -10,15 +10,15 @@ import java.util.UUID;
 public class MoMoPaymentController {
     private final PaymentService service;
     private final MoMoCheckoutService checkout;
-    private final CuDanPaymentService cuDan;
+    private final ResidentPaymentService residentPaymentService;
     MoMoPaymentController(PaymentService service, MoMoCheckoutService checkout,
-                          CuDanPaymentService cuDan) {
-        this.service = service; this.checkout = checkout; this.cuDan = cuDan;
+                          ResidentPaymentService residentPaymentService) {
+        this.service = service; this.checkout = checkout; this.residentPaymentService = residentPaymentService;
     }
 
     @PostMapping("/invoices/{id}/pay/momo")
     PayResponse pay(@RequestHeader("X-Roles") String roles, @PathVariable UUID id) {
-        InvoiceController.chanGhi(roles);
+        InvoiceController.requireAdminAccess(roles);
         return checkout.startMoMo(id);
     }
 
@@ -32,7 +32,7 @@ public class MoMoPaymentController {
     PaymentResponse confirm(@RequestHeader("X-Roles") String roles,
                             @RequestHeader(value = "X-User-Id", required = false) String userId,
                             @PathVariable String orderId) {
-        return cuDan.xacNhanChoCuDan(roles, userId, orderId);
+        return residentPaymentService.confirmForResident(roles, userId, orderId);
     }
 
     // MoMo goi server-to-server, khong co JWT -> duong PUBLIC o gateway. Khong doc X-Roles.

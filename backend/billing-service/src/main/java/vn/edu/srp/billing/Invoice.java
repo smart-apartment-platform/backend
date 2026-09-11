@@ -78,7 +78,7 @@ public class Invoice {
      * Trang thai khi roi PROCESSING. Tinh LAI tu due_date chu khong nho trang thai cu:
      * tranh phai them cot, va tranh hoa don da qua han quay ve UNPAID.
      */
-    public String trangThaiKhiRoiXuLy() {
+    public String statusAfterProcessing() {
         return dueDate.isBefore(LocalDate.now()) ? "OVERDUE" : "UNPAID";
     }
 

@@ -17,27 +17,27 @@ import java.util.UUID;
  * X-User-Id do gateway ghi tu JWT (JwtClaimsRelayFilter xoa header client tu gui).
  */
 @RestController
-public class CuDanBillingController {
+public class ResidentBillingController {
 
     private final InvoiceService service;
-    private final CuDanPaymentService thanhToan;
+    private final ResidentPaymentService residentPaymentService;
 
-    CuDanBillingController(InvoiceService service, CuDanPaymentService thanhToan) {
-        this.service = service; this.thanhToan = thanhToan;
+    ResidentBillingController(InvoiceService service, ResidentPaymentService residentPaymentService) {
+        this.service = service; this.residentPaymentService = residentPaymentService;
     }
 
     @GetMapping("/invoices/toi")
-    HoaDonCuaToiResponse danhSach(@RequestHeader("X-User-Id") String userId,
+    HoaDonCuaToiResponse myInvoices(@RequestHeader("X-User-Id") String userId,
                                   @RequestParam(required = false) String period,
                                   @RequestParam(required = false) String status,
                                   @RequestParam(required = false) Integer page,
                                   @RequestParam(required = false) Integer size) {
-        return service.hoaDonCuaToi(userId, period, status, page, size);
+        return service.myInvoices(userId, period, status, page, size);
     }
 
     @GetMapping("/invoices/toi/{id}")
-    InvoiceResponse chiTiet(@RequestHeader("X-User-Id") String userId, @PathVariable UUID id) {
-        return service.hoaDonCuaToiChiTiet(userId, id);
+    InvoiceResponse myInvoiceDetail(@RequestHeader("X-User-Id") String userId, @PathVariable UUID id) {
+        return service.myInvoiceDetail(userId, id);
     }
 
     /**
@@ -46,27 +46,27 @@ public class CuDanBillingController {
      * PHAI gui gi, va thong diep cua Spring khong noi dieu do.
      */
     @PostMapping("/invoices/toi/{id}/pay/momo")
-    PayResponse traTien(@RequestHeader("X-User-Id") String userId,
+    PayResponse pay(@RequestHeader("X-User-Id") String userId,
                         @RequestHeader(value = "Idempotency-Key", required = false) String idemKey,
                         @PathVariable UUID id) {
-        return thanhToan.traTienCuaToi(userId, id, idemKey);
+        return residentPaymentService.payMyInvoice(userId, id, idemKey);
     }
 
     /** Cay 3.3. from/to la ngay lich (yyyy-MM-dd); to duoc tinh HET ngay do. */
     @GetMapping("/payments/toi")
-    PageResponse<GiaoDichResponse> lichSu(@RequestHeader("X-User-Id") String userId,
+    PageResponse<GiaoDichResponse> paymentHistory(@RequestHeader("X-User-Id") String userId,
                                    @RequestParam(required = false)
                                    @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
                                    @RequestParam(required = false)
                                    @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
                                    @RequestParam(required = false) Integer page,
                                    @RequestParam(required = false) Integer size) {
-        return thanhToan.lichSuCuaToi(userId, from, to, page, size);
+        return residentPaymentService.myPaymentHistory(userId, from, to, page, size);
     }
 
     @GetMapping("/payments/toi/{id}")
-    GiaoDichResponse chiTietGiaoDich(@RequestHeader("X-User-Id") String userId,
+    GiaoDichResponse transactionDetail(@RequestHeader("X-User-Id") String userId,
                                      @PathVariable UUID id) {
-        return thanhToan.chiTietCuaToi(userId, id);
+        return residentPaymentService.myTransactionDetail(userId, id);
     }
 }
