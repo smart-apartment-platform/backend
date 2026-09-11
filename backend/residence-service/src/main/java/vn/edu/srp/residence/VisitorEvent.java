@@ -23,11 +23,11 @@ public record VisitorEvent(String aggregateId, String eventType, Object data) im
                 v.getValidFrom(), v.getValidTo());
     }
 
-    // Ten thanh phan (ma, hoTen, bienSoXe, hieuLucTu, hieuLucDen) la hop dong JSON tren
+    // Ten thanh phan (code, fullName, plateNumber, validFrom, validTo) la hop dong JSON tren
     // topic Kafka ma access-service.VisitorEventListener doc dung theo ten nay — KHONG doi
     // o day, doi phai lam ca hai phia trong cung mot commit (Stage D).
-    private record Summary(String ma, String hoTen, String apartmentCode, String bienSoXe,
-                           Instant hieuLucTu, Instant hieuLucDen) {}
+    private record Summary(String code, String fullName, String apartmentCode, String plateNumber,
+                           Instant validFrom, Instant validTo) {}
 
     @Override
     public String topic() {

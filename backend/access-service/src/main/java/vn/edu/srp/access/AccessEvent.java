@@ -18,49 +18,49 @@ public class AccessEvent {
 
     /** NULL danh cho su kien cua cu dan (giai doan 2) — spec muc 3.2. */
     @Column(name = "visitor_ma")
-    private String visitorMa;
+    private String visitorCode;
 
     /** VAO | RA. */
-    @Column(nullable = false)
-    private String huong;
+    @Column(name = "huong", nullable = false)
+    private String direction;
 
     /** CHO_PHEP | TU_CHOI. */
     @Column(name = "ket_qua", nullable = false)
-    private String ketQua;
+    private String result;
 
-    /** Bat buoc khi ketQua = TU_CHOI — xem constraint access_tu_choi_phai_co_ly_do. */
+    /** Bat buoc khi result = TU_CHOI — xem constraint access_tu_choi_phai_co_ly_do. */
     @Column(name = "ly_do")
-    private String lyDo;
+    private String reason;
 
     @Column(name = "cong")
-    private String cong;
+    private String gate;
 
     @Column(name = "bao_ve_id")
-    private UUID baoVeId;
+    private UUID guardId;
 
     @Column(name = "xay_ra_luc", nullable = false)
-    private Instant xayRaLuc = Instant.now();
+    private Instant occurredAt = Instant.now();
 
     protected AccessEvent() {
         // JPA
     }
 
-    AccessEvent(String visitorMa, String huong, String ketQua, String lyDo, String cong, UUID baoVeId) {
+    AccessEvent(String visitorCode, String direction, String result, String reason, String gate, UUID guardId) {
         this.id = UUID.randomUUID();
-        this.visitorMa = visitorMa;
-        this.huong = huong;
-        this.ketQua = ketQua;
-        this.lyDo = lyDo;
-        this.cong = cong;
-        this.baoVeId = baoVeId;
+        this.visitorCode = visitorCode;
+        this.direction = direction;
+        this.result = result;
+        this.reason = reason;
+        this.gate = gate;
+        this.guardId = guardId;
     }
 
     public UUID getId() { return id; }
-    public String getVisitorMa() { return visitorMa; }
-    public String getHuong() { return huong; }
-    public String getKetQua() { return ketQua; }
-    public String getLyDo() { return lyDo; }
-    public String getCong() { return cong; }
-    public UUID getBaoVeId() { return baoVeId; }
-    public Instant getXayRaLuc() { return xayRaLuc; }
+    public String getVisitorCode() { return visitorCode; }
+    public String getDirection() { return direction; }
+    public String getResult() { return result; }
+    public String getReason() { return reason; }
+    public String getGate() { return gate; }
+    public UUID getGuardId() { return guardId; }
+    public Instant getOccurredAt() { return occurredAt; }
 }

@@ -198,7 +198,7 @@ class VisitorServiceTest {
         // Payload phai mang du sau truong Task 3 se doc — thieu mot truong la consumer
         // dung visitor_read sai ma khong ai biet cho toi luc bao ve quet.
         assertThat(captor.getValue().data().toString())
-                .contains("A1-101").contains("hieuLucTu").contains("hieuLucDen");
+                .contains("A1-101").contains("validFrom").contains("validTo");
     }
 
     @Test
