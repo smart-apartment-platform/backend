@@ -6,7 +6,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 import vn.edu.srp.common.event.Topics;
+import vn.edu.srp.common.outbox.OutboxRecorder;
 import vn.edu.srp.residence.dto.CreateResidentRequest;
 
 import java.time.LocalDate;
@@ -25,6 +27,7 @@ public class IdentityEventListener {
     private static final Logger log = LoggerFactory.getLogger(IdentityEventListener.class);
 
     private final ObjectMapper objectMapper;
+
     private final ResidentService residentService;
     private final IdentityEventDlqRepository dlq;
 
@@ -36,6 +39,7 @@ public class IdentityEventListener {
     }
 
     @KafkaListener(topics = Topics.IDENTITY_EVENTS, groupId = "residence-service")
+    @Transactional
     public void handle(String payload) {
         try {
             JsonNode node = objectMapper.readTree(payload);
@@ -85,7 +89,7 @@ public class IdentityEventListener {
         }
     }
 
-    /** Trả về null nếu chuỗi rỗng, khoảng trắng, hoặc là chuỗi "null" từ Jackson. */
+    /** Tra ve null neu chuoi rong, khoang trang, hoac la chuoi "null" tu Jackson. */
     private static String nonBlank(String s) {
         if (s == null || s.isBlank() || "null".equalsIgnoreCase(s)) return null;
         return s;
