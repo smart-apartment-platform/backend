@@ -42,6 +42,7 @@ class ResidentServiceTest {
     @Mock ResidentRepository residents;
     @Mock ApartmentRepository apartments;
     @Mock OutboxRecorder outbox;
+    @Mock ApartmentService apartmentService;
     @InjectMocks ResidentService residentService;
 
     private Resident hoa;
@@ -57,6 +58,18 @@ class ResidentServiceTest {
     private static CreateResidentRequest yeuCauTao(String idCard, String gender, String status) {
         return new CreateResidentRequest("Nguyen Van A", "A1", "A1-101", "0901111111",
                 "a@srp.local", idCard, gender, status, LocalDate.of(2024, 1, 1), null);
+    }
+
+    private static UpdateResidentRequest yeuCauDoiTrangThai(String trangThai) {
+        return new UpdateResidentRequest(null, null, null, null, null, null, trangThai, null, null);
+    }
+
+    private static UpdateResidentRequest yeuCauDoiCanHo(String maCanHo) {
+        return new UpdateResidentRequest(null, null, maCanHo, null, null, null, null, null, null);
+    }
+
+    private static UpdateResidentRequest yeuCauDoiSoDienThoai(String soDienThoai) {
+        return new UpdateResidentRequest(null, null, null, soDienThoai, null, null, null, null, null);
     }
 
     @Nested
@@ -257,5 +270,58 @@ class ResidentServiceTest {
         ArgumentCaptor<ResidentEvent> sk = ArgumentCaptor.forClass(ResidentEvent.class);
         verify(outbox).record(sk.capture());
         assertThat(sk.getValue().eventType()).isEqualTo("resident.reactivated");
+    }
+
+    @Nested
+    @DisplayName("dong bo trang thai can ho")
+    class DongBoCanHo {
+
+        @Test
+        void themCuDanThiDongBoDungCanDo() {
+            when(residents.save(any(Resident.class))).thenAnswer(i -> i.getArgument(0));
+
+            residentService.create(yeuCauTao("001111111111", "MALE", "ACTIVE"));
+
+            verify(apartmentService).dongBoTrangThai("A1-101");
+        }
+
+        @Test
+        void xoaCuDanThiDongBoCanCuaHo() {
+            when(residents.findById(any())).thenReturn(Optional.of(hoa));
+
+            residentService.delete(UUID.randomUUID());
+
+            verify(apartmentService).dongBoTrangThai("A1-101");
+        }
+
+        @Test
+        void chuyenDiThiDongBo() {
+            when(residents.findById(any())).thenReturn(Optional.of(hoa));
+
+            residentService.update(UUID.randomUUID(), yeuCauDoiTrangThai("MOVED_OUT"));
+
+            verify(apartmentService).dongBoTrangThai("A1-101");
+        }
+
+        @Test
+        void doiMaCanHoThiDongBoCaHaiCan() {
+            // Nhanh de quen nhat: can cu co the thanh VACANT va can moi thanh OCCUPIED.
+            // Chi dong bo mot ben la de lai mot can sai trang thai vinh vien.
+            when(residents.findById(any())).thenReturn(Optional.of(hoa));
+
+            residentService.update(UUID.randomUUID(), yeuCauDoiCanHo("A1-202"));
+
+            verify(apartmentService).dongBoTrangThai("A1-101");
+            verify(apartmentService).dongBoTrangThai("A1-202");
+        }
+
+        @Test
+        void doiMoiSoDienThoaiThiKhongDongBo() {
+            when(residents.findById(any())).thenReturn(Optional.of(hoa));
+
+            residentService.update(UUID.randomUUID(), yeuCauDoiSoDienThoai("0909999999"));
+
+            verify(apartmentService, never()).dongBoTrangThai(any());
+        }
     }
 }

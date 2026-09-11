@@ -36,11 +36,14 @@ public class ResidentService {
     private final ResidentRepository residents;
     private final ApartmentRepository apartments;
     private final OutboxRecorder outbox;
+    private final ApartmentService apartmentService;
 
-    ResidentService(ResidentRepository residents, ApartmentRepository apartments, OutboxRecorder outbox) {
+    ResidentService(ResidentRepository residents, ApartmentRepository apartments,
+                    OutboxRecorder outbox, ApartmentService apartmentService) {
         this.residents = residents;
         this.apartments = apartments;
         this.outbox = outbox;
+        this.apartmentService = apartmentService;
     }
 
     /**
@@ -112,6 +115,11 @@ public class ResidentService {
 
         // Cung transaction voi INSERT o tren — diem cot loi cua Outbox Pattern (muc 5.5).
         outbox.record(ResidentEvent.daTao(r));
+
+        // flush truoc khi dong bo: dongBoTrangThai dem cu dan bang mot cau COUNT, ban ghi
+        // vua save phai xuong DB thi no moi dem duoc. Khong dua vao auto-flush cua Hibernate.
+        residents.flush();
+        apartmentService.dongBoTrangThai(r.getApartmentCode());
         return toResponse(r);
     }
 
@@ -119,6 +127,8 @@ public class ResidentService {
     public ResidentResponse update(UUID id, UpdateResidentRequest req) {
         Resident r = residents.findById(id)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "khong tim thay cu dan"));
+
+        String canCu = r.getApartmentCode();          // TRUOC moi thay doi, de dong bo lai can cu neu doi ma
 
         if (req.fullName() != null) r.setFullName(req.fullName());
         if (req.block() != null) r.setBlock(req.block());
@@ -155,6 +165,15 @@ public class ResidentService {
         } else {
             outbox.record(ResidentEvent.daCapNhat(r));
         }
+
+        // flush truoc khi dong bo, cung ly do nhu taoTuTaiKhoan.
+        residents.flush();
+        if (!canCu.equals(r.getApartmentCode())) {
+            apartmentService.dongBoTrangThai(canCu);               // can cu co the thanh VACANT
+            apartmentService.dongBoTrangThai(r.getApartmentCode()); // can moi co the thanh OCCUPIED
+        } else if (vuaChuyenDi || vuaQuayLai) {
+            apartmentService.dongBoTrangThai(canCu);
+        }
         return toResponse(r);
     }
 
@@ -166,6 +185,11 @@ public class ResidentService {
         // don du lieu lien quan chu khong chi doi trang thai.
         outbox.record(ResidentEvent.daXoa(r));
         residents.delete(r);
+
+        // flush truoc khi dong bo, cung ly do nhu taoTuTaiKhoan: dem ACTIVE bang COUNT,
+        // ban ghi vua xoa phai xuong DB thi cau dem moi khong con tinh nham nguoi nay.
+        residents.flush();
+        apartmentService.dongBoTrangThai(r.getApartmentCode());
     }
 
     private static void kiemTraGioiTinh(String v) {
