@@ -1,0 +1,90 @@
+package vn.edu.srp.access;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
+import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/**
+ * Chot hai CHECK constraint cua access_event nam o tang DB, khong chi o tang service —
+ * logic quet (ap dung cac rang buoc nay truoc, tra loi tieng Viet) la Task 4, chua viet.
+ * Mot client khac hay mot dong code sau nay quen goi service van khong pha duoc rang buoc
+ * o day. Chay tren Postgres that (khong H2, vi H2 khong mo phong dung CHECK phuc tap).
+ */
+@DataJpaTest
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+class AccessSchemaPersistenceTest {
+
+    @DynamicPropertySource
+    static void datasourceProps(DynamicPropertyRegistry registry) {
+        String url = System.getenv().getOrDefault("TEST_DB_URL", "jdbc:postgresql://localhost:55432/srp");
+        String user = System.getenv().getOrDefault("TEST_DB_USER", "access_user");
+        String pass = System.getenv().getOrDefault("TEST_DB_PASSWORD", "access_dev");
+        registry.add("spring.datasource.url", () -> url);
+        registry.add("spring.datasource.username", () -> user);
+        registry.add("spring.datasource.password", () -> pass);
+        registry.add("spring.flyway.enabled", () -> "true");
+        registry.add("spring.flyway.schemas", () -> "access");
+        registry.add("spring.flyway.default-schema", () -> "access");
+        registry.add("spring.flyway.create-schemas", () -> "true");
+        registry.add("spring.jpa.hibernate.ddl-auto", () -> "validate");
+        registry.add("spring.jpa.properties.hibernate.default_schema", () -> "access");
+
+        // Ghim pool nho: Spring TestContext giu moi context da nap (va nguyen pool Hikari
+        // cua no) cho den het lan chay, mac dinh 10 ket noi mo san moi context. DB dev chi
+        // co max_connections=100 (giong HouseholdPersistenceTest ben residence-service).
+        registry.add("spring.datasource.hikari.maximum-pool-size", () -> "5");
+        registry.add("spring.datasource.hikari.minimum-idle", () -> "1");
+        // De o day thay vi mot file src/test/resources/application.yml rieng: file do se
+        // nam truoc src/main/resources/application.yml tren classpath test va Spring Boot
+        // chi doc file application.yml DAU TIEN no thay — im lang xoa toan bo cau hinh cua
+        // main (bao gom spring.mvc.problemdetails.enabled). Bay nay da lam hong
+        // ResidentControllerTest ben residence-service o nhanh truoc.
+    }
+
+    @Autowired
+    private AccessEventRepository accessEvents;
+
+    @Autowired
+    private VisitorReadRepository visitorReads;
+
+    @Test
+    void huongNgoaiVaoRaBiDbTuChoi() {
+        AccessEvent su = new AccessEvent("A7K2M9QX3RTV", "SANG_NGANG", "CHO_PHEP", null, "CONG_CHINH", null);
+
+        assertThatThrownBy(() -> accessEvents.saveAndFlush(su))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void tuChoiMaKhongCoLyDoBiDbTuChoi() {
+        AccessEvent su = new AccessEvent("A7K2M9QX3RTV", "VAO", "TU_CHOI", null, "CONG_CHINH", null);
+
+        assertThatThrownBy(() -> accessEvents.saveAndFlush(su))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void tuChoiCoLyDoThiLuuDuoc() {
+        AccessEvent su = new AccessEvent("A7K2M9QX3RTV", "VAO", "TU_CHOI", "ma da het han", "CONG_CHINH", null);
+
+        accessEvents.saveAndFlush(su);
+    }
+
+    @Test
+    void visitorReadLuuDuoc() {
+        Instant tu = Instant.now();
+        Instant den = tu.plus(1, ChronoUnit.DAYS);
+        VisitorRead vr = new VisitorRead("A7K2M9QX3RTV", "Nguyen Van A", "A1-101", "51H-12345", tu, den);
+
+        visitorReads.saveAndFlush(vr);
+    }
+}
