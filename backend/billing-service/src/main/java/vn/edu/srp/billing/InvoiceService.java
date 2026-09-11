@@ -127,7 +127,7 @@ public class InvoiceService {
      * cu dan xem duoc hoa don ca toa nha. Duong rieng thi viec loc nam trong chinh duong di.
      */
     @Transactional(readOnly = true)
-    public HoaDonCuaToiResponse myInvoices(String userId, String period, String status,
+    public MyInvoicesResponse myInvoices(String userId, String period, String status,
                                              Integer page, Integer size) {
         String apartmentCode = residentService.myApartment(userId);
         var pageable = Paging.read(page, size, Sort.by(Sort.Direction.DESC, "period"));
@@ -138,7 +138,7 @@ public class InvoiceService {
                 : status != null ? invoices.findByApartmentCodeAndStatus(apartmentCode, status, pageable)
                 : invoices.findByApartmentCode(apartmentCode, pageable);
 
-        return new HoaDonCuaToiResponse(apartmentCode, invoices.sumDue(apartmentCode),
+        return new MyInvoicesResponse(apartmentCode, invoices.sumDue(apartmentCode),
                 PageResponse.from(invoicePage, this::toResponse));
     }
 

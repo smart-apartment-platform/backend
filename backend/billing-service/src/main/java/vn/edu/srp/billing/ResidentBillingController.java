@@ -2,8 +2,8 @@ package vn.edu.srp.billing;
 
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.*;
-import vn.edu.srp.billing.dto.GiaoDichResponse;
-import vn.edu.srp.billing.dto.HoaDonCuaToiResponse;
+import vn.edu.srp.billing.dto.TransactionResponse;
+import vn.edu.srp.billing.dto.MyInvoicesResponse;
 import vn.edu.srp.billing.dto.InvoiceResponse;
 import vn.edu.srp.billing.dto.PayResponse;
 import vn.edu.srp.common.web.PageResponse;
@@ -27,7 +27,7 @@ public class ResidentBillingController {
     }
 
     @GetMapping("/invoices/toi")
-    HoaDonCuaToiResponse myInvoices(@RequestHeader("X-User-Id") String userId,
+    MyInvoicesResponse myInvoices(@RequestHeader("X-User-Id") String userId,
                                   @RequestParam(required = false) String period,
                                   @RequestParam(required = false) String status,
                                   @RequestParam(required = false) Integer page,
@@ -54,7 +54,7 @@ public class ResidentBillingController {
 
     /** Cay 3.3. from/to la ngay lich (yyyy-MM-dd); to duoc tinh HET ngay do. */
     @GetMapping("/payments/toi")
-    PageResponse<GiaoDichResponse> paymentHistory(@RequestHeader("X-User-Id") String userId,
+    PageResponse<TransactionResponse> paymentHistory(@RequestHeader("X-User-Id") String userId,
                                    @RequestParam(required = false)
                                    @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
                                    @RequestParam(required = false)
@@ -65,7 +65,7 @@ public class ResidentBillingController {
     }
 
     @GetMapping("/payments/toi/{id}")
-    GiaoDichResponse transactionDetail(@RequestHeader("X-User-Id") String userId,
+    TransactionResponse transactionDetail(@RequestHeader("X-User-Id") String userId,
                                      @PathVariable UUID id) {
         return residentPaymentService.myTransactionDetail(userId, id);
     }
