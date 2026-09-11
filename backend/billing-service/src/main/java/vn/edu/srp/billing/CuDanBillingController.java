@@ -6,7 +6,7 @@ import vn.edu.srp.billing.dto.GiaoDichResponse;
 import vn.edu.srp.billing.dto.HoaDonCuaToiResponse;
 import vn.edu.srp.billing.dto.InvoiceResponse;
 import vn.edu.srp.billing.dto.PayResponse;
-import vn.edu.srp.common.web.Trang;
+import vn.edu.srp.common.web.PageResponse;
 
 import java.time.LocalDate;
 import java.util.UUID;
@@ -54,7 +54,7 @@ public class CuDanBillingController {
 
     /** Cay 3.3. from/to la ngay lich (yyyy-MM-dd); to duoc tinh HET ngay do. */
     @GetMapping("/payments/toi")
-    Trang<GiaoDichResponse> lichSu(@RequestHeader("X-User-Id") String userId,
+    PageResponse<GiaoDichResponse> lichSu(@RequestHeader("X-User-Id") String userId,
                                    @RequestParam(required = false)
                                    @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
                                    @RequestParam(required = false)

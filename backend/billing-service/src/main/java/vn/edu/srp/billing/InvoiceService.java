@@ -6,8 +6,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.edu.srp.billing.dto.*;
 import vn.edu.srp.common.outbox.OutboxRecorder;
-import vn.edu.srp.common.web.PhanTrang;
-import vn.edu.srp.common.web.Trang;
+import vn.edu.srp.common.web.Paging;
+import vn.edu.srp.common.web.PageResponse;
 
 import java.time.LocalDate;
 import java.util.*;
@@ -33,12 +33,12 @@ public class InvoiceService {
     }
 
     @Transactional(readOnly = true)
-    public Trang<InvoiceResponse> list(String roles, Integer page, Integer size) {
+    public PageResponse<InvoiceResponse> list(String roles, Integer page, Integer size) {
         if (docVaiTro(roles).stream().noneMatch(DUOC_XEM::contains)) {
             throw new ApiException(HttpStatus.FORBIDDEN, "khong du quyen xem hoa don");
         }
-        var trang = invoices.findAllBy(PhanTrang.doc(page, size, Sort.by(Sort.Direction.DESC, "createdAt")));
-        return Trang.tu(trang, this::toResponse);
+        var trang = invoices.findAllBy(Paging.read(page, size, Sort.by(Sort.Direction.DESC, "createdAt")));
+        return PageResponse.from(trang, this::toResponse);
     }
 
     @Transactional(readOnly = true)
@@ -130,7 +130,7 @@ public class InvoiceService {
     public HoaDonCuaToiResponse hoaDonCuaToi(String userId, String period, String status,
                                              Integer page, Integer size) {
         String maCanHo = cuDan.canHoCuaToi(userId);
-        var pageable = PhanTrang.doc(page, size, Sort.by(Sort.Direction.DESC, "period"));
+        var pageable = Paging.read(page, size, Sort.by(Sort.Direction.DESC, "period"));
 
         var trang = (period != null && status != null)
                 ? invoices.findByApartmentCodeAndPeriodAndStatus(maCanHo, period, status, pageable)
@@ -139,7 +139,7 @@ public class InvoiceService {
                 : invoices.findByApartmentCode(maCanHo, pageable);
 
         return new HoaDonCuaToiResponse(maCanHo, invoices.sumConNo(maCanHo),
-                Trang.tu(trang, this::toResponse));
+                PageResponse.from(trang, this::toResponse));
     }
 
     /** 404 (khong phai 403) khi hoa don thuoc can khac — khong tiet lo no ton tai. */

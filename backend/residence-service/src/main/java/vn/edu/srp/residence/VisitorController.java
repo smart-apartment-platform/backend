@@ -12,7 +12,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
-import vn.edu.srp.common.web.Trang;
+import vn.edu.srp.common.web.PageResponse;
 import vn.edu.srp.residence.dto.CreateVisitorRequest;
 import vn.edu.srp.residence.dto.VisitorResponse;
 
@@ -54,7 +54,7 @@ public class VisitorController {
     }
 
     @GetMapping("/toi")
-    Trang<VisitorResponse> cuaToi(@RequestHeader("X-Roles") String vaiTro,
+    PageResponse<VisitorResponse> cuaToi(@RequestHeader("X-Roles") String vaiTro,
                                   @RequestHeader(value = "X-User-Id", required = false) UUID userId,
                                   @RequestParam(required = false) Integer page,
                                   @RequestParam(required = false) Integer size) {
@@ -62,7 +62,7 @@ public class VisitorController {
     }
 
     @GetMapping
-    Trang<VisitorResponse> list(@RequestHeader("X-Roles") String vaiTro,
+    PageResponse<VisitorResponse> list(@RequestHeader("X-Roles") String vaiTro,
                                 @RequestParam(required = false) String apartmentCode,
                                 @RequestParam(required = false) String trangThai,
                                 @RequestParam(required = false) Instant tu,

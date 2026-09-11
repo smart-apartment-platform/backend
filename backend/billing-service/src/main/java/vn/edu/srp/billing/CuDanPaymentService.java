@@ -7,8 +7,8 @@ import org.springframework.transaction.annotation.Transactional;
 import vn.edu.srp.billing.dto.GiaoDichResponse;
 import vn.edu.srp.billing.dto.PayResponse;
 import vn.edu.srp.billing.dto.PaymentResponse;
-import vn.edu.srp.common.web.PhanTrang;
-import vn.edu.srp.common.web.Trang;
+import vn.edu.srp.common.web.Paging;
+import vn.edu.srp.common.web.PageResponse;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -92,7 +92,7 @@ public class CuDanPaymentService {
 
     /** Cay 3.3 — lich su giao dich cua can ho minh, loc theo khoang ngay va phan trang. */
     @Transactional(readOnly = true)
-    public Trang<GiaoDichResponse> lichSuCuaToi(String userId, LocalDate from, LocalDate to,
+    public PageResponse<GiaoDichResponse> lichSuCuaToi(String userId, LocalDate from, LocalDate to,
                                                 Integer page, Integer size) {
         kiemBienNgay(from, "from");
         kiemBienNgay(to, "to");
@@ -103,9 +103,9 @@ public class CuDanPaymentService {
         Instant den = to == null ? MUON_NHAT : dauNgay(to.plusDays(1));
 
         var trang = payments.lichSuCuaCanHo(maCanHo, tu, den,
-                PhanTrang.doc(page, size, Sort.unsorted()));   // thu tu da co trong truy van
+                Paging.read(page, size, Sort.unsorted()));   // thu tu da co trong truy van
         Map<UUID, String> maHoaDon = maHoaDonCua(trang.getContent());
-        return Trang.tu(trang, p -> toGiaoDich(p, maHoaDon.get(p.getInvoiceId())));
+        return PageResponse.from(trang, p -> toGiaoDich(p, maHoaDon.get(p.getInvoiceId())));
     }
 
     /** Chi tiet mot giao dich cua can ho minh; giao dich cua can khac ra 404 y het khong ton tai. */

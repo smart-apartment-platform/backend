@@ -13,7 +13,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
-import vn.edu.srp.common.web.Trang;
+import vn.edu.srp.common.web.PageResponse;
 import vn.edu.srp.residence.dto.CreateHouseholdRequest;
 import vn.edu.srp.residence.dto.HouseholdResponse;
 import vn.edu.srp.residence.dto.UpdateHouseholdRequest;
@@ -31,7 +31,7 @@ public class HouseholdController {
     }
 
     @GetMapping
-    Trang<HouseholdResponse> list(@RequestHeader("X-Roles") String vaiTro,
+    PageResponse<HouseholdResponse> list(@RequestHeader("X-Roles") String vaiTro,
                                   @RequestParam(required = false) Integer page,
                                   @RequestParam(required = false) Integer size) {
         return householdService.list(vaiTro, page, size);

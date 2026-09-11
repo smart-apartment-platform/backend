@@ -5,8 +5,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.edu.srp.common.outbox.OutboxRecorder;
-import vn.edu.srp.common.web.PhanTrang;
-import vn.edu.srp.common.web.Trang;
+import vn.edu.srp.common.web.Paging;
+import vn.edu.srp.common.web.PageResponse;
 import vn.edu.srp.residence.dto.ApartmentResponse;
 import vn.edu.srp.residence.dto.CreateApartmentRequest;
 import vn.edu.srp.residence.dto.UpdateApartmentRequest;
@@ -40,15 +40,15 @@ public class ApartmentService {
     }
 
     @Transactional(readOnly = true)
-    public Trang<ApartmentResponse> list(Integer page, Integer size) {
+    public PageResponse<ApartmentResponse> list(Integer page, Integer size) {
         // DUNG hai truy van, khong phai N+1: mot lan lay trang can ho, mot lan lay cu dan
         // dang cu tru roi gop trong bo nho. Hoi cu dan cho TUNG can ho se thanh 1 + N truy van.
-        var trang = apartments.findAllBy(PhanTrang.doc(page, size, Sort.by("code")));
+        var trang = apartments.findAllBy(Paging.read(page, size, Sort.by("code")));
         Map<String, List<String>> nguoiOTheoCan = residents.findAllByStatus("ACTIVE").stream()
                 .collect(Collectors.groupingBy(Resident::getApartmentCode,
                         Collectors.mapping(Resident::getFullName, Collectors.toList())));
 
-        return Trang.tu(trang, a -> toResponse(a, nguoiOTheoCan.getOrDefault(a.getCode(), List.of())));
+        return PageResponse.from(trang, a -> toResponse(a, nguoiOTheoCan.getOrDefault(a.getCode(), List.of())));
     }
 
     @Transactional
