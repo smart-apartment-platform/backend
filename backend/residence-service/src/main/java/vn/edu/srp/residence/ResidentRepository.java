@@ -21,5 +21,6 @@ public interface ResidentRepository extends JpaRepository<Resident, UUID> {
 
     boolean existsByIdCard(String idCard);
 
+    /** Tim ban ghi cu dan theo tai khoan dang nhap (lien ket qua V5__verification.sql). */
     Optional<Resident> findByUserId(UUID userId);
 }

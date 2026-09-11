@@ -88,6 +88,7 @@ services:
       MONGO_URI: mongodb://mongo:27017/srp_logs
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      FPT_AI_API_KEY: ${FPT_AI_API_KEY}
     depends_on:
       postgres:
         condition: service_healthy

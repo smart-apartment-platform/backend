@@ -4,13 +4,17 @@ import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 import vn.edu.srp.common.outbox.OutboxRecorder;
 import vn.edu.srp.common.web.PhanTrang;
 import vn.edu.srp.common.web.Trang;
+import vn.edu.srp.residence.dto.CccdOcrResult;
+import vn.edu.srp.residence.dto.ConfirmCccdRequest;
 import vn.edu.srp.residence.dto.CreateResidentRequest;
 import vn.edu.srp.residence.dto.ResidentResponse;
 import vn.edu.srp.residence.dto.UpdateResidentRequest;
 
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
@@ -37,13 +41,16 @@ public class ResidentService {
     private final ApartmentRepository apartments;
     private final OutboxRecorder outbox;
     private final ApartmentService apartmentService;
+    private final FptAiService fptAiService;
 
     ResidentService(ResidentRepository residents, ApartmentRepository apartments,
-                    OutboxRecorder outbox, ApartmentService apartmentService) {
+                    OutboxRecorder outbox, ApartmentService apartmentService,
+                    FptAiService fptAiService) {
         this.residents = residents;
         this.apartments = apartments;
         this.outbox = outbox;
         this.apartmentService = apartmentService;
+        this.fptAiService = fptAiService;
     }
 
     /**
@@ -78,16 +85,103 @@ public class ResidentService {
                 ResidentService::toResponse);
     }
 
-    // TODO khi tai khoan dang nhap co lien ket toi ban ghi cu dan: mo
-    // GET /residents/toi tra ve DUNG ban ghi cua nguoi dang dang nhap. Luc do cu dan xem
-    // duoc ho so cua minh ma khong cham vao du lieu ca nhan cua nguoi khac.
+    // -------------------------------------------------------------------------
+    // /me — cu dan xem ban ghi cua chinh minh
+    // -------------------------------------------------------------------------
 
-    private static List<String> docVaiTro(String header) {
-        if (header == null || header.isBlank()) {
-            return List.of();
-        }
-        return Arrays.stream(header.split(",")).map(String::trim).filter(v -> !v.isEmpty()).toList();
+    /**
+     * Tra ve ho so cu dan cua nguoi dang dang nhap.
+     *
+     * @param userId  ID tai khoan tu header {@code X-User-Id} do gateway chuyen xuong
+     */
+    @Transactional(readOnly = true)
+    public ResidentResponse getMe(UUID userId) {
+        Resident r = residents.findByUserId(userId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND,
+                        "Chua co ho so cu dan lien ket voi tai khoan nay"));
+        return toResponse(r);
     }
+
+    // -------------------------------------------------------------------------
+    // OCR CCCD — gui anh den FPT.AI, tra ket qua cho Frontend kiem tra
+    // -------------------------------------------------------------------------
+
+    /**
+     * Nhan anh CCCD tu Frontend, gui FPT.AI OCR, tra ket qua de cu dan kiem tra.
+     * KHONG luu du lieu vao database o buoc nay.
+     *
+     * @param userId  ID tai khoan tu header {@code X-User-Id}
+     * @param image   Anh CCCD (jpg/png/webp, toi da 5 MB)
+     * @return Thong tin OCR de Frontend hien thi cho cu dan xem truoc
+     */
+    @Transactional
+    public CccdOcrResult ocrCccd(UUID userId, MultipartFile image) {
+        Resident r = residents.findByUserId(userId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND,
+                        "Chua co ho so cu dan lien ket voi tai khoan nay"));
+
+        // Cho phep thu lai ngay ca khi da xac thuc that bai truoc do
+        if ("VERIFIED".equals(r.getVerificationStatus())) {
+            throw new ApiException(HttpStatus.CONFLICT, "Tai khoan nay da xac thuc CCCD");
+        }
+
+        // Chuyen sang PENDING de Frontend biet dang xu ly
+        r.setVerificationStatus("PENDING_VERIFICATION");
+        // flush ngay (van trong transaction) truoc khi goi API ngoai
+        residents.saveAndFlush(r);
+
+        try {
+            CccdOcrResult result = fptAiService.ocr(image);
+            // Khong luu result vao DB o day — cu dan con phai kiem tra va xac nhan
+            return result;
+        } catch (ApiException e) {
+            // OCR that bai: danh dau trang thai de Frontend hien thong bao
+            r.setVerificationStatus("VERIFICATION_FAILED");
+            throw e;
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Confirm CCCD — cu dan xac nhan thong tin, luu chinh thuc
+    // -------------------------------------------------------------------------
+
+    /**
+     * Luu thong tin CCCD da xac nhan va chuyen trang thai sang VERIFIED.
+     *
+     * @param userId  ID tai khoan tu header {@code X-User-Id}
+     * @param req     Thong tin CCCD cu dan xac nhan (chinh xac la du lieu OCR da hien thi)
+     */
+    @Transactional
+    public ResidentResponse confirmCccd(UUID userId, ConfirmCccdRequest req) {
+        Resident r = residents.findByUserId(userId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND,
+                        "Chua co ho so cu dan lien ket voi tai khoan nay"));
+
+        if ("VERIFIED".equals(r.getVerificationStatus())) {
+            throw new ApiException(HttpStatus.CONFLICT, "Tai khoan nay da xac thuc CCCD roi");
+        }
+
+        // Luu chinh thuc cac truong CCCD
+        r.setDateOfBirth(req.dateOfBirth());
+        r.setNationality(req.nationality());
+        r.setAddress(req.address());
+        r.setIssueDate(req.issueDate());
+        r.setExpiryDate(req.expiryDate());
+        r.setVerificationStatus("VERIFIED");
+        r.setVerifiedAt(Instant.now());
+
+        // fullName tu CCCD co the khac fullName cua cu dan ban dau (loi chinh ta, etc.)
+        // Cho phep cap nhat neu FPT.AI doc duoc
+        if (req.fullName() != null && !req.fullName().isBlank()) {
+            r.setFullName(req.fullName());
+        }
+
+        return toResponse(r);
+    }
+
+    // -------------------------------------------------------------------------
+    // CRUD hien co (khong thay doi nghiep vu cu)
+    // -------------------------------------------------------------------------
 
     @Transactional
     public ResidentResponse create(CreateResidentRequest req) {
@@ -201,6 +295,10 @@ public class ResidentService {
         apartmentService.dongBoTrangThai(r.getApartmentCode());
     }
 
+    // -------------------------------------------------------------------------
+    // Helper noi bo
+    // -------------------------------------------------------------------------
+
     private static void kiemTraGioiTinh(String v) {
         if (!GIOI_TINH_HOP_LE.contains(v)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "gioi tinh khong hop le: " + v);
@@ -218,9 +316,21 @@ public class ResidentService {
         return v == null || v.isBlank() ? null : v;
     }
 
-    private static ResidentResponse toResponse(Resident r) {
-        return new ResidentResponse(r.getId(), r.getFullName(), r.getBlock(), r.getApartmentCode(),
+    private static List<String> docVaiTro(String header) {
+        if (header == null || header.isBlank()) {
+            return List.of();
+        }
+        return Arrays.stream(header.split(",")).map(String::trim).filter(v -> !v.isEmpty()).toList();
+    }
+
+    static ResidentResponse toResponse(Resident r) {
+        return new ResidentResponse(
+                r.getId(), r.getFullName(), r.getBlock(), r.getApartmentCode(),
                 r.getPhone(), r.getEmail(), r.getIdCard(), r.getGender(), r.getStatus(),
-                r.getJoinDate(), r.getAvatarUrl());
+                r.getJoinDate(), r.getAvatarUrl(),
+                // Cac truong xac thuc CCCD
+                r.getUserId(), r.getVerificationStatus(),
+                r.getDateOfBirth(), r.getNationality(), r.getAddress(),
+                r.getIssueDate(), r.getExpiryDate(), r.getVerifiedAt());
     }
 }
