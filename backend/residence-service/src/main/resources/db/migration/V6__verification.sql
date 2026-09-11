@@ -10,7 +10,6 @@
 -- =============================================================================
 
 ALTER TABLE resident
-    ADD COLUMN user_id              UUID,
     ADD COLUMN verification_status  VARCHAR(30) NOT NULL DEFAULT 'NOT_VERIFIED',
     ADD COLUMN date_of_birth        DATE,
     ADD COLUMN nationality          VARCHAR(100),
@@ -29,5 +28,3 @@ ALTER TABLE resident
             'VERIFICATION_FAILED'
         ));
 
--- Moi tai khoan chi lien ket voi mot cu dan (partial index: chi chan khi user_id != NULL).
-CREATE UNIQUE INDEX idx_resident_user_id ON resident (user_id) WHERE user_id IS NOT NULL;
