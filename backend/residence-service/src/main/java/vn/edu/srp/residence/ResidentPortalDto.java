@@ -1,0 +1,64 @@
+package vn.edu.srp.residence;
+
+import jakarta.validation.constraints.FutureOrPresent;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.util.List;
+import java.util.UUID;
+
+final class ResidentPortalDto {
+    private ResidentPortalDto() {}
+
+    record Apartment(UUID id, String code, String block, short floor, BigDecimal areaSqm,
+                     short bedrooms, short bathrooms, String status, long monthlyFee,
+                     String note, String moveInDate) {}
+    record Member(UUID id, String fullName, String relation, LocalDate dob, String phone, String job) {}
+    record Vehicle(UUID id, String vehicleType, String brand, String licensePlate, String status) {}
+    record ApartmentView(Apartment apartment, List<Member> members, List<Vehicle> vehicles) {}
+    record Overview(String apartmentCode, long visitorsToday, long openRequests, long unreadNotifications,
+                    int householdMemberCount, int vehicleCount) {}
+    record AdminOverview(long residentCount, long pendingVisitors, long openRequests,
+                         long activeFacilities, long generalNotifications) {}
+
+    record Visitor(UUID id, String name, String phone, LocalDate date, String purpose,
+                   String status, String code, Instant createdAt) {}
+    record CreateVisitorRequest(@NotBlank String name, @NotBlank String phone,
+                                @NotNull @FutureOrPresent LocalDate date, @NotBlank String purpose) {}
+    record AdminVisitor(UUID id, String name, String phone, String apartmentCode, LocalDate date,
+                        String purpose, String status, String code, Instant createdAt) {}
+    record UpdateVisitorStatusRequest(@NotBlank String status) {}
+
+    record ServiceRequest(UUID id, String title, String category, String detail,
+                          Instant createdAt, String status) {}
+    record CreateServiceRequest(@NotBlank String title, @NotBlank String category, String detail) {}
+    record AdminServiceRequest(UUID id, String title, String category, String detail,
+                               String apartmentCode, Instant createdAt, Instant updatedAt, String status) {}
+    record UpdateServiceRequestStatus(@NotBlank String status) {}
+
+    record Notification(UUID id, String title, String text, Instant createdAt, String type, boolean read) {}
+    record CreateNotificationRequest(@NotBlank String audience, UUID userId, String apartmentCode,
+                                     @NotBlank String title, @NotBlank String content, String type) {}
+
+    record Facility(UUID id, String name, String description, String location,
+                    LocalTime openTime, LocalTime closeTime, boolean bookingRequired, String imageUrl,
+                    boolean active) {}
+    record CreateFacilityRequest(@NotBlank String name, String description, String location,
+                                 @NotNull LocalTime openTime, @NotNull LocalTime closeTime,
+                                 boolean bookingRequired, @NotBlank String imageUrl) {}
+    record UpdateFacilityRequest(@NotBlank String name, String description, String location,
+                                 @NotNull LocalTime openTime, @NotNull LocalTime closeTime,
+                                 boolean bookingRequired, @NotBlank String imageUrl) {}
+    record Booking(UUID id, UUID facilityId, String facility, LocalDate date,
+                   LocalTime startTime, LocalTime endTime, String status) {}
+    record CreateBookingRequest(@NotNull @FutureOrPresent LocalDate date,
+                                @NotNull LocalTime startTime, @NotNull LocalTime endTime) {}
+
+    record AssistantRequest(@NotBlank String question) {}
+    record AssistantResponse(String answer) {}
+}

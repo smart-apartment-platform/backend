@@ -87,6 +87,12 @@ public class ResidentController {
         return residentService.getMe(userId);
     }
 
+    @PatchMapping("/me")
+    ResidentResponse updateMe(@RequestHeader("X-User-Id") UUID userId,
+                              @Valid @RequestBody UpdateResidentRequest req) {
+        return residentService.updateMe(userId, req);
+    }
+
     /**
      * Buoc 1 xac thuc CCCD: cu dan upload anh CCCD.
      * Backend gui den FPT.AI OCR, tra ket qua de Frontend hien thi cho cu dan kiem tra.

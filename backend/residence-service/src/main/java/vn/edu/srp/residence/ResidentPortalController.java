@@ -1,0 +1,140 @@
+package vn.edu.srp.residence;
+
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
+import java.util.UUID;
+
+@RestController
+@RequestMapping("/resident")
+public class ResidentPortalController {
+    private final ResidentPortalService service;
+
+    ResidentPortalController(ResidentPortalService service) { this.service = service; }
+
+    @GetMapping("/overview")
+    ResidentPortalDto.Overview overview(@RequestHeader("X-User-Id") UUID userId) { return service.overview(userId); }
+
+    @GetMapping("/apartment")
+    ResidentPortalDto.ApartmentView apartment(@RequestHeader("X-User-Id") UUID userId) { return service.apartment(userId); }
+
+    @PostMapping("/vehicles")
+    @ResponseStatus(HttpStatus.CREATED)
+    ResidentPortalDto.Vehicle createVehicle(@RequestHeader("X-User-Id") UUID userId,
+                                             @Valid @RequestBody ResidentVehicleDto.CreateRequest req) { return service.createVehicle(userId, req); }
+
+    @DeleteMapping("/vehicles/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void deleteVehicle(@RequestHeader("X-User-Id") UUID userId, @PathVariable UUID id) { service.deleteVehicle(userId, id); }
+
+    @GetMapping("/visitors")
+    List<ResidentPortalDto.Visitor> visitors(@RequestHeader("X-User-Id") UUID userId) { return service.visitors(userId); }
+
+    @PostMapping("/visitors")
+    @ResponseStatus(HttpStatus.CREATED)
+    ResidentPortalDto.Visitor createVisitor(@RequestHeader("X-User-Id") UUID userId,
+                                             @Valid @RequestBody ResidentPortalDto.CreateVisitorRequest req) { return service.createVisitor(userId, req); }
+
+    @DeleteMapping("/visitors/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void cancelVisitor(@RequestHeader("X-User-Id") UUID userId, @PathVariable UUID id) { service.cancelVisitor(userId, id); }
+
+    @GetMapping("/requests")
+    List<ResidentPortalDto.ServiceRequest> requests(@RequestHeader("X-User-Id") UUID userId) { return service.requests(userId); }
+
+    @PostMapping("/requests")
+    @ResponseStatus(HttpStatus.CREATED)
+    ResidentPortalDto.ServiceRequest createRequest(@RequestHeader("X-User-Id") UUID userId,
+                                                   @Valid @RequestBody ResidentPortalDto.CreateServiceRequest req) { return service.createRequest(userId, req); }
+
+    @DeleteMapping("/requests/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void cancelRequest(@RequestHeader("X-User-Id") UUID userId, @PathVariable UUID id) { service.cancelRequest(userId, id); }
+
+    @GetMapping("/notifications")
+    List<ResidentPortalDto.Notification> notifications(@RequestHeader("X-User-Id") UUID userId) { return service.notifications(userId); }
+
+    @PostMapping("/notifications/{id}/read")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void readNotification(@RequestHeader("X-User-Id") UUID userId, @PathVariable UUID id) { service.markNotificationRead(userId, id); }
+
+    @GetMapping("/facilities")
+    List<ResidentPortalDto.Facility> facilities() { return service.facilities(); }
+
+    @GetMapping("/admin/facilities")
+    List<ResidentPortalDto.Facility> adminFacilities() { return service.adminFacilities(); }
+
+    @GetMapping("/bookings")
+    List<ResidentPortalDto.Booking> bookings(@RequestHeader("X-User-Id") UUID userId) { return service.bookings(userId); }
+
+    @PostMapping("/facilities/{facilityId}/book")
+    @ResponseStatus(HttpStatus.CREATED)
+    ResidentPortalDto.Booking createBooking(@RequestHeader("X-User-Id") UUID userId, @PathVariable UUID facilityId,
+                                             @Valid @RequestBody ResidentPortalDto.CreateBookingRequest req) { return service.createBooking(userId, facilityId, req); }
+
+    @DeleteMapping("/bookings/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void cancelBooking(@RequestHeader("X-User-Id") UUID userId, @PathVariable UUID id) { service.cancelBooking(userId, id); }
+
+    @PostMapping("/assistant")
+    ResidentPortalDto.AssistantResponse assistant(@RequestHeader("X-User-Id") UUID userId,
+                                                   @Valid @RequestBody ResidentPortalDto.AssistantRequest req) { return service.answer(userId, req); }
+
+    // Các endpoint dưới đây là nguồn tạo dữ liệu cho portal, chỉ gateway ADMIN/MANAGER được gọi.
+    @PostMapping("/admin/notifications")
+    @ResponseStatus(HttpStatus.CREATED)
+    ResidentPortalDto.Notification createNotification(@Valid @RequestBody ResidentPortalDto.CreateNotificationRequest req) { return service.createNotification(req); }
+
+    @GetMapping("/admin/overview")
+    ResidentPortalDto.AdminOverview adminOverview() { return service.adminOverview(); }
+
+    @GetMapping("/admin/visitors")
+    List<ResidentPortalDto.AdminVisitor> adminVisitors() { return service.adminVisitors(); }
+
+    @PatchMapping("/admin/visitors/{id}")
+    ResidentPortalDto.AdminVisitor updateVisitorStatus(@PathVariable UUID id,
+                                                        @Valid @RequestBody ResidentPortalDto.UpdateVisitorStatusRequest req) {
+        return service.updateVisitorStatus(id, req);
+    }
+
+    @GetMapping("/admin/requests")
+    List<ResidentPortalDto.AdminServiceRequest> adminRequests() { return service.adminRequests(); }
+
+    @PatchMapping("/admin/requests/{id}")
+    ResidentPortalDto.AdminServiceRequest updateRequestStatus(@PathVariable UUID id,
+                                                               @Valid @RequestBody ResidentPortalDto.UpdateServiceRequestStatus req) {
+        return service.updateRequestStatus(id, req);
+    }
+
+    @PostMapping("/admin/facilities")
+    @ResponseStatus(HttpStatus.CREATED)
+    ResidentPortalDto.Facility createFacility(@Valid @RequestBody ResidentPortalDto.CreateFacilityRequest req) {
+        return service.createFacility(req.name(), req.description(), req.location(), req.openTime(), req.closeTime(), req.bookingRequired(), req.imageUrl());
+    }
+
+    @PutMapping("/admin/facilities/{facilityId}")
+    ResidentPortalDto.Facility updateFacility(@PathVariable UUID facilityId,
+                                               @Valid @RequestBody ResidentPortalDto.UpdateFacilityRequest req) {
+        return service.updateFacility(facilityId, req);
+    }
+
+    @DeleteMapping("/admin/facilities/{facilityId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void deactivateFacility(@PathVariable UUID facilityId) { service.deactivateFacility(facilityId); }
+
+    @PostMapping("/admin/facilities/{facilityId}/activate")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void activateFacility(@PathVariable UUID facilityId) { service.activateFacility(facilityId); }
+}

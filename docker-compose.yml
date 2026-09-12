@@ -99,6 +99,8 @@ services:
       kafka:
         condition: service_healthy
     networks: [srp-net]
+    volumes:
+      - residence_uploads:/app/uploads
 
   access-service:
     build:
@@ -176,3 +178,6 @@ services:
     depends_on:
       - api-gateway
     networks: [srp-net]
+
+volumes:
+  residence_uploads:
