@@ -45,13 +45,13 @@ import java.util.Map;
         // Bo qua health check cua Redis de tranh loi 503 khi chay test tren moi truong chua bat Redis.
         "management.health.redis.enabled=false"
 })
-class GatewayLoiTest {
+class GatewayErrorTest {
 
     @Autowired
     WebTestClient client;
 
     @TestConfiguration
-    static class DecoderGia {
+    static class FakeDecoderConfig {
 
         @Bean
         ReactiveJwtDecoder reactiveJwtDecoder() {
@@ -63,7 +63,7 @@ class GatewayLoiTest {
         }
 
         @Bean
-        ReactiveJwtAuthenticationConverter khongDung() {
+        ReactiveJwtAuthenticationConverter unusedConverter() {
             return new ReactiveJwtAuthenticationConverter();
         }
 
@@ -76,7 +76,7 @@ class GatewayLoiTest {
 
     @Test
     @DisplayName("thieu token -> 401 dung dang RFC 7807, khong phai body rong")
-    void thieuToken() {
+    void missingToken() {
         client.get().uri("/api/v1/identity/users").exchange()
                 .expectStatus().isUnauthorized()
                 .expectHeader().contentTypeCompatibleWith("application/problem+json")
@@ -92,7 +92,7 @@ class GatewayLoiTest {
     // doi, va gateway tra 500 kem stack trace thay vi mot loi sach. Xem ghi chu o cuoi lop.
     @Test
     @DisplayName("token sai chu ky -> 401")
-    void tokenSaiChuKy() {
+    void tokenWrongSignature() {
         client.get().uri("/api/v1/identity/users")
                 .header("Authorization", "Bearer token-bay-ba")
                 .exchange()
@@ -102,7 +102,7 @@ class GatewayLoiTest {
 
     @Test
     @DisplayName("cu dan goi API quan tri -> 403 kem cau giai thich, khong phai 401")
-    void saiVaiTro() {
+    void wrongRole() {
         client.get().uri("/api/v1/identity/users")
                 .header("Authorization", "Bearer hop-le-cudan")
                 .exchange()
@@ -116,34 +116,34 @@ class GatewayLoiTest {
 
     @Test
     @DisplayName("bao ve doc danh ba cu dan -> 403 (SECURITY khong nam trong luat residence)")
-    void baoVeDocDanhBa() {
+    void guardReadsResidentDirectory() {
         client.get().uri("/api/v1/residence/residents")
                 .header("Authorization", "Bearer hop-le-cudan")   // RESIDENT duoc DOC
                 .exchange()
-                .expectStatus().value(ma -> org.assertj.core.api.Assertions
-                        .assertThat(ma).isNotEqualTo(403));        // qua duoc tang phan quyen
+                .expectStatus().value(status -> org.assertj.core.api.Assertions
+                        .assertThat(status).isNotEqualTo(403));        // qua duoc tang phan quyen
     }
 
     @Test
     @DisplayName("dich vu phia sau khong phan hoi -> 503 fallback, KHONG treo va khong 500")
-    void dichVuChet() {
+    void serviceDown() {
         client.get().uri("/api/v1/identity/users")
                 .header("Authorization", "Bearer hop-le-admin")
                 .exchange()
-                .expectStatus().value(ma -> org.assertj.core.api.Assertions
-                        .assertThat(ma).isIn(503, 500))
+                .expectStatus().value(status -> org.assertj.core.api.Assertions
+                        .assertThat(status).isIn(503, 500))
                 .expectBody().jsonPath("$.status").exists();
     }
 
     @Test
     @DisplayName("/actuator/health mo cong khai, khong doi token")
-    void healthCongKhai() {
+    void healthIsPublic() {
         client.get().uri("/actuator/health").exchange().expectStatus().isOk();
     }
 
     @Test
     @DisplayName("/actuator/env doi ADMIN -> 401 khi khong co token")
-    void actuatorKhacDoiQuyen() {
+    void otherActuatorRequiresAdmin() {
         client.get().uri("/actuator/env").exchange()
                 .expectStatus().isUnauthorized()
                 .expectBody().jsonPath("$.status").isEqualTo(401);
@@ -156,7 +156,7 @@ class GatewayLoiTest {
 
     @Test
     @DisplayName("moi phan hoi deu mang X-Request-Id, va giu nguyen ma client gui len")
-    void maRequest() {
+    void requestIdPropagated() {
         client.get().uri("/actuator/health").exchange()
                 .expectHeader().exists("X-Request-Id");
 

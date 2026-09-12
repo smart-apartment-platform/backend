@@ -28,7 +28,7 @@ import java.util.UUID;
 public class UserService {
 
     /** Bon vai tro co dinh, khop bang `identity.role` trong V2__auth.sql. */
-    private static final Set<String> VAI_TRO_HOP_LE = Set.of("ADMIN", "MANAGER", "SECURITY", "RESIDENT");
+    private static final Set<String> VALID_ROLES = Set.of("ADMIN", "MANAGER", "SECURITY", "RESIDENT");
 
     private final AppUserRepository users;
     private final PasswordEncoder passwordEncoder;
@@ -49,7 +49,7 @@ public class UserService {
 
     @Transactional
     public UserResponse create(CreateUserRequest req) {
-        Set<String> roles = kiemTraVaiTro(req.roles());
+        Set<String> roles = validateRoles(req.roles());
         if (users.existsByUsername(req.username())) {
             throw new ApiException(HttpStatus.CONFLICT, "username da ton tai");
         }
@@ -79,7 +79,7 @@ public class UserService {
     }
 
     @Transactional
-    public UserResponse update(UUID id, UpdateUserRequest req, UUID nguoiGoi) {
+    public UserResponse update(UUID id, UpdateUserRequest req, UUID callerId) {
         AppUser user = users.findById(id)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "khong tim thay tai khoan"));
 
@@ -100,17 +100,17 @@ public class UserService {
         // Hai thao tac duoi day co the tu khoa chinh minh ra ngoai he thong, nen kiem tra
         // TRUOC khi ghi. Thu tu quan trong: doi vai tro roi moi doi trang thai thi buoc
         // dem admin phia sau se dem tren du lieu da bi sua mot nua.
-        boolean haVaiTroAdmin = req.roles() != null && !kiemTraVaiTro(req.roles()).contains("ADMIN");
-        boolean dangKhoa = Boolean.FALSE.equals(req.enabled());
-        if ((haVaiTroAdmin || dangKhoa) && user.getRoles().contains("ADMIN") && user.isEnabled()) {
-            chanKhiLaAdminCuoiCung(user);
+        boolean losesAdminRole = req.roles() != null && !validateRoles(req.roles()).contains("ADMIN");
+        boolean isDisabling = Boolean.FALSE.equals(req.enabled());
+        if ((losesAdminRole || isDisabling) && user.getRoles().contains("ADMIN") && user.isEnabled()) {
+            blockIfLastAdmin(user);
         }
 
         if (req.roles() != null) {
-            user.setRoles(kiemTraVaiTro(req.roles()));
+            user.setRoles(validateRoles(req.roles()));
         }
         if (req.enabled() != null) {
-            if (!req.enabled() && user.getId().equals(nguoiGoi)) {
+            if (!req.enabled() && user.getId().equals(callerId)) {
                 throw new ApiException(HttpStatus.CONFLICT, "khong the tu khoa tai khoan cua chinh minh");
             }
             user.setEnabled(req.enabled());
@@ -119,36 +119,36 @@ public class UserService {
     }
 
     @Transactional
-    public void delete(UUID id, UUID nguoiGoi) {
+    public void delete(UUID id, UUID callerId) {
         AppUser user = users.findById(id)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "khong tim thay tai khoan"));
-        if (user.getId().equals(nguoiGoi)) {
+        if (user.getId().equals(callerId)) {
             throw new ApiException(HttpStatus.CONFLICT, "khong the tu xoa tai khoan cua chinh minh");
         }
         if (user.getRoles().contains("ADMIN") && user.isEnabled()) {
-            chanKhiLaAdminCuoiCung(user);
+            blockIfLastAdmin(user);
         }
         users.delete(user);
     }
 
-    private void chanKhiLaAdminCuoiCung(AppUser user) {
-        if (users.demAdminConHoatDong(user.getId()) == 0) {
+    private void blockIfLastAdmin(AppUser user) {
+        if (users.countActiveAdmins(user.getId()) == 0) {
             throw new ApiException(HttpStatus.CONFLICT,
                     "day la quan tri vien duy nhat con hoat dong — tao admin khac truoc da");
         }
     }
 
-    private static Set<String> kiemTraVaiTro(List<String> roles) {
-        Set<String> ketQua = new LinkedHashSet<>(roles);
-        for (String r : ketQua) {
-            if (!VAI_TRO_HOP_LE.contains(r)) {
+    private static Set<String> validateRoles(List<String> roles) {
+        Set<String> result = new LinkedHashSet<>(roles);
+        for (String r : result) {
+            if (!VALID_ROLES.contains(r)) {
                 throw new ApiException(HttpStatus.BAD_REQUEST, "vai tro khong hop le: " + r);
             }
         }
-        if (ketQua.isEmpty()) {
+        if (result.isEmpty()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "tai khoan phai co it nhat mot vai tro");
         }
-        return ketQua;
+        return result;
     }
 
     private static UserResponse toResponse(AppUser u) {

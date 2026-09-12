@@ -55,13 +55,13 @@ public class UserController {
     @PatchMapping("/{id}")
     UserResponse update(@PathVariable UUID id,
                         @Valid @RequestBody UpdateUserRequest req,
-                        @RequestHeader("X-User-Id") UUID nguoiGoi) {
-        return userService.update(id, req, nguoiGoi);
+                        @RequestHeader("X-User-Id") UUID callerId) {
+        return userService.update(id, req, callerId);
     }
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    void delete(@PathVariable UUID id, @RequestHeader("X-User-Id") UUID nguoiGoi) {
-        userService.delete(id, nguoiGoi);
+    void delete(@PathVariable UUID id, @RequestHeader("X-User-Id") UUID callerId) {
+        userService.delete(id, callerId);
     }
 }
