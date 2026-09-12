@@ -55,6 +55,16 @@ public class AccessEvent {
         this.guardId = guardId;
     }
 
+    /** Ban ghi CHO_PHEP — dung sau khi ScanService da kiem het thu tu spec muc 4.3. */
+    public static AccessEvent allow(String visitorCode, String direction, String gate, UUID guardId) {
+        return new AccessEvent(visitorCode, direction, "CHO_PHEP", null, gate, guardId);
+    }
+
+    /** Ban ghi TU_CHOI kem ly do — moi lan tu choi deu phai ghi, day la tin hieu an ninh. */
+    public static AccessEvent refuse(String visitorCode, String direction, String gate, UUID guardId, String reason) {
+        return new AccessEvent(visitorCode, direction, "TU_CHOI", reason, gate, guardId);
+    }
+
     public UUID getId() { return id; }
     public String getVisitorCode() { return visitorCode; }
     public String getDirection() { return direction; }
