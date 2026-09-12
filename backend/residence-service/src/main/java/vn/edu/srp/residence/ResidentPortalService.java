@@ -8,11 +8,14 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 
 @Service
 public class ResidentPortalService {
+    private static final String QUY_DINH_CU_DAN = "Quy định chung: khách thăm cần được đăng ký trước và chỉ sử dụng mã ra vào đúng thời gian đã đăng ký; cư dân không chia sẻ mã ra vào cho người khác; tiện ích chỉ được đặt trong giờ hoạt động và phải hủy lịch nếu không sử dụng; yêu cầu dịch vụ cần ghi rõ vị trí và nội dung sự cố. Trường hợp khẩn cấp, hãy liên hệ trực tiếp ban quản lý hoặc bảo vệ.";
+
     private final ResidentRepository residents;
     private final ApartmentRepository apartments;
     private final HouseholdRepository households;
@@ -108,6 +111,34 @@ public class ResidentPortalService {
             throw new ApiException(HttpStatus.CONFLICT, "chi co the huy dang ky dang o trang thai cho duyet");
         }
         visitor.setStatus("CANCELLED");
+    }
+
+    @Transactional
+    public ResidentPortalDto.AccessVerification verifyVisitorAccess(String accessCode, String direction) {
+        String normalizedCode = accessCode == null ? "" : accessCode.trim().toUpperCase(Locale.ROOT);
+        String normalizedDirection = direction == null ? "" : direction.trim().toUpperCase(Locale.ROOT);
+        ResidentVisitor visitor = visitors.findByAccessCode(normalizedCode).orElse(null);
+        if (visitor == null) return new ResidentPortalDto.AccessVerification(false, null, null, "Không tìm thấy mã ra vào.");
+
+        if (!LocalDate.now().equals(visitor.getVisitDate())) {
+            return new ResidentPortalDto.AccessVerification(false, visitor.getVisitorName(), visitor.getApartmentCode(),
+                    "Mã ra vào chỉ có hiệu lực đúng ngày đăng ký.");
+        }
+        if ("IN".equals(normalizedDirection)) {
+            if (!"APPROVED".equals(visitor.getStatus())) {
+                return new ResidentPortalDto.AccessVerification(false, visitor.getVisitorName(), visitor.getApartmentCode(),
+                        "Đăng ký khách chưa được duyệt hoặc đã hết hiệu lực.");
+            }
+            visitor.setStatus("USED");
+            return new ResidentPortalDto.AccessVerification(true, visitor.getVisitorName(), visitor.getApartmentCode(),
+                    "Mã hợp lệ, khách được phép vào.");
+        }
+        if ("OUT".equals(normalizedDirection) && "USED".equals(visitor.getStatus())) {
+            return new ResidentPortalDto.AccessVerification(true, visitor.getVisitorName(), visitor.getApartmentCode(),
+                    "Khách được phép ra.");
+        }
+        return new ResidentPortalDto.AccessVerification(false, visitor.getVisitorName(), visitor.getApartmentCode(),
+                "Trạng thái mã ra vào không cho phép thực hiện thao tác này.");
     }
 
     @Transactional(readOnly = true)
@@ -233,10 +264,16 @@ public class ResidentPortalService {
         booking.setStatus("CANCELLED");
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public ResidentPortalDto.AssistantResponse answer(UUID userId, ResidentPortalDto.AssistantRequest req) {
         Resident resident = residentOf(userId);
         String question = req.question().toLowerCase();
+        if (isCreateRequestCommand(question)) {
+            return createRequestFromAssistant(userId, question);
+        }
+        if (question.contains("quy định") || question.contains("quy dinh") || question.contains("nội quy") || question.contains("noi quy")) {
+            return new ResidentPortalDto.AssistantResponse(QUY_DINH_CU_DAN);
+        }
         if (question.contains("tiện ích") || question.contains("tien ich") || question.contains("gym") || question.contains("hồ bơi")) {
             String names = facilities().stream().map(ResidentPortalDto.Facility::name).reduce((a, b) -> a + ", " + b).orElse("chưa có tiện ích đang mở");
             return new ResidentPortalDto.AssistantResponse("Các tiện ích đang mở trong hệ thống: " + names + ". Bạn có thể đặt lịch trực tiếp ở mục Tiện ích.");
@@ -253,7 +290,46 @@ public class ResidentPortalService {
             long count = notifications(userId).stream().filter(n -> !n.read()).count();
             return new ResidentPortalDto.AssistantResponse("Bạn có " + count + " thông báo chưa đọc.");
         }
-        return new ResidentPortalDto.AssistantResponse("Mình có thể tra cứu dữ liệu căn hộ, khách thăm, yêu cầu dịch vụ, thông báo và tiện ích đang có trong hệ thống.");
+        return new ResidentPortalDto.AssistantResponse("Mình có thể tra cứu dữ liệu căn hộ, khách thăm, yêu cầu dịch vụ, thông báo, tiện ích, quy định và tạo yêu cầu mới cho bạn. Ví dụ: ‘tạo yêu cầu sửa chữa vòi nước bị rò rỉ’.");
+    }
+
+    private boolean isCreateRequestCommand(String question) {
+        return question.contains("tạo yêu cầu") || question.contains("tao yeu cau")
+                || question.contains("gửi yêu cầu") || question.contains("gui yeu cau")
+                || question.contains("báo sự cố") || question.contains("bao su co");
+    }
+
+    private ResidentPortalDto.AssistantResponse createRequestFromAssistant(UUID userId, String question) {
+        String detail = extractRequestDetail(question);
+        if (detail.isBlank()) {
+            return new ResidentPortalDto.AssistantResponse("Bạn hãy mô tả thêm nội dung cần xử lý, ví dụ: ‘tạo yêu cầu sửa chữa vòi nước bị rò rỉ tại phòng bếp’.");
+        }
+        String category = requestCategory(detail);
+        String title = detail.length() > 100 ? detail.substring(0, 100).trim() : detail;
+        ResidentPortalDto.ServiceRequest created = createRequest(userId,
+                new ResidentPortalDto.CreateServiceRequest(title, category, detail));
+        return new ResidentPortalDto.AssistantResponse("Đã tạo yêu cầu dịch vụ ‘" + created.title()
+                + "’ thành công với mã " + created.id() + ". Trạng thái hiện tại: MỚI. Bạn có thể theo dõi hoặc hủy yêu cầu trong mục Yêu cầu dịch vụ.");
+    }
+
+    private String extractRequestDetail(String question) {
+        String[] markers = {"tạo yêu cầu", "tao yeu cau", "gửi yêu cầu", "gui yeu cau", "báo sự cố", "bao su co"};
+        for (String marker : markers) {
+            int markerIndex = question.indexOf(marker);
+            if (markerIndex >= 0) {
+                return question.substring(markerIndex + marker.length()).replaceFirst("^[\\s:,-]+", "").trim();
+            }
+        }
+        return "";
+    }
+
+    private String requestCategory(String detail) {
+        if (detail.contains("an ninh") || detail.contains("bảo vệ") || detail.contains("bao ve")
+                || detail.contains("mất đồ") || detail.contains("mat do")) return "An ninh";
+        if (detail.contains("vệ sinh") || detail.contains("ve sinh") || detail.contains("rác") || detail.contains("rac")) return "Vệ sinh";
+        if (detail.contains("sửa") || detail.contains("sua") || detail.contains("hỏng") || detail.contains("hong")
+                || detail.contains("điện") || detail.contains("dien") || detail.contains("nước") || detail.contains("nuoc")) return "Kỹ thuật";
+        return "Dịch vụ khác";
     }
 
     // Admin/manager sử dụng để phát hành dữ liệu thật cho portal.

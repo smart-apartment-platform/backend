@@ -1,6 +1,9 @@
 package vn.edu.srp.access;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -17,6 +20,10 @@ public class AccessSecurityService {
 
     private final AccessEventRepository events;
     private final SecurityIncidentRepository incidents;
+    private final RestClient residenceClient = RestClient.create();
+
+    @Value("${services.residence-uri:http://localhost:8082}")
+    private String residenceServiceUri;
 
     AccessSecurityService(AccessEventRepository events, SecurityIncidentRepository incidents) {
         this.events = events;
@@ -47,14 +54,47 @@ public class AccessSecurityService {
 
     @Transactional
     public AccessDto.AccessEventResponse verify(AccessDto.VerifyRequest request, UUID operatorId) {
+        String subjectType = upper(request.subjectType());
         String decision = upper(request.decision());
         String direction = upper(request.direction());
         if (!DECISIONS.contains(decision)) throw new AccessApiException(HttpStatus.BAD_REQUEST, "quyết định truy cập không hợp lệ");
         if (!DIRECTIONS.contains(direction)) throw new AccessApiException(HttpStatus.BAD_REQUEST, "chiều ra vào không hợp lệ");
-        AccessEvent saved = events.save(new AccessEvent(upper(request.subjectType()), request.subjectName().trim(),
-                request.identifier().trim(), clean(request.apartmentCode()), upper(request.accessMethod()), direction,
-                decision, clean(request.note()), operatorId));
+        String subjectName = clean(request.subjectName());
+        String apartmentCode = clean(request.apartmentCode());
+        String note = clean(request.note());
+        if ("VISITOR".equals(subjectType)) {
+            VisitorVerification verification = verifyVisitor(request.identifier(), direction);
+            decision = verification.allowed() ? "ALLOWED" : "DENIED";
+            subjectName = verification.subjectName() == null ? "Khách chưa xác minh" : verification.subjectName();
+            apartmentCode = verification.apartmentCode() == null ? apartmentCode : verification.apartmentCode();
+            note = appendNote(note, verification.reason());
+        } else if (subjectName == null) {
+            throw new AccessApiException(HttpStatus.BAD_REQUEST, "họ tên đối tượng không được để trống");
+        }
+        AccessEvent saved = events.save(new AccessEvent(subjectType, subjectName,
+                request.identifier().trim(), apartmentCode, upper(request.accessMethod()), direction,
+                decision, note, operatorId));
         return eventDto(saved);
+    }
+
+    private VisitorVerification verifyVisitor(String accessCode, String direction) {
+        try {
+            VisitorVerification result = residenceClient.get()
+                .uri(residenceServiceUri + "/resident/internal/visitors/verify?accessCode={accessCode}&direction={direction}", accessCode, direction)
+                    .retrieve().body(VisitorVerification.class);
+            return result == null ? VisitorVerification.denied("Không nhận được kết quả xác minh mã ra vào.") : result;
+        } catch (RestClientException error) {
+            return VisitorVerification.denied("Không thể kết nối dịch vụ cư dân để xác minh mã ra vào.");
+        }
+    }
+
+    private String appendNote(String current, String extra) {
+        if (extra == null || extra.isBlank()) return current;
+        return current == null || current.isBlank() ? extra : current + " · " + extra;
+    }
+
+    private record VisitorVerification(boolean allowed, String subjectName, String apartmentCode, String reason) {
+        private static VisitorVerification denied(String reason) { return new VisitorVerification(false, null, null, reason); }
     }
 
     @Transactional(readOnly = true)

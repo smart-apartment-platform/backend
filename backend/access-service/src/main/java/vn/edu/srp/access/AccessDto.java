@@ -18,7 +18,7 @@ public final class AccessDto {
 
     public record VerifyRequest(
             @NotBlank @Size(max = 30) String subjectType,
-            @NotBlank @Size(max = 150) String subjectName,
+            @Size(max = 150) String subjectName,
             @NotBlank @Size(max = 120) String identifier,
             @Size(max = 50) String apartmentCode,
             @NotBlank @Size(max = 30) String accessMethod,

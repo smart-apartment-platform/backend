@@ -17,6 +17,7 @@ interface ResidentVehicleRepository extends JpaRepository<ResidentVehicle, UUID>
 interface ResidentVisitorRepository extends JpaRepository<ResidentVisitor, UUID> {
     List<ResidentVisitor> findAllByUserIdOrderByVisitDateDescCreatedAtDesc(UUID userId);
     List<ResidentVisitor> findAllByOrderByVisitDateDescCreatedAtDesc();
+    Optional<ResidentVisitor> findByAccessCode(String accessCode);
     long countByStatus(String status);
 }
 

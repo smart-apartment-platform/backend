@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.RequestParam;
 
 import java.util.List;
 import java.util.UUID;
@@ -91,6 +92,13 @@ public class ResidentPortalController {
     @PostMapping("/assistant")
     ResidentPortalDto.AssistantResponse assistant(@RequestHeader("X-User-Id") UUID userId,
                                                    @Valid @RequestBody ResidentPortalDto.AssistantRequest req) { return service.answer(userId, req); }
+
+    // Chỉ access-service gọi qua mạng Docker; gateway không expose đường dẫn nội bộ này.
+    @GetMapping("/internal/visitors/verify")
+    ResidentPortalDto.AccessVerification verifyVisitorAccess(@RequestParam String accessCode,
+                                                              @RequestParam String direction) {
+        return service.verifyVisitorAccess(accessCode, direction);
+    }
 
     // Các endpoint dưới đây là nguồn tạo dữ liệu cho portal, chỉ gateway ADMIN/MANAGER được gọi.
     @PostMapping("/admin/notifications")

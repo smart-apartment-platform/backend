@@ -117,6 +117,7 @@ services:
       MONGO_URI: mongodb://mongo:27017/srp_logs
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      RESIDENCE_SERVICE_URI: http://residence-service:8082
     depends_on:
       postgres:
         condition: service_healthy
