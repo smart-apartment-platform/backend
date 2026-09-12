@@ -40,14 +40,14 @@ public class ResidentService {
     private final ResidentRepository residents;
     private final ApartmentRepository apartments;
     private final OutboxRecorder outbox;
-    private final FptAiService fptAiService;
+    private final OcrService ocrService;
 
     ResidentService(ResidentRepository residents, ApartmentRepository apartments,
-                    OutboxRecorder outbox, FptAiService fptAiService) {
+                    OutboxRecorder outbox, OcrService ocrService) {
         this.residents = residents;
         this.apartments = apartments;
         this.outbox = outbox;
-        this.fptAiService = fptAiService;
+        this.ocrService = ocrService;
     }
 
     /**
@@ -128,7 +128,7 @@ public class ResidentService {
         residents.saveAndFlush(r);
 
         try {
-            CccdOcrResult result = fptAiService.ocr(image);
+            CccdOcrResult result = ocrService.ocr(image);
             // Khong luu result vao DB o day — cu dan con phai kiem tra va xac nhan
             return result;
         } catch (ApiException e) {
