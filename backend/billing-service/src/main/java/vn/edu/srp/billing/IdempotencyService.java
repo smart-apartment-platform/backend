@@ -62,7 +62,7 @@ public class IdempotencyService {
         }
         String hash = bam(body == null ? "" : body);
 
-        if (repo.chiemKhoa(key, endpoint, hash) == 0) return doiKieu(ketQuaCu(key, hash), kieu);
+        if (repo.chiemKhoa(key, endpoint, hash) == 0) return ketQuaCu(key, hash, kieu);
 
         T ketQua;
         try {
@@ -100,16 +100,7 @@ public class IdempotencyService {
         return ketQua;
     }
 
-    private <T> T doiKieu(Object ketQua, Class<T> kieu) {
-        if (kieu.isInstance(ketQua)) return kieu.cast(ketQua);
-        try {
-            return json.convertValue(ketQua, kieu);
-        } catch (IllegalArgumentException e) {
-            throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "khong doc lai duoc ket qua da luu");
-        }
-    }
-
-    private Object ketQuaCu(String key, String hash) {
+    private <T> T ketQuaCu(String key, String hash, Class<T> kieu) {
         IdempotencyKey daCo = repo.findById(key).orElseThrow(() ->
                 new ApiException(HttpStatus.CONFLICT, "yeu cau truoc dang duoc xu ly, thu lai sau"));
         if (!hash.equals(daCo.getRequestHash())) {
@@ -120,7 +111,10 @@ public class IdempotencyService {
             throw new ApiException(HttpStatus.CONFLICT, "yeu cau truoc dang duoc xu ly, thu lai sau");
         }
         try {
-            return json.readTree(daCo.getResponseBody());
+            // Deserialize truc tiep tu chuoi JSON. Neu readTree/convertValue duoc dung,
+            // cac so thap phan (dac biet Instant co nanosecond) co the bi rut qua DoubleNode
+            // va bi lech khi phat lai ket qua idempotency.
+            return json.readValue(daCo.getResponseBody(), kieu);
         } catch (Exception e) {
             throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "khong doc lai duoc ket qua da luu");
         }
