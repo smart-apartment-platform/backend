@@ -49,6 +49,32 @@ public class InvoiceService {
         return toResponse(timHoacBaoLoi(id));
     }
 
+    /**
+     * Bao cao thu phi cho ADMIN/MANAGER. Khong tinh tu trang hoa don PAID mot minh,
+     * vi he thong cho phep thu thanh nhieu payment va chi chot PAID khi tong payment
+     * SUCCEEDED du tong hoa don.
+     */
+    @Transactional(readOnly = true)
+    public RevenueSummaryResponse revenueSummary(String roles) {
+        if (docVaiTro(roles).stream().noneMatch(DUOC_XEM::contains)) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "khong du quyen xem bao cao thu phi");
+        }
+
+        long totalInvoices = invoices.count();
+        long billedAmount = invoices.sumGiaTriHoaDonChuaHuy();
+        long collectedAmount = payments.sumGiaoDichDaThuTrenHoaDonChuaHuy();
+        return new RevenueSummaryResponse(
+                totalInvoices,
+                invoices.countByStatus("PAID"),
+                invoices.countByStatus("UNPAID"),
+                invoices.countByStatus("PROCESSING"),
+                invoices.countByStatus("OVERDUE"),
+                invoices.countByStatus("CANCELLED"),
+                billedAmount,
+                collectedAmount,
+                Math.max(0, billedAmount - collectedAmount));
+    }
+
     @Transactional
     public InvoiceResponse create(CreateInvoiceRequest req) {
         if (apartments.findById(req.apartmentCode()).isEmpty()) {

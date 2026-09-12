@@ -87,6 +87,38 @@ class InvoiceServiceTest {
         verifyNoInteractions(invoices);
     }
 
+    @Test @DisplayName("bao cao thu phi: tong tien dua tren invoice va payment SUCCEEDED")
+    void bao_cao_thu_phi_tinh_tu_du_lieu_that() {
+        when(invoices.count()).thenReturn(6L);
+        when(invoices.sumGiaTriHoaDonChuaHuy()).thenReturn(10_000_000L);
+        when(payments.sumGiaoDichDaThuTrenHoaDonChuaHuy()).thenReturn(7_000_000L);
+        when(invoices.countByStatus("PAID")).thenReturn(2L);
+        when(invoices.countByStatus("UNPAID")).thenReturn(1L);
+        when(invoices.countByStatus("PROCESSING")).thenReturn(1L);
+        when(invoices.countByStatus("OVERDUE")).thenReturn(1L);
+        when(invoices.countByStatus("CANCELLED")).thenReturn(1L);
+
+        RevenueSummaryResponse r = service.revenueSummary("MANAGER");
+
+        assertThat(r.totalInvoices()).isEqualTo(6L);
+        assertThat(r.paidInvoices()).isEqualTo(2L);
+        assertThat(r.unpaidInvoices()).isEqualTo(1L);
+        assertThat(r.processingInvoices()).isEqualTo(1L);
+        assertThat(r.overdueInvoices()).isEqualTo(1L);
+        assertThat(r.cancelledInvoices()).isEqualTo(1L);
+        assertThat(r.billedAmount()).isEqualTo(10_000_000L);
+        assertThat(r.collectedAmount()).isEqualTo(7_000_000L);
+        assertThat(r.outstandingAmount()).isEqualTo(3_000_000L);
+    }
+
+    @Test @DisplayName("bao cao thu phi: RESIDENT khong duoc xem")
+    void bao_cao_chan_resident() {
+        assertThatThrownBy(() -> service.revenueSummary("RESIDENT"))
+                .isInstanceOf(ApiException.class)
+                .satisfies(e -> assertThat(((ApiException) e).getStatus()).isEqualTo(HttpStatus.FORBIDDEN));
+        verifyNoInteractions(invoices, payments);
+    }
+
     @Test @DisplayName("update: huy hoa don da PAID -> 409")
     void update_huy_hoa_don_PAID_thi_409() {
         UUID id = UUID.randomUUID();
