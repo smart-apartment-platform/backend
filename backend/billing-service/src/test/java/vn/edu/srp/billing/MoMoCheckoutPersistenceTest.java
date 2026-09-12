@@ -176,7 +176,7 @@ class MoMoCheckoutPersistenceTest {
 
     /**
      * Thu tay MOT PHAN la luong duoc ho tro: RecordPaymentRequest chi rang buoc @Positive va
-     * chotHoaDonNeuDuTien chi chot PAID khi cong don du. Don MoMo tao sau do ma van lay
+     * settleInvoiceIfFullyPaid chi chot PAID khi cong don du. Don MoMo tao sau do ma van lay
      * totalAmount thi tong thu vuot qua so phai thu — thu thua tien cua cu dan.
      */
     @Test
@@ -247,12 +247,12 @@ class MoMoCheckoutPersistenceTest {
     void oldOrderWithoutExpiry_stillYields() {
         Invoice inv = unpaidInvoice();
         String oldOrderId = "ORD-CU-" + System.nanoTime();
-        // Hang co truoc V6: expires_at NULL -> conHan() false -> di thang vao nhanh "nhuong cho".
+        // Hang co truoc V6: expires_at NULL -> stillValid() false -> di thang vao nhanh "nhuong cho".
         jdbc.update("INSERT INTO billing.payment (id, invoice_id, amount, method, status, our_order_id, "
                         + "created_at) VALUES (?, ?, ?, 'MOMO', 'PENDING', ?, now())",
                 UUID.randomUUID(), inv.getId(), 500_000L, oldOrderId);
         // 1000 = "cho nguoi dung", trang thai BINH THUONG cua don khach chua bam tra: settle giu
-        // PENDING, nen don cu van con chan cho luc datChoDon chay.
+        // PENDING, nen don cu van con chan cho luc reserveOrder chay.
         when(momo.queryStatus(oldOrderId))
                 .thenReturn(new PaymentGateway.MoMoResult(true, 1000, null, 500_000, "{}"));
         when(momo.createPayment(anyString(), anyLong(), anyString()))
@@ -591,7 +591,7 @@ class MoMoCheckoutPersistenceTest {
 
     /**
      * MoMo bao loi NGHIEP VU trong body voi HTTP 200 (so tien duoi muc toi thieu la duong co that:
-     * datChoDon tao don theo PHAN CON NO, nen mot phan du nho sau khi da thu tay mot phan roi
+     * reserveOrder tao don theo PHAN CON NO, nen mot phan du nho sau khi da thu tay mot phan roi
      * xuong duoi muc do). Truoc day cai do di tiep thanh payUrl null, duoc LUU vao payment va tra
      * ve voi HTTP 200 — roi lop idempotency cache lai chinh cai null do.
      */
@@ -614,7 +614,7 @@ class MoMoCheckoutPersistenceTest {
                 .isEqualTo("UNPAID");
     }
 
-    // ------------------------------- Khoa hang hoa don o update() va datChoDon() (vong nay)
+    // ------------------------------- Khoa hang hoa don o update() va reserveOrder() (vong nay)
 
     /**
      * Giu luong "chot tien" lai NGAY SAU khi no da khoa hang hoa don va dat PAID + ghi

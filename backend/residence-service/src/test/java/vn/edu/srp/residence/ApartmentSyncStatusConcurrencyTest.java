@@ -27,14 +27,14 @@ import java.util.concurrent.TimeUnit;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Tai hien dung kich ban lost update cua dongBoTrangThai (Finding 1): hai giao dich cung
+ * Tai hien dung kich ban lost update cua syncStatus (Finding 1): hai giao dich cung
  * MOT can ho xen ke nhau duoi READ COMMITTED, moi ben doc mot snapshot so cu dan cu roi
  * cung ket luan sai "khong doi" — mot ben ghi sai gia tri, ben kia bo qua khong ghi lai.
  * Chay tren Postgres THAT vi day la hanh vi cua isolation level that, khong the gia lap
  * bang mock.
  *
  * <p>Giong PaymentConcurrencyTest: ghi THANG qua repository, khong di qua ApartmentService/
- * ResidentService. dongBoTrangThai la MOT khoi @Transactional nguyen ven nen khong the tam
+ * ResidentService. syncStatus la MOT khoi @Transactional nguyen ven nen khong the tam
  * dung giua chung ma khong dam vao code san xuat — test tu dung TransactionTemplate
  * (PROPAGATION_REQUIRES_NEW) de lam lai chinh xac cac buoc cua no (flush cu dan, doc can ho,
  * dem cu dan ACTIVE, so sanh, ghi neu doi) va dieu khien duoc diem "da doc xong, chua ghi"
@@ -114,7 +114,7 @@ class ApartmentSyncStatusConcurrencyTest {
         var errors = new ConcurrentLinkedQueue<Throwable>();
         ExecutorService pool = Executors.newFixedThreadPool(2);
 
-        // tx A: mo phong ResidentService.update() chuyen R1 di roi goi dongBoTrangThai.
+        // tx A: mo phong ResidentService.update() chuyen R1 di roi goi syncStatus.
         Runnable txA = () -> {
             try {
                 txTemplate.executeWithoutResult(status -> {
@@ -143,7 +143,7 @@ class ApartmentSyncStatusConcurrencyTest {
         };
 
         // tx B: mo phong ResidentService.create() them R2 ACTIVE cung can ho roi goi
-        // dongBoTrangThai. Chi bat dau SAU khi A da doc xong can ho, dung thu tu bang xen ke.
+        // syncStatus. Chi bat dau SAU khi A da doc xong can ho, dung thu tu bang xen ke.
         Runnable txB = () -> {
             try {
                 awaitQuietly(aHasRead, 5_000);

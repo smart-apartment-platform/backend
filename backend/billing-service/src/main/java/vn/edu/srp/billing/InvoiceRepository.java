@@ -36,7 +36,7 @@ public interface InvoiceRepository extends JpaRepository<Invoice, UUID> {
      * deadlock voi cac duong con lai.
      *
      * <p>PHAM VI: moi duong doi trang thai hoa don theo yeu cau cua MOT hoa don deu di qua day —
-     * settle, recordManual, datChoDon, goHoaDonKhoiXuLy, InvoiceService.update va
+     * settle, recordManual, reserveOrder, releaseInvoiceFromProcessing, InvoiceService.update va
      * {@code OverdueInvoiceProcessor.markOneOverdue}.
      *
      * <p>{@link OverdueJob} van quet ca lo bang {@link #findByStatusAndDueDateBefore} KHONG khoa —

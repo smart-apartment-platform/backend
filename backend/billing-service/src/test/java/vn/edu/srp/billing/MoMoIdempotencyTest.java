@@ -111,9 +111,9 @@ class MoMoIdempotencyTest {
 
     /**
      * C1 — duong nhanh (don PENDING con han) tra payUrl ma KHONG load Invoice, nen no di vong
-     * qua guard PAID/CANCELLED cua datChoDon. Kich ban mat tien that: ke toan thu tien mat ->
+     * qua guard PAID/CANCELLED cua reserveOrder. Kich ban mat tien that: ke toan thu tien mat ->
      * hoa don PAID nhung don MoMo van treo; cu dan F5 tab cu -> nhan lai payUrl con song -> tra
-     * -> IPN chot SUCCEEDED -> chotHoaDonNeuDuTien thay da PAID nen khong phat event. Hoa don
+     * -> IPN chot SUCCEEDED -> settleInvoiceIfFullyPaid thay da PAID nen khong phat event. Hoa don
      * thu hai lan, khong mot tieng canh bao.
      */
     @ParameterizedTest(name = "hoa don {0}")

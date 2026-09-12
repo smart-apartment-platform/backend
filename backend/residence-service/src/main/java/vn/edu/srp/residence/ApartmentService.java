@@ -87,7 +87,7 @@ public class ApartmentService {
 
         // Tu nay `status` khong con la "dat trang thai" ma la Y DINH bat/tat bao tri:
         // gui MAINTENANCE la bat, gui OCCUPIED hay VACANT la tat. Gia tri that van do
-        // tinhTrangThai quyet dinh.
+        // computeStatus quyet dinh.
         boolean underMaintenance = req.status() != null ? "MAINTENANCE".equals(req.status()) : isUnderMaintenance(a);
         if (req.status() != null) {
             validateStatus(req.status());
@@ -166,7 +166,7 @@ public class ApartmentService {
      * Luat trang thai, mot cho duy nhat.
      *
      * <p>Hai nguoi goi cap "co nguoi o" tu hai nguon khac nhau — {@code list()} da co san
-     * danh sach nen dung {@code !nguoiO.isEmpty()}, {@code dongBoTrangThai} thi dem bang
+     * danh sach nen dung {@code !nguoiO.isEmpty()}, {@code syncStatus} thi dem bang
      * mot cau COUNT. Neu tach thanh hai ham thi som muon cung lech nhau.
      */
     private static String computeStatus(boolean underMaintenance, boolean hasOccupants) {

@@ -11,16 +11,16 @@ import java.time.Instant;
  * cung bi VisitorService bo qua — ma can tra tu ho so cu dan theo X-User-Id, khong phai
  * tu than request (xem VisitorService.dangKy va spec muc 6.1).
  *
- * <p>Cac truong tieng Viet ben duoi (hoTen, soDienThoai, bienSoXe, hieuLucTu, hieuLucDen,
- * ghiChu) la ten JSON body ma Frontend gui len (Task 7) — KHONG doi o day, phai doi ca hai
- * phia trong cung mot Stage sau, giong VisitorEvent.Summary.
+ * <p>Ten truong o day la ten key JSON body ma Frontend se gui len (Task 7). Chung da doi
+ * sang tieng Anh trong dot rename: lam duoc vi man hinh do chua ton tai, nen chua co hop
+ * dong nao de pha.
  */
 public record CreateVisitorRequest(
-        @NotBlank @Size(max = 100) String hoTen,
-        @Size(max = 20) String soDienThoai,
-        @Size(max = 20) String bienSoXe,
+        @NotBlank @Size(max = 100) String fullName,
+        @Size(max = 20) String phone,
+        @Size(max = 20) String plateNumber,
         @Size(max = 20) String apartmentCode,
-        @NotNull Instant hieuLucTu,
-        @NotNull Instant hieuLucDen,
-        @Size(max = 500) String ghiChu) {
+        @NotNull Instant validFrom,
+        @NotNull Instant validTo,
+        @Size(max = 500) String note) {
 }

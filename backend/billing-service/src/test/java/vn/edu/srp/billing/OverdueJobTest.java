@@ -31,7 +31,7 @@ class OverdueJobTest {
     void unpaidAndOverdue_marksOverdue() {
         Invoice inv = invoice("UNPAID", LocalDate.now().minusDays(1));
         when(invoices.findByStatusAndDueDateBefore(eq("UNPAID"), any())).thenReturn(List.of(inv));
-        // danhDauMotHoaDon doc lai CO KHOA truoc khi ghi (khe C1/(k)/I8 cung ho): stub cho no thay
+        // markOneOverdue doc lai CO KHOA truoc khi ghi (khe C1/(k)/I8 cung ho): stub cho no thay
         // dung anh chup con UNPAID nay.
         when(invoices.findByIdForUpdate(inv.getId())).thenReturn(java.util.Optional.of(inv));
 
@@ -105,7 +105,7 @@ class OverdueJobTest {
     void releasesInvoiceStuckInProcessing() {
         Invoice stuckInvoice = invoice("PROCESSING", LocalDate.now().minusDays(1));
         when(invoices.findProcessingWithNoLiveMomoOrder(any())).thenReturn(List.of(stuckInvoice));
-        // goHoaDonKhoiXuLy doc hoa don CO KHOA (Minor k): khong khoa thi mot lan quet co the ghi
+        // releaseInvoiceFromProcessing doc hoa don CO KHOA (Minor k): khong khoa thi mot lan quet co the ghi
         // de len PAID vua commit va de tien da nhan tren mot hoa don hien UNPAID.
         when(invoices.findByIdForUpdate(stuckInvoice.getId())).thenReturn(java.util.Optional.of(stuckInvoice));
         when(invoices.findByStatusAndDueDateBefore(eq("UNPAID"), any())).thenReturn(List.of());

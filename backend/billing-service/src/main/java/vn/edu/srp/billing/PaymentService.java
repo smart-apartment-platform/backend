@@ -104,7 +104,7 @@ public class PaymentService {
         }
         if (pendingMomoOrder != null) pendingMomoOrder.setStatus("FAILED");
         // Don MoMo vua chet la mot loi ra khoi PROCESSING: neu so thu tay chua du thi
-        // chotHoaDonNeuDuTien ben duoi khong dung toi trang thai, hoa don se ket PROCESSING.
+        // settleInvoiceIfFullyPaid ben duoi khong dung toi trang thai, hoa don se ket PROCESSING.
         leaveProcessing(inv);
         Payment p = new Payment(inv.getId(), req.amount(), "MANUAL", "SUCCEEDED", null);
         p.setPaidAt(Instant.now());
@@ -119,7 +119,7 @@ public class PaymentService {
             // InvoiceService cam tuyet doi viec hoa don da CANCELLED quay lai trang thai khac, va
             // lat no thanh PAID la thu nguy hiem nhat: hoa don thuong bi huy vi lap sai va da co
             // hoa don thay the — chot PAID o day nghia la cu dan tra ca hai ma he thong bao on.
-            // Chi de lai dau vet, giong nhanh ghiNhanTienVeTrenDonDaChot; nguoi doi soat quyet dinh.
+            // Chi de lai dau vet, giong nhanh recordPaymentOnSettledInvoice; nguoi doi soat quyet dinh.
             log.error("DOI SOAT TAY: tien ve tren hoa don DA HUY (status=CANCELLED) — KHONG chot PAID. "
                             + "invoiceId={} code={} paymentId={} orderId={} method={} amount={}",
                     inv.getId(), inv.getCode(), justSaved.getId(), justSaved.getOurOrderId(),
@@ -142,10 +142,10 @@ public class PaymentService {
 
     /**
      * Nhip 0 cua startMoMo. CO Y load ca Invoice de ap guard PAID/CANCELLED NGAY TAI DAY:
-     * duong nhanh (don con han -> tra lai payUrl cu) khong di qua datChoDon, nen neu guard chi
-     * nam o datChoDon thi duong nhanh di vong qua no. Kich ban that: ke toan thu tien mat ->
+     * duong nhanh (don con han -> tra lai payUrl cu) khong di qua reserveOrder, nen neu guard chi
+     * nam o reserveOrder thi duong nhanh di vong qua no. Kich ban that: ke toan thu tien mat ->
      * hoa don PAID; cu dan F5 tab cu -> nhan lai payUrl con song -> tra -> IPN chot SUCCEEDED
-     * -> chotHoaDonNeuDuTien thay da PAID nen khong phat event. Hoa don thu hai lan, im lang.
+     * -> settleInvoiceIfFullyPaid thay da PAID nen khong phat event. Hoa don thu hai lan, im lang.
      */
     @Transactional(readOnly = true)
     Payment findPendingOrder(UUID invoiceId) {
@@ -196,7 +196,7 @@ public class PaymentService {
         // (1) Hang payment: khong duoc dua vao ket luan "con han hay khong" ma nhip 0 cua startMoMo
         //     da lay TU TRUOC mot vong goi /query sang MoMo. Cua so rong dung bang mot vong goi
         //     MoMo: luong A commit hang PENDING roi di goi /create; luong B doc hang do (pay_url
-        //     con NULL -> conHan() false) roi vao /query; A ghi xong payUrl va DA TRA payUrl_A cho
+        //     con NULL -> stillValid() false) roi vao /query; A ghi xong payUrl va DA TRA payUrl_A cho
         //     trinh duyet; B quay lai voi ket luan cu, danh FAILED hang cua A va mo don thu hai.
         //     Hai don MoMo cung song cho MOT hoa don, ca hai deu nam trong tay cu dan — tra ca hai
         //     la tru tien hai lan. findPendingMoMoForUpdate con buoc Postgres doi chieu LAI dieu
@@ -221,12 +221,12 @@ public class PaymentService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "hoa don khong co so tien de thanh toan");
         }
         // Don MoMo phai theo PHAN CON NO, khong theo totalAmount. Thu tay mot phan la luong duoc
-        // ho tro (RecordPaymentRequest chi rang buoc @Positive, chotHoaDonNeuDuTien chot PAID theo
+        // ho tro (RecordPaymentRequest chi rang buoc @Positive, settleInvoiceIfFullyPaid chot PAID theo
         // cong don), nen hoa don 500k da thu tay 200k ma tao don MoMo 500k la thu thua 200k.
         long remainingDue = inv.getTotalAmount() - totalCollected(invoiceId);
         if (remainingDue <= 0) {
             // Khac hoan toan voi totalAmount <= 0 (hoa don lap sai, 400): o day hoa don HOP LE va da
-            // thu du — le ra chotHoaDonNeuDuTien da dua no ve PAID. Con vao duoc day nghia la co gi
+            // thu du — le ra settleInvoiceIfFullyPaid da dua no ve PAID. Con vao duoc day nghia la co gi
             // do lech, khong duoc am tham tao them mot don thu nua.
             throw new ApiException(HttpStatus.CONFLICT, "hoa don da thu du tien, khong con gi de thanh toan");
         }
@@ -245,7 +245,7 @@ public class PaymentService {
             // flush, va khi commit thi ActionQueue chay INSERT TRUOC UPDATE: hang PENDING moi dap vao
             // partial index payment_mot_don_cho_moi_hoa_don trong khi hang cu VAN con PENDING -> 409.
             // Nhanh nay khong phai truong hop hiem: moi hang payment co truoc V6 deu co expires_at
-            // NULL -> conHan() false -> di thang vao day ngay sau khi deploy.
+            // NULL -> stillValid() false -> di thang vao day ngay sau khi deploy.
             existing.setStatus("FAILED");
             payments.flush();
         }
@@ -298,7 +298,7 @@ public class PaymentService {
      *
      * <p>Chi go khi hoa don CON o PROCESSING: mot IPN den xen giua co the da chot PAID roi, ghi
      * de len do la xoa mat mot lan thu tien. Trang thai tra ve tinh LAI theo due_date
-     * (Invoice#trangThaiKhiRoiXuLy) chu khong nho trang thai cu.
+     * (Invoice#statusAfterProcessing) chu khong nho trang thai cu.
      *
      * <p>Va chi go khi KHONG CON don MoMo nao CON HAN. "Hoa don con PROCESSING" mot minh KHONG du:
      * 409 o nhip 3 thuong den tu chinh viec mot luong khac da dat cho lai, va luc do PROCESSING la
@@ -316,13 +316,13 @@ public class PaymentService {
         // Doc CO KHOA (thu tu co dinh: payment truoc, hoa don sau). Khong khoa thi day la
         // doc-roi-ghi: mot IPN vua chot hoa don thanh PAID, ta doc ban cu thay PROCESSING roi ghi
         // de UNPAID/OVERDUE len — tien da nhan nam tren mot hoa don hien "chua thanh toan". Cung ho
-        // voi cua so ma datChoDon vua bit; vong quet cua QuaHanJob goi thang vao day nen no chay
+        // voi cua so ma reserveOrder vua bit; vong quet cua QuaHanJob goi thang vao day nen no chay
         // song song voi moi IPN dang ve.
         invoices.findByIdForUpdate(invoiceId).ifPresent(PaymentService::leaveProcessing);
     }
 
     /** Cung viec do, tren mot Invoice DA nam trong transaction dang mo. Tach ra de cac nhanh ben
-     *  trong PaymentService khong phai tu goi goHoaDonKhoiXuLy() — mot loi goi noi bo nhu vay
+     *  trong PaymentService khong phai tu goi releaseInvoiceFromProcessing() — mot loi goi noi bo nhu vay
      *  khong di qua AOP proxy, dung o day nhung la cai bay cho nguoi doc sau. */
     private static void leaveProcessing(Invoice inv) {
         if ("PROCESSING".equals(inv.getStatus())) inv.setStatus(inv.statusAfterProcessing());
@@ -384,7 +384,7 @@ public class PaymentService {
             //
             // Voi resultCode == 0 thi day la mot duong TIEN THAT: MoMo bao da thu duoc, chi la
             // khong khop so ta cho. Truoc day nhanh nay khong ghi gi — tien ve ma khong con dau
-            // vet nao, giong het nhung duong im lang da bit o ghiNhanTienVeTrenDonDaChot.
+            // vet nao, giong het nhung duong im lang da bit o recordPaymentOnSettledInvoice.
             if (r.resultCode() == 0) {
                 log.error("DOI SOAT TAY: MoMo bao TIEN DA VE nhung SO TIEN LECH — KHONG chot hoa don. "
                                 + "orderId={} paymentId={} invoiceId={} soTienKyVong={} soTienMoMoBao={} "
@@ -406,7 +406,7 @@ public class PaymentService {
             p.setProviderTxnId(r.transId());
             p.setPaidAt(Instant.now());
             // Khoa hang hoa don, SAU khi da khoa payment — thu tu co dinh tren moi duong ghi tien.
-            // chotHoaDonNeuDuTien cong tong roi doi trang thai: khong khoa thi hai payment cua cung
+            // settleInvoiceIfFullyPaid cong tong roi doi trang thai: khong khoa thi hai payment cua cung
             // mot hoa don chot song song deu thay "chua PAID" va deu phat payment.received.
             Invoice inv = invoices.findByIdForUpdate(p.getInvoiceId()).orElseThrow();
             settleInvoiceIfFullyPaid(inv, p);
