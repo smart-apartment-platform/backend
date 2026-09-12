@@ -6,9 +6,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -85,6 +87,51 @@ public class ResidentPortalService {
         ResidentVehicle vehicle = vehicles.findById(vehicleId).orElseThrow(() -> notFound("khong tim thay phuong tien"));
         own(vehicle.getUserId(), userId);
         if (!"PENDING".equals(vehicle.getStatus())) throw new ApiException(HttpStatus.CONFLICT, "phuong tien da duoc xu ly, khong the xoa");
+        vehicles.delete(vehicle);
+    }
+
+    /** Danh sach phương tiện cho màn hình quản lý, luôn lấy từ database và gắn chủ xe thật. */
+    @Transactional(readOnly = true)
+    public List<ResidentPortalDto.AdminVehicle> adminVehicles() {
+        Map<UUID, Resident> owners = new HashMap<>();
+        residents.findAll().forEach(resident -> {
+            if (resident.getUserId() != null) owners.put(resident.getUserId(), resident);
+        });
+        return vehicles.findAllByOrderByCreatedAtDesc().stream()
+                .map(vehicle -> adminVehicleDto(vehicle, owners.get(vehicle.getUserId())))
+                .toList();
+    }
+
+    @Transactional
+    public ResidentPortalDto.AdminVehicle createAdminVehicle(ResidentPortalDto.CreateAdminVehicleRequest req) {
+        Resident owner = ownerForAdmin(req.userId());
+        String licensePlate = normalizeLicensePlate(req.licensePlate());
+        ensureLicensePlateAvailable(licensePlate, null);
+        ResidentVehicle vehicle = new ResidentVehicle(owner.getUserId(), owner.getApartmentCode(),
+                normalizeVehicleType(req.vehicleType()), optionalText(req.brand()), optionalText(req.color()), licensePlate);
+        vehicle.setStatus(normalizeVehicleStatus(req.status()));
+        return adminVehicleDto(vehicles.save(vehicle), owner);
+    }
+
+    @Transactional
+    public ResidentPortalDto.AdminVehicle updateAdminVehicle(UUID vehicleId, ResidentPortalDto.UpdateAdminVehicleRequest req) {
+        ResidentVehicle vehicle = vehicles.findById(vehicleId).orElseThrow(() -> notFound("khong tim thay phuong tien"));
+        Resident owner = ownerForAdmin(req.userId());
+        String licensePlate = normalizeLicensePlate(req.licensePlate());
+        ensureLicensePlateAvailable(licensePlate, vehicleId);
+        vehicle.setUserId(owner.getUserId());
+        vehicle.setApartmentCode(owner.getApartmentCode());
+        vehicle.setVehicleType(normalizeVehicleType(req.vehicleType()));
+        vehicle.setBrand(optionalText(req.brand()));
+        vehicle.setColor(optionalText(req.color()));
+        vehicle.setLicensePlate(licensePlate);
+        vehicle.setStatus(normalizeVehicleStatus(req.status()));
+        return adminVehicleDto(vehicles.save(vehicle), owner);
+    }
+
+    @Transactional
+    public void deleteAdminVehicle(UUID vehicleId) {
+        ResidentVehicle vehicle = vehicles.findById(vehicleId).orElseThrow(() -> notFound("khong tim thay phuong tien"));
         vehicles.delete(vehicle);
     }
 
@@ -376,10 +423,49 @@ public class ResidentPortalService {
 
     private Resident residentOf(UUID userId) { return residents.findByUserId(userId)
             .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "chua co ho so cu dan lien ket voi tai khoan nay")); }
+    private Resident ownerForAdmin(UUID userId) {
+        Resident owner = residentOf(userId);
+        if (!"ACTIVE".equals(owner.getStatus())) {
+            throw new ApiException(HttpStatus.CONFLICT, "chi co the gan phuong tien cho cu dan dang o");
+        }
+        return owner;
+    }
+    private void ensureLicensePlateAvailable(String licensePlate, UUID currentId) {
+        if (vehicles.existsByLicensePlate(licensePlate)
+                && (currentId == null || vehicles.findById(currentId).map(v -> !licensePlate.equals(v.getLicensePlate())).orElse(true))) {
+            throw new ApiException(HttpStatus.CONFLICT, "bien so xe da ton tai");
+        }
+    }
+    private String normalizeLicensePlate(String value) {
+        String normalized = value == null ? "" : value.trim().toUpperCase(Locale.ROOT);
+        if (normalized.isBlank()) throw new ApiException(HttpStatus.BAD_REQUEST, "bien so xe khong duoc de trong");
+        if (normalized.length() > 20) throw new ApiException(HttpStatus.BAD_REQUEST, "bien so xe khong qua 20 ky tu");
+        return normalized;
+    }
+    private String normalizeVehicleType(String value) {
+        String normalized = value == null ? "" : value.trim().toUpperCase(Locale.ROOT);
+        if (!Set.of("CAR", "MOTORBIKE", "BICYCLE").contains(normalized)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "loai phuong tien khong hop le");
+        }
+        return normalized;
+    }
+    private String normalizeVehicleStatus(String value) {
+        String normalized = value == null ? "" : value.trim().toUpperCase(Locale.ROOT);
+        if (!Set.of("PENDING", "APPROVED", "REJECTED").contains(normalized)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "trang thai phuong tien khong hop le");
+        }
+        return normalized;
+    }
+    private String optionalText(String value) { return value == null || value.isBlank() ? null : value.trim(); }
     private void own(UUID owner, UUID current) { if (!owner.equals(current)) throw new ApiException(HttpStatus.NOT_FOUND, "khong tim thay ban ghi"); }
     private ApiException notFound(String message) { return new ApiException(HttpStatus.NOT_FOUND, message); }
     private boolean isRead(UUID id, UUID userId) { return notificationReads.existsById(new NotificationRead.Key(id, userId)); }
     private ResidentPortalDto.Visitor visitorDto(ResidentVisitor v) { return new ResidentPortalDto.Visitor(v.getId(), v.getVisitorName(), v.getPhone(), v.getVisitDate(), v.getPurpose(), v.getStatus(), v.getAccessCode(), v.getCreatedAt()); }
+    private ResidentPortalDto.AdminVehicle adminVehicleDto(ResidentVehicle vehicle, Resident owner) {
+        return new ResidentPortalDto.AdminVehicle(vehicle.getId(), vehicle.getUserId(), owner == null ? "Khong xac dinh" : owner.getFullName(),
+                vehicle.getApartmentCode(), vehicle.getVehicleType(), vehicle.getBrand(), vehicle.getColor(), vehicle.getLicensePlate(),
+                vehicle.getStatus(), vehicle.getCreatedAt());
+    }
     private ResidentPortalDto.AdminVisitor adminVisitorDto(ResidentVisitor v) { return new ResidentPortalDto.AdminVisitor(v.getId(), v.getVisitorName(), v.getPhone(), v.getApartmentCode(), v.getVisitDate(), v.getPurpose(), v.getStatus(), v.getAccessCode(), v.getCreatedAt()); }
     private ResidentPortalDto.AdminServiceRequest adminRequestDto(ResidentServiceRequest r) { return new ResidentPortalDto.AdminServiceRequest(r.getId(), r.getTitle(), r.getCategory(), r.getDetail(), r.getApartmentCode(), r.getCreatedAt(), r.getUpdatedAt(), r.getStatus()); }
     private ResidentPortalDto.Facility facilityDto(Facility f) { return new ResidentPortalDto.Facility(f.getId(), f.getName(), f.getDescription(), f.getLocation(), f.getOpenTime(), f.getCloseTime(), f.isBookingRequired(), f.getImageUrl(), f.isActive()); }
