@@ -61,4 +61,5 @@ final class ResidentPortalDto {
 
     record AssistantRequest(@NotBlank String question) {}
     record AssistantResponse(String answer) {}
+    record AccessVerification(boolean allowed, String subjectName, String apartmentCode, String reason) {}
 }
