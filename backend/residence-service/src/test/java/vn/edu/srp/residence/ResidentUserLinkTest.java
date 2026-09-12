@@ -18,8 +18,8 @@ class ResidentUserLinkTest {
     ResidentRepository residents = mock(ResidentRepository.class);
     ApartmentRepository apartments = mock(ApartmentRepository.class);
     OutboxRecorder outbox = mock(OutboxRecorder.class);
-    FptAiService fptAi = mock(FptAiService.class);
-    ResidentService service = new ResidentService(residents, apartments, outbox, fptAi);
+    OcrService ocrService = mock(OcrService.class);
+    ResidentService service = new ResidentService(residents, apartments, outbox, ocrService);
     ObjectMapper json = new ObjectMapper();
 
     CreateResidentRequest req() {
