@@ -22,6 +22,11 @@ public class InvoiceController {
         return service.list(roles, page, size);
     }
 
+    @GetMapping("/summary")
+    RevenueSummaryResponse summary(@RequestHeader("X-Roles") String roles) {
+        return service.revenueSummary(roles);
+    }
+
     @GetMapping("/{id}")
     InvoiceResponse get(@RequestHeader("X-Roles") String roles, @PathVariable UUID id) {
         return service.get(roles, id);
