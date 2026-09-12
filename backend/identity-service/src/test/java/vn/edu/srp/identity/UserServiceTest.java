@@ -49,21 +49,21 @@ class UserServiceTest {
     UserService userService;
 
     private AppUser admin;
-    private AppUser cuDan;
+    private AppUser resident;
 
     @BeforeEach
-    void chuanBi() {
+    void setUp() {
         admin = new AppUser("admin", "hash", "Quan tri", "admin@srp.local", Set.of("ADMIN"));
-        cuDan = new AppUser("cudan01", "hash", "Nguyen Van A", "a@srp.local", Set.of("RESIDENT"));
+        resident = new AppUser("cudan01", "hash", "Nguyen Van A", "a@srp.local", Set.of("RESIDENT"));
     }
 
     @Nested
     @DisplayName("Tao tai khoan")
-    class TaoTaiKhoan {
+    class CreateAccount {
 
         @Test
         @DisplayName("bam mat khau truoc khi luu, khong bao gio luu ban ro")
-        void bamMatKhau() {
+        void hashPassword() {
             when(users.existsByUsername("letan")).thenReturn(false);
             when(passwordEncoder.encode("MatKhau12345")).thenReturn("$2a$10$daBam");
             when(users.save(any(AppUser.class))).thenAnswer(i -> i.getArgument(0));
@@ -76,7 +76,7 @@ class UserServiceTest {
 
         @Test
         @DisplayName("username da ton tai -> 409")
-        void trungUsername() {
+        void duplicateUsername() {
             when(users.existsByUsername("admin")).thenReturn(true);
 
             assertThatThrownBy(() -> userService.create(new CreateUserRequest(
@@ -89,7 +89,7 @@ class UserServiceTest {
 
         @Test
         @DisplayName("vai tro ngoai bon ma da chot -> 400, chan truoc khi cham database")
-        void vaiTroBay() {
+        void invalidRole() {
             assertThatThrownBy(() -> userService.create(new CreateUserRequest(
                     "x", "MatKhau12345", "X", null, List.of("SIEU_NHAN"), null, null, null, null)))
                     .isInstanceOf(ApiException.class)
@@ -100,30 +100,30 @@ class UserServiceTest {
 
         @Test
         @DisplayName("email rong luu thanh null de khong dung rang buoc UNIQUE")
-        void emailRongThanhNull() {
+        void emailBlankToNull() {
             when(users.existsByUsername("x")).thenReturn(false);
             when(passwordEncoder.encode(anyString())).thenReturn("hash");
             when(users.save(any(AppUser.class))).thenAnswer(i -> i.getArgument(0));
 
-            var ketQua = userService.create(new CreateUserRequest(
+            var result = userService.create(new CreateUserRequest(
                     "x", "MatKhau12345", "X", "   ", List.of("RESIDENT"), null, null, null, null));
 
-            assertThat(ketQua.email()).isNull();
+            assertThat(result.email()).isNull();
         }
     }
 
     @Nested
     @DisplayName("Chan tu khoa minh ra ngoai he thong")
-    class ChanTuKhoa {
+    class BlockSelfLockout {
 
         @Test
         @DisplayName("quan tri vien tu khoa chinh minh -> 409")
-        void tuKhoaChinhMinh() {
+        void selfDisable() {
             when(users.findById(admin.getId())).thenReturn(Optional.of(admin));
-            when(users.demAdminConHoatDong(admin.getId())).thenReturn(1L); // con admin khac
+            when(users.countActiveAdmins(admin.getId())).thenReturn(1L); // con admin khac
 
             assertThatThrownBy(() -> userService.update(
-                    admin.getId(), khoa(), admin.getId()))
+                    admin.getId(), disableRequest(), admin.getId()))
                     .isInstanceOf(ApiException.class)
                     .hasMessage("khong the tu khoa tai khoan cua chinh minh");
 
@@ -132,7 +132,7 @@ class UserServiceTest {
 
         @Test
         @DisplayName("quan tri vien tu xoa chinh minh -> 409")
-        void tuXoaChinhMinh() {
+        void selfDelete() {
             when(users.findById(admin.getId())).thenReturn(Optional.of(admin));
 
             assertThatThrownBy(() -> userService.delete(admin.getId(), admin.getId()))
@@ -145,24 +145,24 @@ class UserServiceTest {
 
     @Nested
     @DisplayName("Chan lam he thong het sach quan tri vien")
-    class ChanHetAdmin {
+    class PreventLastAdminRemoval {
 
         @Test
         @DisplayName("khoa quan tri vien cuoi cung -> 409")
-        void khoaAdminCuoiCung() {
+        void disableLastAdmin() {
             when(users.findById(admin.getId())).thenReturn(Optional.of(admin));
-            when(users.demAdminConHoatDong(admin.getId())).thenReturn(0L);
+            when(users.countActiveAdmins(admin.getId())).thenReturn(0L);
 
-            assertThatThrownBy(() -> userService.update(admin.getId(), khoa(), UUID.randomUUID()))
+            assertThatThrownBy(() -> userService.update(admin.getId(), disableRequest(), UUID.randomUUID()))
                     .isInstanceOf(ApiException.class)
                     .hasMessageContaining("quan tri vien duy nhat");
         }
 
         @Test
         @DisplayName("ha vai tro quan tri vien cuoi cung xuong MANAGER -> 409")
-        void haVaiTroAdminCuoiCung() {
+        void demoteLastAdmin() {
             when(users.findById(admin.getId())).thenReturn(Optional.of(admin));
-            when(users.demAdminConHoatDong(admin.getId())).thenReturn(0L);
+            when(users.countActiveAdmins(admin.getId())).thenReturn(0L);
 
             assertThatThrownBy(() -> userService.update(admin.getId(),
                     new UpdateUserRequest(null, null, List.of("MANAGER"), null, null), UUID.randomUUID()))
@@ -174,9 +174,9 @@ class UserServiceTest {
 
         @Test
         @DisplayName("xoa quan tri vien cuoi cung -> 409")
-        void xoaAdminCuoiCung() {
+        void deleteLastAdmin() {
             when(users.findById(admin.getId())).thenReturn(Optional.of(admin));
-            when(users.demAdminConHoatDong(admin.getId())).thenReturn(0L);
+            when(users.countActiveAdmins(admin.getId())).thenReturn(0L);
 
             assertThatThrownBy(() -> userService.delete(admin.getId(), UUID.randomUUID()))
                     .isInstanceOf(ApiException.class)
@@ -187,31 +187,31 @@ class UserServiceTest {
 
         @Test
         @DisplayName("con quan tri vien khac dang hoat dong -> cho ha vai tro")
-        void conAdminKhacThiCho() {
+        void allowedWhenOtherAdminRemains() {
             when(users.findById(admin.getId())).thenReturn(Optional.of(admin));
-            when(users.demAdminConHoatDong(admin.getId())).thenReturn(1L);
+            when(users.countActiveAdmins(admin.getId())).thenReturn(1L);
 
-            var ketQua = userService.update(admin.getId(),
+            var result = userService.update(admin.getId(),
                     new UpdateUserRequest(null, null, List.of("MANAGER"), null, null), UUID.randomUUID());
 
-            assertThat(ketQua.roles()).containsExactly("MANAGER");
+            assertThat(result.roles()).containsExactly("MANAGER");
         }
 
         @Test
         @DisplayName("nguoi bi thao tac khong phai admin -> khong dem lam gi")
-        void khongPhaiAdminThiKhongDem() {
-            when(users.findById(cuDan.getId())).thenReturn(Optional.of(cuDan));
+        void nonAdminNotCounted() {
+            when(users.findById(resident.getId())).thenReturn(Optional.of(resident));
 
-            userService.delete(cuDan.getId(), UUID.randomUUID());
+            userService.delete(resident.getId(), UUID.randomUUID());
 
-            verify(users, never()).demAdminConHoatDong(any());
-            verify(users).delete(cuDan);
+            verify(users, never()).countActiveAdmins(any());
+            verify(users).delete(resident);
         }
     }
 
     @Test
     @DisplayName("khong tim thay tai khoan -> 404")
-    void khongTonTai() {
+    void notFound() {
         UUID id = UUID.randomUUID();
         when(users.findById(id)).thenReturn(Optional.empty());
 
@@ -221,7 +221,7 @@ class UserServiceTest {
                 .isEqualTo(HttpStatus.NOT_FOUND);
     }
 
-    private static UpdateUserRequest khoa() {
+    private static UpdateUserRequest disableRequest() {
         return new UpdateUserRequest(null, null, null, false, null);
     }
 }

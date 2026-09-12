@@ -35,11 +35,11 @@ public class RequestIdFilter implements WebFilter, Ordered {
         if (requestId == null || requestId.isBlank()) {
             requestId = UUID.randomUUID().toString();
         }
-        String ma = requestId;
+        String finalRequestId = requestId;
 
-        exchange.getResponse().getHeaders().set(HEADER, ma);
+        exchange.getResponse().getHeaders().set(HEADER, finalRequestId);
         return chain.filter(exchange.mutate()
-                .request(r -> r.headers(h -> h.set(HEADER, ma)))
+                .request(r -> r.headers(h -> h.set(HEADER, finalRequestId)))
                 .build());
     }
 

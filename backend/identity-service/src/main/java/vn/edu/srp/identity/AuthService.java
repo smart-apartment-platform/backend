@@ -34,11 +34,11 @@ import java.util.UUID;
 public class AuthService {
 
     // Muc 9.2: nguoi tu dang ky la cu dan — chi duoc xem du lieu cua chinh minh.
-    private static final String VAI_TRO_MAC_DINH = "RESIDENT";
+    private static final String DEFAULT_ROLE = "RESIDENT";
 
     // Muc 6.5: dung dung ten khoa da chot, api-gateway doc cung tien to nay.
-    private static final String KHOA_REFRESH = "refresh:";
-    private static final String KHOA_BLACKLIST = "jwt:blacklist:";
+    private static final String REFRESH_KEY_PREFIX = "refresh:";
+    private static final String BLACKLIST_KEY_PREFIX = "jwt:blacklist:";
 
     private final AppUserRepository users;
     private final PasswordEncoder passwordEncoder;
@@ -74,7 +74,7 @@ public class AuthService {
                 passwordEncoder.encode(req.password()),
                 req.fullName(),
                 req.email(),
-                Set.of(VAI_TRO_MAC_DINH)));
+                Set.of(DEFAULT_ROLE)));
                 
         outbox.record(new vn.edu.srp.common.event.UserRegisteredEvent(
                 user.getId().toString(),
@@ -93,20 +93,20 @@ public class AuthService {
         AppUser user = users.findByUsername(req.username())
                 .filter(u -> u.isEnabled() && passwordEncoder.matches(req.password(), u.getPasswordHash()))
                 .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "sai tai khoan hoac mat khau"));
-        return phatHanhCapToken(user);
+        return issueTokenPair(user);
     }
 
     /** Muc 9.1: refresh token xoay vong — token cu bi xoa ngay, chi dung duoc mot lan. */
     public TokenResponse refresh(RefreshRequest req) {
-        String khoa = KHOA_REFRESH + req.refreshToken();
-        String userId = redis.opsForValue().get(khoa);
+        String key = REFRESH_KEY_PREFIX + req.refreshToken();
+        String userId = redis.opsForValue().get(key);
         if (userId == null) {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "refresh token khong hop le hoac da het han");
         }
-        redis.delete(khoa);
+        redis.delete(key);
         AppUser user = users.findById(UUID.fromString(userId))
                 .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "nguoi dung khong con ton tai"));
-        return phatHanhCapToken(user);
+        return issueTokenPair(user);
     }
 
     /**
@@ -114,15 +114,15 @@ public class AuthService {
      * bang han con lai — xu ly diem yeu co huu cua JWT (khong thu hoi duoc).
      */
     public void logout(RefreshRequest req, String authorizationHeader) {
-        redis.delete(KHOA_REFRESH + req.refreshToken());
+        redis.delete(REFRESH_KEY_PREFIX + req.refreshToken());
         if (authorizationHeader == null || !authorizationHeader.startsWith("Bearer ")) {
             return;
         }
         try {
             Jwt jwt = jwtDecoder.decode(authorizationHeader.substring("Bearer ".length()));
-            long conLai = Duration.between(Instant.now(), jwt.getExpiresAt()).getSeconds();
-            if (conLai > 0) {
-                redis.opsForValue().set(KHOA_BLACKLIST + jwt.getId(), "1", Duration.ofSeconds(conLai));
+            long remainingSeconds = Duration.between(Instant.now(), jwt.getExpiresAt()).getSeconds();
+            if (remainingSeconds > 0) {
+                redis.opsForValue().set(BLACKLIST_KEY_PREFIX + jwt.getId(), "1", Duration.ofSeconds(remainingSeconds));
             }
         } catch (JwtException e) {
             // Token het han hoac sai chu ky thi khong con gi de thu hoi; dang xuat van
@@ -135,7 +135,7 @@ public class AuthService {
      * day KHONG verify lai. `username` khong nam trong header nen phai doc tu database.
      */
     public MeResponse me(String userId, String rolesHeader) {
-        AppUser user = users.findById(docUuid(userId))
+        AppUser user = users.findById(parseUuid(userId))
                 .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "nguoi dung khong ton tai"));
         List<String> roles = Arrays.stream(rolesHeader.split(","))
                 .map(String::trim)
@@ -153,7 +153,7 @@ public class AuthService {
      */
     @Transactional
     public MeResponse updateMe(String userId, String rolesHeader, UpdateMeRequest req) {
-        AppUser user = users.findById(docUuid(userId))
+        AppUser user = users.findById(parseUuid(userId))
                 .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "nguoi dung khong ton tai"));
 
         if (req.fullName() != null && !req.fullName().isBlank()) {
@@ -188,7 +188,7 @@ public class AuthService {
                 user.getFullName(), user.getEmail(), roles);
     }
 
-    private TokenResponse phatHanhCapToken(AppUser user) {
+    private TokenResponse issueTokenPair(AppUser user) {
         Instant now = Instant.now();
         Duration ttl = jwtProps.accessTokenTtl();
         JwtClaimsSet claims = JwtClaimsSet.builder()
@@ -208,12 +208,12 @@ public class AuthService {
         byte[] bytes = new byte[32];
         random.nextBytes(bytes);
         String refreshToken = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
-        redis.opsForValue().set(KHOA_REFRESH + refreshToken, user.getId().toString(), jwtProps.refreshTokenTtl());
+        redis.opsForValue().set(REFRESH_KEY_PREFIX + refreshToken, user.getId().toString(), jwtProps.refreshTokenTtl());
 
         return new TokenResponse(accessToken, refreshToken, "Bearer", ttl.toSeconds());
     }
 
-    private static UUID docUuid(String userId) {
+    private static UUID parseUuid(String userId) {
         try {
             return UUID.fromString(userId);
         } catch (IllegalArgumentException e) {
