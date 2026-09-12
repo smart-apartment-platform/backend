@@ -8,6 +8,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.UUID;
+import java.util.Optional;
 
 @Repository
 public interface HouseholdRepository extends JpaRepository<Household, UUID> {
@@ -18,4 +19,6 @@ public interface HouseholdRepository extends JpaRepository<Household, UUID> {
 
     @Query("SELECT count(h) > 0 FROM Household h WHERE h.apartmentCode = :code AND h.status <> :status AND (:id IS NULL OR h.id <> :id)")
     boolean existsActiveHousehold(@Param("code") String code, @Param("status") String status, @Param("id") UUID id);
+
+    Optional<Household> findFirstByApartmentCodeAndStatusOrderByCreatedAtDesc(String apartmentCode, String status);
 }

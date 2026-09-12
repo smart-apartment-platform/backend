@@ -1,0 +1,1 @@
+ALTER TABLE facility ADD COLUMN image_url VARCHAR(500);

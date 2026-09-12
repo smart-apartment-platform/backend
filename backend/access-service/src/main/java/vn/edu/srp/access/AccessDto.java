@@ -1,0 +1,41 @@
+package vn.edu.srp.access;
+
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+
+import java.time.Instant;
+import java.util.UUID;
+
+public final class AccessDto {
+    private AccessDto() { }
+
+    public record Dashboard(long totalEvents, long allowedEvents, long deniedEvents,
+                            long openIncidents, long activePeople) { }
+
+    public record AccessEventResponse(UUID id, String subjectType, String subjectName, String identifier,
+                                      String apartmentCode, String accessMethod, String direction,
+                                      String decision, String note, Instant occurredAt) { }
+
+    public record VerifyRequest(
+            @NotBlank @Size(max = 30) String subjectType,
+            @NotBlank @Size(max = 150) String subjectName,
+            @NotBlank @Size(max = 120) String identifier,
+            @Size(max = 50) String apartmentCode,
+            @NotBlank @Size(max = 30) String accessMethod,
+            @NotBlank @Size(max = 10) String direction,
+            @NotBlank @Size(max = 10) String decision,
+            @Size(max = 500) String note) { }
+
+    public record IncidentResponse(UUID id, String title, String incidentType, String severity,
+                                   String location, String description, String status,
+                                   Instant createdAt, Instant updatedAt) { }
+
+    public record CreateIncidentRequest(
+            @NotBlank @Size(max = 180) String title,
+            @NotBlank @Size(max = 40) String incidentType,
+            @NotBlank @Size(max = 20) String severity,
+            @NotBlank @Size(max = 180) String location,
+            @NotBlank @Size(max = 2000) String description) { }
+
+    public record UpdateIncidentRequest(@NotBlank @Size(max = 20) String status) { }
+}

@@ -99,6 +99,21 @@ public class ResidentService {
         return toResponse(r);
     }
 
+    @Transactional
+    public ResidentResponse updateMe(UUID userId, UpdateResidentRequest req) {
+        Resident r = residents.findByUserId(userId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Chua co ho so cu dan lien ket voi tai khoan nay"));
+        if (req.block() != null || req.apartmentCode() != null || req.gender() != null || req.status() != null || req.joinDate() != null) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "cu dan khong duoc tu thay doi thong tin quan ly ho so");
+        }
+        if (req.fullName() != null) r.setFullName(req.fullName().trim());
+        if (req.phone() != null) r.setPhone(rongThanhNull(req.phone()));
+        if (req.email() != null) r.setEmail(rongThanhNull(req.email()));
+        if (req.avatarUrl() != null) r.setAvatarUrl(rongThanhNull(req.avatarUrl()));
+        outbox.record(ResidentEvent.daCapNhat(r));
+        return toResponse(r);
+    }
+
     // -------------------------------------------------------------------------
     // OCR CCCD — gui anh den FPT.AI, tra ket qua cho Frontend kiem tra
     // -------------------------------------------------------------------------
