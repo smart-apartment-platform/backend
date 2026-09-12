@@ -42,7 +42,7 @@ class OverdueInvoiceProcessor {
         // day la doc-roi-ghi: mot IPN hoac recordManual vua chot PAID xen vao giua luc quet va luc
         // ghi, invoices.save(inv) phat ra mot UPDATE ... WHERE id mu va dap OVERDUE len hoa don vua
         // PAID — tien da nhan van nam trong bang payment nhung hoa don hien "con no". Cung ho voi
-        // khe C1/(k)/I8 da bit o goHoaDonKhoiXuLy, InvoiceService.update va PaymentService.datChoDon;
+        // khe C1/(k)/I8 da bit o releaseInvoiceFromProcessing, InvoiceService.update va PaymentService.reserveOrder;
         // day la duong thu ba, dong cuoi cung.
         Invoice current = invoices.findByIdForUpdate(inv.getId()).orElse(null);
         if (current == null || !"UNPAID".equals(current.getStatus())) return false;

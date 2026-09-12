@@ -11,7 +11,7 @@ import java.util.UUID;
 
 public interface VisitorRepository extends JpaRepository<Visitor, UUID> {
 
-    /** Tien kiem truoc INSERT, thay vi bat loi tu INSERT — xem VisitorService.luuVoiMaDuyNhat. */
+    /** Tien kiem truoc INSERT, thay vi bat loi tu INSERT — xem VisitorService.saveWithUniqueCode. */
     boolean existsByCode(String code);
 
     /** GET /visitors/toi (spec 6.1): loc theo nguoi_moi_id, KHONG theo apartmentCode. */

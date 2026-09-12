@@ -151,7 +151,7 @@ class ApartmentServiceTest {
         void sendsOccupiedButEmptyApartmentStaysVacant() {
             // status trong request chi con la Y DINH bat/tat bao tri (giong update()) —
             // OCCUPIED khong phai MAINTENANCE nen khong bat bao tri, va can chua co ai o
-            // thi tinhTrangThai() phai tra VACANT chu khong duoc lay nguyen gia tri gui len.
+            // thi computeStatus() phai tra VACANT chu khong duoc lay nguyen gia tri gui len.
             when(apartments.existsByCode("A1-101")).thenReturn(false);
             when(apartments.save(any(Apartment.class))).thenAnswer(i -> i.getArgument(0));
             when(residents.findAllByStatus("ACTIVE")).thenReturn(List.of());
@@ -269,7 +269,7 @@ class ApartmentServiceTest {
     }
 
     @Nested
-    @DisplayName("dongBoTrangThai")
+    @DisplayName("syncStatus")
     class SyncStatus {
 
         @Test
@@ -351,10 +351,10 @@ class ApartmentServiceTest {
         // Y DINH, su kien phat ra phai mang gia tri SUY RA. Dat lai a.setStatus(req.status())
         // vao update() la test do ngay.
         //
-        // Test nay KHONG phan biet duoc viec tomTat() nhan tham so hay doc a.getStatus() —
-        // da thu nghiem: tra tomTat() ve doc a.getStatus() thi ca 19 test van xanh. Ly do la
+        // Test nay KHONG phan biet duoc viec summary() nhan tham so hay doc a.getStatus() —
+        // da thu nghiem: tra summary() ve doc a.getStatus() thi ca 19 test van xanh. Ly do la
         // moi duong goi deu ghi cot TRUOC khi dung su kien, nen hai cach doc cho cung gia tri.
-        // Tham so cua tomTat() la phong thu chieu sau cho tuong lai (neu ai do dao thu tu, hoac
+        // Tham so cua summary() la phong thu chieu sau cho tuong lai (neu ai do dao thu tu, hoac
         // them duong goi dung su kien truoc khi ghi cot), khong phai mot thay doi hanh vi.
         when(apartments.findById(any())).thenReturn(Optional.of(a1101));
         when(residents.findAllByStatus("ACTIVE")).thenReturn(List.of());

@@ -57,7 +57,7 @@ public class MoMoCheckoutService {
         // NHIP 1 (transaction): dat cho mot don moi roi commit.
         Payment p = paymentService.reserveOrder(invoiceId);
 
-        // datChoDon doc LAI co khoa truoc khi quyet dinh, nen no co the NHUONG LAI mot don van con
+        // reserveOrder doc LAI co khoa truoc khi quyet dinh, nen no co the NHUONG LAI mot don van con
         // song: mot luong khac vua ghi xong payUrl trong dung cua so giua nhip 0 va nhip 1 o tren.
         // Don do da co mot don THAT o MoMo roi — goi /create them mot lan nua la mo don thu hai cho
         // cung mot hoa don, tuc la mo duong tru tien hai lan. Chi don MOI dat cho moi co payUrl NULL.
@@ -94,7 +94,7 @@ public class MoMoCheckoutService {
             // Minor 1 (vong 3) — comment cu o day khang dinh rang "hoa don CON o PROCESSING" da du
             // de phan biet. No SAI: khi 409 den tu viec mot luong B dat cho LAI, hoa don dung la
             // con PROCESSING, nhung PROCESSING do la cua B va B da co payUrl con song. Dieu kien
-            // that su nam trong goHoaDonKhoiXuLy: chi go khi khong con don MoMo nao CON HAN.
+            // that su nam trong releaseInvoiceFromProcessing: chi go khi khong con don MoMo nao CON HAN.
             tryReleaseInvoiceFromProcessing(invoiceId);
             throw e;
         }

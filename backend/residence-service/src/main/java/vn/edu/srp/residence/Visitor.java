@@ -16,7 +16,7 @@ public class Visitor {
     @Id
     private UUID id;
 
-    /** Chuoi trong QR, 12 ky tu — xem VisitorService.sinhMa(). */
+    /** Chuoi trong QR, 12 ky tu — xem VisitorService.generateCode(). */
     @Column(name = "ma", nullable = false, unique = true)
     private String code;
 
@@ -99,6 +99,6 @@ public class Visitor {
 
     void setStatus(String status) { this.status = status; }
 
-    /** Sinh lai ma khi dung UNIQUE(ma) — xem VisitorService.luuVoiMaDuyNhat. */
+    /** Sinh lai ma khi dung UNIQUE(ma) — xem VisitorService.saveWithUniqueCode. */
     void changeCode(String newCode) { this.code = newCode; }
 }

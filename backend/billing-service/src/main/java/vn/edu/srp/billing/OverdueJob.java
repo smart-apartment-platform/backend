@@ -41,7 +41,7 @@ public class OverdueJob {
         int markedCount = 0;
         for (Invoice inv : overdueInvoices) {
             try {
-                // danhDauMotHoaDon doc lai CO KHOA roi moi quyet dinh (xem QuaHanInvoiceProcessor);
+                // markOneOverdue doc lai CO KHOA roi moi quyet dinh (xem QuaHanInvoiceProcessor);
                 // false nghia la hoa don da bi mot IPN/lan thu tien khac chot truoc luc job toi
                 // luot no — do la BO QUA, khong phai THAT BAI, nen khong duoc dem vao thanhCong.
                 if (invoiceProcessor.markOneOverdue(inv)) markedCount++;
@@ -61,7 +61,7 @@ public class OverdueJob {
      * Luoi cuoi cho hoa don ket PROCESSING. Phai chay TRUOC vong quet ben tren, vi vong do chi
      * nhin thay status='UNPAID': mot hoa don ket PROCESSING khong bao gio thanh OVERDUE.
      *
-     * <p>Hau het loi ra khoi PROCESSING deu co ai do bao tin (MoMo loi -> goHoaDonKhoiXuLy, IPN
+     * <p>Hau het loi ra khoi PROCESSING deu co ai do bao tin (MoMo loi -> releaseInvoiceFromProcessing, IPN
      * that bai -> settle, thu tien mat -> recordManual). Con lai mot loi ra khong ai bao: cu dan
      * mo trang MoMo roi dong tab. Vong nay don dung nhung hoa don do.
      *

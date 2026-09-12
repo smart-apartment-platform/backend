@@ -101,7 +101,7 @@ class MoMoCheckoutServiceTest {
     @DisplayName("Minor: MoMo /query chet o nhip 0b -> van tao duoc don moi, co canh bao")
     void queryFails_stillCreatesNewOrder() {
         Payment donCu = new Payment(invoiceId, 500_000, "MOMO", "PENDING", "ORD-CU");
-        when(paymentService.findPendingOrder(invoiceId)).thenReturn(donCu);   // het han: conHan() false
+        when(paymentService.findPendingOrder(invoiceId)).thenReturn(donCu);   // het han: stillValid() false
         when(momo.queryStatus("ORD-CU")).thenThrow(new RuntimeException("MoMo /query 503"));
         newOrder();
         when(momo.createPayment(anyString(), anyLong(), anyString()))

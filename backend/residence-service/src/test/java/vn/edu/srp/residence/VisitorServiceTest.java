@@ -98,7 +98,7 @@ class VisitorServiceTest {
     void generatedCodeIs12CharsAndUnambiguous() {
         when(residents.findByUserId(any())).thenReturn(Optional.of(residentA1101));
 
-        String code = visitorService.register(createRequest(null), "RESIDENT", UUID.randomUUID()).ma();
+        String code = visitorService.register(createRequest(null), "RESIDENT", UUID.randomUUID()).code();
 
         assertThat(code).hasSize(12).matches("[ABCDEFGHJKMNPQRSTUVWXYZ23456789]+");
     }
@@ -110,8 +110,8 @@ class VisitorServiceTest {
         when(residents.findByUserId(any())).thenReturn(Optional.of(residentA1101));
         var id = UUID.randomUUID();
 
-        String a = visitorService.register(createRequest(null), "RESIDENT", id).ma();
-        String b = visitorService.register(createRequest(null), "RESIDENT", id).ma();
+        String a = visitorService.register(createRequest(null), "RESIDENT", id).code();
+        String b = visitorService.register(createRequest(null), "RESIDENT", id).code();
 
         assertThat(a).isNotEqualTo(b);
     }
@@ -216,10 +216,10 @@ class VisitorServiceTest {
         verify(visitors, times(2)).existsByCode(checkedCodes.capture());
         List<String> codes = checkedCodes.getAllValues();
         // Diem then chot: hai lan kiem PHAI la hai ma KHAC nhau. Neu ai do xoa dong
-        // "v.doiMa(sinhMa())" trong luuVoiMaDuyNhat, ca hai lan se cung mot ma va dong
+        // "v.doiMa(generateCode())" trong saveWithUniqueCode, ca hai lan se cung mot ma va dong
         // assert nay se bat duoc — khac voi test cu chi dem so lan goi.
         assertThat(codes.get(0)).isNotEqualTo(codes.get(1));
-        assertThat(r.ma()).hasSize(12).isEqualTo(codes.get(1));
+        assertThat(r.code()).hasSize(12).isEqualTo(codes.get(1));
         verify(visitors, times(1)).save(any());
     }
 
@@ -266,7 +266,7 @@ class VisitorServiceTest {
         PageResponse<VisitorResponse> result = visitorService.myVisits("RESIDENT", userIdB, null, null);
 
         assertThat(result.items()).hasSize(1);
-        assertThat(result.items().get(0).ma()).isEqualTo(visitOfB.getCode());
+        assertThat(result.items().get(0).code()).isEqualTo(visitOfB.getCode());
         verify(visitors).findAllByInviterId(eq(residentB.getId()), any());
     }
 
@@ -289,6 +289,6 @@ class VisitorServiceTest {
                 "MANAGER", "A1-101", null, null, null, null, null);
 
         assertThat(result.items()).hasSize(1);
-        assertThat(result.items().get(0).ma()).isEqualTo(visit.getCode());
+        assertThat(result.items().get(0).code()).isEqualTo(visit.getCode());
     }
 }

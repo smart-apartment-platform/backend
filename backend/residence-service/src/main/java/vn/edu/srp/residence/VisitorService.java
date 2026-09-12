@@ -84,12 +84,12 @@ public class VisitorService {
         // vao ApiExceptionHandler cho DataIntegrityViolationException, tra ve "CCCD da ton
         // tai?" — sai hoan toan cho mot form khong he hoi CCCD (spec muc 3.1 van giu CHECK
         // o DB lam chot chan, day chi la kiem som de tra loi dung).
-        if (!req.hieuLucDen().isAfter(req.hieuLucTu())) {
+        if (!req.validTo().isAfter(req.validFrom())) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "hieu luc den phai sau hieu luc tu");
         }
 
-        Visitor v = new Visitor(generateCode(), req.hoTen(), req.soDienThoai(), req.bienSoXe(),
-                apartmentCode, inviterId, createdBy, req.hieuLucTu(), req.hieuLucDen(), req.ghiChu());
+        Visitor v = new Visitor(generateCode(), req.fullName(), req.phone(), req.plateNumber(),
+                apartmentCode, inviterId, createdBy, req.validFrom(), req.validTo(), req.note());
         saveWithUniqueCode(v);
 
         // Cung transaction voi INSERT o tren — diem cot loi cua Outbox Pattern.

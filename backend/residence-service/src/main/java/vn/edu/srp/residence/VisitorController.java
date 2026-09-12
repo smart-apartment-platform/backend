@@ -64,9 +64,9 @@ public class VisitorController {
     @GetMapping
     PageResponse<VisitorResponse> list(@RequestHeader("X-Roles") String role,
                                 @RequestParam(required = false) String apartmentCode,
-                                @RequestParam(value = "trangThai", required = false) String status,
-                                @RequestParam(value = "tu", required = false) Instant from,
-                                @RequestParam(value = "den", required = false) Instant to,
+                                @RequestParam(required = false) String status,
+                                @RequestParam(required = false) Instant from,
+                                @RequestParam(required = false) Instant to,
                                 @RequestParam(required = false) Integer page,
                                 @RequestParam(required = false) Integer size) {
         return visitorService.findAll(role, apartmentCode, status, from, to, page, size);

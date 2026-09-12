@@ -7,22 +7,20 @@ import java.util.UUID;
  * Mot luot khach tham, tra ve mang du ma (khong dau gach) de frontend dung QR ngay —
  * khong can goi them lan nua (spec muc 6.1).
  *
- * <p>Thu tu va ten truong PHAI giu nguyen: Task 7 dung kieu TypeScript khop dung thu tu nay.
- *
- * <p>Vi vay cac truong tieng Viet ben duoi (ma, hoTen, soDienThoai, bienSoXe, taoBoi,
- * hieuLucTu, hieuLucDen, trangThai, ghiChu) KHONG doi trong dot rename nay — doi ten se doi
- * ca key JSON tra ve Frontend, phai lam ca hai phia trong cung mot Stage sau.
+ * <p>Ten truong o day la ten key JSON. Chung da doi sang tieng Anh trong dot rename:
+ * lam duoc vi man hinh khach o frontend (Task 7) CHUA TON TAI, nen chua co hop dong nao
+ * de pha. Task 7 phai dung dung cac ten nay khi dung kieu TypeScript.
  */
 public record VisitorResponse(
         UUID id,
-        String ma,
-        String hoTen,
-        String soDienThoai,
-        String bienSoXe,
+        String code,
+        String fullName,
+        String phone,
+        String plateNumber,
         String apartmentCode,
-        String taoBoi,
-        Instant hieuLucTu,
-        Instant hieuLucDen,
-        String trangThai,
-        String ghiChu) {
+        String createdBy,
+        Instant validFrom,
+        Instant validTo,
+        String status,
+        String note) {
 }

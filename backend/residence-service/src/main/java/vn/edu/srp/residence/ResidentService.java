@@ -210,7 +210,7 @@ public class ResidentService {
         // Cung transaction voi INSERT o tren — diem cot loi cua Outbox Pattern (muc 5.5).
         outbox.record(ResidentEvent.created(r));
 
-        // flush truoc khi dong bo: dongBoTrangThai dem cu dan bang mot cau COUNT, ban ghi
+        // flush truoc khi dong bo: syncStatus dem cu dan bang mot cau COUNT, ban ghi
         // vua save phai xuong DB thi no moi dem duoc. Khong dua vao auto-flush cua Hibernate.
         residents.flush();
         apartmentService.syncStatus(r.getApartmentCode());
@@ -250,7 +250,7 @@ public class ResidentService {
         boolean justMovedOut = "MOVED_OUT".equals(r.getStatus()) && !"MOVED_OUT".equals(previousStatus);
         boolean justReactivated = "ACTIVE".equals(r.getStatus()) && "MOVED_OUT".equals(previousStatus);
 
-        // Request khong gui apartmentCode thi nhanh kiemTraMaCanHo o tren (dong 136) khong
+        // Request khong gui apartmentCode thi nhanh validateApartmentCode o tren (dong 136) khong
         // chay — nhung ma can ho cu van co the da bi xoa khoi danh muc trong luc nguoi nay
         // MOVED_OUT (xoa can chi chan khi con cu dan ACTIVE). Quay lai ACTIVE ma khong kiem
         // tra lai se tao mot cu dan ACTIVE tro toi ma khong ton tai — vo hinh voi /apartments

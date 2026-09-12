@@ -277,7 +277,7 @@ class ResidentServiceTest {
     @Test
     @DisplayName("quay lai nhung ma can ho cu da bi xoa khoi danh muc -> 400, khong phat su kien")
     void reactivationWithDeletedApartmentCodeIsBlocked() {
-        // Request khong gui apartmentCode nen nhanh kiemTraMaCanHo o dau update() (chi chay
+        // Request khong gui apartmentCode nen nhanh validateApartmentCode o dau update() (chi chay
         // khi req.apartmentCode() != null) se bo qua — day chinh la ke ho: can ho co the da
         // bi xoa trong luc nguoi nay MOVED_OUT (xoa can chi chan neu con cu dan ACTIVE).
         hoa.setStatus("MOVED_OUT");
@@ -306,7 +306,7 @@ class ResidentServiceTest {
             verify(apartmentService).syncStatus("A1-101");
 
             // Chi verify() khong bat duoc thu tu: phai flush truoc khi dong bo, vi
-            // dongBoTrangThai dem cu dan bang COUNT — ban ghi vua save chua xuong DB
+            // syncStatus dem cu dan bang COUNT — ban ghi vua save chua xuong DB
             // thi cau dem se thieu chinh nguoi vua them.
             InOrder order = inOrder(residents, apartmentService);
             order.verify(residents).save(any(Resident.class));
@@ -323,7 +323,7 @@ class ResidentServiceTest {
             verify(apartmentService).syncStatus("A1-101");
 
             // Chi verify() khong bat duoc thu tu: phai xoa VA flush truoc khi dong bo, vi
-            // dongBoTrangThai dem cu dan ACTIVE bang COUNT — ban ghi vua xoa con nam trong DB
+            // syncStatus dem cu dan ACTIVE bang COUNT — ban ghi vua xoa con nam trong DB
             // thi cau dem van tinh nham nguoi nay, can ho se bi ket OCCUPIED vinh vien.
             InOrder order = inOrder(residents, apartmentService);
             order.verify(residents).delete(any(Resident.class));

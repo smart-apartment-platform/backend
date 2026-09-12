@@ -95,7 +95,7 @@ public class MoMoGateway implements PaymentGateway {
         // partnerCode sai... Truoc day chi doc payUrl va tra ve nguyen si, nen mot loi nhu vay di
         // tiep thanh CreateResult(null, ...) -> luu vao payment -> tra PayResponse(null) voi HTTP
         // 200 -> lop idempotency CACHE cai null do -> trinh duyet chay `location.href = null`, va
-        // moi lan bam lai deu nhan lai dung cai null da cache. Duong toi day co that: datChoDon tao
+        // moi lan bam lai deu nhan lai dung cai null da cache. Duong toi day co that: reserveOrder tao
         // don theo PHAN CON NO, nen mot phan du nho sau khi da thu tay mot phan roi xuong duoi muc
         // toi thieu cua MoMo.
         //

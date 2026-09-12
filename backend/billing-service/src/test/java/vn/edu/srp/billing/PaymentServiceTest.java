@@ -217,7 +217,7 @@ class PaymentServiceTest {
     void startMoMo_zeroTotal_returns400() {
         Invoice inv = unpaid(0);
         when(invoices.findById(inv.getId())).thenReturn(java.util.Optional.of(inv));          // nhip 0
-        when(invoices.findByIdForUpdate(inv.getId())).thenReturn(java.util.Optional.of(inv));  // datChoDon
+        when(invoices.findByIdForUpdate(inv.getId())).thenReturn(java.util.Optional.of(inv));  // reserveOrder
 
         var momo = mock(vn.edu.srp.billing.payment.PaymentGateway.class);
         PaymentService svc = new PaymentService(invoices, payments, outbox, momo,
@@ -237,7 +237,7 @@ class PaymentServiceTest {
         Invoice inv = unpaid(500_000);
         Payment daThu = new Payment(inv.getId(), 500_000, "MANUAL", "SUCCEEDED", null);
         when(invoices.findById(inv.getId())).thenReturn(Optional.of(inv));                     // nhip 0
-        when(invoices.findByIdForUpdate(inv.getId())).thenReturn(Optional.of(inv));            // datChoDon
+        when(invoices.findByIdForUpdate(inv.getId())).thenReturn(Optional.of(inv));            // reserveOrder
         when(payments.findByInvoiceIdAndStatus(inv.getId(), "SUCCEEDED")).thenReturn(List.of(daThu));
 
         var momo = mock(vn.edu.srp.billing.payment.PaymentGateway.class);
@@ -302,7 +302,7 @@ class PaymentServiceTest {
     /**
      * Nhanh cuoi cung con lat duoc mot hoa don DA HUY thanh PAID: payUrl phat ra TRUOC khi quan ly
      * bam huy van song o MoMo, cu dan tra vao do, IPN ve gap payment con PENDING nen settle chot
-     * SUCCEEDED roi goi chotHoaDonNeuDuTien. Dieu kien cu chi loai "PAID" nen CANCELLED lot qua.
+     * SUCCEEDED roi goi settleInvoiceIfFullyPaid. Dieu kien cu chi loai "PAID" nen CANCELLED lot qua.
      * Neu hoa don bi huy vi lap sai va da co hoa don thay the, cu dan tra ca hai.
      */
     @Test @DisplayName("C: tien ve du tren hoa don DA HUY -> KHONG lat thanh PAID, khong phat event, co log.error")
@@ -501,7 +501,7 @@ class PaymentServiceTest {
      * tien da nhan nam tren mot hoa don hien UNPAID. QuaHanJob goi thang vao day theo lich nen
      * no chay song song voi moi IPN dang ve.
      */
-    @Test @DisplayName("Minor (k): goHoaDonKhoiXuLy doc hoa don bang truy van CO KHOA")
+    @Test @DisplayName("Minor (k): releaseInvoiceFromProcessing doc hoa don bang truy van CO KHOA")
     void releaseInvoiceFromProcessing_readsInvoiceWithLock() {
         Invoice inv = processing();
         when(invoices.findByIdForUpdate(inv.getId())).thenReturn(Optional.of(inv));
@@ -521,7 +521,7 @@ class PaymentServiceTest {
      * the da cu: trong cua so do mot luong khac vua ghi xong payUrl va DA TRA no cho trinh duyet.
      * Kich ban day du chay tren DB that o {@code MoMoCheckoutPersistenceTest}.
      */
-    @Test @DisplayName("C1: datChoDon doc don dang cho bang truy van CO KHOA")
+    @Test @DisplayName("C1: reserveOrder doc don dang cho bang truy van CO KHOA")
     void reserveOrder_readsPendingOrderWithLock() {
         Invoice inv = unpaid(1000);
         when(invoices.findByIdForUpdate(inv.getId())).thenReturn(Optional.of(inv));

@@ -81,7 +81,7 @@ public class InvoiceService {
         // Hang HOA DON cung phai doc CO KHOA, va vi cung ly do. Khi hoa don khong co don MoMo dang
         // cho thi phep doc ben tren khong tra ve gi — tuc la lenh huy khong giu MOT khoa nao — va
         // ca quyet dinh "hoa don con UNPAID nen huy duoc" nam tren mot anh chup co the da cu. Ke
-        // toan thu tien mat song song (recordManual -> chotHoaDonNeuDuTien -> PAID +
+        // toan thu tien mat song song (recordManual -> settleInvoiceIfFullyPaid -> PAID +
         // payment.received) thi lenh huy doc thay UNPAID, quyet dinh huy, roi UPDATE cua no xep
         // hang sau va DAP CANCELLED len hoa don vua PAID: tien da nhan, su kien da phat, hoa don
         // hien "da huy". Doc co khoa buoc ta doi den luot roi doc lai ban MOI NHAT — luc do

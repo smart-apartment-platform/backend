@@ -137,7 +137,7 @@ class ResidentHistoryPersistenceTest {
     }
 
     @Test
-    @DisplayName("maCanHoTheoOrderId tra dung can ho so huu don, va rong voi orderId la")
+    @DisplayName("apartmentCodeByOrderId tra dung can ho so huu don, va rong voi orderId la")
     void apartmentCodeByOrderId_test() {
         String orderIdOfB = jdbc.queryForObject(
                 "select our_order_id from billing.payment where id = ?", String.class, paymentOfB);
