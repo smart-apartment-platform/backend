@@ -12,6 +12,8 @@ import java.util.UUID;
 
 interface ResidentVehicleRepository extends JpaRepository<ResidentVehicle, UUID> {
     List<ResidentVehicle> findAllByUserIdOrderByCreatedAtDesc(UUID userId);
+    List<ResidentVehicle> findAllByOrderByCreatedAtDesc();
+    boolean existsByLicensePlate(String licensePlate);
 }
 
 interface ResidentVisitorRepository extends JpaRepository<ResidentVisitor, UUID> {

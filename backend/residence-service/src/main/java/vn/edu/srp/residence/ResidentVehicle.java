@@ -16,6 +16,7 @@ public class ResidentVehicle {
     @Column(name = "apartment_code", nullable = false) private String apartmentCode;
     @Column(name = "vehicle_type", nullable = false) private String vehicleType;
     private String brand;
+    private String color;
     @Column(name = "license_plate", nullable = false, unique = true) private String licensePlate;
     @Column(nullable = false) private String status;
     @Column(name = "created_at", nullable = false) private Instant createdAt = Instant.now();
@@ -23,11 +24,16 @@ public class ResidentVehicle {
     protected ResidentVehicle() {}
 
     public ResidentVehicle(UUID userId, String apartmentCode, String vehicleType, String brand, String licensePlate) {
+        this(userId, apartmentCode, vehicleType, brand, null, licensePlate);
+    }
+
+    public ResidentVehicle(UUID userId, String apartmentCode, String vehicleType, String brand, String color, String licensePlate) {
         this.id = UUID.randomUUID();
         this.userId = userId;
         this.apartmentCode = apartmentCode;
         this.vehicleType = vehicleType;
         this.brand = brand;
+        this.color = color;
         this.licensePlate = licensePlate;
         this.status = "PENDING";
     }
@@ -37,8 +43,15 @@ public class ResidentVehicle {
     public String getApartmentCode() { return apartmentCode; }
     public String getVehicleType() { return vehicleType; }
     public String getBrand() { return brand; }
+    public String getColor() { return color; }
     public String getLicensePlate() { return licensePlate; }
     public String getStatus() { return status; }
     public Instant getCreatedAt() { return createdAt; }
+    void setUserId(UUID userId) { this.userId = userId; }
+    void setApartmentCode(String apartmentCode) { this.apartmentCode = apartmentCode; }
+    void setVehicleType(String vehicleType) { this.vehicleType = vehicleType; }
+    void setBrand(String brand) { this.brand = brand; }
+    void setColor(String color) { this.color = color; }
+    void setLicensePlate(String licensePlate) { this.licensePlate = licensePlate; }
     void setStatus(String status) { this.status = status; }
 }

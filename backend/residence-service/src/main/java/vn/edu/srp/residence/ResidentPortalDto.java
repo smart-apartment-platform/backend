@@ -20,6 +20,12 @@ final class ResidentPortalDto {
                      String note, String moveInDate) {}
     record Member(UUID id, String fullName, String relation, LocalDate dob, String phone, String job) {}
     record Vehicle(UUID id, String vehicleType, String brand, String licensePlate, String status) {}
+    record AdminVehicle(UUID id, UUID userId, String ownerName, String apartmentCode, String vehicleType,
+                        String brand, String color, String licensePlate, String status, Instant createdAt) {}
+    record CreateAdminVehicleRequest(@NotNull UUID userId, @NotBlank String vehicleType, String brand, String color,
+                                     @NotBlank String licensePlate, @NotBlank String status) {}
+    record UpdateAdminVehicleRequest(@NotNull UUID userId, @NotBlank String vehicleType, String brand, String color,
+                                     @NotBlank String licensePlate, @NotBlank String status) {}
     record ApartmentView(Apartment apartment, List<Member> members, List<Vehicle> vehicles) {}
     record Overview(String apartmentCode, long visitorsToday, long openRequests, long unreadNotifications,
                     int householdMemberCount, int vehicleCount) {}

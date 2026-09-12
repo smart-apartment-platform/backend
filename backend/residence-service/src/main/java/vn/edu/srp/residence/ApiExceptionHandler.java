@@ -47,7 +47,7 @@ public class ApiExceptionHandler {
     // duoc; rang buoc UNIQUE cua database moi la chot chan.
     @ExceptionHandler(DataIntegrityViolationException.class)
     ProblemDetail handle(DataIntegrityViolationException e) {
-        return problem(HttpStatus.CONFLICT, "du lieu vi pham rang buoc (CCCD da ton tai?)");
+        return problem(HttpStatus.CONFLICT, "du lieu da ton tai hoac vi pham rang buoc");
     }
 
     private static ProblemDetail problem(HttpStatusCode status, String detail) {
