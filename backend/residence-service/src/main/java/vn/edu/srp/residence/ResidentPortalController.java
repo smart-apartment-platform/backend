@@ -36,6 +36,12 @@ public class ResidentPortalController {
     ResidentPortalDto.Vehicle createVehicle(@RequestHeader("X-User-Id") UUID userId,
                                              @Valid @RequestBody ResidentVehicleDto.CreateRequest req) { return service.createVehicle(userId, req); }
 
+    @PatchMapping("/vehicles/{id}")
+    ResidentPortalDto.Vehicle updateVehicle(@RequestHeader("X-User-Id") UUID userId, @PathVariable UUID id,
+                                             @Valid @RequestBody ResidentVehicleDto.CreateRequest req) {
+        return service.updateVehicle(userId, id, req);
+    }
+
     @DeleteMapping("/vehicles/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void deleteVehicle(@RequestHeader("X-User-Id") UUID userId, @PathVariable UUID id) { service.deleteVehicle(userId, id); }
@@ -53,6 +59,12 @@ public class ResidentPortalController {
     ResidentPortalDto.AdminVehicle updateAdminVehicle(@PathVariable UUID id,
                                                        @Valid @RequestBody ResidentPortalDto.UpdateAdminVehicleRequest req) {
         return service.updateAdminVehicle(id, req);
+    }
+
+    @PatchMapping("/admin/vehicles/{id}/status")
+    ResidentPortalDto.AdminVehicle updateAdminVehicleStatus(@PathVariable UUID id,
+                                                             @Valid @RequestBody ResidentPortalDto.UpdateAdminVehicleStatusRequest req) {
+        return service.updateAdminVehicleStatus(id, req);
     }
 
     @DeleteMapping("/admin/vehicles/{id}")

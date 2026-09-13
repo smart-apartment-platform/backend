@@ -65,16 +65,16 @@ class ResidentPortalServiceTest {
     }
 
     @Test
-    void adminCreateChuanHoaVaChoPhepDuyet() {
+    void adminCreateChuanHoaVaDuaVaoDanhSachChoDuyet() {
         when(residents.findByUserId(userId)).thenReturn(Optional.of(owner));
         when(vehicles.existsByLicensePlate("29A-123.45")).thenReturn(false);
         when(vehicles.save(any(ResidentVehicle.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         ResidentPortalDto.AdminVehicle result = service.createAdminVehicle(
-                new ResidentPortalDto.CreateAdminVehicleRequest(userId, "motorbike", " Honda ", " Đỏ ", " 29a-123.45 ", "approved"));
+                new ResidentPortalDto.CreateAdminVehicleRequest(userId, "motorbike", " Honda ", " Đỏ ", " 29a-123.45 ", "pending"));
 
         assertThat(result.ownerName()).isEqualTo("Nguyen Thi Hoa");
-        assertThat(result.status()).isEqualTo("APPROVED");
+        assertThat(result.status()).isEqualTo("PENDING");
         ArgumentCaptor<ResidentVehicle> captor = ArgumentCaptor.forClass(ResidentVehicle.class);
         verify(vehicles).save(captor.capture());
         assertThat(captor.getValue().getVehicleType()).isEqualTo("MOTORBIKE");
@@ -96,6 +96,42 @@ class ResidentPortalServiceTest {
         assertThat(captor.getValue().getVehicleType()).isEqualTo("BICYCLE");
         assertThat(captor.getValue().getLicensePlate()).isNull();
         assertThat(result.licensePlate()).isNull();
+    }
+
+    @Test
+    void cuDanDangKyBienVangVaMauXe() {
+        when(residents.findByUserId(userId)).thenReturn(Optional.of(owner));
+        when(vehicles.existsByLicensePlate("30A-111.22")).thenReturn(false);
+        when(vehicles.save(any(ResidentVehicle.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        ResidentPortalDto.Vehicle result = service.createVehicle(userId,
+                new ResidentVehicleDto.CreateRequest("CAR", "Toyota", "Đen", "30a-111.22", "yellow"));
+
+        ArgumentCaptor<ResidentVehicle> captor = ArgumentCaptor.forClass(ResidentVehicle.class);
+        verify(vehicles).save(captor.capture());
+        assertThat(captor.getValue().getColor()).isEqualTo("Đen");
+        assertThat(captor.getValue().getLicensePlateColor()).isEqualTo("YELLOW");
+        assertThat(result.color()).isEqualTo("Đen");
+        assertThat(result.licensePlateColor()).isEqualTo("YELLOW");
+    }
+
+    @Test
+    void cuDanSuaPhuongTienBiTuChoiVaGuiLai() {
+        UUID vehicleId = UUID.randomUUID();
+        ResidentVehicle vehicle = new ResidentVehicle(userId, owner.getApartmentCode(), "CAR", "Toyota", "Đen", "30A-111.22");
+        vehicle.setStatus("REJECTED");
+        when(vehicles.findById(vehicleId)).thenReturn(Optional.of(vehicle));
+        when(vehicles.existsByLicensePlate("30A-999.99")).thenReturn(false);
+        when(vehicles.save(any(ResidentVehicle.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        ResidentPortalDto.Vehicle result = service.updateVehicle(userId, vehicleId,
+                new ResidentVehicleDto.CreateRequest("CAR", "Mazda", "Bạc", "30a-999.99", "YELLOW"));
+
+        assertThat(result.status()).isEqualTo("PENDING");
+        assertThat(result.licensePlate()).isEqualTo("30A-999.99");
+        assertThat(result.licensePlateColor()).isEqualTo("YELLOW");
+        assertThat(vehicle.getStatus()).isEqualTo("PENDING");
+        assertThat(vehicle.getBrand()).isEqualTo("Mazda");
     }
 
     @Test
@@ -131,13 +167,69 @@ class ResidentPortalServiceTest {
         when(vehicles.save(any(ResidentVehicle.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         ResidentPortalDto.AdminVehicle result = service.updateAdminVehicle(vehicleId,
-                new ResidentPortalDto.UpdateAdminVehicleRequest(userId, "CAR", "Mazda", "Đen", "30A-999.99", "REJECTED"));
+                new ResidentPortalDto.UpdateAdminVehicleRequest(userId, "CAR", "Mazda", "Đen", "30A-999.99", "PENDING"));
 
-        assertThat(result.status()).isEqualTo("REJECTED");
+        assertThat(result.status()).isEqualTo("PENDING");
         assertThat(vehicle.getApartmentCode()).isEqualTo("A1-101");
         assertThat(vehicle.getBrand()).isEqualTo("Mazda");
         assertThat(vehicle.getColor()).isEqualTo("Đen");
         assertThat(vehicle.getLicensePlate()).isEqualTo("30A-999.99");
+    }
+
+    @Test
+    void adminDuyetPhuongTienChoVaGuiThongBaoChoCuDan() {
+        UUID vehicleId = UUID.randomUUID();
+        ResidentVehicle vehicle = new ResidentVehicle(userId, owner.getApartmentCode(), "MOTORBIKE", "Honda", "Đỏ", "29A-123.45");
+        when(vehicles.findById(vehicleId)).thenReturn(Optional.of(vehicle));
+        when(residents.findByUserId(userId)).thenReturn(Optional.of(owner));
+        when(vehicles.save(any(ResidentVehicle.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        ResidentPortalDto.AdminVehicle result = service.updateAdminVehicleStatus(vehicleId,
+                new ResidentPortalDto.UpdateAdminVehicleStatusRequest("approved"));
+
+        assertThat(result.status()).isEqualTo("APPROVED");
+        assertThat(vehicle.getStatus()).isEqualTo("APPROVED");
+        verify(notifications).save(any(ResidentNotification.class));
+    }
+
+    @Test
+    void adminKhongDuocTaoPhuongTienDaDuyetNgay() {
+        when(residents.findByUserId(userId)).thenReturn(Optional.of(owner));
+        when(vehicles.existsByLicensePlate("29A-123.45")).thenReturn(false);
+
+        assertThatThrownBy(() -> service.createAdminVehicle(new ResidentPortalDto.CreateAdminVehicleRequest(
+                userId, "MOTORBIKE", "Honda", "Đỏ", "29A-123.45", "APPROVED")))
+                .isInstanceOf(ApiException.class)
+                .hasMessage("phuong tien moi phai o trang thai cho duyet");
+        verify(vehicles, never()).save(any());
+    }
+
+    @Test
+    void adminKhongDuocDuyetLaiPhuongTienDaXuLy() {
+        UUID vehicleId = UUID.randomUUID();
+        ResidentVehicle vehicle = new ResidentVehicle(userId, owner.getApartmentCode(), "CAR", "Toyota", "Trắng", "30A-123.45");
+        vehicle.setStatus("APPROVED");
+        when(vehicles.findById(vehicleId)).thenReturn(Optional.of(vehicle));
+
+        assertThatThrownBy(() -> service.updateAdminVehicleStatus(vehicleId,
+                new ResidentPortalDto.UpdateAdminVehicleStatusRequest("REJECTED")))
+                .isInstanceOf(ApiException.class)
+                .hasMessage("phuong tien da duoc xu ly, khong the cap nhat quyet dinh");
+        verify(notifications, never()).save(any());
+    }
+
+    @Test
+    void adminTuChoiPhuongTienBatBuocPhaiCoLyDo() {
+        UUID vehicleId = UUID.randomUUID();
+        ResidentVehicle vehicle = new ResidentVehicle(userId, owner.getApartmentCode(), "CAR", "Toyota", "Trắng", "30A-123.45");
+        when(vehicles.findById(vehicleId)).thenReturn(Optional.of(vehicle));
+
+        assertThatThrownBy(() -> service.updateAdminVehicleStatus(vehicleId,
+                new ResidentPortalDto.UpdateAdminVehicleStatusRequest("REJECTED")))
+                .isInstanceOf(ApiException.class)
+                .hasMessage("tu choi phuong tien phai co ly do");
+        verify(vehicles, never()).save(any());
+        verify(notifications, never()).save(any());
     }
 
     @Test
