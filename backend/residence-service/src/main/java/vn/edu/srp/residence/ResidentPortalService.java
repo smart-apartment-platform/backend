@@ -79,8 +79,11 @@ public class ResidentPortalService {
     @Transactional
     public ResidentPortalDto.Vehicle createVehicle(UUID userId, ResidentVehicleDto.CreateRequest req) {
         Resident resident = residentOf(userId);
-        ResidentVehicle vehicle = vehicles.save(new ResidentVehicle(userId, resident.getApartmentCode(), req.vehicleType().trim(),
-                req.brand() == null ? null : req.brand().trim(), req.licensePlate().trim().toUpperCase()));
+        String vehicleType = normalizeVehicleType(req.vehicleType());
+        String licensePlate = normalizeLicensePlate(req.licensePlate(), vehicleType);
+        ensureLicensePlateAvailable(licensePlate, null);
+        ResidentVehicle vehicle = vehicles.save(new ResidentVehicle(userId, resident.getApartmentCode(), vehicleType,
+                optionalText(req.brand()), licensePlate));
         return new ResidentPortalDto.Vehicle(vehicle.getId(), vehicle.getVehicleType(), vehicle.getBrand(), vehicle.getLicensePlate(), vehicle.getStatus());
     }
 
@@ -107,10 +110,11 @@ public class ResidentPortalService {
     @Transactional
     public ResidentPortalDto.AdminVehicle createAdminVehicle(ResidentPortalDto.CreateAdminVehicleRequest req) {
         Resident owner = ownerForAdmin(req.userId());
-        String licensePlate = normalizeLicensePlate(req.licensePlate());
+        String vehicleType = normalizeVehicleType(req.vehicleType());
+        String licensePlate = normalizeLicensePlate(req.licensePlate(), vehicleType);
         ensureLicensePlateAvailable(licensePlate, null);
         ResidentVehicle vehicle = new ResidentVehicle(owner.getUserId(), owner.getApartmentCode(),
-                normalizeVehicleType(req.vehicleType()), optionalText(req.brand()), optionalText(req.color()), licensePlate);
+                vehicleType, optionalText(req.brand()), optionalText(req.color()), licensePlate);
         vehicle.setStatus(normalizeVehicleStatus(req.status()));
         return adminVehicleDto(vehicles.save(vehicle), owner);
     }
@@ -119,11 +123,12 @@ public class ResidentPortalService {
     public ResidentPortalDto.AdminVehicle updateAdminVehicle(UUID vehicleId, ResidentPortalDto.UpdateAdminVehicleRequest req) {
         ResidentVehicle vehicle = vehicles.findById(vehicleId).orElseThrow(() -> notFound("khong tim thay phuong tien"));
         Resident owner = ownerForAdmin(req.userId());
-        String licensePlate = normalizeLicensePlate(req.licensePlate());
+        String vehicleType = normalizeVehicleType(req.vehicleType());
+        String licensePlate = normalizeLicensePlate(req.licensePlate(), vehicleType);
         ensureLicensePlateAvailable(licensePlate, vehicleId);
         vehicle.setUserId(owner.getUserId());
         vehicle.setApartmentCode(owner.getApartmentCode());
-        vehicle.setVehicleType(normalizeVehicleType(req.vehicleType()));
+        vehicle.setVehicleType(vehicleType);
         vehicle.setBrand(optionalText(req.brand()));
         vehicle.setColor(optionalText(req.color()));
         vehicle.setLicensePlate(licensePlate);
@@ -151,8 +156,11 @@ public class ResidentPortalService {
     public ResidentPortalDto.Visitor createVisitor(UUID userId, ResidentPortalDto.CreateVisitorRequest req) {
         Resident resident = residentOf(userId);
         String purpose = req.purpose().trim();
-        if (req.date() == null && !isDeliveryPurpose(purpose)) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "khach tham phai co ngay den; chi dang ky giao hang moi duoc bo trong ngay");
+        if (isDeliveryPurpose(purpose)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "cu dan chi dang ky khach tham; shipper do bao ve lap phieu tai chot");
+        }
+        if (req.date() == null) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "khach tham phai co ngay den");
         }
         String code = "SRP-" + UUID.randomUUID().toString().replace("-", "").substring(0, 8).toUpperCase();
         ResidentVisitor visitor = visitors.save(new ResidentVisitor(userId, resident.getApartmentCode(), req.name().trim(),
@@ -441,14 +449,22 @@ public class ResidentPortalService {
 
     @Transactional(readOnly = true)
     public ResidentPortalDto.AdminOverview adminOverview() {
-        return new ResidentPortalDto.AdminOverview(residents.count(), visitors.countByStatus("PENDING"),
+        long pendingVisitors = visitors.findAllByOrderByVisitDateDescCreatedAtDesc().stream()
+                .filter(visitor -> "PENDING".equals(visitor.getStatus()))
+                .filter(visitor -> !isDeliveryPurpose(visitor.getPurpose()))
+                .count();
+        return new ResidentPortalDto.AdminOverview(residents.count(), pendingVisitors,
                 requests.countByStatusIn(List.of("NEW", "PROCESSING")), facilities.countByActiveTrue(),
                 notifications.countByAudience("GENERAL"));
     }
 
     @Transactional(readOnly = true)
     public List<ResidentPortalDto.AdminVisitor> adminVisitors() {
-        return visitors.findAllByOrderByVisitDateDescCreatedAtDesc().stream().map(this::adminVisitorDto).toList();
+        // Giao hàng/shipper do bảo vệ tiếp nhận và xử lý tại chốt, không đưa vào hàng đợi khách thăm.
+        return visitors.findAllByOrderByVisitDateDescCreatedAtDesc().stream()
+                .filter(visitor -> !isDeliveryPurpose(visitor.getPurpose()))
+                .map(this::adminVisitorDto)
+                .toList();
     }
 
     @Transactional
@@ -458,6 +474,9 @@ public class ResidentPortalService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "trang thai khach khong hop le");
         }
         ResidentVisitor visitor = visitors.findById(id).orElseThrow(() -> notFound("khong tim thay dang ky khach"));
+        if (isDeliveryPurpose(visitor.getPurpose())) {
+            throw new ApiException(HttpStatus.CONFLICT, "shipper do bao ve xu ly tai chot, khong cap nhat trong muc khach tham");
+        }
         visitor.setStatus(status);
         return adminVisitorDto(visitor);
     }
@@ -474,8 +493,23 @@ public class ResidentPortalService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "trang thai yeu cau khong hop le");
         }
         ResidentServiceRequest request = requests.findById(id).orElseThrow(() -> notFound("khong tim thay yeu cau dich vu"));
+        String currentStatus = request.getStatus();
+        if (!currentStatus.equals(status) && !isValidServiceRequestTransition(currentStatus, status)) {
+            if ("DONE".equals(currentStatus) || "CANCELLED".equals(currentStatus)) {
+                throw new ApiException(HttpStatus.CONFLICT, "yeu cau da ket thuc, khong the mo lai");
+            }
+            throw new ApiException(HttpStatus.CONFLICT, "khong the chuyen yeu cau tu " + currentStatus + " sang " + status);
+        }
         request.setStatus(status);
         return adminRequestDto(request);
+    }
+
+    private boolean isValidServiceRequestTransition(String currentStatus, String nextStatus) {
+        return switch (currentStatus) {
+            case "NEW" -> Set.of("PROCESSING", "CANCELLED").contains(nextStatus);
+            case "PROCESSING" -> Set.of("DONE", "CANCELLED").contains(nextStatus);
+            default -> false;
+        };
     }
 
     @Transactional
@@ -574,6 +608,9 @@ public class ResidentPortalService {
         if ("CANCELLED".equals(booking.getStatus()) && !"CANCELLED".equals(status)) {
             throw new ApiException(HttpStatus.CONFLICT, "lich dat da huy khong the mo lai");
         }
+        if ("CONFIRMED".equals(booking.getStatus()) && "PENDING".equals(status)) {
+            throw new ApiException(HttpStatus.CONFLICT, "lich dat da duoc duyet khong the chuyen lai cho duyet");
+        }
         if ("CONFIRMED".equals(status) && !booking.getFacility().isActive()) {
             throw new ApiException(HttpStatus.CONFLICT, "khong the duyet lich cua tien ich da ngung hoat dong");
         }
@@ -654,8 +691,11 @@ public class ResidentPortalService {
     public ResidentPortalDto.Notification createNotification(ResidentPortalDto.CreateNotificationRequest req) {
         String audience = req.audience().trim().toUpperCase();
         if (!Set.of("GENERAL", "PERSONAL").contains(audience)) throw new ApiException(HttpStatus.BAD_REQUEST, "audience khong hop le");
-        if ("PERSONAL".equals(audience) && req.userId() == null) throw new ApiException(HttpStatus.BAD_REQUEST, "thong bao ca nhan phai co userId");
-        ResidentNotification saved = notifications.save(new ResidentNotification(audience, req.userId(), req.apartmentCode(),
+        String apartmentCode = optionalText(req.apartmentCode());
+        if ("PERSONAL".equals(audience) && req.userId() == null && apartmentCode == null) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "thong bao ca nhan phai co userId hoac ma can ho");
+        }
+        ResidentNotification saved = notifications.save(new ResidentNotification(audience, req.userId(), apartmentCode,
                 req.title().trim(), req.content().trim(), req.type()));
         return new ResidentPortalDto.Notification(saved.getId(), saved.getTitle(), saved.getContent(), saved.getCreatedAt(), saved.getType(), false);
     }
@@ -701,14 +741,17 @@ public class ResidentPortalService {
         return owner;
     }
     private void ensureLicensePlateAvailable(String licensePlate, UUID currentId) {
-        if (vehicles.existsByLicensePlate(licensePlate)
+        if (licensePlate != null && vehicles.existsByLicensePlate(licensePlate)
                 && (currentId == null || vehicles.findById(currentId).map(v -> !licensePlate.equals(v.getLicensePlate())).orElse(true))) {
             throw new ApiException(HttpStatus.CONFLICT, "bien so xe da ton tai");
         }
     }
-    private String normalizeLicensePlate(String value) {
+    private String normalizeLicensePlate(String value, String vehicleType) {
         String normalized = value == null ? "" : value.trim().toUpperCase(Locale.ROOT);
-        if (normalized.isBlank()) throw new ApiException(HttpStatus.BAD_REQUEST, "bien so xe khong duoc de trong");
+        if (normalized.isBlank()) {
+            if ("BICYCLE".equals(vehicleType)) return null;
+            throw new ApiException(HttpStatus.BAD_REQUEST, "bien so xe khong duoc de trong");
+        }
         if (normalized.length() > 20) throw new ApiException(HttpStatus.BAD_REQUEST, "bien so xe khong qua 20 ky tu");
         return normalized;
     }
