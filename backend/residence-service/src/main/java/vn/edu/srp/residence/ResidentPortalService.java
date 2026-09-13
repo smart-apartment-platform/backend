@@ -311,6 +311,32 @@ public class ResidentPortalService {
         booking.setStatus("CANCELLED");
     }
 
+    @Transactional(readOnly = true)
+    public List<ResidentPortalDto.AdminBooking> adminBookings() {
+        return bookings.findAllByOrderByBookingDateAscStartTimeAscCreatedAtAsc().stream()
+                .map(this::adminBookingDto)
+                .toList();
+    }
+
+    @Transactional
+    public ResidentPortalDto.AdminBooking updateBookingStatus(UUID bookingId,
+                                                                ResidentPortalDto.UpdateBookingStatusRequest req) {
+        String status = req.status().trim().toUpperCase(Locale.ROOT);
+        if (!Set.of("PENDING", "CONFIRMED", "CANCELLED").contains(status)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "trang thai lich dat khong hop le");
+        }
+        FacilityBooking booking = bookings.findById(bookingId)
+                .orElseThrow(() -> notFound("khong tim thay lich dat"));
+        if ("CANCELLED".equals(booking.getStatus()) && !"CANCELLED".equals(status)) {
+            throw new ApiException(HttpStatus.CONFLICT, "lich dat da huy khong the mo lai");
+        }
+        if ("CONFIRMED".equals(status) && !booking.getFacility().isActive()) {
+            throw new ApiException(HttpStatus.CONFLICT, "khong the duyet lich cua tien ich da ngung hoat dong");
+        }
+        booking.setStatus(status);
+        return adminBookingDto(booking);
+    }
+
     @Transactional
     public ResidentPortalDto.AssistantResponse answer(UUID userId, ResidentPortalDto.AssistantRequest req) {
         Resident resident = residentOf(userId);
@@ -470,4 +496,9 @@ public class ResidentPortalService {
     private ResidentPortalDto.AdminServiceRequest adminRequestDto(ResidentServiceRequest r) { return new ResidentPortalDto.AdminServiceRequest(r.getId(), r.getTitle(), r.getCategory(), r.getDetail(), r.getApartmentCode(), r.getCreatedAt(), r.getUpdatedAt(), r.getStatus()); }
     private ResidentPortalDto.Facility facilityDto(Facility f) { return new ResidentPortalDto.Facility(f.getId(), f.getName(), f.getDescription(), f.getLocation(), f.getOpenTime(), f.getCloseTime(), f.isBookingRequired(), f.getImageUrl(), f.isActive()); }
     private ResidentPortalDto.Booking bookingDto(FacilityBooking b) { return new ResidentPortalDto.Booking(b.getId(), b.getFacility().getId(), b.getFacility().getName(), b.getBookingDate(), b.getStartTime(), b.getEndTime(), b.getStatus()); }
+    private ResidentPortalDto.AdminBooking adminBookingDto(FacilityBooking b) {
+        return new ResidentPortalDto.AdminBooking(b.getId(), b.getFacility().getId(), b.getUserId(),
+                b.getFacility().getName(), b.getApartmentCode(), b.getBookingDate(), b.getStartTime(),
+                b.getEndTime(), b.getStatus(), b.getCreatedAt());
+    }
 }

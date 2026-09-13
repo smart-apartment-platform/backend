@@ -62,8 +62,12 @@ final class ResidentPortalDto {
                                  boolean bookingRequired, @NotBlank String imageUrl) {}
     record Booking(UUID id, UUID facilityId, String facility, LocalDate date,
                    LocalTime startTime, LocalTime endTime, String status) {}
+    record AdminBooking(UUID id, UUID facilityId, UUID userId, String facility, String apartmentCode,
+                        LocalDate date, LocalTime startTime, LocalTime endTime, String status,
+                        Instant createdAt) {}
     record CreateBookingRequest(@NotNull @FutureOrPresent LocalDate date,
                                 @NotNull LocalTime startTime, @NotNull LocalTime endTime) {}
+    record UpdateBookingStatusRequest(@NotBlank String status) {}
 
     record AssistantRequest(@NotBlank String question) {}
     record AssistantResponse(String answer) {}

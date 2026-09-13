@@ -108,6 +108,15 @@ public class ResidentPortalController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void cancelBooking(@RequestHeader("X-User-Id") UUID userId, @PathVariable UUID id) { service.cancelBooking(userId, id); }
 
+    @GetMapping("/admin/bookings")
+    List<ResidentPortalDto.AdminBooking> adminBookings() { return service.adminBookings(); }
+
+    @PatchMapping("/admin/bookings/{id}")
+    ResidentPortalDto.AdminBooking updateBookingStatus(@PathVariable UUID id,
+                                                        @Valid @RequestBody ResidentPortalDto.UpdateBookingStatusRequest req) {
+        return service.updateBookingStatus(id, req);
+    }
+
     @PostMapping("/assistant")
     ResidentPortalDto.AssistantResponse assistant(@RequestHeader("X-User-Id") UUID userId,
                                                    @Valid @RequestBody ResidentPortalDto.AssistantRequest req) { return service.answer(userId, req); }

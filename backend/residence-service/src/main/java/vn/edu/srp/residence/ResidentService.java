@@ -115,25 +115,28 @@ public class ResidentService {
     }
 
     // -------------------------------------------------------------------------
-    // OCR CCCD — gui anh den FPT.AI, tra ket qua cho Frontend kiem tra
+    // OCR CCCD — gui ca mat truoc va mat sau, gop ket qua cho Frontend kiem tra
     // -------------------------------------------------------------------------
 
     /**
-     * Nhan anh CCCD tu Frontend, gui FPT.AI OCR, tra ket qua de cu dan kiem tra.
+     * Nhan du anh hai mat CCCD tu Frontend, OCR tung mat va gop ket qua de cu dan kiem tra.
      * KHONG luu du lieu vao database o buoc nay.
      *
      * @param userId  ID tai khoan tu header {@code X-User-Id}
-     * @param image   Anh CCCD (jpg/png/webp, toi da 5 MB)
+     * @param frontImage Anh mat truoc CCCD (jpg/png/webp, toi da 5 MB)
+     * @param backImage  Anh mat sau CCCD (jpg/png/webp, toi da 5 MB)
      * @return Thong tin OCR de Frontend hien thi cho cu dan xem truoc
      */
     @Transactional
-    public CccdOcrResult ocrCccd(UUID userId, MultipartFile image) {
+    public CccdOcrResult ocrCccd(UUID userId, MultipartFile frontImage, MultipartFile backImage) {
         Resident r = residents.findByUserId(userId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND,
                         "Chua co ho so cu dan lien ket voi tai khoan nay"));
 
         // Cho phep thu lai ngay ca khi da xac thuc that bai truoc do
-        if ("VERIFIED".equals(r.getVerificationStatus())) {
+        // Ho so da xac thuc day du thi khong cho quet lai. Ho so cu da xac
+        // thuc nhung con thieu ngay cap duoc phep bo sung anh mat sau.
+        if ("VERIFIED".equals(r.getVerificationStatus()) && r.getIssueDate() != null) {
             throw new ApiException(HttpStatus.CONFLICT, "Tai khoan nay da xac thuc CCCD");
         }
 
@@ -143,7 +146,19 @@ public class ResidentService {
         residents.saveAndFlush(r);
 
         try {
-            CccdOcrResult result = ocrService.ocr(image);
+            CccdOcrResult result = backImage == null
+                    ? ocrService.ocr(frontImage)
+                    : ocrService.ocr(frontImage, backImage);
+
+            // So CCCD tren anh mat truoc phai dung voi so da gan vao tai khoan.
+            // Neu bo qua o buoc nay, cu dan co the xem va xac nhan mot the cua
+            // nguoi khac; buoc confirm ben duoi van lap lai kiem tra de bao ve API.
+            if (!soCccdTrungNhau(r.getIdCard(), result.citizenId())) {
+                r.setVerificationStatus("VERIFICATION_FAILED");
+                throw new ApiException(HttpStatus.CONFLICT,
+                        "So CCCD tren anh khong trung voi so CCCD da dang ky cho tai khoan");
+            }
+
             // Khong luu result vao DB o day — cu dan con phai kiem tra va xac nhan
             return result;
         } catch (ApiException e) {
@@ -151,6 +166,12 @@ public class ResidentService {
             r.setVerificationStatus("VERIFICATION_FAILED");
             throw e;
         }
+    }
+
+    /** Tuong thich noi bo voi luong cu, chi dung cho cac caller chua cap nhat. */
+    @Transactional
+    public CccdOcrResult ocrCccd(UUID userId, MultipartFile image) {
+        return ocrCccd(userId, image, null);
     }
 
     // -------------------------------------------------------------------------
@@ -173,9 +194,18 @@ public class ResidentService {
             throw new ApiException(HttpStatus.CONFLICT, "Tai khoan nay da xac thuc CCCD roi");
         }
 
+        // Khong tin citizenId tu client, ke ca client vua nhan duoc ket qua OCR.
+        // Frontend cho phep sua que quan/dia chi, nhung so CCCD phai bat bien va
+        // phai khop voi so da dang ky trong ho so.
+        if (!soCccdTrungNhau(r.getIdCard(), req.citizenId())) {
+            throw new ApiException(HttpStatus.CONFLICT,
+                    "So CCCD xac nhan khong trung voi so CCCD da dang ky cho tai khoan");
+        }
+
         // Luu chinh thuc cac truong CCCD
         r.setDateOfBirth(req.dateOfBirth());
         r.setNationality(req.nationality());
+        r.setHometown(req.hometown());
         r.setAddress(req.address());
         r.setIssueDate(req.issueDate());
         r.setExpiryDate(req.expiryDate());
@@ -298,6 +328,16 @@ public class ResidentService {
         return v == null || v.isBlank() ? null : v;
     }
 
+    /** So sanh CCCD theo chu so, cho phep OCR chen dau cach/dau cham. */
+    private static boolean soCccdTrungNhau(String daDangKy, String trenThe) {
+        if (daDangKy == null || trenThe == null) {
+            return false;
+        }
+        String expected = daDangKy.replaceAll("\\D", "");
+        String actual = trenThe.replaceAll("\\D", "");
+        return !expected.isBlank() && expected.equals(actual);
+    }
+
     private static List<String> docVaiTro(String header) {
         if (header == null || header.isBlank()) {
             return List.of();
@@ -312,7 +352,7 @@ public class ResidentService {
                 r.getJoinDate(), r.getAvatarUrl(),
                 // Cac truong xac thuc CCCD
                 r.getUserId(), r.getVerificationStatus(),
-                r.getDateOfBirth(), r.getNationality(), r.getAddress(),
+                r.getDateOfBirth(), r.getNationality(), r.getHometown(), r.getAddress(),
                 r.getIssueDate(), r.getExpiryDate(), r.getVerifiedAt());
     }
 }

@@ -16,6 +16,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -67,5 +68,34 @@ class ResidentPortalControllerTest {
                                 """.formatted(UUID.randomUUID())))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors.status").exists());
+    }
+
+    @Test
+    void danhSachLichDatTienIchQuanLy() throws Exception {
+        when(service.adminBookings()).thenReturn(List.of(new ResidentPortalDto.AdminBooking(
+                UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), "Phòng gym", "A1-101",
+                java.time.LocalDate.of(2026, 9, 13), java.time.LocalTime.of(18, 0),
+                java.time.LocalTime.of(19, 0), "PENDING", Instant.now())));
+
+        mockMvc.perform(get("/resident/admin/bookings"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].facility").value("Phòng gym"))
+                .andExpect(jsonPath("$[0].status").value("PENDING"));
+    }
+
+    @Test
+    void capNhatTrangThaiLichDat() throws Exception {
+        UUID bookingId = UUID.randomUUID();
+        when(service.updateBookingStatus(any(), any())).thenReturn(new ResidentPortalDto.AdminBooking(
+                bookingId, UUID.randomUUID(), UUID.randomUUID(), "Phòng gym", "A1-101",
+                java.time.LocalDate.of(2026, 9, 13), java.time.LocalTime.of(18, 0),
+                java.time.LocalTime.of(19, 0), "CONFIRMED", Instant.now()));
+
+        mockMvc.perform(patch("/resident/admin/bookings/{id}", bookingId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"CONFIRMED\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CONFIRMED"));
+        verify(service).updateBookingStatus(any(), any());
     }
 }

@@ -32,7 +32,7 @@ public class OcrService {
     private static final Logger log = LoggerFactory.getLogger(OcrService.class);
 
     /** Dinh dang ngay tra ve: dd/MM/yyyy */
-    private static final DateTimeFormatter FPT_DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+    private static final DateTimeFormatter CCCD_DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
     private final String aiServiceUrl;
     private final ObjectMapper objectMapper;
@@ -47,13 +47,45 @@ public class OcrService {
     }
 
     /**
-     * Gui anh CCCD den FPT.AI va tra ve ket qua OCR.
+     * Gui mot mat CCCD den dich vu OCR va tra ve ket qua.
      *
      * @param image Anh CCCD tu Frontend (jpg/png/webp, toi da 5 MB)
      * @return Thong tin CCCD doc duoc
-     * @throws ApiException neu API key chua cau hinh, FPT.AI loi, hoac khong doc duoc
+     * @throws ApiException neu dich vu OCR loi, hoac khong doc duoc anh
      */
     public CccdOcrResult ocr(MultipartFile image) {
+        return ocr(image, "front");
+    }
+
+    /** OCR mat truoc va mat sau, sau do gop cac truong vao mot ket qua. */
+    public CccdOcrResult ocr(MultipartFile frontImage, MultipartFile backImage) {
+        CccdOcrResult front = ocr(frontImage, "front");
+        CccdOcrResult back = ocr(backImage, "back");
+
+        if (front.citizenId() == null || front.citizenId().isBlank()) {
+            throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Khong doc duoc so CCCD tu mat truoc — vui long chup lai anh ro hon");
+        }
+        if (back.issueDate() == null) {
+            throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Khong doc duoc ngay cap tu mat sau — vui long chup ro mat sau CCCD");
+        }
+
+        return new CccdOcrResult(
+                uuTien(front.citizenId(), back.citizenId()),
+                uuTien(front.fullName(), back.fullName()),
+                uuTien(front.dateOfBirth(), back.dateOfBirth()),
+                uuTien(front.gender(), back.gender()),
+                uuTien(front.nationality(), back.nationality()),
+                uuTien(front.hometown(), back.hometown()),
+                uuTien(front.address(), back.address()),
+                uuTien(back.issueDate(), front.issueDate()),
+                uuTien(back.expiryDate(), front.expiryDate())
+        );
+    }
+
+    /** OCR mot mat, voi side de bo tro xu ly ngay tren mat sau. */
+    private CccdOcrResult ocr(MultipartFile image, String side) {
 
         kiemTraDinhDangAnh(image);
 
@@ -71,8 +103,8 @@ public class OcrService {
         }
 
         // Xay dung multipart body dang byte[] de giu nguyen du lieu binary (anh)
-        String boundary = "FptAiBoundary" + UUID.randomUUID().toString().replace("-", "");
-        byte[] multipartBody = buildMultipartBytes(boundary, originalFilename, contentType, imageBytes);
+        String boundary = "CccdOcrBoundary" + UUID.randomUUID().toString().replace("-", "");
+        byte[] multipartBody = buildMultipartBytes(boundary, originalFilename, contentType, imageBytes, side);
 
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(aiServiceUrl))
@@ -117,12 +149,17 @@ public class OcrService {
 
     /**
      * Xay dung multipart/form-data dang byte[] de dam bao du lieu binary nguyen ven.
-     * Dung RFC 2046 boundary, chi co mot part "image".
+     * Dung RFC 2046 boundary, gom part "side" va part "image".
      */
     private static byte[] buildMultipartBytes(
-            String boundary, String filename, String contentType, byte[] imageBytes) {
+            String boundary, String filename, String contentType, byte[] imageBytes, String side) {
         try {
             ByteArrayOutputStream out = new ByteArrayOutputStream();
+
+            String sidePart = "--" + boundary + "\r\n"
+                    + "Content-Disposition: form-data; name=\"side\"\r\n"
+                    + "\r\n" + side + "\r\n";
+            out.write(sidePart.getBytes(StandardCharsets.UTF_8));
 
             // -- boundary\r\n
             String header = "--" + boundary + "\r\n"
@@ -142,6 +179,10 @@ public class OcrService {
         } catch (IOException e) {
             throw new RuntimeException("Loi xay dung multipart body", e);
         }
+    }
+
+    private static <T> T uuTien(T primary, T fallback) {
+        return primary != null ? primary : fallback;
     }
 
     private CccdOcrResult parseResponse(HttpResponse<String> response) {
@@ -178,6 +219,7 @@ public class OcrService {
                     parseDate(text(item, "dob")),
                     mapGender(text(item, "sex")),
                     text(item, "nationality"),
+                    text(item, "hometown"),
                     text(item, "address"),
                     parseDate(text(item, "issue_date")),
                     parseDate(text(item, "doe"))
@@ -200,19 +242,19 @@ public class OcrService {
     }
 
     /**
-     * Parse ngay dang dd/MM/yyyy (dinh dang FPT.AI tra ve).
+     * Parse ngay dang dd/MM/yyyy.
      * Tra null neu chuoi null/rong/sai dinh dang thay vi nem exception.
      */
     private static LocalDate parseDate(String s) {
         if (s == null || s.isBlank()) return null;
         try {
-            return LocalDate.parse(s.trim(), FPT_DATE);
+            return LocalDate.parse(s.trim(), CCCD_DATE);
         } catch (DateTimeParseException e) {
             return null;
         }
     }
 
-    /** Chuan hoa gioi tinh tu FPT.AI ("Nam"/"Nu"/"Nam"/"Nữ") sang MALE/FEMALE. */
+    /** Chuan hoa gioi tinh tu OCR ("Nam"/"Nu"/"Nữ") sang MALE/FEMALE. */
     private static String mapGender(String raw) {
         if (raw == null) return null;
         return switch (raw.trim().toLowerCase()) {

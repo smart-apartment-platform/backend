@@ -55,6 +55,7 @@ interface FacilityRepository extends JpaRepository<Facility, UUID> {
 
 interface FacilityBookingRepository extends JpaRepository<FacilityBooking, UUID> {
     List<FacilityBooking> findAllByUserIdOrderByBookingDateDescStartTimeDesc(UUID userId);
+    List<FacilityBooking> findAllByOrderByBookingDateAscStartTimeAscCreatedAtAsc();
 
     @Query("""
         select count(b) > 0 from FacilityBooking b

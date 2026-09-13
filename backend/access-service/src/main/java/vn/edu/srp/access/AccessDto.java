@@ -38,4 +38,16 @@ public final class AccessDto {
             @NotBlank @Size(max = 2000) String description) { }
 
     public record UpdateIncidentRequest(@NotBlank @Size(max = 20) String status) { }
+
+    public record CameraResponse(UUID id, String name, String location, String status,
+                                 String ipAddress, String resolution, String brand,
+                                 Instant createdAt, Instant updatedAt) { }
+
+    public record CameraRequest(
+            @NotBlank @Size(max = 160) String name,
+            @NotBlank @Size(max = 180) String location,
+            @NotBlank @Size(max = 20) String status,
+            @NotBlank @Size(max = 120) String ipAddress,
+            @NotBlank @Size(max = 20) String resolution,
+            @NotBlank @Size(max = 80) String brand) { }
 }

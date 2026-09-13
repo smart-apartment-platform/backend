@@ -22,6 +22,7 @@ public record ResidentResponse(
         String verificationStatus,
         LocalDate dateOfBirth,
         String nationality,
+        String hometown,
         String address,
         LocalDate issueDate,
         LocalDate expiryDate,

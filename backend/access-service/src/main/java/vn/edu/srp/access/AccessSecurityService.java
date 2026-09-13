@@ -17,17 +17,22 @@ public class AccessSecurityService {
     private static final Set<String> DECISIONS = Set.of("ALLOWED", "DENIED");
     private static final Set<String> DIRECTIONS = Set.of("IN", "OUT");
     private static final Set<String> INCIDENT_STATUSES = Set.of("OPEN", "INVESTIGATING", "RESOLVED", "DISMISSED");
+    private static final Set<String> CAMERA_STATUSES = Set.of("ONLINE", "OFFLINE", "MAINTENANCE");
+    private static final Set<String> CAMERA_RESOLUTIONS = Set.of("720P", "1080P", "2K", "4K");
 
     private final AccessEventRepository events;
     private final SecurityIncidentRepository incidents;
+    private final SecurityCameraRepository cameras;
     private final RestClient residenceClient = RestClient.create();
 
     @Value("${services.residence-uri:http://localhost:8082}")
     private String residenceServiceUri;
 
-    AccessSecurityService(AccessEventRepository events, SecurityIncidentRepository incidents) {
+    AccessSecurityService(AccessEventRepository events, SecurityIncidentRepository incidents,
+                          SecurityCameraRepository cameras) {
         this.events = events;
         this.incidents = incidents;
+        this.cameras = cameras;
     }
 
     @Transactional(readOnly = true)
@@ -119,6 +124,38 @@ public class AccessSecurityService {
         return incidentDto(incidents.save(incident));
     }
 
+    @Transactional(readOnly = true)
+    public List<AccessDto.CameraResponse> cameras() {
+        return cameras.findAllByOrderByCreatedAtDesc().stream().map(this::cameraDto).toList();
+    }
+
+    @Transactional
+    public AccessDto.CameraResponse createCamera(AccessDto.CameraRequest request) {
+        CameraValues values = normalizeCamera(request);
+        ensureCameraAvailable(values.name(), values.ipAddress(), null);
+        return cameraDto(cameras.save(new SecurityCamera(values.name(), values.location(), values.status(),
+                values.ipAddress(), values.resolution(), values.brand())));
+    }
+
+    @Transactional
+    public AccessDto.CameraResponse updateCamera(UUID id, AccessDto.CameraRequest request) {
+        SecurityCamera camera = cameras.findById(id)
+                .orElseThrow(() -> new AccessApiException(HttpStatus.NOT_FOUND, "không tìm thấy camera"));
+        CameraValues values = normalizeCamera(request);
+        ensureCameraAvailable(values.name(), values.ipAddress(), id);
+        camera.update(values.name(), values.location(), values.status(), values.ipAddress(),
+                values.resolution(), values.brand());
+        return cameraDto(cameras.save(camera));
+    }
+
+    @Transactional
+    public void deleteCamera(UUID id) {
+        if (!cameras.existsById(id)) {
+            throw new AccessApiException(HttpStatus.NOT_FOUND, "không tìm thấy camera");
+        }
+        cameras.deleteById(id);
+    }
+
     private AccessDto.AccessEventResponse eventDto(AccessEvent event) {
         return new AccessDto.AccessEventResponse(event.getId(), event.getSubjectType(), event.getSubjectName(),
                 event.getIdentifier(), event.getApartmentCode(), event.getAccessMethod(), event.getDirection(),
@@ -130,6 +167,47 @@ public class AccessSecurityService {
                 incident.getSeverity(), incident.getLocation(), incident.getDescription(), incident.getStatus(),
                 incident.getCreatedAt(), incident.getUpdatedAt());
     }
+
+    private AccessDto.CameraResponse cameraDto(SecurityCamera camera) {
+        return new AccessDto.CameraResponse(camera.getId(), camera.getName(), camera.getLocation(), camera.getStatus(),
+                camera.getIpAddress(), camera.getResolution(), camera.getBrand(), camera.getCreatedAt(), camera.getUpdatedAt());
+    }
+
+    private CameraValues normalizeCamera(AccessDto.CameraRequest request) {
+        String name = required(request.name(), "tên camera");
+        String location = required(request.location(), "vị trí camera");
+        String status = upper(request.status());
+        String ipAddress = required(request.ipAddress(), "địa chỉ IP camera");
+        String resolution = upper(request.resolution());
+        String brand = required(request.brand(), "hãng camera");
+        if (!CAMERA_STATUSES.contains(status)) {
+            throw new AccessApiException(HttpStatus.BAD_REQUEST, "trạng thái camera không hợp lệ");
+        }
+        if (!CAMERA_RESOLUTIONS.contains(resolution)) {
+            throw new AccessApiException(HttpStatus.BAD_REQUEST, "độ phân giải camera không hợp lệ");
+        }
+        return new CameraValues(name, location, status, ipAddress, resolution, brand);
+    }
+
+    private void ensureCameraAvailable(String name, String ipAddress, UUID currentId) {
+        if (cameras.existsByNameIgnoreCase(name) && (currentId == null || cameras.findById(currentId)
+                .map(existing -> !existing.getName().equalsIgnoreCase(name)).orElse(true))) {
+            throw new AccessApiException(HttpStatus.CONFLICT, "tên camera đã tồn tại");
+        }
+        if (cameras.existsByIpAddress(ipAddress) && (currentId == null || cameras.findById(currentId)
+                .map(existing -> !existing.getIpAddress().equalsIgnoreCase(ipAddress)).orElse(true))) {
+            throw new AccessApiException(HttpStatus.CONFLICT, "địa chỉ IP camera đã tồn tại");
+        }
+    }
+
+    private String required(String value, String field) {
+        String normalized = clean(value);
+        if (normalized == null) throw new AccessApiException(HttpStatus.BAD_REQUEST, field + " không được để trống");
+        return normalized;
+    }
+
+    private record CameraValues(String name, String location, String status, String ipAddress,
+                                String resolution, String brand) { }
 
     private String upper(String value) { return value.trim().toUpperCase(Locale.ROOT); }
     private String clean(String value) { return value == null || value.isBlank() ? null : value.trim(); }

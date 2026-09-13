@@ -1,5 +1,5 @@
 import logging
-from fastapi import FastAPI, UploadFile, File, HTTPException
+from fastapi import FastAPI, UploadFile, File, Form, HTTPException
 from ocr_service import OcrService
 
 # Set up logging
@@ -11,23 +11,25 @@ app = FastAPI(title="AI Service for SRP", version="1.0")
 # Initialize OCR service globally (loads model into memory)
 ocr_service = OcrService()
 
+@app.post("/ocr/cccd")
 @app.post("/api/v1/ai/ocr/cccd")
-async def ocr_cccd(image: UploadFile = File(...)):
+async def ocr_cccd(image: UploadFile = File(...), side: str = Form("front")):
     """
-    Receives an image of CCCD and returns extracted text in FPT.AI compatible format.
+    Receives one side of a CCCD and returns the extracted fields.
     """
-    if not image.content_type.startswith("image/"):
+    if not image.content_type or not image.content_type.startswith("image/"):
         raise HTTPException(status_code=400, detail="File is not an image")
         
     try:
         contents = await image.read()
         logger.info(f"Received image for OCR, size: {len(contents)} bytes")
         
-        extracted_data = ocr_service.extract_cccd_info(contents)
+        extracted_data = ocr_service.extract_cccd_info(contents, side=side)
         
-        # Check if ID was found to determine success
-        error_code = 0 if extracted_data.get("id") else 1
-        error_message = "" if error_code == 0 else "Không tìm thấy số CCCD"
+        # Mặt sau thường không có số CCCD; chỉ cần đọc được ít nhất một trường.
+        has_data = any(value is not None and str(value).strip() for value in extracted_data.values())
+        error_code = 0 if has_data else 1
+        error_message = "" if error_code == 0 else "Không tìm thấy thông tin trên ảnh CCCD"
         
         response = {
             "errorCode": error_code,
