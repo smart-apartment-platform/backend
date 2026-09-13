@@ -6,5 +6,5 @@ import java.util.UUID;
 
 final class ResidentVehicleDto {
     private ResidentVehicleDto() {}
-    record CreateRequest(@NotBlank String vehicleType, String brand, @NotBlank String licensePlate) {}
+    record CreateRequest(@NotBlank String vehicleType, String brand, String licensePlate) {}
 }

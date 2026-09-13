@@ -84,6 +84,32 @@ class ResidentPortalServiceTest {
     }
 
     @Test
+    void cuDanTaoXeDapKhongCanBienSo() {
+        when(residents.findByUserId(userId)).thenReturn(Optional.of(owner));
+        when(vehicles.save(any(ResidentVehicle.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        ResidentPortalDto.Vehicle result = service.createVehicle(userId,
+                new ResidentVehicleDto.CreateRequest("BICYCLE", "Giant", null));
+
+        ArgumentCaptor<ResidentVehicle> captor = ArgumentCaptor.forClass(ResidentVehicle.class);
+        verify(vehicles).save(captor.capture());
+        assertThat(captor.getValue().getVehicleType()).isEqualTo("BICYCLE");
+        assertThat(captor.getValue().getLicensePlate()).isNull();
+        assertThat(result.licensePlate()).isNull();
+    }
+
+    @Test
+    void cuDanTaoOtoKhongCoBienSoBiTuChoi() {
+        when(residents.findByUserId(userId)).thenReturn(Optional.of(owner));
+
+        assertThatThrownBy(() -> service.createVehicle(userId,
+                new ResidentVehicleDto.CreateRequest("CAR", "Toyota", null)))
+                .isInstanceOf(ApiException.class)
+                .hasMessage("bien so xe khong duoc de trong");
+        verify(vehicles, never()).save(any());
+    }
+
+    @Test
     void adminCreateTrungBienSoBiTuChoi() {
         when(residents.findByUserId(userId)).thenReturn(Optional.of(owner));
         when(vehicles.existsByLicensePlate("29A-123.45")).thenReturn(true);
@@ -148,6 +174,78 @@ class ResidentPortalServiceTest {
     }
 
     @Test
+    void banQuanLyChiNhanKhachThamKhongNhanShipper() {
+        ResidentVisitor visitor = new ResidentVisitor(userId, owner.getApartmentCode(),
+                "Nguyen Van A", "0902222222", LocalDate.now(), "Thăm gia đình", "VISITOR-1");
+        ResidentVisitor delivery = new ResidentVisitor(userId, owner.getApartmentCode(),
+                "Shopee Express", "0903333333", null, "Giao hàng", "DELIVERY-1");
+        visitor.setStatus("PENDING");
+        delivery.setStatus("PENDING");
+        when(visitors.findAllByOrderByVisitDateDescCreatedAtDesc()).thenReturn(List.of(visitor, delivery));
+
+        assertThat(service.adminVisitors()).singleElement().satisfies(item -> {
+            assertThat(item.name()).isEqualTo("Nguyen Van A");
+            assertThat(item.purpose()).isEqualTo("Thăm gia đình");
+        });
+    }
+
+    @Test
+    void tongQuanKhongTinhShipperVaoKhachChoDuyet() {
+        ResidentVisitor visitor = new ResidentVisitor(userId, owner.getApartmentCode(),
+                "Nguyen Van A", "0902222222", LocalDate.now(), "Thăm gia đình", "VISITOR-2");
+        ResidentVisitor delivery = new ResidentVisitor(userId, owner.getApartmentCode(),
+                "Shopee Express", "0903333333", null, "Giao hàng", "DELIVERY-2");
+        visitor.setStatus("PENDING");
+        delivery.setStatus("PENDING");
+        when(visitors.findAllByOrderByVisitDateDescCreatedAtDesc()).thenReturn(List.of(visitor, delivery));
+
+        assertThat(service.adminOverview().pendingVisitors()).isEqualTo(1);
+    }
+
+    @Test
+    void thongBaoCaNhanCoTheGuiTheoMaCanHo() {
+        when(notifications.save(any(ResidentNotification.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        ResidentPortalDto.Notification result = service.createNotification(
+                new ResidentPortalDto.CreateNotificationRequest("PERSONAL", null, " A1-101 ",
+                        "Bảo trì", "Thang máy bảo trì lúc 22h", "ANNOUNCEMENT"));
+
+        assertThat(result.title()).isEqualTo("Bảo trì");
+        ArgumentCaptor<ResidentNotification> captor = ArgumentCaptor.forClass(ResidentNotification.class);
+        verify(notifications).save(captor.capture());
+        assertThat(captor.getValue().getApartmentCode()).isEqualTo("A1-101");
+    }
+
+    @Test
+    void adminKhongChoHoanTatYeuCauMoiTao() {
+        UUID requestId = UUID.randomUUID();
+        ResidentServiceRequest request = new ResidentServiceRequest(userId, owner.getApartmentCode(),
+                "Vòi nước bị hư", "Kỹ thuật", "Kiểm tra giúp cư dân");
+        when(requests.findById(requestId)).thenReturn(Optional.of(request));
+
+        assertThatThrownBy(() -> service.updateRequestStatus(requestId,
+                new ResidentPortalDto.UpdateServiceRequestStatus("DONE")))
+                .isInstanceOf(ApiException.class)
+                .hasMessage("khong the chuyen yeu cau tu NEW sang DONE");
+        assertThat(request.getStatus()).isEqualTo("NEW");
+    }
+
+    @Test
+    void adminChiHoanTatYeuCauDangXuLy() {
+        UUID requestId = UUID.randomUUID();
+        ResidentServiceRequest request = new ResidentServiceRequest(userId, owner.getApartmentCode(),
+                "Vòi nước bị hư", "Kỹ thuật", "Kiểm tra giúp cư dân");
+        request.setStatus("PROCESSING");
+        when(requests.findById(requestId)).thenReturn(Optional.of(request));
+
+        ResidentPortalDto.AdminServiceRequest result = service.updateRequestStatus(requestId,
+                new ResidentPortalDto.UpdateServiceRequestStatus("DONE"));
+
+        assertThat(result.status()).isEqualTo("DONE");
+        assertThat(request.getStatus()).isEqualTo("DONE");
+    }
+
+    @Test
     void adminKhongMoLaiLichDaHuy() {
         Facility facility = new Facility("Phòng gym", "", "Tầng 1", LocalTime.of(6, 0),
                 LocalTime.of(22, 0), true, "");
@@ -163,16 +261,14 @@ class ResidentPortalServiceTest {
     }
 
     @Test
-    void giaoHangKhongBietNgayVanTaoDuocMaLinhHoat() {
+    void cuDanKhongDuocTuDangKyShipper() {
         when(residents.findByUserId(userId)).thenReturn(Optional.of(owner));
-        when(visitors.save(any(ResidentVisitor.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-        ResidentPortalDto.Visitor result = service.createVisitor(userId,
-                new ResidentPortalDto.CreateVisitorRequest("Shopee Express", "0902222222", null, "Giao hàng"));
-
-        assertThat(result.date()).isNull();
-        assertThat(result.purpose()).isEqualTo("Giao hàng");
-        verify(visitors).save(any(ResidentVisitor.class));
+        assertThatThrownBy(() -> service.createVisitor(userId,
+                new ResidentPortalDto.CreateVisitorRequest("Shopee Express", "0902222222", null, "Giao hàng")))
+                .isInstanceOf(ApiException.class)
+                .hasMessage("cu dan chi dang ky khach tham; shipper do bao ve lap phieu tai chot");
+        verify(visitors, never()).save(any());
     }
 
     @Test
@@ -182,7 +278,7 @@ class ResidentPortalServiceTest {
         assertThatThrownBy(() -> service.createVisitor(userId,
                 new ResidentPortalDto.CreateVisitorRequest("Nguyen Van A", "0902222222", null, "Thăm gia đình")))
                 .isInstanceOf(ApiException.class)
-                .hasMessage("khach tham phai co ngay den; chi dang ky giao hang moi duoc bo trong ngay");
+                .hasMessage("khach tham phai co ngay den");
         verify(visitors, never()).save(any());
     }
 

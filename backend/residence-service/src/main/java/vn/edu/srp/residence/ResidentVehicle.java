@@ -17,7 +17,7 @@ public class ResidentVehicle {
     @Column(name = "vehicle_type", nullable = false) private String vehicleType;
     private String brand;
     private String color;
-    @Column(name = "license_plate", nullable = false, unique = true) private String licensePlate;
+    @Column(name = "license_plate", unique = true) private String licensePlate;
     @Column(nullable = false) private String status;
     @Column(name = "created_at", nullable = false) private Instant createdAt = Instant.now();
 
