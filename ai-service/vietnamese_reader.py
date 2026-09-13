@@ -1,8 +1,9 @@
-"""Read Vietnamese address text from detected image regions, without spelling guesses."""
+"""Read Vietnamese text from selected CCCD lines without guessing spelling."""
 
 from difflib import SequenceMatcher
-from pathlib import Path
 import re
+import shutil
+import subprocess
 import unicodedata
 
 import numpy as np
@@ -13,8 +14,8 @@ def comparison_text(value: str) -> str:
     return ''.join(char for char in value.upper() if char.isascii() and char.isalnum())
 
 
-def choose_reading(original: str, candidate: str, probability: float) -> str:
-    """Reject empty/uncertain/unrelated readings and changes to house numbers."""
+def choose_reading(original: str, candidate: str, probability: float = 1.0) -> str:
+    """Reject empty/uncertain/unrelated readings and changes to source digits."""
     candidate = unicodedata.normalize('NFC', candidate).strip()
     if not candidate or not np.isfinite(probability) or probability < .80:
         return original
@@ -31,19 +32,15 @@ def choose_reading(original: str, candidate: str, probability: float) -> str:
 
 
 class VietnameseReader:
-    def __init__(self):
-        import torch
-        from vietocr.tool.config import Cfg
-        from vietocr.tool.predictor import Predictor
+    """Optional Tesseract pass using the installed Vietnamese trained data.
 
-        torch.set_num_threads(2)
-        config_path = Path(__file__).with_name('vietocr.yml')
-        config = Cfg.load_config_from_file(str(config_path))
-        config['weights'] = str(Path(__file__).with_name('models') / 'vgg_seq2seq.pth')
-        config['device'] = 'cpu'
-        config['cnn']['pretrained'] = False
-        config['predictor']['beamsearch'] = False
-        self.predictor = Predictor(config)
+    PaddleOCR remains the detector and parser. Tesseract is only used on the
+    already detected name line because the Paddle model can recognize the
+    letters but omit Vietnamese tone marks in uppercase names.
+    """
+
+    def __init__(self):
+        self.available = shutil.which('tesseract') is not None
 
     @staticmethod
     def crop_line(image, box):
@@ -60,35 +57,88 @@ class VietnameseReader:
         transform = cv2.getPerspectiveTransform(points, target)
         return cv2.warpPerspective(image, transform, (width, height), borderMode=cv2.BORDER_REPLICATE)
 
-    def refine_addresses(self, image, texts: list[str], boxes: list) -> list[str]:
-        import cv2
-        from PIL import Image
+    @staticmethod
+    def _clean_output(value: str) -> str:
+        return re.sub(r'\s+', ' ', value.replace('\f', ' ')).strip()
 
+    def _read_crop(self, crop) -> str | None:
+        if not self.available or crop is None:
+            return None
+
+        import cv2
+
+        gray = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY)
+        enlarged = cv2.resize(gray, None, fx=3, fy=3, interpolation=cv2.INTER_CUBIC)
+        variants = [enlarged]
+        _, threshold = cv2.threshold(enlarged, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+        variants.append(threshold)
+
+        readings = []
+        for variant in variants:
+            ok, encoded = cv2.imencode('.png', variant)
+            if not ok:
+                continue
+            try:
+                result = subprocess.run(
+                    [
+                        'tesseract', 'stdin', 'stdout', '-l', 'vie',
+                        '--oem', '1', '--psm', '7',
+                        '-c', 'preserve_interword_spaces=1',
+                    ],
+                    input=encoded.tobytes(),
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.DEVNULL,
+                    timeout=8,
+                    check=False,
+                )
+            except (FileNotFoundError, subprocess.TimeoutExpired, OSError):
+                return None
+            text = self._clean_output(result.stdout.decode('utf-8', errors='replace'))
+            if text:
+                readings.append(text)
+        return readings[0] if readings else None
+
+    def refine_name(self, image, texts: list[str], boxes: list) -> list[str]:
+        """Re-read the value immediately after the ``Họ và tên`` label."""
+        if not self.available:
+            return texts
+
+        refined = list(texts)
+        labels = ('HOVATEN', 'HOTEN', 'FULLNAME')
+        for index, text in enumerate(texts):
+            if not any(label in comparison_text(text) for label in labels):
+                continue
+            value_index = index + 1
+            if value_index >= len(texts) or value_index >= len(boxes):
+                continue
+            crop = self.crop_line(image, boxes[value_index])
+            candidate = self._read_crop(crop)
+            if candidate:
+                refined[value_index] = choose_reading(texts[value_index], candidate)
+            break
+        return refined
+
+    def refine_addresses(self, image, texts: list[str], boxes: list) -> list[str]:
+        """Re-read address lines when this optional reader is enabled."""
         labels = ('QUEQUAN', 'QUEGUAN', 'PLACEOFORIGIN', 'NOITHUONGTRU', 'PLACEOFRESIDENCE', 'NOICUTRU')
         anchors = [index for index, text in enumerate(texts)
                    if any(label in comparison_text(text) for label in labels)]
-        if not anchors:
+        if not self.available or not anchors:
             return texts
 
         first = min(anchors)
         anchor_left = min(point[0] for index in anchors for point in boxes[index])
         anchor_top = min(point[1] for index in anchors for point in boxes[index])
         refined = list(texts)
-        # A CCCD address section contains only a handful of lines. Bound CPU work
-        # even if the uploaded image contains a dense page of unrelated text.
         for index in range(first, min(first + 12, len(texts))):
             box = boxes[index]
             if max(point[0] for point in box) <= anchor_left + 12:
-                continue  # Expiry text in the left column is a different field.
+                continue
             if min(point[1] for point in box) < anchor_top - 12:
                 continue
             if len(re.findall(r'[^\W\d_]', texts[index], re.UNICODE)) < 3:
                 continue
-            crop = self.crop_line(image, box)
-            if crop is None:
-                continue
-            candidate, probability = self.predictor.predict(
-                Image.fromarray(cv2.cvtColor(crop, cv2.COLOR_BGR2RGB)), return_prob=True,
-            )
-            refined[index] = choose_reading(texts[index], candidate, float(probability))
+            candidate = self._read_crop(self.crop_line(image, box))
+            if candidate:
+                refined[index] = choose_reading(texts[index], candidate)
         return refined

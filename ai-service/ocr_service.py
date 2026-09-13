@@ -7,6 +7,7 @@ from typing import Dict, Any, Optional
 # zlib import error in fresh worker processes on the slim Docker image.
 import numpy as np
 from paddleocr import PaddleOCR
+from vietnamese_reader import VietnameseReader
 
 logger = logging.getLogger(__name__)
 
@@ -23,6 +24,7 @@ class OcrService:
     def __init__(self):
         logger.info("Initializing PaddleOCR...")
         self.ocr = PaddleOCR(use_angle_cls=True, lang='vi', use_gpu=False, show_log=False)
+        self.vietnamese_reader = VietnameseReader()
         logger.info("PaddleOCR initialized successfully.")
 
     def extract_cccd_info(self, image_bytes: bytes, side: str = "front") -> Dict[str, Any]:
@@ -47,6 +49,10 @@ class OcrService:
 
         # Identity document text is personal data, including the addresses.
         logger.info("Detected %d OCR text regions", len(raw_text))
+
+        # PaddleOCR đôi khi nhận đúng chữ cái nhưng bỏ dấu ở họ tên viết hoa.
+        # Đọc lại riêng dòng tên bằng bộ tiếng Việt nếu môi trường có Tesseract.
+        raw_text = self.vietnamese_reader.refine_name(img, raw_text, raw_boxes)
 
         return self._parse_text(raw_text, side=side, boxes=raw_boxes)
 

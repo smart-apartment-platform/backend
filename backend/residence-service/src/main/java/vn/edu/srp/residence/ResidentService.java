@@ -14,9 +14,11 @@ import vn.edu.srp.residence.dto.CreateResidentRequest;
 import vn.edu.srp.residence.dto.ResidentResponse;
 import vn.edu.srp.residence.dto.UpdateResidentRequest;
 
+import java.text.Normalizer;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 
@@ -150,6 +152,11 @@ public class ResidentService {
                     ? ocrService.ocr(frontImage)
                     : ocrService.ocr(frontImage, backImage);
 
+            // OCR thuong tra ten viet hoa khong dau (vi du TRANDOANKHOE).
+            // Neu noi dung van trung voi ten da dang ky, dung ban co dau trong
+            // ho so de giao dien va buoc confirm khong lam mat dau tieng Viet.
+            result = giuTenCoDauTheoHoSo(r, result);
+
             // So CCCD tren anh mat truoc phai dung voi so da gan vao tai khoan.
             // Neu bo qua o buoc nay, cu dan co the xem va xac nhan mot the cua
             // nguoi khac; buoc confirm ben duoi van lap lai kiem tra de bao ve API.
@@ -212,10 +219,11 @@ public class ResidentService {
         r.setVerificationStatus("VERIFIED");
         r.setVerifiedAt(Instant.now());
 
-        // fullName tu CCCD co the khac fullName cua cu dan ban dau (loi chinh ta, etc.)
-        // Cho phep cap nhat neu FPT.AI doc duoc
-        if (req.fullName() != null && !req.fullName().isBlank()) {
-            r.setFullName(req.fullName());
+        // Neu client van gui ket qua OCR cu khong dau, giu lai ban co dau trong
+        // ho so neu hai ten tuong duong khi bo dau.
+        String fullName = giuTenCoDauTheoHoSo(r, req.fullName());
+        if (fullName != null && !fullName.isBlank()) {
+            r.setFullName(fullName);
         }
 
         return toResponse(r);
@@ -336,6 +344,31 @@ public class ResidentService {
         String expected = daDangKy.replaceAll("\\D", "");
         String actual = trenThe.replaceAll("\\D", "");
         return !expected.isBlank() && expected.equals(actual);
+    }
+
+    private static CccdOcrResult giuTenCoDauTheoHoSo(Resident resident, CccdOcrResult result) {
+        if (result == null) return null;
+        return new CccdOcrResult(
+                result.citizenId(),
+                giuTenCoDauTheoHoSo(resident, result.fullName()),
+                result.dateOfBirth(), result.gender(), result.nationality(),
+                result.hometown(), result.address(), result.issueDate(), result.expiryDate());
+    }
+
+    private static String giuTenCoDauTheoHoSo(Resident resident, String ocrName) {
+        String registeredName = resident.getFullName();
+        if (registeredName == null || registeredName.isBlank()) return ocrName;
+        if (ocrName == null || ocrName.isBlank() || tenKhongDau(registeredName).equals(tenKhongDau(ocrName))) {
+            return registeredName;
+        }
+        return ocrName;
+    }
+
+    private static String tenKhongDau(String value) {
+        String decomposed = Normalizer.normalize(value, Normalizer.Form.NFD)
+                .replace('đ', 'd').replace('Đ', 'D')
+                .replaceAll("\\p{M}", "");
+        return decomposed.replaceAll("[^\\p{L}\\p{N}]", "").toUpperCase(Locale.ROOT);
     }
 
     private static List<String> docVaiTro(String header) {
