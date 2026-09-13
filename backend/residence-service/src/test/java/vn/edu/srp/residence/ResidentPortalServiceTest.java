@@ -161,4 +161,41 @@ class ResidentPortalServiceTest {
                 .isInstanceOf(ApiException.class)
                 .hasMessage("lich dat da huy khong the mo lai");
     }
+
+    @Test
+    void giaoHangKhongBietNgayVanTaoDuocMaLinhHoat() {
+        when(residents.findByUserId(userId)).thenReturn(Optional.of(owner));
+        when(visitors.save(any(ResidentVisitor.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        ResidentPortalDto.Visitor result = service.createVisitor(userId,
+                new ResidentPortalDto.CreateVisitorRequest("Shopee Express", "0902222222", null, "Giao hàng"));
+
+        assertThat(result.date()).isNull();
+        assertThat(result.purpose()).isEqualTo("Giao hàng");
+        verify(visitors).save(any(ResidentVisitor.class));
+    }
+
+    @Test
+    void khachThuongBatBuocPhaiCoNgayDen() {
+        when(residents.findByUserId(userId)).thenReturn(Optional.of(owner));
+
+        assertThatThrownBy(() -> service.createVisitor(userId,
+                new ResidentPortalDto.CreateVisitorRequest("Nguyen Van A", "0902222222", null, "Thăm gia đình")))
+                .isInstanceOf(ApiException.class)
+                .hasMessage("khach tham phai co ngay den; chi dang ky giao hang moi duoc bo trong ngay");
+        verify(visitors, never()).save(any());
+    }
+
+    @Test
+    void shipperMaLinhHoatDuocPhepVaoKhongCanBietTruocNgayGiao() {
+        ResidentVisitor delivery = new ResidentVisitor(userId, owner.getApartmentCode(),
+                "Shopee Express", "0902222222", null, "Giao hàng", "SRP-FLEX1234");
+        delivery.setStatus("APPROVED");
+        when(visitors.findByAccessCode("SRP-FLEX1234")).thenReturn(Optional.of(delivery));
+
+        ResidentPortalDto.AccessVerification result = service.verifyShipperAccess("srp-flex1234", "IN");
+
+        assertThat(result.allowed()).isTrue();
+        assertThat(delivery.getStatus()).isEqualTo("USED");
+    }
 }
