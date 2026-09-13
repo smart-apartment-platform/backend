@@ -14,6 +14,7 @@ public record CccdOcrResult(
         LocalDate dateOfBirth,
         String gender,
         String nationality,
+        String hometown,
         String address,
         LocalDate issueDate,
         LocalDate expiryDate) {

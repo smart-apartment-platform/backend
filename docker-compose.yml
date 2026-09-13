@@ -39,7 +39,6 @@ services:
       SERVICE_RESIDENCE_URI: http://residence-service:8082
       SERVICE_ACCESS_URI: http://access-service:8083
       SERVICE_BILLING_URI: http://billing-service:8084
-      # ai-service (Python, cong 8000) CHUA duoc dung o giai doan nay — chua cho san
       SERVICE_AI_URI: http://ai-service:8000
       SERVICE_ACCESS_WS_URI: ws://access-service:8083
     depends_on:
@@ -89,6 +88,7 @@ services:
       REDIS_HOST: redis
       REDIS_PORT: 6379
       FPT_AI_API_KEY: ${FPT_AI_API_KEY}
+      AI_SERVICE_URL: http://ai-service:8000/ocr/cccd
     depends_on:
       postgres:
         condition: service_healthy
@@ -97,6 +97,8 @@ services:
       redis:
         condition: service_healthy
       kafka:
+        condition: service_healthy
+      ai-service:
         condition: service_healthy
     networks: [srp-net]
     volumes:
@@ -155,17 +157,14 @@ services:
         condition: service_healthy
     networks: [srp-net]
 
-  # --- ai-service (Python, cong 8000) -----------------------------------------
-  # CHUA dung o giai doan nay. Khi co, them service tai day:
-  #   ai-service:
-  #     build: ./ai-service
-  #     environment:
-  #       DB_HOST: postgres / DB_USER: ai_user / DB_PASSWORD: ai_dev
-  #       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
-  #       MONGO_URI: mongodb://mongo:27017/srp_logs
-  #     networks: [srp-net]
-  # Schema `ai` + user `ai_user` da san sang trong infra/postgres/init.sql.
-  # SERVICE_AI_URI cua gateway da tro san toi http://ai-service:8000.
+  # --- AI service (Python/PaddleOCR, cong 8000) -------------------------------
+  # Gateway strip /api/v1/ai thanh /ocr/cccd truoc khi chuyen den container.
+  ai-service:
+    build:
+      context: ./ai-service
+      dockerfile: Dockerfile
+    container_name: srp-ai-service
+    networks: [srp-net]
 
   # --- Nginx: diem vao duy nhat ra host (Muc 3.1) -----------------------------
   nginx:

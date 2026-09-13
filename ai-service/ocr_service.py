@@ -3,6 +3,9 @@ import re
 import unicodedata
 from typing import Dict, Any, Optional
 
+# Load NumPy before PaddleOCR's native extensions. This avoids an intermittent
+# zlib import error in fresh worker processes on the slim Docker image.
+import numpy as np
 from paddleocr import PaddleOCR
 
 logger = logging.getLogger(__name__)
@@ -11,7 +14,9 @@ logger = logging.getLogger(__name__)
 def normalize(text: str) -> str:
     """Remove diacritics and uppercase for robust comparison."""
     nfkd = unicodedata.normalize('NFKD', text)
-    return ''.join(c for c in nfkd if not unicodedata.combining(c)).upper()
+    # NFKD does not decompose Vietnamese "đ", so normalize it explicitly.
+    # Otherwise "Có giá trị đến" is not matched as an expiry label.
+    return ''.join(c for c in nfkd if not unicodedata.combining(c)).replace('đ', 'd').replace('Đ', 'D').upper()
 
 
 class OcrService:
@@ -20,9 +25,10 @@ class OcrService:
         self.ocr = PaddleOCR(use_angle_cls=True, lang='vi', use_gpu=False, show_log=False)
         logger.info("PaddleOCR initialized successfully.")
 
-    def extract_cccd_info(self, image_bytes: bytes) -> Dict[str, Any]:
+    def extract_cccd_info(self, image_bytes: bytes, side: str = "front") -> Dict[str, Any]:
         import cv2
-        import numpy as np
+
+        side = (side or "front").strip().lower()
 
         nparr = np.frombuffer(image_bytes, np.uint8)
         img = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
@@ -32,36 +38,196 @@ class OcrService:
         results = self.ocr.ocr(img, cls=True)
 
         raw_text = []
+        raw_boxes = []
         if results and results[0]:
             for line in results[0]:
+                raw_boxes.append(line[0])
                 text = line[1][0]
                 raw_text.append(text)
 
-        # Log raw text (IMPORTANT for debugging - not sensitive since no real key)
-        logger.info(f"Raw OCR lines ({len(raw_text)}): {raw_text}")
+        # Identity document text is personal data, including the addresses.
+        logger.info("Detected %d OCR text regions", len(raw_text))
 
-        return self._parse_text(raw_text)
+        return self._parse_text(raw_text, side=side, boxes=raw_boxes)
 
-    def _parse_text(self, lines: list) -> Dict[str, Any]:
+    def _parse_text(self, lines: list, side: str = "front", boxes: Optional[list] = None) -> Dict[str, Any]:
         data = {
             "id": None,
             "name": None,
             "dob": None,
             "sex": None,
             "nationality": None,
+            "hometown": None,
             "address": None,
             "issue_date": None,
             "doe": None
         }
 
-        # Normalized (no diacritics, uppercase) versions for matching
-        norm_lines = [normalize(l) for l in lines]
+        # Keep only meaningful OCR lines. Labels and values can be split into
+        # separate lines, so labelled fields must take priority over the
+        # previous "first date / last date" heuristic.
+        clean_lines = []
+        clean_boxes = []
+        for index, line in enumerate(lines):
+            text = str(line).strip()
+            if not text:
+                continue
+            clean_lines.append(text)
+            clean_boxes.append(boxes[index] if boxes and index < len(boxes) else None)
+
+        lines = clean_lines
+        line_boxes = clean_boxes
+        norm_lines = [normalize(line) for line in lines]
         full_text = " ".join(lines)
-        full_norm = normalize(full_text)
+
+        date_pattern = r'(\d{1,2}\s*[/\.\-]\s*\d{1,2}\s*[/\.\-]\s*\d{4})'
+        dob_labels = ["NGAY SINH", "DATE OF BIRTH", "DOB"]
+        issue_labels = ["NGAY CAP", "DATE OF ISSUE", "ISSUE DATE"]
+        expiry_labels = [
+            "CO GIA TRI DEN", "GIA TRI DEN", "DATE OF EXPIRY", "EXPIRY DATE",
+            "VALID UNTIL", "VALID TO", "VALIDITY"
+        ]
+        address_labels = [
+            "NOI THUONG TRU", "THUONG TRU", "NOI THU TRU", "NOI CU TRU",
+            "NOI DANG KY THUONG TRU", "NOI DANG KY TT", "NOI DKTT",
+            "DIA CHI", "DIA CHI THUONG TRU", "NOI O",
+            "PLACE OF RESIDENCE", "CURRENT ADDRESS", "RESIDENTIAL ADDRESS", "RESIDENCE"
+        ]
+        hometown_labels = [
+            "QUE QUAN", "QUEGUAN", "PLACE OF ORIGIN", "HOMETOWN", "BIRTHPLACE"
+        ]
+        gender_labels = ["GIOI TINH", "GENDER", "SEX", "PHAI"]
+        address_prefix_pattern = re.compile(
+            r'\s*(?:nơi\s+(?:thường\s+trú|cư\s+trú|đăng\s+ký\s+thường\s+trú|ở)|'
+            r'nơi\s+(?:đktt|dang\s+ky\s+thuong\s+tru|thuong\s+tru|cu\s+tru)|'
+            r'noi\s+(?:thuong\s+tru|thu\s+tru|cu\s+tru|dktt)|'
+            r'địa\s+chỉ(?:\s+thường\s+trú)?|dia\s+chi(?:\s+thuong\s+tru)?|'
+            r'place\s+of\s+residence|current\s+address|residential\s+address)'
+            r'\s*[:\-]?\s*',
+            re.IGNORECASE,
+        )
+        hometown_prefix_pattern = re.compile(
+            r'\s*(?:quê\s+quán|que\s+quan|que\s*guan|place\s+of\s+origin|hometown|birthplace)'
+            r'\s*[:\-]?\s*',
+            re.IGNORECASE,
+        )
+        metadata_labels = (
+            dob_labels + issue_labels + expiry_labels + address_labels
+            + ["HO VA TEN", "FULL NAME", "HO TEN", *gender_labels,
+               "QUOC TICH", "NATIONALITY", *hometown_labels]
+        )
+
+        def has_any(norm: str, keywords: list[str]) -> bool:
+            return any(keyword in norm for keyword in keywords)
+
+        def compact(norm: str) -> str:
+            """Collapse spaces/punctuation for OCR labels with merged words."""
+            return re.sub(r'[^A-Z0-9]', '', normalize(norm))
+
+        def box_bounds(box):
+            if not box:
+                return None
+            try:
+                xs = [float(point[0]) for point in box]
+                ys = [float(point[1]) for point in box]
+                return min(xs), min(ys), max(xs), max(ys)
+            except (TypeError, ValueError, IndexError):
+                return None
+
+        def is_left_column_line(index: int, anchor_index: int) -> bool:
+            """Ignore the expiry block on the left when reading wrapped address lines."""
+            anchor = box_bounds(line_boxes[anchor_index])
+            candidate = box_bounds(line_boxes[index])
+            if not anchor or not candidate:
+                return False
+            candidate_left, candidate_top, candidate_right, _ = candidate
+            anchor_left, anchor_top, _, _ = anchor
+            return (
+                candidate_right <= anchor_left + 12
+                and candidate_top >= anchor_top - 12
+            )
+
+        def strip_secondary_label(value: str, labels: list[str]) -> str:
+            """Remove the English label left by OCR after the Vietnamese label."""
+            if not value:
+                return ''
+            label_pattern = '|'.join(
+                label.replace(' ', r'\s+') for label in labels
+            )
+            return re.sub(
+                rf'^\s*/?\s*(?:{label_pattern})\s*[:\-]?\s*',
+                '',
+                value,
+                flags=re.IGNORECASE,
+            ).strip()
+
+        # PaddleOCR can return a printed label in multiple boxes/lines, for
+        # example ["Nơi", "thường trú", "12 Đường..."] or ["Quê", "quán", ...].
+        # Detect the complete label before parsing the value so one field does
+        # not accidentally consume the next field.
+        def find_label(index: int, labels: list[str], max_span: int = 3):
+            ordered_labels = sorted(set(labels), key=len, reverse=True)
+            # A label may share a line with a small OCR prefix, so inspect
+            # that line independently.  Do not search ahead in this case.
+            current_line = normalize(lines[index])
+            for label in ordered_labels:
+                if label in current_line:
+                    return 1, label
+
+            # PaddleOCR often merges words ("Quéguan", "Date of.expiry")
+            # or drops spaces, so retry with a compact comparison.
+            current_compact = compact(current_line)
+            for label in ordered_labels:
+                if compact(label) and compact(label) in current_compact:
+                    return 1, label
+
+            # For a label split across OCR boxes, require the joined boxes to
+            # start with that label.  This prevents a value line from seeing a
+            # metadata label that happens to be on a later line.
+            for span in range(2, min(max_span, len(lines) - index) + 1):
+                candidate = normalize(" ".join(lines[index:index + span]))
+                for label in ordered_labels:
+                    if candidate.startswith(label):
+                        return span, label
+                candidate_compact = compact(candidate)
+                for label in ordered_labels:
+                    if candidate_compact.startswith(compact(label)):
+                        return span, label
+            return None
+
+        def is_metadata_at(index: int) -> bool:
+            return find_label(index, metadata_labels) is not None
+
+        def dates_in(text: str) -> list[str]:
+            values = []
+            for raw in re.findall(date_pattern, text):
+                parts = [part.strip() for part in re.split(r'[/\.\-]', raw)]
+                values.append(f"{parts[0].zfill(2)}/{parts[1].zfill(2)}/{parts[2]}")
+            return values
+
+        def is_date_only(text: str) -> bool:
+            match = re.search(date_pattern, text)
+            if not match:
+                return False
+            remainder = re.sub(date_pattern, '', text)
+            return not re.sub(r'[\s:,.\-/]', '', remainder)
+
+        def labelled_date(labels: list[str]) -> Optional[str]:
+            """Read a date next to its label, including a value on the next line."""
+            for i in range(len(lines)):
+                label_match = find_label(i, labels)
+                if label_match is None:
+                    continue
+                label_span = label_match[0]
+                for candidate in lines[i:min(i + label_span + 2, len(lines))]:
+                    found = dates_in(candidate)
+                    if found:
+                        return found[0]
+            return None
 
         # ------------------------------------------------------------------
         # 1. ID: 12-digit number, possibly with spaces between groups
-        #    e.g. "060204002819" or "060 204 002 819" or "060.204.002.819"
+        #    Supports a continuous number or groups separated by spaces/dots.
         # ------------------------------------------------------------------
         # First try: clean 12-digit run
         id_match = re.search(r'\b(\d{12})\b', full_text)
@@ -88,18 +254,12 @@ class OcrService:
         # ------------------------------------------------------------------
         # 2. Dates (dd/MM/yyyy or dd-MM-yyyy or dd.MM.yyyy)
         # ------------------------------------------------------------------
-        date_pattern = r'(\d{1,2}[/.\-]\d{1,2}[/.\-]\d{4})'
-        dates_raw = re.findall(date_pattern, full_text)
-        dates = []
-        for d in dates_raw:
-            # Normalize separators to /
-            normalized_date = re.sub(r'[.\-]', '/', d)
-            # Ensure dd/MM/yyyy format
-            parts = normalized_date.split('/')
-            if len(parts) == 3:
-                dates.append(f"{parts[0].zfill(2)}/{parts[1].zfill(2)}/{parts[2]}")
-        if dates:
-            data["dob"] = dates[0]
+        dates = [date for line in lines for date in dates_in(line)]
+
+        # Explicit labels are more reliable than OCR line order.
+        data["dob"] = labelled_date(dob_labels)
+        data["issue_date"] = labelled_date(issue_labels)
+        data["doe"] = labelled_date(expiry_labels)
 
         # ------------------------------------------------------------------
         # 3. Parse line by line for named fields
@@ -117,22 +277,35 @@ class OcrService:
                 elif i + 1 < len(lines):
                     data["name"] = lines[i + 1].strip()
 
-            # Gender
+            # Gender. Read the value after the gender label instead of
+            # searching the whole neighboring line; otherwise \"Việt Nam\"
+            # can be mistaken for the value \"Nam\".
             if data["sex"] is None:
-                if "GIOI TINH" in norm or "SEX" in norm or "PHAI" in norm:
-                    # Check same line or next
-                    for check_line in [line, lines[i + 1] if i + 1 < len(lines) else ""]:
+                gender_label = find_label(i, gender_labels)
+                if gender_label:
+                    label_span = gender_label[0]
+                    label_line = " ".join(lines[i:i + label_span])
+                    check_lines = [label_line, *lines[i + label_span:min(i + label_span + 2, len(lines))]]
+                    for check_line in check_lines:
                         norm_check = normalize(check_line)
-                        if "NAM" in norm_check and "VIET NAM" not in norm_check:
-                            data["sex"] = "NAM"
-                            break
-                        if "NU" in norm_check or "NU" in norm_check:
+                        if ':' in check_line:
+                            value_norm = normalize(check_line.split(':', 1)[1])
+                        else:
+                            value_norm = norm_check
+                            for label in gender_labels:
+                                value_norm = value_norm.replace(label, ' ')
+                        value_norm = value_norm.replace("VIET NAM", " ")
+                        if re.search(r'(?<![A-Z])(?:NU|FEMALE|F)(?![A-Z])', value_norm):
                             data["sex"] = "NU"
                             break
-                # Standalone line with just "Nam" or "Nữ"
-                stripped = line.strip()
-                if stripped.upper() in ("NAM", "NU", "NỮ", "NÃO"):
-                    data["sex"] = normalize(stripped)
+                        if re.search(r'(?<![A-Z])(?:NAM|MALE|M)(?![A-Z])', value_norm):
+                            data["sex"] = "NAM"
+                            break
+
+                # Also support a standalone OCR line containing only Nam/Nữ/M/F.
+                stripped_norm = normalize(line.strip())
+                if stripped_norm in ("NAM", "NU", "MALE", "FEMALE", "M", "F"):
+                    data["sex"] = "NU" if stripped_norm in ("NU", "FEMALE", "F") else "NAM"
 
             # Nationality
             if "QUOC TICH" in norm or "NATIONALITY" in norm:
@@ -145,44 +318,96 @@ class OcrService:
             if data["nationality"] is None and ("VIET NAM" in norm or "VIETNAM" in norm):
                 data["nationality"] = "VIỆT NAM"
 
-            # Address
-            if ("THUONG TRU" in norm or "NOI THUONG TRU" in norm or "PLACE OF RESIDENCE" in norm):
+            # Hometown/origin is a separate CCCD field from permanent address.
+            # Keep collecting wrapped lines until the next known CCCD label.
+            hometown_label = find_label(i, hometown_labels)
+            if data["hometown"] is None and hometown_label:
+                origin_parts = []
+                label_span = hometown_label[0]
+                label_line = " ".join(lines[i:i + label_span])
+                prefix_match = hometown_prefix_pattern.search(label_line)
+                if prefix_match:
+                    same_line = label_line[prefix_match.end():].strip()
+                else:
+                    same_line = ''
+                same_line = strip_secondary_label(
+                    same_line,
+                    ["place of origin", "hometown", "birthplace"],
+                )
+                if same_line and not is_date_only(same_line):
+                    origin_parts.append(same_line)
+
+                for j in range(i + label_span, min(i + label_span + 5, len(lines))):
+                    nl = lines[j]
+                    nl_norm = norm_lines[j]
+                    if is_left_column_line(j, i):
+                        continue
+                    if is_metadata_at(j) or is_date_only(nl) or re.search(date_pattern, nl):
+                        break
+                    origin_parts.append(nl)
+
+                if origin_parts:
+                    data["hometown"] = ", ".join(p for p in origin_parts if p)
+
+            # Address. Stop before any metadata label or date so that
+            # "Có giá trị đến" can never be returned as the current address.
+            address_label = find_label(i, address_labels)
+            if address_label:
                 addr_parts = []
-                colon_idx = line.find(':')
-                if colon_idx != -1 and colon_idx < len(line) - 2:
-                    addr_parts.append(line[colon_idx + 1:].strip())
-                for j in range(1, 4):
-                    if i + j < len(lines):
-                        nl = lines[i + j]
-                        nl_norm = normalize(nl)
-                        if any(stop in nl_norm for stop in ["CO GIA TRI", "NGAY THANG", "DATE", "SIGNATURE"]):
-                            break
-                        addr_parts.append(nl)
+                label_span = address_label[0]
+                label_line = " ".join(lines[i:i + label_span])
+                prefix_match = address_prefix_pattern.search(label_line)
+                if prefix_match:
+                    same_line = label_line[prefix_match.end():].strip()
+                    same_line = strip_secondary_label(
+                        same_line,
+                        [
+                            "place of residence", "current address",
+                            "residential address", "residence",
+                        ],
+                    )
+                    if same_line and not is_date_only(same_line) and not any(label in normalize(same_line) for label in expiry_labels):
+                        addr_parts.append(same_line)
+                else:
+                    same_line = ''
+
+                for j in range(i + label_span, min(i + label_span + 5, len(lines))):
+                    nl = lines[j]
+                    nl_norm = norm_lines[j]
+                    if is_left_column_line(j, i):
+                        continue
+                    if is_metadata_at(j) or is_date_only(nl) or re.search(date_pattern, nl):
+                        break
+                    addr_parts.append(nl)
+
                 if addr_parts:
                     data["address"] = ", ".join(p for p in addr_parts if p)
 
-            # Date of expiry
-            if "GIA TRI DEN" in norm or "CO GIA TRI DEN" in norm or "DATE OF EXPIRY" in norm:
-                doe_match = re.search(date_pattern, line)
-                if doe_match:
-                    raw = re.sub(r'[.\-]', '/', doe_match.group(1))
-                    parts = raw.split('/')
-                    data["doe"] = f"{parts[0].zfill(2)}/{parts[1].zfill(2)}/{parts[2]}"
-                elif i + 1 < len(lines):
-                    doe_match = re.search(date_pattern, lines[i + 1])
-                    if doe_match:
-                        raw = re.sub(r'[.\-]', '/', doe_match.group(1))
-                        parts = raw.split('/')
-                        data["doe"] = f"{parts[0].zfill(2)}/{parts[1].zfill(2)}/{parts[2]}"
+            # Date of expiry. Keep this as a labelled fallback and normalize
+            # separators/spaces through dates_in().
+            if has_any(norm, expiry_labels):
+                nearby_dates = dates_in(line)
+                if not nearby_dates and i + 1 < len(lines):
+                    nearby_dates = dates_in(lines[i + 1])
+                if nearby_dates:
+                    data["doe"] = nearby_dates[0]
 
         # ------------------------------------------------------------------
         # 4. Fill remaining dates from ordered list
         # ------------------------------------------------------------------
         if dates:
-            if data["dob"] is None:
-                data["dob"] = dates[0]
-            if len(dates) >= 2 and data["doe"] is None:
-                data["doe"] = dates[-1]
+            if side == "back":
+                # Mặt sau thường chỉ có ngày cấp và ngày hết hạn, không được
+                # gán ngày đầu tiên vào ngày sinh như luồng mặt trước.
+                if data["issue_date"] is None:
+                    data["issue_date"] = dates[0]
+                if len(dates) >= 2 and data["doe"] is None:
+                    data["doe"] = dates[-1]
+            else:
+                if data["dob"] is None:
+                    data["dob"] = dates[0]
+                if len(dates) >= 2 and data["doe"] is None:
+                    data["doe"] = dates[-1]
 
         # ------------------------------------------------------------------
         # 5. Fallback: find name as UPPERCASE line
@@ -192,6 +417,8 @@ class OcrService:
                 stripped = line.strip()
                 norm = normalize(stripped)
                 skip_words = ["CONG HOA", "DOC LAP", "CAN CUOC", "CCCD", "VIET NAM", "NATIONALITY", "SEX"]
+                if is_date_only(stripped) or re.search(date_pattern, stripped):
+                    continue
                 if (stripped.isupper() or norm == stripped.upper()) and len(stripped) > 5:
                     if not any(sw in norm for sw in skip_words):
                         data["name"] = stripped
@@ -202,5 +429,5 @@ class OcrService:
             if v == "":
                 data[k] = None
 
-        logger.info(f"Parsed CCCD data: id={data['id']}, name={data['name']}, dob={data['dob']}")
+        logger.info("Parsed CCCD fields: %s", [key for key, value in data.items() if value])
         return data

@@ -12,8 +12,12 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
+import org.springframework.mock.web.MockMultipartFile;
 import vn.edu.srp.common.outbox.OutboxRecorder;
+import vn.edu.srp.residence.dto.CccdOcrResult;
+import vn.edu.srp.residence.dto.ConfirmCccdRequest;
 import vn.edu.srp.residence.dto.CreateResidentRequest;
+import vn.edu.srp.residence.dto.ResidentResponse;
 import vn.edu.srp.residence.dto.UpdateResidentRequest;
 
 import java.time.LocalDate;
@@ -42,6 +46,7 @@ class ResidentServiceTest {
     @Mock ResidentRepository residents;
     @Mock ApartmentRepository apartments;
     @Mock OutboxRecorder outbox;
+    @Mock OcrService ocrService;
     @InjectMocks ResidentService residentService;
 
     private Resident hoa;
@@ -257,5 +262,68 @@ class ResidentServiceTest {
         ArgumentCaptor<ResidentEvent> sk = ArgumentCaptor.forClass(ResidentEvent.class);
         verify(outbox).record(sk.capture());
         assertThat(sk.getValue().eventType()).isEqualTo("resident.reactivated");
+    }
+
+    @Nested
+    @DisplayName("Xac thuc CCCD")
+    class XacThucCccd {
+
+        private final UUID userId = UUID.randomUUID();
+
+        private CccdOcrResult ketQuaOcr(String citizenId) {
+            return new CccdOcrResult(citizenId, "Nguyen Thi Hoa", LocalDate.of(2000, 1, 2),
+                    "FEMALE", "VIET NAM", "Que quan", "Noi thuong tru",
+                    LocalDate.of(2021, 4, 19), LocalDate.of(2029, 1, 2));
+        }
+
+        private ConfirmCccdRequest yeuCauXacNhan(String citizenId) {
+            CccdOcrResult ocr = ketQuaOcr(citizenId);
+            return new ConfirmCccdRequest(ocr.citizenId(), ocr.fullName(), ocr.dateOfBirth(),
+                    ocr.gender(), ocr.nationality(), ocr.hometown(), ocr.address(),
+                    ocr.issueDate(), ocr.expiryDate());
+        }
+
+        @Test
+        @DisplayName("OCR the khac so da dang ky -> 409 va khong cho xac thuc")
+        void ocrKhacCccdDaDangKy() {
+            when(residents.findByUserId(userId)).thenReturn(Optional.of(hoa));
+            when(ocrService.ocr(any())).thenReturn(ketQuaOcr("999999999999"));
+
+            var frontImage = new MockMultipartFile("frontImage", "front.jpg", "image/jpeg", new byte[]{1});
+            assertThatThrownBy(() -> residentService.ocrCccd(userId, frontImage, null))
+                    .isInstanceOf(ApiException.class)
+                    .hasMessageContaining("khong trung")
+                    .extracting(e -> ((ApiException) e).getStatus())
+                    .isEqualTo(HttpStatus.CONFLICT);
+
+            assertThat(hoa.getVerificationStatus()).isEqualTo("VERIFICATION_FAILED");
+        }
+
+        @Test
+        @DisplayName("xac nhan lai dung CCCD -> luu du lieu va VERIFIED")
+        void xacNhanDungCccd() {
+            when(residents.findByUserId(userId)).thenReturn(Optional.of(hoa));
+
+            ResidentResponse result = residentService.confirmCccd(userId, yeuCauXacNhan(hoa.getIdCard()));
+
+            assertThat(result.idCard()).isEqualTo(hoa.getIdCard());
+            assertThat(hoa.getVerificationStatus()).isEqualTo("VERIFIED");
+            assertThat(hoa.getHometown()).isEqualTo("Que quan");
+        }
+
+        @Test
+        @DisplayName("xac nhan khac CCCD -> 409 va khong doi trang thai")
+        void xacNhanKhacCccd() {
+            when(residents.findByUserId(userId)).thenReturn(Optional.of(hoa));
+
+            assertThatThrownBy(() -> residentService.confirmCccd(userId, yeuCauXacNhan("999999999999")))
+                    .isInstanceOf(ApiException.class)
+                    .hasMessageContaining("khong trung")
+                    .extracting(e -> ((ApiException) e).getStatus())
+                    .isEqualTo(HttpStatus.CONFLICT);
+
+            assertThat(hoa.getVerificationStatus()).isEqualTo("NOT_VERIFIED");
+            assertThat(hoa.getDateOfBirth()).isNull();
+        }
     }
 }

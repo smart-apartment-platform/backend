@@ -57,8 +57,13 @@ management:
       # chay truc tiep dich vu tu IDE (Cach 1 trong README).
       show-details: when-authorized
 
-# Tich hop FPT.AI OCR CCCD (xem FptAiService.java).
-# API key PHAI duoc set qua bien moi truong FPT_AI_API_KEY — khong hard-code.
+# Tich hop AI Service (PaddleOCR) OCR CCCD.
+# AI_SERVICE_URL la URL noi bo den endpoint OCR, khong hard-code trong Java.
+ai:
+  service:
+    url: ${AI_SERVICE_URL:http://localhost:8000/ocr/cccd}
+
+# Bien nay giu tuong thich voi moi truong cu; AI Service tu luu tru khong can API key.
 fpt:
   ai:
     api-key: ${FPT_AI_API_KEY:}

@@ -73,6 +73,10 @@ public class Resident {
     @Column(name = "nationality")
     private String nationality;
 
+    /** Que quan lay tu OCR CCCD. */
+    @Column(name = "hometown")
+    private String hometown;
+
     /** Dia chi thuong tru lay tu OCR CCCD. */
     @Column(name = "address")
     private String address;
@@ -125,6 +129,7 @@ public class Resident {
     public String getVerificationStatus() { return verificationStatus; }
     public LocalDate getDateOfBirth() { return dateOfBirth; }
     public String getNationality() { return nationality; }
+    public String getHometown() { return hometown; }
     public String getAddress() { return address; }
     public LocalDate getIssueDate() { return issueDate; }
     public LocalDate getExpiryDate() { return expiryDate; }
@@ -147,6 +152,7 @@ public class Resident {
     void setVerificationStatus(String verificationStatus) { this.verificationStatus = verificationStatus; }
     void setDateOfBirth(LocalDate dateOfBirth) { this.dateOfBirth = dateOfBirth; }
     void setNationality(String nationality) { this.nationality = nationality; }
+    void setHometown(String hometown) { this.hometown = hometown; }
     void setAddress(String address) { this.address = address; }
     void setIssueDate(LocalDate issueDate) { this.issueDate = issueDate; }
     void setExpiryDate(LocalDate expiryDate) { this.expiryDate = expiryDate; }

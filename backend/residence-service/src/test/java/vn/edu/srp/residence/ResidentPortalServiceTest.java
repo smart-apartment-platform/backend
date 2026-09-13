@@ -9,6 +9,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -122,5 +123,42 @@ class ResidentPortalServiceTest {
         service.deleteAdminVehicle(vehicleId);
 
         verify(vehicles).delete(vehicle);
+    }
+
+    @Test
+    void adminDuyetLichDatTienIch() {
+        Facility facility = new Facility("Phòng gym", "", "Tầng 1", LocalTime.of(6, 0),
+                LocalTime.of(22, 0), true, "");
+        FacilityBooking booking = new FacilityBooking(facility, userId, owner.getApartmentCode(),
+                LocalDate.now().plusDays(1), LocalTime.of(18, 0), LocalTime.of(19, 0));
+        when(bookings.findAllByOrderByBookingDateAscStartTimeAscCreatedAtAsc()).thenReturn(List.of(booking));
+        when(bookings.findById(booking.getId())).thenReturn(Optional.of(booking));
+
+        assertThat(service.adminBookings()).singleElement().satisfies(item -> {
+            assertThat(item.facility()).isEqualTo("Phòng gym");
+            assertThat(item.apartmentCode()).isEqualTo("A1-101");
+            assertThat(item.status()).isEqualTo("PENDING");
+        });
+
+        ResidentPortalDto.AdminBooking updated = service.updateBookingStatus(booking.getId(),
+                new ResidentPortalDto.UpdateBookingStatusRequest("confirmed"));
+
+        assertThat(updated.status()).isEqualTo("CONFIRMED");
+        assertThat(booking.getStatus()).isEqualTo("CONFIRMED");
+    }
+
+    @Test
+    void adminKhongMoLaiLichDaHuy() {
+        Facility facility = new Facility("Phòng gym", "", "Tầng 1", LocalTime.of(6, 0),
+                LocalTime.of(22, 0), true, "");
+        FacilityBooking booking = new FacilityBooking(facility, userId, owner.getApartmentCode(),
+                LocalDate.now().plusDays(1), LocalTime.of(18, 0), LocalTime.of(19, 0));
+        booking.setStatus("CANCELLED");
+        when(bookings.findById(booking.getId())).thenReturn(Optional.of(booking));
+
+        assertThatThrownBy(() -> service.updateBookingStatus(booking.getId(),
+                new ResidentPortalDto.UpdateBookingStatusRequest("CONFIRMED")))
+                .isInstanceOf(ApiException.class)
+                .hasMessage("lich dat da huy khong the mo lai");
     }
 }
