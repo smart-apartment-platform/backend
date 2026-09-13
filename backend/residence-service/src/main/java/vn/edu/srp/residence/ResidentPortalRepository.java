@@ -1,5 +1,7 @@
 package vn.edu.srp.residence;
 
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -18,7 +20,9 @@ interface ResidentVehicleRepository extends JpaRepository<ResidentVehicle, UUID>
 
 interface ResidentVisitorRepository extends JpaRepository<ResidentVisitor, UUID> {
     List<ResidentVisitor> findAllByUserIdOrderByVisitDateDescCreatedAtDesc(UUID userId);
+    List<ResidentVisitor> findAllByApartmentCodeOrderByVisitDateDescCreatedAtDesc(String apartmentCode);
     List<ResidentVisitor> findAllByOrderByVisitDateDescCreatedAtDesc();
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<ResidentVisitor> findByAccessCode(String accessCode);
     long countByStatus(String status);
 }

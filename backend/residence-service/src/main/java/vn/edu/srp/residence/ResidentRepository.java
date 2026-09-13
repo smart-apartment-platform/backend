@@ -15,6 +15,8 @@ public interface ResidentRepository extends JpaRepository<Resident, UUID> {
     /** Khong phan trang — dung de suy ra nguoi o cua can ho, luon can toan bo. */
     List<Resident> findAllByStatus(String status);
 
+    List<Resident> findAllByApartmentCodeAndStatus(String apartmentCode, String status);
+
     Optional<Resident> findByIdCard(String idCard);
 
     boolean existsByIdCard(String idCard);
