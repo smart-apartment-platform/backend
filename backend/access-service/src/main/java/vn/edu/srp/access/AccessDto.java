@@ -22,7 +22,7 @@ public final class AccessDto {
 
     public record VehicleLookup(UUID id, String licensePlate, String vehicleType, String brand,
                                 String color, String ownerName, String apartmentCode,
-                                String status, Instant createdAt) { }
+                                String status, Instant createdAt, String licensePlateColor) { }
 
     public record VisitorLookup(UUID id, String visitorName, String phone, String apartmentCode,
                                 String visitDate, String purpose, String accessCode,

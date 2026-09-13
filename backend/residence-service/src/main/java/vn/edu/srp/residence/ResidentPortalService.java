@@ -66,7 +66,8 @@ public class ResidentPortalService {
                 .map(m -> new ResidentPortalDto.Member(m.getId(), m.getFullName(), m.getRelation(), m.getDob(), m.getPhone(), m.getJob())).toList())
                 .orElse(List.of());
         List<ResidentPortalDto.Vehicle> residentVehicles = vehicles.findAllByUserIdOrderByCreatedAtDesc(userId).stream()
-                .map(v -> new ResidentPortalDto.Vehicle(v.getId(), v.getVehicleType(), v.getBrand(), v.getLicensePlate(), v.getStatus())).toList();
+                .map(v -> new ResidentPortalDto.Vehicle(v.getId(), v.getVehicleType(), v.getBrand(), v.getLicensePlate(),
+                        v.getStatus(), v.getColor(), v.getLicensePlateColor())).toList();
         String moveInDate = household.map(h -> h.getMoveInDate().toString()).orElse(null);
         String apartmentStatus = "MAINTENANCE".equals(apartment.getStatus()) ? "MAINTENANCE"
                 : "ACTIVE".equals(resident.getStatus()) ? "OCCUPIED" : "VACANT";
@@ -81,10 +82,35 @@ public class ResidentPortalService {
         Resident resident = residentOf(userId);
         String vehicleType = normalizeVehicleType(req.vehicleType());
         String licensePlate = normalizeLicensePlate(req.licensePlate(), vehicleType);
+        String licensePlateColor = normalizeLicensePlateColor(req.licensePlateColor(), vehicleType, licensePlate);
         ensureLicensePlateAvailable(licensePlate, null);
         ResidentVehicle vehicle = vehicles.save(new ResidentVehicle(userId, resident.getApartmentCode(), vehicleType,
-                optionalText(req.brand()), licensePlate));
-        return new ResidentPortalDto.Vehicle(vehicle.getId(), vehicle.getVehicleType(), vehicle.getBrand(), vehicle.getLicensePlate(), vehicle.getStatus());
+                optionalText(req.brand()), optionalText(req.color()), licensePlate, licensePlateColor));
+        return new ResidentPortalDto.Vehicle(vehicle.getId(), vehicle.getVehicleType(), vehicle.getBrand(), vehicle.getLicensePlate(),
+                vehicle.getStatus(), vehicle.getColor(), vehicle.getLicensePlateColor());
+    }
+
+    @Transactional
+    public ResidentPortalDto.Vehicle updateVehicle(UUID userId, UUID vehicleId, ResidentVehicleDto.CreateRequest req) {
+        ResidentVehicle vehicle = vehicles.findById(vehicleId)
+                .orElseThrow(() -> notFound("khong tim thay phuong tien"));
+        own(vehicle.getUserId(), userId);
+        if ("APPROVED".equals(vehicle.getStatus())) {
+            throw new ApiException(HttpStatus.CONFLICT, "phuong tien da duoc duyet, vui long lien he ban quan ly de thay doi");
+        }
+        String vehicleType = normalizeVehicleType(req.vehicleType());
+        String licensePlate = normalizeLicensePlate(req.licensePlate(), vehicleType);
+        String licensePlateColor = normalizeLicensePlateColor(req.licensePlateColor(), vehicleType, licensePlate);
+        ensureLicensePlateAvailable(licensePlate, vehicleId);
+        vehicle.setVehicleType(vehicleType);
+        vehicle.setBrand(optionalText(req.brand()));
+        vehicle.setColor(optionalText(req.color()));
+        vehicle.setLicensePlate(licensePlate);
+        vehicle.setLicensePlateColor(licensePlateColor);
+        vehicle.setStatus("PENDING");
+        ResidentVehicle saved = vehicles.save(vehicle);
+        return new ResidentPortalDto.Vehicle(saved.getId(), saved.getVehicleType(), saved.getBrand(), saved.getLicensePlate(),
+                saved.getStatus(), saved.getColor(), saved.getLicensePlateColor());
     }
 
     @Transactional
@@ -112,10 +138,13 @@ public class ResidentPortalService {
         Resident owner = ownerForAdmin(req.userId());
         String vehicleType = normalizeVehicleType(req.vehicleType());
         String licensePlate = normalizeLicensePlate(req.licensePlate(), vehicleType);
+        String licensePlateColor = normalizeLicensePlateColor(req.licensePlateColor(), vehicleType, licensePlate);
         ensureLicensePlateAvailable(licensePlate, null);
+        if (!"PENDING".equals(normalizeVehicleStatus(req.status()))) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "phuong tien moi phai o trang thai cho duyet");
+        }
         ResidentVehicle vehicle = new ResidentVehicle(owner.getUserId(), owner.getApartmentCode(),
-                vehicleType, optionalText(req.brand()), optionalText(req.color()), licensePlate);
-        vehicle.setStatus(normalizeVehicleStatus(req.status()));
+                vehicleType, optionalText(req.brand()), optionalText(req.color()), licensePlate, licensePlateColor);
         return adminVehicleDto(vehicles.save(vehicle), owner);
     }
 
@@ -125,14 +154,51 @@ public class ResidentPortalService {
         Resident owner = ownerForAdmin(req.userId());
         String vehicleType = normalizeVehicleType(req.vehicleType());
         String licensePlate = normalizeLicensePlate(req.licensePlate(), vehicleType);
+        String licensePlateColor = normalizeLicensePlateColor(req.licensePlateColor(), vehicleType, licensePlate);
         ensureLicensePlateAvailable(licensePlate, vehicleId);
+        String brand = optionalText(req.brand());
+        String color = optionalText(req.color());
+        boolean vehicleInfoChanged = !Objects.equals(vehicle.getUserId(), owner.getUserId())
+                || !Objects.equals(vehicle.getVehicleType(), vehicleType)
+                || !Objects.equals(vehicle.getBrand(), brand)
+                || !Objects.equals(vehicle.getColor(), color)
+                || !Objects.equals(vehicle.getLicensePlate(), licensePlate)
+                || !Objects.equals(vehicle.getLicensePlateColor(), licensePlateColor);
         vehicle.setUserId(owner.getUserId());
         vehicle.setApartmentCode(owner.getApartmentCode());
         vehicle.setVehicleType(vehicleType);
-        vehicle.setBrand(optionalText(req.brand()));
-        vehicle.setColor(optionalText(req.color()));
+        vehicle.setBrand(brand);
+        vehicle.setColor(color);
         vehicle.setLicensePlate(licensePlate);
-        vehicle.setStatus(normalizeVehicleStatus(req.status()));
+        vehicle.setLicensePlateColor(licensePlateColor);
+        if (vehicleInfoChanged) vehicle.setStatus("PENDING");
+        return adminVehicleDto(vehicles.save(vehicle), owner);
+    }
+
+    @Transactional
+    public ResidentPortalDto.AdminVehicle updateAdminVehicleStatus(UUID vehicleId,
+                                                                     ResidentPortalDto.UpdateAdminVehicleStatusRequest req) {
+        ResidentVehicle vehicle = vehicles.findById(vehicleId).orElseThrow(() -> notFound("khong tim thay phuong tien"));
+        String status = normalizeVehicleStatus(req.status());
+        if (!Set.of("APPROVED", "REJECTED").contains(status)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "chi co the duyet hoac tu choi phuong tien");
+        }
+        String reason = optionalText(req.reason());
+        if (!"PENDING".equals(vehicle.getStatus())) {
+            throw new ApiException(HttpStatus.CONFLICT, "phuong tien da duoc xu ly, khong the cap nhat quyet dinh");
+        }
+        if ("REJECTED".equals(status) && reason == null) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "tu choi phuong tien phai co ly do");
+        }
+        vehicle.setStatus(status);
+        Resident owner = residents.findByUserId(vehicle.getUserId()).orElse(null);
+        String vehicleName = vehicle.getLicensePlate() == null ? "xe đạp không có biển số" : vehicle.getLicensePlate();
+        String title = "APPROVED".equals(status) ? "Phương tiện đã được duyệt" : "Đăng ký phương tiện bị từ chối";
+        String content = "Phương tiện " + vehicleName + " của căn hộ " + vehicle.getApartmentCode()
+                + ("APPROVED".equals(status) ? " đã được ban quản lý duyệt." : " chưa được ban quản lý duyệt.");
+        if (reason != null) content += " Lý do: " + reason;
+        notifications.save(new ResidentNotification("PERSONAL", vehicle.getUserId(), vehicle.getApartmentCode(),
+                title, content, "VEHICLE_DECISION"));
         return adminVehicleDto(vehicles.save(vehicle), owner);
     }
 
@@ -289,7 +355,8 @@ public class ResidentPortalService {
                 .map(value -> new ResidentPortalDto.SecurityVehicle(
                         value.vehicle().getId(), value.vehicle().getLicensePlate(), value.vehicle().getVehicleType(),
                         value.vehicle().getBrand(), value.vehicle().getColor(), value.owner().getFullName(),
-                        value.owner().getApartmentCode(), value.vehicle().getStatus(), value.vehicle().getCreatedAt()))
+                        value.owner().getApartmentCode(), value.vehicle().getStatus(), value.vehicle().getCreatedAt(),
+                        value.vehicle().getLicensePlateColor()))
                 .toList();
     }
 
@@ -755,6 +822,14 @@ public class ResidentPortalService {
         if (normalized.length() > 20) throw new ApiException(HttpStatus.BAD_REQUEST, "bien so xe khong qua 20 ky tu");
         return normalized;
     }
+    private String normalizeLicensePlateColor(String value, String vehicleType, String licensePlate) {
+        if (licensePlate == null || "BICYCLE".equals(vehicleType)) return null;
+        String normalized = value == null || value.isBlank() ? "WHITE" : value.trim().toUpperCase(Locale.ROOT);
+        if (!Set.of("WHITE", "YELLOW", "BLUE", "RED").contains(normalized)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "mau bien so khong hop le");
+        }
+        return normalized;
+    }
     private String normalizeVehicleType(String value) {
         String normalized = value == null ? "" : value.trim().toUpperCase(Locale.ROOT);
         if (!Set.of("CAR", "MOTORBIKE", "BICYCLE").contains(normalized)) {
@@ -778,7 +853,7 @@ public class ResidentPortalService {
     private ResidentPortalDto.AdminVehicle adminVehicleDto(ResidentVehicle vehicle, Resident owner) {
         return new ResidentPortalDto.AdminVehicle(vehicle.getId(), vehicle.getUserId(), owner == null ? "Khong xac dinh" : owner.getFullName(),
                 vehicle.getApartmentCode(), vehicle.getVehicleType(), vehicle.getBrand(), vehicle.getColor(), vehicle.getLicensePlate(),
-                vehicle.getStatus(), vehicle.getCreatedAt());
+                vehicle.getStatus(), vehicle.getCreatedAt(), vehicle.getLicensePlateColor());
     }
     private ResidentPortalDto.AdminVisitor adminVisitorDto(ResidentVisitor v) { return new ResidentPortalDto.AdminVisitor(v.getId(), v.getVisitorName(), v.getPhone(), v.getApartmentCode(), v.getVisitDate(), v.getPurpose(), v.getStatus(), v.getAccessCode(), v.getOrderCode(), v.getCreatedAt()); }
     private ResidentPortalDto.AdminServiceRequest adminRequestDto(ResidentServiceRequest r) { return new ResidentPortalDto.AdminServiceRequest(r.getId(), r.getTitle(), r.getCategory(), r.getDetail(), r.getApartmentCode(), r.getCreatedAt(), r.getUpdatedAt(), r.getStatus()); }

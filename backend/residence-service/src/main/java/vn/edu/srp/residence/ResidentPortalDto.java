@@ -4,6 +4,7 @@ import jakarta.validation.constraints.FutureOrPresent;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -19,13 +20,38 @@ final class ResidentPortalDto {
                      short bedrooms, short bathrooms, String status, long monthlyFee,
                      String note, String moveInDate) {}
     record Member(UUID id, String fullName, String relation, LocalDate dob, String phone, String job) {}
-    record Vehicle(UUID id, String vehicleType, String brand, String licensePlate, String status) {}
+    record Vehicle(UUID id, String vehicleType, String brand, String licensePlate, String status,
+                   String color, String licensePlateColor) {
+        Vehicle(UUID id, String vehicleType, String brand, String licensePlate, String status) {
+            this(id, vehicleType, brand, licensePlate, status, null, licensePlate == null ? null : "WHITE");
+        }
+    }
     record AdminVehicle(UUID id, UUID userId, String ownerName, String apartmentCode, String vehicleType,
-                        String brand, String color, String licensePlate, String status, Instant createdAt) {}
+                        String brand, String color, String licensePlate, String status, Instant createdAt,
+                        String licensePlateColor) {
+        AdminVehicle(UUID id, UUID userId, String ownerName, String apartmentCode, String vehicleType,
+                     String brand, String color, String licensePlate, String status, Instant createdAt) {
+            this(id, userId, ownerName, apartmentCode, vehicleType, brand, color, licensePlate, status,
+                    createdAt, licensePlate == null ? null : "WHITE");
+        }
+    }
     record CreateAdminVehicleRequest(@NotNull UUID userId, @NotBlank String vehicleType, String brand, String color,
-                                     String licensePlate, @NotBlank String status) {}
+                                     String licensePlate, @NotBlank String status, String licensePlateColor) {
+        CreateAdminVehicleRequest(UUID userId, String vehicleType, String brand, String color,
+                                  String licensePlate, String status) {
+            this(userId, vehicleType, brand, color, licensePlate, status, null);
+        }
+    }
     record UpdateAdminVehicleRequest(@NotNull UUID userId, @NotBlank String vehicleType, String brand, String color,
-                                     String licensePlate, @NotBlank String status) {}
+                                     String licensePlate, @NotBlank String status, String licensePlateColor) {
+        UpdateAdminVehicleRequest(UUID userId, String vehicleType, String brand, String color,
+                                  String licensePlate, String status) {
+            this(userId, vehicleType, brand, color, licensePlate, status, null);
+        }
+    }
+    record UpdateAdminVehicleStatusRequest(@NotBlank String status, @Size(max = 500) String reason) {
+        UpdateAdminVehicleStatusRequest(String status) { this(status, null); }
+    }
     record ApartmentView(Apartment apartment, List<Member> members, List<Vehicle> vehicles) {}
     record Overview(String apartmentCode, long visitorsToday, long openRequests, long unreadNotifications,
                     int householdMemberCount, int vehicleCount) {}
@@ -38,7 +64,14 @@ final class ResidentPortalDto {
                             String verificationStatus) {}
     record SecurityVehicle(UUID id, String licensePlate, String vehicleType, String brand,
                            String color, String ownerName, String apartmentCode,
-                           String status, Instant createdAt) {}
+                           String status, Instant createdAt, String licensePlateColor) {
+        SecurityVehicle(UUID id, String licensePlate, String vehicleType, String brand,
+                        String color, String ownerName, String apartmentCode,
+                        String status, Instant createdAt) {
+            this(id, licensePlate, vehicleType, brand, color, ownerName, apartmentCode, status,
+                    createdAt, licensePlate == null ? null : "WHITE");
+        }
+    }
     record SecurityVisitor(UUID id, String visitorName, String phone, String apartmentCode,
                            LocalDate visitDate, String purpose, String accessCode,
                            String orderCode, String status, Instant createdAt) {}
