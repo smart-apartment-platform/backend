@@ -22,7 +22,7 @@ RUN apt-get update \
 ADD https://raw.githubusercontent.com/tesseract-ocr/tessdata_best/e12c65a915945e4c28e237a9b52bc4a8f39a0cec/vie.traineddata /opt/tessdata/vie.traineddata
 ENV TESSDATA_PREFIX=/opt/tessdata
 
-COPY main.py ocr_service.py ./
+COPY main.py ocr_service.py vietnamese_reader.py ./
 
 EXPOSE 8000
 
