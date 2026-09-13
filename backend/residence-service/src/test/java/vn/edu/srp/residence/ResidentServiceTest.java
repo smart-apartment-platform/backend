@@ -312,6 +312,36 @@ class ResidentServiceTest {
         }
 
         @Test
+        @DisplayName("OCR ten viet hoa khong dau -> giu ten co dau da dang ky")
+        void ocrGiuTenCoDau() {
+            hoa.setFullName("Nguyễn Thị Hoa");
+            when(residents.findByUserId(userId)).thenReturn(Optional.of(hoa));
+            when(ocrService.ocr(any())).thenReturn(new CccdOcrResult(
+                    hoa.getIdCard(), "NGUYENTHIHOA", LocalDate.of(2000, 1, 2),
+                    "FEMALE", "VIET NAM", "Que quan", "Noi thuong tru",
+                    LocalDate.of(2021, 4, 19), LocalDate.of(2029, 1, 2)));
+
+            var result = residentService.ocrCccd(userId,
+                    new MockMultipartFile("frontImage", "front.jpg", "image/jpeg", new byte[]{1}), null);
+
+            assertThat(result.fullName()).isEqualTo("Nguyễn Thị Hoa");
+        }
+
+        @Test
+        @DisplayName("confirm ten khong dau -> khong ghi de mat dau ten da dang ky")
+        void confirmGiuTenCoDau() {
+            hoa.setFullName("Nguyễn Thị Hoa");
+            when(residents.findByUserId(userId)).thenReturn(Optional.of(hoa));
+
+            residentService.confirmCccd(userId, new ConfirmCccdRequest(
+                    hoa.getIdCard(), "NGUYENTHIHOA", LocalDate.of(2000, 1, 2),
+                    "FEMALE", "VIET NAM", "Que quan", "Noi thuong tru",
+                    LocalDate.of(2021, 4, 19), LocalDate.of(2029, 1, 2)));
+
+            assertThat(hoa.getFullName()).isEqualTo("Nguyễn Thị Hoa");
+        }
+
+        @Test
         @DisplayName("xac nhan khac CCCD -> 409 va khong doi trang thai")
         void xacNhanKhacCccd() {
             when(residents.findByUserId(userId)).thenReturn(Optional.of(hoa));
