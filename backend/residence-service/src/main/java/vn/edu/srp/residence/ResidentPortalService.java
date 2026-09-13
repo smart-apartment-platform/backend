@@ -188,6 +188,68 @@ public class ResidentPortalService {
                 "Trạng thái mã ra vào không cho phép thực hiện thao tác này.");
     }
 
+    /**
+     * Tra cứu cho access-service. Chỉ trả cư dân đang cư trú và giới hạn kết quả
+     * để một lần tìm kiếm ở chốt không phải tải toàn bộ danh bạ.
+     */
+    @Transactional(readOnly = true)
+    public List<ResidentPortalDto.SecurityResident> securityResidents(String query) {
+        String normalized = normalizeLookup(query);
+        return residents.findAllByStatus("ACTIVE").stream()
+                .filter(resident -> matchesResident(resident, normalized))
+                .sorted((left, right) -> left.getFullName().compareToIgnoreCase(right.getFullName()))
+                .limit(50)
+                .map(resident -> new ResidentPortalDto.SecurityResident(
+                        resident.getId(), resident.getFullName(), resident.getIdCard(), resident.getBlock(),
+                        resident.getApartmentCode(), resident.getPhone(), resident.getStatus(),
+                        resident.getVerificationStatus()))
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<ResidentPortalDto.SecurityVehicle> securityVehicles(String query) {
+        String normalized = normalizeLookup(query);
+        Map<UUID, Resident> owners = new HashMap<>();
+        residents.findAllByStatus("ACTIVE").forEach(resident -> {
+            if (resident.getUserId() != null) owners.put(resident.getUserId(), resident);
+        });
+        return vehicles.findAllByOrderByCreatedAtDesc().stream()
+                .map(vehicle -> new VehicleWithOwner(vehicle, owners.get(vehicle.getUserId())))
+                .filter(value -> value.owner() != null && matchesVehicle(value.vehicle(), value.owner(), normalized))
+                .limit(50)
+                .map(value -> new ResidentPortalDto.SecurityVehicle(
+                        value.vehicle().getId(), value.vehicle().getLicensePlate(), value.vehicle().getVehicleType(),
+                        value.vehicle().getBrand(), value.vehicle().getColor(), value.owner().getFullName(),
+                        value.owner().getApartmentCode(), value.vehicle().getStatus(), value.vehicle().getCreatedAt()))
+                .toList();
+    }
+
+    private boolean matchesResident(Resident resident, String query) {
+        if (query.isBlank()) return true;
+        return contains(resident.getFullName(), query)
+                || contains(resident.getIdCard(), query)
+                || contains(resident.getApartmentCode(), query)
+                || contains(resident.getBlock(), query);
+    }
+
+    private boolean matchesVehicle(ResidentVehicle vehicle, Resident owner, String query) {
+        if (query.isBlank()) return true;
+        return contains(vehicle.getLicensePlate(), query)
+                || contains(vehicle.getBrand(), query)
+                || contains(owner.getFullName(), query)
+                || contains(owner.getApartmentCode(), query);
+    }
+
+    private boolean contains(String value, String query) {
+        return value != null && value.toLowerCase(Locale.ROOT).contains(query);
+    }
+
+    private String normalizeLookup(String value) {
+        return value == null ? "" : value.trim().toLowerCase(Locale.ROOT);
+    }
+
+    private record VehicleWithOwner(ResidentVehicle vehicle, Resident owner) {}
+
     @Transactional(readOnly = true)
     public List<ResidentPortalDto.ServiceRequest> requests(UUID userId) {
         residentOf(userId);

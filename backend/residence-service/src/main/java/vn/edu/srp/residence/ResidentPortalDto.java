@@ -32,6 +32,14 @@ final class ResidentPortalDto {
     record AdminOverview(long residentCount, long pendingVisitors, long openRequests,
                          long activeFacilities, long generalNotifications) {}
 
+    /** Dữ liệu tối thiểu access-service cần để tra cứu tại chốt bảo vệ. */
+    record SecurityResident(UUID id, String fullName, String idCard, String block,
+                            String apartmentCode, String phone, String status,
+                            String verificationStatus) {}
+    record SecurityVehicle(UUID id, String licensePlate, String vehicleType, String brand,
+                           String color, String ownerName, String apartmentCode,
+                           String status, Instant createdAt) {}
+
     record Visitor(UUID id, String name, String phone, LocalDate date, String purpose,
                    String status, String code, Instant createdAt) {}
     record CreateVisitorRequest(@NotBlank String name, @NotBlank String phone,

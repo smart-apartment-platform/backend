@@ -1,6 +1,7 @@
 package vn.edu.srp.access;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
@@ -19,6 +20,10 @@ public class AccessSecurityService {
     private static final Set<String> INCIDENT_STATUSES = Set.of("OPEN", "INVESTIGATING", "RESOLVED", "DISMISSED");
     private static final Set<String> CAMERA_STATUSES = Set.of("ONLINE", "OFFLINE", "MAINTENANCE");
     private static final Set<String> CAMERA_RESOLUTIONS = Set.of("720P", "1080P", "2K", "4K");
+    private static final ParameterizedTypeReference<List<AccessDto.ResidentLookup>> RESIDENT_LOOKUP_TYPE =
+            new ParameterizedTypeReference<>() { };
+    private static final ParameterizedTypeReference<List<AccessDto.VehicleLookup>> VEHICLE_LOOKUP_TYPE =
+            new ParameterizedTypeReference<>() { };
 
     private final AccessEventRepository events;
     private final SecurityIncidentRepository incidents;
@@ -57,6 +62,16 @@ public class AccessSecurityService {
                 .map(this::eventDto).toList();
     }
 
+    @Transactional(readOnly = true)
+    public List<AccessDto.ResidentLookup> residentLookup(String query) {
+        return getResidenceLookup("/resident/internal/security/residents", query, RESIDENT_LOOKUP_TYPE);
+    }
+
+    @Transactional(readOnly = true)
+    public List<AccessDto.VehicleLookup> vehicleLookup(String query) {
+        return getResidenceLookup("/resident/internal/security/vehicles", query, VEHICLE_LOOKUP_TYPE);
+    }
+
     @Transactional
     public AccessDto.AccessEventResponse verify(AccessDto.VerifyRequest request, UUID operatorId) {
         String subjectType = upper(request.subjectType());
@@ -71,6 +86,18 @@ public class AccessSecurityService {
             VisitorVerification verification = verifyVisitor(request.identifier(), direction);
             decision = verification.allowed() ? "ALLOWED" : "DENIED";
             subjectName = verification.subjectName() == null ? "Khách chưa xác minh" : verification.subjectName();
+            apartmentCode = verification.apartmentCode() == null ? apartmentCode : verification.apartmentCode();
+            note = appendNote(note, verification.reason());
+        } else if ("RESIDENT".equals(subjectType)) {
+            SubjectVerification verification = verifyResident(request.identifier());
+            decision = verification.allowed() ? "ALLOWED" : "DENIED";
+            subjectName = verification.subjectName() == null ? "Cư dân chưa xác minh" : verification.subjectName();
+            apartmentCode = verification.apartmentCode() == null ? apartmentCode : verification.apartmentCode();
+            note = appendNote(note, verification.reason());
+        } else if ("VEHICLE".equals(subjectType)) {
+            SubjectVerification verification = verifyVehicle(request.identifier());
+            decision = verification.allowed() ? "ALLOWED" : "DENIED";
+            subjectName = verification.subjectName() == null ? "Phương tiện chưa xác minh" : verification.subjectName();
             apartmentCode = verification.apartmentCode() == null ? apartmentCode : verification.apartmentCode();
             note = appendNote(note, verification.reason());
         } else if (subjectName == null) {
@@ -100,6 +127,53 @@ public class AccessSecurityService {
 
     private record VisitorVerification(boolean allowed, String subjectName, String apartmentCode, String reason) {
         private static VisitorVerification denied(String reason) { return new VisitorVerification(false, null, null, reason); }
+    }
+
+    private SubjectVerification verifyResident(String idCard) {
+        String normalized = clean(idCard);
+        if (normalized == null) return SubjectVerification.denied("Chưa nhập số CCCD của cư dân.");
+        AccessDto.ResidentLookup resident = residentLookup(normalized).stream()
+                .filter(item -> normalized.equalsIgnoreCase(item.idCard()))
+                .findFirst().orElse(null);
+        if (resident == null) return SubjectVerification.denied("Không tìm thấy cư dân đang cư trú với số CCCD này.");
+        if (!"ACTIVE".equalsIgnoreCase(resident.status())) {
+            return new SubjectVerification(false, resident.fullName(), resident.apartmentCode(), "Cư dân đã chuyển đi.");
+        }
+        return new SubjectVerification(true, resident.fullName(), resident.apartmentCode(), "CCCD khớp cư dân đang cư trú.");
+    }
+
+    private SubjectVerification verifyVehicle(String licensePlate) {
+        String normalized = clean(licensePlate);
+        if (normalized == null) return SubjectVerification.denied("Chưa nhập biển số phương tiện.");
+        AccessDto.VehicleLookup vehicle = vehicleLookup(normalized).stream()
+                .filter(item -> normalized.equalsIgnoreCase(item.licensePlate()))
+                .findFirst().orElse(null);
+        if (vehicle == null) return SubjectVerification.denied("Không tìm thấy phương tiện đăng ký với biển số này.");
+        if (!"APPROVED".equalsIgnoreCase(vehicle.status())) {
+            return new SubjectVerification(false, vehicle.ownerName(), vehicle.apartmentCode(), "Phương tiện chưa được duyệt.");
+        }
+        return new SubjectVerification(true, vehicle.ownerName(), vehicle.apartmentCode(), "Biển số khớp phương tiện đã được duyệt.");
+    }
+
+    private <T> List<T> getResidenceLookup(String path, String query, ParameterizedTypeReference<List<T>> responseType) {
+        String normalized = query == null ? "" : query.trim();
+        if (normalized.length() < 2) return List.of();
+        try {
+            List<T> response = residenceClient.get()
+                    .uri(residenceServiceUri + path + "?query={query}", normalized)
+                    .retrieve()
+                    .body(responseType);
+            return response == null ? List.of() : response;
+        } catch (RestClientException error) {
+            throw new AccessApiException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Không thể kết nối dữ liệu cư dân để tra cứu.");
+        }
+    }
+
+    private record SubjectVerification(boolean allowed, String subjectName, String apartmentCode, String reason) {
+        private static SubjectVerification denied(String reason) {
+            return new SubjectVerification(false, null, null, reason);
+        }
     }
 
     @Transactional(readOnly = true)

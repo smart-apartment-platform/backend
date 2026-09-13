@@ -128,6 +128,21 @@ public class ResidentPortalController {
         return service.verifyVisitorAccess(accessCode, direction);
     }
 
+    /**
+     * Read model tối thiểu cho access-service tra cứu tại chốt.
+     * Hai endpoint này chỉ được gọi trực tiếp giữa các service; gateway chặn
+     * toàn bộ đường dẫn /resident/internal/**.
+     */
+    @GetMapping("/internal/security/residents")
+    List<ResidentPortalDto.SecurityResident> securityResidents(@RequestParam(defaultValue = "") String query) {
+        return service.securityResidents(query);
+    }
+
+    @GetMapping("/internal/security/vehicles")
+    List<ResidentPortalDto.SecurityVehicle> securityVehicles(@RequestParam(defaultValue = "") String query) {
+        return service.securityVehicles(query);
+    }
+
     // Các endpoint dưới đây là nguồn tạo dữ liệu cho portal, chỉ gateway ADMIN/MANAGER được gọi.
     @PostMapping("/admin/notifications")
     @ResponseStatus(HttpStatus.CREATED)

@@ -30,6 +30,16 @@ public class AccessSecurityController {
     @GetMapping("/access-events")
     List<AccessDto.AccessEventResponse> events(@RequestParam(required = false) String query) { return service.events(query); }
 
+    @GetMapping("/residents")
+    List<AccessDto.ResidentLookup> residents(@RequestParam(required = false) String query) {
+        return service.residentLookup(query);
+    }
+
+    @GetMapping("/vehicles")
+    List<AccessDto.VehicleLookup> vehicles(@RequestParam(required = false) String query) {
+        return service.vehicleLookup(query);
+    }
+
     @PostMapping("/access-events/verify")
     @ResponseStatus(HttpStatus.CREATED)
     AccessDto.AccessEventResponse verify(@RequestHeader("X-User-Id") UUID operatorId,

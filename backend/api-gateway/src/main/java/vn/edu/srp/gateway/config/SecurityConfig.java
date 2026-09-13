@@ -107,6 +107,8 @@ public class SecurityConfig {
                         .pathMatchers("/api/v1/residence/residents/me",
                                       "/api/v1/residence/residents/me/**")
                                 .hasAnyRole("ADMIN", "MANAGER", "RESIDENT")
+                        // Không để client giả mạo lời gọi nội bộ giữa residence và access.
+                        .pathMatchers("/api/v1/residence/resident/internal/**").denyAll()
                         .pathMatchers("/api/v1/residence/resident/admin/**")
                                 .hasAnyRole("ADMIN", "MANAGER")
                         .pathMatchers("/api/v1/residence/resident",

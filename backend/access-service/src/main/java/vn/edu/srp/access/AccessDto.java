@@ -16,6 +16,14 @@ public final class AccessDto {
                                       String apartmentCode, String accessMethod, String direction,
                                       String decision, String note, Instant occurredAt) { }
 
+    public record ResidentLookup(UUID id, String fullName, String idCard, String block,
+                                 String apartmentCode, String phone, String status,
+                                 String verificationStatus) { }
+
+    public record VehicleLookup(UUID id, String licensePlate, String vehicleType, String brand,
+                                String color, String ownerName, String apartmentCode,
+                                String status, Instant createdAt) { }
+
     public record VerifyRequest(
             @NotBlank @Size(max = 30) String subjectType,
             @Size(max = 150) String subjectName,
