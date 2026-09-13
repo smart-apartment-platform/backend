@@ -6,11 +6,13 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.text.Normalizer;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
@@ -137,16 +139,24 @@ public class ResidentPortalService {
 
     @Transactional(readOnly = true)
     public List<ResidentPortalDto.Visitor> visitors(UUID userId) {
-        residentOf(userId);
-        return visitors.findAllByUserIdOrderByVisitDateDescCreatedAtDesc(userId).stream().map(this::visitorDto).toList();
+        Resident resident = residentOf(userId);
+        return visitors.findAllByApartmentCodeOrderByVisitDateDescCreatedAtDesc(resident.getApartmentCode()).stream()
+                .filter(visitor -> userId.equals(visitor.getUserId())
+                        || (isDeliveryPurpose(visitor.getPurpose()) && Set.of("PENDING", "APPROVED", "HELD_AT_CHECKPOINT", "DELIVERED").contains(visitor.getStatus())))
+                .map(this::visitorDto)
+                .toList();
     }
 
     @Transactional
     public ResidentPortalDto.Visitor createVisitor(UUID userId, ResidentPortalDto.CreateVisitorRequest req) {
         Resident resident = residentOf(userId);
+        String purpose = req.purpose().trim();
+        if (req.date() == null && !isDeliveryPurpose(purpose)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "khach tham phai co ngay den; chi dang ky giao hang moi duoc bo trong ngay");
+        }
         String code = "SRP-" + UUID.randomUUID().toString().replace("-", "").substring(0, 8).toUpperCase();
         ResidentVisitor visitor = visitors.save(new ResidentVisitor(userId, resident.getApartmentCode(), req.name().trim(),
-                req.phone().trim(), req.date(), req.purpose().trim(), code));
+                req.phone().trim(), req.date(), purpose, code));
         return visitorDto(visitor);
     }
 
@@ -161,15 +171,60 @@ public class ResidentPortalService {
     }
 
     @Transactional
+    public ResidentPortalDto.Visitor decideDelivery(UUID userId, UUID visitorId,
+                                                     ResidentPortalDto.DeliveryDecisionRequest req) {
+        Resident resident = residentOf(userId);
+        ResidentVisitor visitor = visitors.findById(visitorId)
+                .orElseThrow(() -> notFound("khong tim thay yeu cau giao hang"));
+        if (!resident.getApartmentCode().equals(visitor.getApartmentCode()) || !isDeliveryPurpose(visitor.getPurpose())) {
+            throw notFound("khong tim thay yeu cau giao hang");
+        }
+        if (!"PENDING".equals(visitor.getStatus())) {
+            throw new ApiException(HttpStatus.CONFLICT, "yeu cau giao hang khong con cho xac nhan");
+        }
+        String status = req.status().trim().toUpperCase(Locale.ROOT);
+        if (!Set.of("APPROVED", "REJECTED").contains(status)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "quyet dinh giao hang khong hop le");
+        }
+        visitor.setStatus(status);
+        return visitorDto(visitor);
+    }
+
+    @Transactional
     public ResidentPortalDto.AccessVerification verifyVisitorAccess(String accessCode, String direction) {
         String normalizedCode = accessCode == null ? "" : accessCode.trim().toUpperCase(Locale.ROOT);
         String normalizedDirection = direction == null ? "" : direction.trim().toUpperCase(Locale.ROOT);
         ResidentVisitor visitor = visitors.findByAccessCode(normalizedCode).orElse(null);
+        if (visitor != null && isDeliveryPurpose(visitor.getPurpose())) {
+            return new ResidentPortalDto.AccessVerification(false, visitor.getVisitorName(), visitor.getApartmentCode(),
+                    "Mã này dành cho shipper giao hàng, hãy chọn đúng loại đối tượng.");
+        }
+        return verifyVisitorAccess(visitor, normalizedDirection);
+    }
+
+    @Transactional
+    public ResidentPortalDto.AccessVerification verifyShipperAccess(String accessCode, String direction) {
+        String normalizedCode = accessCode == null ? "" : accessCode.trim().toUpperCase(Locale.ROOT);
+        String normalizedDirection = direction == null ? "" : direction.trim().toUpperCase(Locale.ROOT);
+        ResidentVisitor visitor = visitors.findByAccessCode(normalizedCode).orElse(null);
+        if (visitor != null && !isDeliveryPurpose(visitor.getPurpose())) {
+            return new ResidentPortalDto.AccessVerification(false, visitor.getVisitorName(), visitor.getApartmentCode(),
+                    "Mã này không phải đăng ký giao hàng.");
+        }
+        return verifyVisitorAccess(visitor, normalizedDirection);
+    }
+
+    private ResidentPortalDto.AccessVerification verifyVisitorAccess(ResidentVisitor visitor, String normalizedDirection) {
         if (visitor == null) return new ResidentPortalDto.AccessVerification(false, null, null, "Không tìm thấy mã ra vào.");
 
-        if (!LocalDate.now().equals(visitor.getVisitDate())) {
+        boolean delivery = isDeliveryPurpose(visitor.getPurpose());
+        if (visitor.getVisitDate() == null && !delivery) {
             return new ResidentPortalDto.AccessVerification(false, visitor.getVisitorName(), visitor.getApartmentCode(),
-                    "Mã ra vào chỉ có hiệu lực đúng ngày đăng ký.");
+                    "Đăng ký khách đang thiếu ngày đến.");
+        }
+        if (visitor.getVisitDate() != null && !LocalDate.now().equals(visitor.getVisitDate())) {
+            return new ResidentPortalDto.AccessVerification(false, visitor.getVisitorName(), visitor.getApartmentCode(),
+                    delivery ? "Mã giao hàng đã được giới hạn vào ngày đăng ký." : "Mã ra vào chỉ có hiệu lực đúng ngày đăng ký.");
         }
         if ("IN".equals(normalizedDirection)) {
             if (!"APPROVED".equals(visitor.getStatus())) {
@@ -186,6 +241,12 @@ public class ResidentPortalService {
         }
         return new ResidentPortalDto.AccessVerification(false, visitor.getVisitorName(), visitor.getApartmentCode(),
                 "Trạng thái mã ra vào không cho phép thực hiện thao tác này.");
+    }
+
+    private boolean isDeliveryPurpose(String purpose) {
+        String normalized = Normalizer.normalize(purpose == null ? "" : purpose, Normalizer.Form.NFD)
+                .replaceAll("\\p{M}", "").toLowerCase(Locale.ROOT);
+        return normalized.contains("giao hang") || normalized.contains("shipper") || normalized.contains("giao nhan");
     }
 
     /**
@@ -224,6 +285,118 @@ public class ResidentPortalService {
                 .toList();
     }
 
+    @Transactional(readOnly = true)
+    public List<ResidentPortalDto.SecurityVisitor> securityVisitors(String query, String kind) {
+        String normalized = normalizeLookup(query);
+        String normalizedKind = kind == null ? "ALL" : kind.trim().toUpperCase(Locale.ROOT);
+        return visitors.findAllByOrderByVisitDateDescCreatedAtDesc().stream()
+                .filter(visitor -> "ALL".equals(normalizedKind)
+                        || ("SHIPPER".equals(normalizedKind) && isDeliveryPurpose(visitor.getPurpose()))
+                        || ("VISITOR".equals(normalizedKind) && !isDeliveryPurpose(visitor.getPurpose())))
+                .filter(visitor -> matchesVisitor(visitor, normalized))
+                .limit(50)
+                .map(this::securityVisitorDto)
+                .toList();
+    }
+
+    @Transactional
+    public ResidentPortalDto.SecurityVisitor createSecurityDelivery(ResidentPortalDto.CreateSecurityDeliveryRequest req) {
+        String apartmentCode = req.apartmentCode().trim();
+        List<Resident> activeResidents = residents.findAllByApartmentCodeAndStatus(apartmentCode, "ACTIVE");
+        Resident target = activeResidents.stream()
+                .filter(resident -> resident.getUserId() != null)
+                .findFirst()
+                .orElseThrow(() -> notFound("khong tim thay cu dan dang hoat dong cua can ho"));
+        String accessCode = "DLV-" + UUID.randomUUID().toString().replace("-", "").substring(0, 10).toUpperCase(Locale.ROOT);
+        String orderCode = optionalText(req.orderCode());
+        ResidentVisitor delivery = visitors.save(new ResidentVisitor(target.getUserId(), apartmentCode,
+                req.shipperName().trim(), req.shipperPhone().trim(), null, "Giao hàng", accessCode, orderCode));
+        String orderLabel = orderCode == null ? "chưa có mã đơn" : "đơn " + orderCode;
+        String content = "Có shipper " + delivery.getVisitorName() + " (" + delivery.getPhone() + ") đang chờ xác nhận tại chốt cho "
+                + orderLabel + ". Hãy mở mục Khách thăm để cho phép hoặc từ chối.";
+        activeResidents.stream()
+                .map(Resident::getUserId)
+                .filter(Objects::nonNull)
+                .forEach(residentUserId -> notifications.save(new ResidentNotification("PERSONAL", residentUserId,
+                        apartmentCode, "Xác nhận shipper giao hàng", content, "DELIVERY_CONFIRMATION")));
+        return securityVisitorDto(delivery);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ResidentPortalDto.SecurityVisitor> securityDeliveries() {
+        return visitors.findAllByOrderByVisitDateDescCreatedAtDesc().stream()
+                .filter(visitor -> isDeliveryPurpose(visitor.getPurpose()))
+                .filter(visitor -> Set.of("PENDING", "APPROVED", "HELD_AT_CHECKPOINT").contains(visitor.getStatus()))
+                .limit(100)
+                .map(this::securityVisitorDto)
+                .toList();
+    }
+
+    @Transactional
+    public ResidentPortalDto.SecurityVisitor updateSecurityDelivery(UUID visitorId,
+                                                                      ResidentPortalDto.SecurityDeliveryActionRequest req) {
+        ResidentVisitor delivery = visitors.findById(visitorId)
+                .orElseThrow(() -> notFound("khong tim thay phieu giao hang"));
+        if (!isDeliveryPurpose(delivery.getPurpose())) {
+            throw notFound("khong tim thay phieu giao hang");
+        }
+
+        String action = req.action().trim().toUpperCase(Locale.ROOT);
+        List<Resident> activeResidents = residents.findAllByApartmentCodeAndStatus(delivery.getApartmentCode(), "ACTIVE");
+        if (activeResidents.isEmpty()) {
+            throw notFound("khong tim thay cu dan dang hoat dong cua can ho");
+        }
+
+        if ("HOLD".equals(action)) {
+            if (!"PENDING".equals(delivery.getStatus())) {
+                throw new ApiException(HttpStatus.CONFLICT, "phieu giao hang khong con o trang thai cho phan hoi");
+            }
+            delivery.setStatus("HELD_AT_CHECKPOINT");
+            notifyDeliveryResidents(activeResidents, delivery,
+                    "Hàng đang được giữ tại chốt",
+                    "Cư dân chưa phản hồi hoặc không nghe máy. Bảo vệ đã nhận hàng tại chốt; vui lòng đến quầy bảo vệ nhận sau.",
+                    "DELIVERY_HELD");
+            return securityVisitorDto(delivery);
+        }
+
+        if ("HANDOVER".equals(action)) {
+            if (!"HELD_AT_CHECKPOINT".equals(delivery.getStatus())) {
+                throw new ApiException(HttpStatus.CONFLICT, "chỉ có thể bàn giao phiếu đang được giữ tại chốt");
+            }
+            String recipientIdCard = normalizeIdCard(req.recipientIdCard());
+            if (recipientIdCard == null) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "cần nhập CCCD cư dân khi bàn giao hàng");
+            }
+            boolean residentMatches = activeResidents.stream()
+                    .anyMatch(resident -> recipientIdCard.equals(normalizeIdCard(resident.getIdCard())));
+            if (!residentMatches) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "CCCD không thuộc cư dân đang hoạt động của căn hộ này");
+            }
+            delivery.setStatus("DELIVERED");
+            notifyDeliveryResidents(activeResidents, delivery,
+                    "Đã bàn giao hàng",
+                    "Đơn hàng " + (delivery.getOrderCode() == null ? "của bạn" : delivery.getOrderCode()) + " đã được bàn giao tại chốt.",
+                    "DELIVERY_HANDOVER");
+            return securityVisitorDto(delivery);
+        }
+
+        throw new ApiException(HttpStatus.BAD_REQUEST, "thao tac giao hang khong hop le");
+    }
+
+    private void notifyDeliveryResidents(List<Resident> activeResidents, ResidentVisitor delivery,
+                                          String title, String message, String type) {
+        activeResidents.stream()
+                .map(Resident::getUserId)
+                .filter(Objects::nonNull)
+                .forEach(userId -> notifications.save(new ResidentNotification("PERSONAL", userId,
+                        delivery.getApartmentCode(), title, message, type)));
+    }
+
+    private String normalizeIdCard(String value) {
+        String normalized = optionalText(value);
+        return normalized == null ? null : normalized.replaceAll("\\s+", "");
+    }
+
     private boolean matchesResident(Resident resident, String query) {
         if (query.isBlank()) return true;
         return contains(resident.getFullName(), query)
@@ -238,6 +411,15 @@ public class ResidentPortalService {
                 || contains(vehicle.getBrand(), query)
                 || contains(owner.getFullName(), query)
                 || contains(owner.getApartmentCode(), query);
+    }
+
+    private boolean matchesVisitor(ResidentVisitor visitor, String query) {
+        if (query.isBlank()) return true;
+        return contains(visitor.getVisitorName(), query)
+                || contains(visitor.getPhone(), query)
+                || contains(visitor.getApartmentCode(), query)
+                || contains(visitor.getPurpose(), query)
+                || contains(visitor.getAccessCode(), query);
     }
 
     private boolean contains(String value, String query) {
@@ -548,13 +730,14 @@ public class ResidentPortalService {
     private void own(UUID owner, UUID current) { if (!owner.equals(current)) throw new ApiException(HttpStatus.NOT_FOUND, "khong tim thay ban ghi"); }
     private ApiException notFound(String message) { return new ApiException(HttpStatus.NOT_FOUND, message); }
     private boolean isRead(UUID id, UUID userId) { return notificationReads.existsById(new NotificationRead.Key(id, userId)); }
-    private ResidentPortalDto.Visitor visitorDto(ResidentVisitor v) { return new ResidentPortalDto.Visitor(v.getId(), v.getVisitorName(), v.getPhone(), v.getVisitDate(), v.getPurpose(), v.getStatus(), v.getAccessCode(), v.getCreatedAt()); }
+    private ResidentPortalDto.Visitor visitorDto(ResidentVisitor v) { return new ResidentPortalDto.Visitor(v.getId(), v.getVisitorName(), v.getPhone(), v.getVisitDate(), v.getPurpose(), v.getStatus(), v.getAccessCode(), v.getOrderCode(), v.getCreatedAt()); }
+    private ResidentPortalDto.SecurityVisitor securityVisitorDto(ResidentVisitor v) { return new ResidentPortalDto.SecurityVisitor(v.getId(), v.getVisitorName(), v.getPhone(), v.getApartmentCode(), v.getVisitDate(), v.getPurpose(), v.getAccessCode(), v.getOrderCode(), v.getStatus(), v.getCreatedAt()); }
     private ResidentPortalDto.AdminVehicle adminVehicleDto(ResidentVehicle vehicle, Resident owner) {
         return new ResidentPortalDto.AdminVehicle(vehicle.getId(), vehicle.getUserId(), owner == null ? "Khong xac dinh" : owner.getFullName(),
                 vehicle.getApartmentCode(), vehicle.getVehicleType(), vehicle.getBrand(), vehicle.getColor(), vehicle.getLicensePlate(),
                 vehicle.getStatus(), vehicle.getCreatedAt());
     }
-    private ResidentPortalDto.AdminVisitor adminVisitorDto(ResidentVisitor v) { return new ResidentPortalDto.AdminVisitor(v.getId(), v.getVisitorName(), v.getPhone(), v.getApartmentCode(), v.getVisitDate(), v.getPurpose(), v.getStatus(), v.getAccessCode(), v.getCreatedAt()); }
+    private ResidentPortalDto.AdminVisitor adminVisitorDto(ResidentVisitor v) { return new ResidentPortalDto.AdminVisitor(v.getId(), v.getVisitorName(), v.getPhone(), v.getApartmentCode(), v.getVisitDate(), v.getPurpose(), v.getStatus(), v.getAccessCode(), v.getOrderCode(), v.getCreatedAt()); }
     private ResidentPortalDto.AdminServiceRequest adminRequestDto(ResidentServiceRequest r) { return new ResidentPortalDto.AdminServiceRequest(r.getId(), r.getTitle(), r.getCategory(), r.getDetail(), r.getApartmentCode(), r.getCreatedAt(), r.getUpdatedAt(), r.getStatus()); }
     private ResidentPortalDto.Facility facilityDto(Facility f) { return new ResidentPortalDto.Facility(f.getId(), f.getName(), f.getDescription(), f.getLocation(), f.getOpenTime(), f.getCloseTime(), f.isBookingRequired(), f.getImageUrl(), f.isActive()); }
     private ResidentPortalDto.Booking bookingDto(FacilityBooking b) { return new ResidentPortalDto.Booking(b.getId(), b.getFacility().getId(), b.getFacility().getName(), b.getBookingDate(), b.getStartTime(), b.getEndTime(), b.getStatus()); }

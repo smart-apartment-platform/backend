@@ -40,6 +40,27 @@ public class AccessSecurityController {
         return service.vehicleLookup(query);
     }
 
+    @GetMapping("/visitors")
+    List<AccessDto.VisitorLookup> visitors(@RequestParam(required = false) String query,
+                                           @RequestParam(defaultValue = "ALL") String kind) {
+        return service.visitorLookup(query, kind);
+    }
+
+    @PostMapping("/deliveries")
+    @ResponseStatus(HttpStatus.CREATED)
+    AccessDto.VisitorLookup createDelivery(@Valid @RequestBody AccessDto.CreateDeliveryRequest request) {
+        return service.createDelivery(request);
+    }
+
+    @GetMapping("/deliveries")
+    List<AccessDto.VisitorLookup> deliveries() { return service.deliveries(); }
+
+    @PatchMapping("/deliveries/{id}")
+    AccessDto.VisitorLookup updateDelivery(@PathVariable UUID id,
+                                            @Valid @RequestBody AccessDto.DeliveryActionRequest request) {
+        return service.updateDelivery(id, request);
+    }
+
     @PostMapping("/access-events/verify")
     @ResponseStatus(HttpStatus.CREATED)
     AccessDto.AccessEventResponse verify(@RequestHeader("X-User-Id") UUID operatorId,
