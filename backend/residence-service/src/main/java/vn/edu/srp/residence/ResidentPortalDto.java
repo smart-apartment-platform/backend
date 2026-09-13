@@ -39,14 +39,21 @@ final class ResidentPortalDto {
     record SecurityVehicle(UUID id, String licensePlate, String vehicleType, String brand,
                            String color, String ownerName, String apartmentCode,
                            String status, Instant createdAt) {}
+    record SecurityVisitor(UUID id, String visitorName, String phone, String apartmentCode,
+                           LocalDate visitDate, String purpose, String accessCode,
+                           String orderCode, String status, Instant createdAt) {}
 
     record Visitor(UUID id, String name, String phone, LocalDate date, String purpose,
-                   String status, String code, Instant createdAt) {}
+                   String status, String code, String orderCode, Instant createdAt) {}
     record CreateVisitorRequest(@NotBlank String name, @NotBlank String phone,
-                                @NotNull @FutureOrPresent LocalDate date, @NotBlank String purpose) {}
+                                @FutureOrPresent LocalDate date, @NotBlank String purpose) {}
     record AdminVisitor(UUID id, String name, String phone, String apartmentCode, LocalDate date,
-                        String purpose, String status, String code, Instant createdAt) {}
+                        String purpose, String status, String code, String orderCode, Instant createdAt) {}
     record UpdateVisitorStatusRequest(@NotBlank String status) {}
+    record CreateSecurityDeliveryRequest(@NotBlank String apartmentCode, @NotBlank String shipperName,
+                                         @NotBlank String shipperPhone, String orderCode) {}
+    record DeliveryDecisionRequest(@NotBlank String status) {}
+    record SecurityDeliveryActionRequest(@NotBlank String action, String recipientIdCard) {}
 
     record ServiceRequest(UUID id, String title, String category, String detail,
                           Instant createdAt, String status) {}
