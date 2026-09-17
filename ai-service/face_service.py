@@ -38,7 +38,7 @@ class DetectedFace:
     bbox: tuple[int, int, int, int]      # x, y, rong, cao
     embedding: list[float]               # 512 chieu, DA chuan hoa L2
     quality: float                       # 0..1
-    liveness: float                      # 0..1 — Task 3 dien that, truoc do luon 1.0
+    liveness: float                      # 0..1 — xac suat "mat that" (lop 1) cua MiniFASNet
 
 
 class FaceService:
