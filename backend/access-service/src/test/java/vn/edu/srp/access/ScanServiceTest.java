@@ -60,22 +60,22 @@ class ScanServiceTest {
     @Test
     @DisplayName("buoc 0: chuoi rong sau khi chuan hoa -> thieu ma, van ghi access_event")
     void step0_blankCode_refusedWithThieuMa() {
-        ScanResult r = scanService.scan("   ", "VAO", "CONG_CHINH", GUARD_ID);
+        ScanResult r = scanService.scan("   ", "IN", "CONG_CHINH", GUARD_ID);
 
         assertThat(r.allowed()).isFalse();
         assertThat(r.reason()).isEqualTo("thieu ma");
-        assertThat(accessEvents.findByVisitorCode("")).hasSize(1);
-        assertThat(accessEvents.findByVisitorCode("").get(0).getResult()).isEqualTo("TU_CHOI");
+        assertThat(accessEvents.findByIdentifier("")).hasSize(1);
+        assertThat(accessEvents.findByIdentifier("").get(0).getDecision()).isEqualTo("DENIED");
     }
 
     @Test
     @DisplayName("buoc 1: khong co trong visitor_read -> khong tim thay ma, van ghi access_event")
     void step1_unknownCode_refusedWithKhongTimThayMa() {
-        ScanResult r = scanService.scan(CODE, "VAO", "CONG_CHINH", GUARD_ID);
+        ScanResult r = scanService.scan(CODE, "IN", "CONG_CHINH", GUARD_ID);
 
         assertThat(r.allowed()).isFalse();
         assertThat(r.reason()).isEqualTo("khong tim thay ma");
-        assertThat(accessEvents.findByVisitorCode(CODE)).hasSize(1);
+        assertThat(accessEvents.findByIdentifier(CODE)).hasSize(1);
     }
 
     @Test
@@ -86,11 +86,11 @@ class ScanServiceTest {
         v.markCancelled();
         visitorReads.saveAndFlush(v);
 
-        ScanResult r = scanService.scan(CODE, "VAO", "CONG_CHINH", GUARD_ID);
+        ScanResult r = scanService.scan(CODE, "IN", "CONG_CHINH", GUARD_ID);
 
         assertThat(r.allowed()).isFalse();
         assertThat(r.reason()).isEqualTo("luot tham da bi huy");
-        assertThat(accessEvents.findByVisitorCode(CODE)).hasSize(1);
+        assertThat(accessEvents.findByIdentifier(CODE)).hasSize(1);
     }
 
     @Test
@@ -100,11 +100,11 @@ class ScanServiceTest {
         visitorReads.saveAndFlush(new VisitorRead(CODE, "Nguyen Van Khach", "A1-101", null,
                 now.plus(1, ChronoUnit.HOURS), now.plus(2, ChronoUnit.HOURS)));
 
-        ScanResult r = scanService.scan(CODE, "VAO", "CONG_CHINH", GUARD_ID);
+        ScanResult r = scanService.scan(CODE, "IN", "CONG_CHINH", GUARD_ID);
 
         assertThat(r.allowed()).isFalse();
         assertThat(r.reason()).isEqualTo("chua toi gio hen");
-        assertThat(accessEvents.findByVisitorCode(CODE)).hasSize(1);
+        assertThat(accessEvents.findByIdentifier(CODE)).hasSize(1);
     }
 
     @Test
@@ -114,43 +114,43 @@ class ScanServiceTest {
         visitorReads.saveAndFlush(new VisitorRead(CODE, "Nguyen Van Khach", "A1-101", null,
                 now.minus(2, ChronoUnit.HOURS), now.minus(1, ChronoUnit.HOURS)));
 
-        ScanResult r = scanService.scan(CODE, "VAO", "CONG_CHINH", GUARD_ID);
+        ScanResult r = scanService.scan(CODE, "IN", "CONG_CHINH", GUARD_ID);
 
         assertThat(r.allowed()).isFalse();
         assertThat(r.reason()).isEqualTo("ma da het han");
-        assertThat(accessEvents.findByVisitorCode(CODE)).hasSize(1);
+        assertThat(accessEvents.findByIdentifier(CODE)).hasSize(1);
     }
 
     @Test
-    @DisplayName("buoc 5: da co VAO/CHO_PHEP -> ma da duoc su dung, van ghi access_event")
+    @DisplayName("buoc 5: da co IN/ALLOWED -> ma da duoc su dung, van ghi access_event")
     void step5_alreadyUsed_refusedWithMaDaDuocSuDung() {
         Instant now = Instant.now();
         visitorReads.saveAndFlush(validVisitor(now));
-        accessEvents.saveAndFlush(AccessEvent.allow(CODE, "VAO", "CONG_PHU", GUARD_ID));
+        accessEvents.saveAndFlush(AccessEvent.allow(CODE, "Nguyen Van Khach", "A1-101", "IN", "CONG_PHU", GUARD_ID));
 
-        ScanResult r = scanService.scan(CODE, "VAO", "CONG_CHINH", GUARD_ID);
+        ScanResult r = scanService.scan(CODE, "IN", "CONG_CHINH", GUARD_ID);
 
         assertThat(r.allowed()).isFalse();
         assertThat(r.reason()).isEqualTo("ma da duoc su dung");
-        assertThat(accessEvents.findByVisitorCode(CODE)).hasSize(2);
+        assertThat(accessEvents.findByIdentifier(CODE)).hasSize(2);
     }
 
     @Test
-    @DisplayName("hop le: ma dung, con hieu luc, chua dung -> CHO_PHEP va ghi access_event")
+    @DisplayName("hop le: ma dung, con hieu luc, chua dung -> ALLOWED va ghi access_event")
     void validCode_allowedAndRecorded() {
         Instant now = Instant.now();
         visitorReads.saveAndFlush(validVisitor(now));
 
-        ScanResult r = scanService.scan(CODE, "VAO", "CONG_CHINH", GUARD_ID);
+        ScanResult r = scanService.scan(CODE, "IN", "CONG_CHINH", GUARD_ID);
 
         assertThat(r.allowed()).isTrue();
         assertThat(r.reason()).isNull();
-        assertThat(accessEvents.findByVisitorCode(CODE)).hasSize(1);
-        AccessEvent saved = accessEvents.findByVisitorCode(CODE).get(0);
-        assertThat(saved.getResult()).isEqualTo("CHO_PHEP");
-        assertThat(saved.getDirection()).isEqualTo("VAO");
+        assertThat(accessEvents.findByIdentifier(CODE)).hasSize(1);
+        AccessEvent saved = accessEvents.findByIdentifier(CODE).get(0);
+        assertThat(saved.getDecision()).isEqualTo("ALLOWED");
+        assertThat(saved.getDirection()).isEqualTo("IN");
         assertThat(saved.getGate()).isEqualTo("CONG_CHINH");
-        assertThat(saved.getGuardId()).isEqualTo(GUARD_ID);
+        assertThat(saved.getOperatorId()).isEqualTo(GUARD_ID);
     }
 
     @Test
@@ -159,7 +159,7 @@ class ScanServiceTest {
         Instant now = Instant.now();
         visitorReads.saveAndFlush(validVisitor(now));
 
-        ScanResult r = scanService.scan(" a7k2-m9qx-3rtv ", "VAO", "CONG_CHINH", GUARD_ID);
+        ScanResult r = scanService.scan(" a7k2-m9qx-3rtv ", "IN", "CONG_CHINH", GUARD_ID);
 
         assertThat(r.allowed()).isTrue();
     }
@@ -173,19 +173,19 @@ class ScanServiceTest {
         v.markCancelled();
         visitorReads.saveAndFlush(v);
 
-        ScanResult r = scanService.scan(CODE, "VAO", "CONG_CHINH", GUARD_ID);
+        ScanResult r = scanService.scan(CODE, "IN", "CONG_CHINH", GUARD_ID);
 
         assertThat(r.reason()).isEqualTo("luot tham da bi huy");
     }
 
     @Test
-    @DisplayName("RA dung index rieng: da VAO/CHO_PHEP khong chan duoc luot RA dau tien")
+    @DisplayName("OUT dung index rieng: da IN/ALLOWED khong chan duoc luot OUT dau tien")
     void raDirection_usesSeparateCheckFromVao() {
         Instant now = Instant.now();
         visitorReads.saveAndFlush(validVisitor(now));
-        accessEvents.saveAndFlush(AccessEvent.allow(CODE, "VAO", "CONG_CHINH", GUARD_ID));
+        accessEvents.saveAndFlush(AccessEvent.allow(CODE, "Nguyen Van Khach", "A1-101", "IN", "CONG_CHINH", GUARD_ID));
 
-        ScanResult r = scanService.scan(CODE, "RA", "CONG_CHINH", GUARD_ID);
+        ScanResult r = scanService.scan(CODE, "OUT", "CONG_CHINH", GUARD_ID);
 
         assertThat(r.allowed()).isTrue();
     }

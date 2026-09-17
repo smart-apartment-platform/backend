@@ -6,6 +6,12 @@ import java.util.UUID;
 public interface PaymentRepository extends JpaRepository<Payment, UUID> {
     List<Payment> findByInvoiceIdAndStatus(UUID invoiceId, String status);
 
+    /** Tong giao dich da thu cua cac hoa don chua huy, dung cho bao cao doanh thu. */
+    @org.springframework.data.jpa.repository.Query(
+            "select coalesce(sum(p.amount), 0) from Payment p, Invoice i "
+          + "where p.invoiceId = i.id and p.status = 'SUCCEEDED' and i.status <> 'CANCELLED'")
+    long sumGiaoDichDaThuTrenHoaDonChuaHuy();
+
     @org.springframework.data.jpa.repository.Query(
             "select p from Payment p where p.invoiceId = :invoiceId "
           + "and p.status = 'PENDING' and p.method = 'MOMO'")

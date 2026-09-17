@@ -8,69 +8,90 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
 
-/** Mot lan quet ra/vao cong (bang `access.access_event` — xem V2__visitor_access.sql). */
+/**
+ * Mot lan ra/vao cong (bang `access.access_event` — xem V2__security_operations.sql).
+ *
+ * <p>MOT bang duy nhat cho ca hai nguon ghi: luong xac minh cua {@link AccessSecurityService}
+ * (bao ve thao tac tay tren man hinh) va luong quet ma khach cua {@link ScanService}. Truoc khi
+ * gop, moi ben co mot bang access_event rieng voi tu vung rieng (VAO/RA + CHO_PHEP/TU_CHOI so
+ * voi IN/OUT + ALLOWED/DENIED); hai bang cung ten khong the cung ton tai, va hai log ra/vao
+ * song song thi moi bao cao tong hop deu phai UNION. Tu vung chung la tu vung cua main.
+ */
 @Entity
 @Table(name = "access_event")
 public class AccessEvent {
 
-    @Id
-    private UUID id;
+    static final String DECISION_ALLOWED = "ALLOWED";
+    static final String DECISION_DENIED = "DENIED";
 
-    /** NULL danh cho su kien cua cu dan (giai doan 2) — spec muc 3.2. */
-    @Column(name = "visitor_ma")
-    private String visitorCode;
+    /** Danh dau hang do ScanService ghi — xem CHECK access_tu_choi_phai_co_ly_do o V5. */
+    static final String ACCESS_METHOD_GATE_SCAN = "GATE_SCAN";
+    static final String SUBJECT_TYPE_VISITOR = "VISITOR";
 
-    /** VAO | RA. */
-    @Column(name = "huong", nullable = false)
-    private String direction;
+    /** subject_name la NOT NULL, nhung ma khong tra cuu duoc thi chua biet khach la ai. */
+    static final String SUBJECT_NAME_UNKNOWN = "KHONG XAC DINH";
 
-    /** CHO_PHEP | TU_CHOI. */
-    @Column(name = "ket_qua", nullable = false)
-    private String result;
+    @Id private UUID id;
+    @Column(name = "subject_type", nullable = false) private String subjectType;
+    @Column(name = "subject_name", nullable = false) private String subjectName;
+    @Column(nullable = false) private String identifier;
+    @Column(name = "apartment_code") private String apartmentCode;
+    @Column(name = "access_method", nullable = false) private String accessMethod;
+    @Column(nullable = false) private String direction;
+    @Column(nullable = false) private String decision;
+    @Column(columnDefinition = "TEXT") private String note;
+    @Column(name = "operator_id") private UUID operatorId;
+    @Column(name = "occurred_at", nullable = false) private Instant occurredAt;
 
-    /** Bat buoc khi result = TU_CHOI — xem constraint access_tu_choi_phai_co_ly_do. */
-    @Column(name = "ly_do")
-    private String reason;
+    /** Cong quet, chi luong ScanService dat — them boi V5__khach_vao_mot_lan.sql. */
+    @Column(name = "gate") private String gate;
 
-    @Column(name = "cong")
-    private String gate;
+    protected AccessEvent() { }
 
-    @Column(name = "bao_ve_id")
-    private UUID guardId;
-
-    @Column(name = "xay_ra_luc", nullable = false)
-    private Instant occurredAt = Instant.now();
-
-    protected AccessEvent() {
-        // JPA
-    }
-
-    AccessEvent(String visitorCode, String direction, String result, String reason, String gate, UUID guardId) {
+    public AccessEvent(String subjectType, String subjectName, String identifier, String apartmentCode,
+                       String accessMethod, String direction, String decision, String note, UUID operatorId) {
         this.id = UUID.randomUUID();
-        this.visitorCode = visitorCode;
+        this.subjectType = subjectType;
+        this.subjectName = subjectName;
+        this.identifier = identifier;
+        this.apartmentCode = apartmentCode;
+        this.accessMethod = accessMethod;
         this.direction = direction;
-        this.result = result;
-        this.reason = reason;
+        this.decision = decision;
+        this.note = note;
+        this.operatorId = operatorId;
+        this.occurredAt = Instant.now();
+    }
+
+    private AccessEvent(String code, String visitorName, String apartmentCode, String direction,
+                        String decision, String note, String gate, UUID guardId) {
+        this(SUBJECT_TYPE_VISITOR, visitorName == null ? SUBJECT_NAME_UNKNOWN : visitorName,
+                code, apartmentCode, ACCESS_METHOD_GATE_SCAN, direction, decision, note, guardId);
         this.gate = gate;
-        this.guardId = guardId;
     }
 
-    /** Ban ghi CHO_PHEP — dung sau khi ScanService da kiem het thu tu spec muc 4.3. */
-    public static AccessEvent allow(String visitorCode, String direction, String gate, UUID guardId) {
-        return new AccessEvent(visitorCode, direction, "CHO_PHEP", null, gate, guardId);
+    /** Ban ghi CHO PHEP — dung sau khi ScanService da kiem het thu tu spec muc 4.3. */
+    public static AccessEvent allow(String code, String visitorName, String apartmentCode,
+                                    String direction, String gate, UUID guardId) {
+        return new AccessEvent(code, visitorName, apartmentCode, direction, DECISION_ALLOWED, null, gate, guardId);
     }
 
-    /** Ban ghi TU_CHOI kem ly do — moi lan tu choi deu phai ghi, day la tin hieu an ninh. */
-    public static AccessEvent refuse(String visitorCode, String direction, String gate, UUID guardId, String reason) {
-        return new AccessEvent(visitorCode, direction, "TU_CHOI", reason, gate, guardId);
+    /** Ban ghi TU CHOI kem ly do — moi lan tu choi deu phai ghi, day la tin hieu an ninh. */
+    public static AccessEvent refuse(String code, String visitorName, String apartmentCode,
+                                     String direction, String gate, UUID guardId, String reason) {
+        return new AccessEvent(code, visitorName, apartmentCode, direction, DECISION_DENIED, reason, gate, guardId);
     }
 
     public UUID getId() { return id; }
-    public String getVisitorCode() { return visitorCode; }
+    public String getSubjectType() { return subjectType; }
+    public String getSubjectName() { return subjectName; }
+    public String getIdentifier() { return identifier; }
+    public String getApartmentCode() { return apartmentCode; }
+    public String getAccessMethod() { return accessMethod; }
     public String getDirection() { return direction; }
-    public String getResult() { return result; }
-    public String getReason() { return reason; }
+    public String getDecision() { return decision; }
+    public String getNote() { return note; }
+    public UUID getOperatorId() { return operatorId; }
     public String getGate() { return gate; }
-    public UUID getGuardId() { return guardId; }
     public Instant getOccurredAt() { return occurredAt; }
 }

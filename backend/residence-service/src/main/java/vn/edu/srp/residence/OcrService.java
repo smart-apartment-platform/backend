@@ -24,53 +24,68 @@ import java.time.format.DateTimeParseException;
 import java.util.UUID;
 
 /**
- * Giao tiep voi FPT.AI Vision API de OCR anh CCCD.
- *
- * <p>Bao mat:
- * <ul>
- *   <li>API key lay tu bien moi truong {@code FPT_AI_API_KEY}, KHONG BAO GIO duoc log.</li>
- *   <li>Anh CCCD khong duoc luu lai sau khi OCR xong.</li>
- *   <li>Dich vu nay chi chay phia Backend — Frontend tuyet doi khong biet API key.</li>
- * </ul>
- *
- * <p>Endpoint FPT.AI: {@code POST https://api.fpt.ai/vision/idr/vnm}
- * Header: {@code api-key: <key>}
- * Body: multipart/form-data, field "image"
+ * Giao tiep voi AI Service (PaddleOCR) de OCR anh CCCD.
  */
 @Service
-public class FptAiService {
+public class OcrService {
 
-    private static final Logger log = LoggerFactory.getLogger(FptAiService.class);
+    private static final Logger log = LoggerFactory.getLogger(OcrService.class);
 
-    private static final String FPT_AI_URL = "https://api.fpt.ai/vision/idr/vnm";
+    /** Dinh dang ngay tra ve: dd/MM/yyyy */
+    private static final DateTimeFormatter CCCD_DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
-    /** Dinh dang ngay FPT.AI tra ve: dd/MM/yyyy */
-    private static final DateTimeFormatter FPT_DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
-
-    private final String apiKey;
+    private final String aiServiceUrl;
     private final ObjectMapper objectMapper;
     private final HttpClient httpClient;
 
-    public FptAiService(
-            @Value("${fpt.ai.api-key:}") String apiKey,
+    public OcrService(
+            @Value("${ai.service.url:http://localhost:8000/api/v1/ai/ocr/cccd}") String aiServiceUrl,
             ObjectMapper objectMapper) {
-        this.apiKey = apiKey;
+        this.aiServiceUrl = aiServiceUrl;
         this.objectMapper = objectMapper;
         this.httpClient = HttpClient.newHttpClient();
     }
 
     /**
-     * Gui anh CCCD den FPT.AI va tra ve ket qua OCR.
+     * Gui mot mat CCCD den dich vu OCR va tra ve ket qua.
      *
      * @param image Anh CCCD tu Frontend (jpg/png/webp, toi da 5 MB)
      * @return Thong tin CCCD doc duoc
-     * @throws ApiException neu API key chua cau hinh, FPT.AI loi, hoac khong doc duoc
+     * @throws ApiException neu dich vu OCR loi, hoac khong doc duoc anh
      */
     public CccdOcrResult ocr(MultipartFile image) {
-        if (apiKey == null || apiKey.isBlank()) {
-            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE,
-                    "FPT.AI API key chua duoc cau hinh — lien he quan tri vien");
+        return ocr(image, "front");
+    }
+
+    /** OCR mat truoc va mat sau, sau do gop cac truong vao mot ket qua. */
+    public CccdOcrResult ocr(MultipartFile frontImage, MultipartFile backImage) {
+        CccdOcrResult front = ocr(frontImage, "front");
+        CccdOcrResult back = ocr(backImage, "back");
+
+        if (front.citizenId() == null || front.citizenId().isBlank()) {
+            throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Khong doc duoc so CCCD tu mat truoc — vui long chup lai anh ro hon");
         }
+        if (back.issueDate() == null) {
+            throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Khong doc duoc ngay cap tu mat sau — vui long chup ro mat sau CCCD");
+        }
+
+        return new CccdOcrResult(
+                uuTien(front.citizenId(), back.citizenId()),
+                uuTien(front.fullName(), back.fullName()),
+                uuTien(front.dateOfBirth(), back.dateOfBirth()),
+                uuTien(front.gender(), back.gender()),
+                uuTien(front.nationality(), back.nationality()),
+                uuTien(front.hometown(), back.hometown()),
+                uuTien(front.address(), back.address()),
+                uuTien(back.issueDate(), front.issueDate()),
+                uuTien(back.expiryDate(), front.expiryDate())
+        );
+    }
+
+    /** OCR mot mat, voi side de bo tro xu ly ngay tren mat sau. */
+    private CccdOcrResult ocr(MultipartFile image, String side) {
 
         validateImageFormat(image);
 
@@ -88,26 +103,25 @@ public class FptAiService {
         }
 
         // Xay dung multipart body dang byte[] de giu nguyen du lieu binary (anh)
-        String boundary = "FptAiBoundary" + UUID.randomUUID().toString().replace("-", "");
-        byte[] multipartBody = buildMultipartBytes(boundary, originalFilename, contentType, imageBytes);
+        String boundary = "CccdOcrBoundary" + UUID.randomUUID().toString().replace("-", "");
+        byte[] multipartBody = buildMultipartBytes(boundary, originalFilename, contentType, imageBytes, side);
 
         HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create(FPT_AI_URL))
-                .header("api-key", apiKey)   // TUYET DOI KHONG LOG dong nay
+                .uri(URI.create(aiServiceUrl))
                 .header("Content-Type", "multipart/form-data; boundary=" + boundary)
                 .POST(HttpRequest.BodyPublishers.ofByteArray(multipartBody))
                 .build();
 
-        log.debug("Gui anh CCCD den FPT.AI OCR, kich thuoc={} bytes", imageBytes.length);
+        log.debug("Gui anh CCCD den AI Service OCR, kich thuoc={} bytes", imageBytes.length);
 
         HttpResponse<String> response;
         try {
             response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
         } catch (IOException | InterruptedException e) {
             Thread.currentThread().interrupt();
-            log.error("Khong ket noi duoc FPT.AI", e);
+            log.error("Khong ket noi duoc AI Service", e);
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE,
-                    "Khong ket noi duoc dich vu nhan dien CCCD, thu lai sau");
+                    "Khong ket noi duoc AI Service, thu lai sau");
         }
 
         return parseResponse(response);
@@ -135,12 +149,17 @@ public class FptAiService {
 
     /**
      * Xay dung multipart/form-data dang byte[] de dam bao du lieu binary nguyen ven.
-     * Dung RFC 2046 boundary, chi co mot part "image".
+     * Dung RFC 2046 boundary, gom part "side" va part "image".
      */
     private static byte[] buildMultipartBytes(
-            String boundary, String filename, String contentType, byte[] imageBytes) {
+            String boundary, String filename, String contentType, byte[] imageBytes, String side) {
         try {
             ByteArrayOutputStream out = new ByteArrayOutputStream();
+
+            String sidePart = "--" + boundary + "\r\n"
+                    + "Content-Disposition: form-data; name=\"side\"\r\n"
+                    + "\r\n" + side + "\r\n";
+            out.write(sidePart.getBytes(StandardCharsets.UTF_8));
 
             // -- boundary\r\n
             String header = "--" + boundary + "\r\n"
@@ -162,21 +181,25 @@ public class FptAiService {
         }
     }
 
+    private static <T> T uuTien(T primary, T fallback) {
+        return primary != null ? primary : fallback;
+    }
+
     private CccdOcrResult parseResponse(HttpResponse<String> response) {
         if (response.statusCode() != 200) {
-            log.warn("FPT.AI tra ma HTTP {}", response.statusCode());
+            log.warn("AI Service tra ma HTTP {}", response.statusCode());
             throw new ApiException(HttpStatus.BAD_GATEWAY,
-                    "Dich vu FPT.AI tra loi " + response.statusCode() + " — thu lai sau");
+                    "Dich vu AI Service tra loi " + response.statusCode() + " — thu lai sau");
         }
 
         try {
             JsonNode root = objectMapper.readTree(response.body());
 
-            // FPT.AI: errorCode = 0 la thanh cong
+            // AI Service: errorCode = 0 la thanh cong
             int errorCode = root.path("errorCode").asInt(-1);
             if (errorCode != 0) {
                 String msg = root.path("errorMessage").asText("Khong doc duoc CCCD");
-                log.warn("FPT.AI OCR that bai: errorCode={}, message={}", errorCode, msg);
+                log.warn("AI Service OCR that bai: errorCode={}, message={}", errorCode, msg);
                 throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY,
                         "Khong doc duoc thong tin CCCD: " + msg
                         + ". Vui long chup ro ngan truoc mat CCCD va thu lai.");
@@ -186,7 +209,7 @@ public class FptAiService {
             JsonNode data = root.path("data");
             if (!data.isArray() || data.isEmpty()) {
                 throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY,
-                        "FPT.AI khong tra ve du lieu CCCD — kiem tra lai anh co ro khong");
+                        "AI Service khong tra ve du lieu CCCD — kiem tra lai anh co ro khong");
             }
             JsonNode item = data.get(0);
 
@@ -196,6 +219,7 @@ public class FptAiService {
                     parseDate(text(item, "dob")),
                     mapGender(text(item, "sex")),
                     text(item, "nationality"),
+                    text(item, "hometown"),
                     text(item, "address"),
                     parseDate(text(item, "issue_date")),
                     parseDate(text(item, "doe"))
@@ -203,9 +227,9 @@ public class FptAiService {
         } catch (ApiException e) {
             throw e;
         } catch (Exception e) {
-            log.error("Loi parse response FPT.AI", e);
+            log.error("Loi parse response AI Service", e);
             throw new ApiException(HttpStatus.BAD_GATEWAY,
-                    "Phan tich ket qua FPT.AI that bai — thu lai hoac lien he ho tro");
+                    "Phan tich ket qua AI Service that bai — thu lai hoac lien he ho tro");
         }
     }
 
@@ -218,19 +242,19 @@ public class FptAiService {
     }
 
     /**
-     * Parse ngay dang dd/MM/yyyy (dinh dang FPT.AI tra ve).
+     * Parse ngay dang dd/MM/yyyy.
      * Tra null neu chuoi null/rong/sai dinh dang thay vi nem exception.
      */
     private static LocalDate parseDate(String s) {
         if (s == null || s.isBlank()) return null;
         try {
-            return LocalDate.parse(s.trim(), FPT_DATE);
+            return LocalDate.parse(s.trim(), CCCD_DATE);
         } catch (DateTimeParseException e) {
             return null;
         }
     }
 
-    /** Chuan hoa gioi tinh tu FPT.AI ("Nam"/"Nu"/"Nam"/"Nữ") sang MALE/FEMALE. */
+    /** Chuan hoa gioi tinh tu OCR ("Nam"/"Nu"/"Nữ") sang MALE/FEMALE. */
     private static String mapGender(String raw) {
         if (raw == null) return null;
         return switch (raw.trim().toLowerCase()) {

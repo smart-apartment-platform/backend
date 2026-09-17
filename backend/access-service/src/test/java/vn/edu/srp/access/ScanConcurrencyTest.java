@@ -28,7 +28,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Tai hien "hai bao ve cung quet mot ma VAO cung mot luc" va chung minh
- * V3__khach_vao_mot_lan.sql la thu duy nhat chan duoc dut khoat. Chay tren Postgres THAT vi
+ * V5__khach_vao_mot_lan.sql la thu duy nhat chan duoc dut khoat. Chay tren Postgres THAT vi
  * partial unique index la thu duoc kiem chung o day — cung khuon PaymentConcurrencyTest ben
  * billing-service.
  *
@@ -75,13 +75,13 @@ class ScanConcurrencyTest {
     @AfterEach
     void cleanUp() {
         if (code == null) return;
-        jdbc.update("DELETE FROM access.access_event WHERE visitor_ma = ?", code);
+        jdbc.update("DELETE FROM access.access_event WHERE identifier = ?", code);
         jdbc.update("DELETE FROM access.visitor_read WHERE ma = ?", code);
         code = null;
     }
 
     @Test
-    @DisplayName("hai luong cung quet mot ma VAO cung luc -> chi MOT duoc CHO_PHEP, luong kia TU_CHOI, khong luong nao nhan loi")
+    @DisplayName("hai luong cung quet mot ma IN cung luc -> chi MOT duoc ALLOWED, luong kia DENIED, khong luong nao nhan loi")
     void twoThreads_onlyOneGetsIn() throws Exception {
         code = "CONC" + (System.nanoTime() % 100_000_000L);
         Instant now = Instant.now();
@@ -102,7 +102,7 @@ class ScanConcurrencyTest {
             pool.submit(() -> {
                 try {
                     start.await();
-                    ScanResult r = scanService.scan(code, "VAO", "CONG_CHINH", UUID.randomUUID());
+                    ScanResult r = scanService.scan(code, "IN", "CONG_CHINH", UUID.randomUUID());
                     if (r.allowed()) {
                         allowedCount.incrementAndGet();
                     } else {

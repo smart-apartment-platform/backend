@@ -17,6 +17,8 @@ public interface ApartmentRepository extends JpaRepository<Apartment, UUID> {
 
     boolean existsByCode(String code);
 
+    Optional<Apartment> findByCode(String code);
+
     /**
      * Doc co KHOA HANG, dung cho syncStatus. Duoi READ COMMITTED, doc-roi-dem khong
      * khoa co the chay xen voi mot giao dich khac dang doi cu dan cua CUNG can ho, khien ca

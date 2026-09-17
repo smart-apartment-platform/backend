@@ -39,4 +39,16 @@ class InvoiceControllerTest {
                 .andExpect(status().isCreated());
         verify(service).create(any());
     }
+
+    @Test @DisplayName("GET summary voi MANAGER -> tra bao cao thu phi")
+    void summary_manager_ok() throws Exception {
+        when(service.revenueSummary("MANAGER")).thenReturn(new vn.edu.srp.billing.dto.RevenueSummaryResponse(
+                6, 2, 1, 1, 1, 1, 10_000_000, 7_000_000, 3_000_000));
+
+        mockMvc.perform(get("/invoices/summary").header("X-Roles", "MANAGER"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalInvoices").value(6))
+                .andExpect(jsonPath("$.collectedAmount").value(7_000_000));
+        verify(service).revenueSummary("MANAGER");
+    }
 }
