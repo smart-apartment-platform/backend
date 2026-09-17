@@ -51,7 +51,7 @@
 
 **Interfaces:**
 - Consumes: không có (task đầu tiên)
-- Produces: `db.get_conn()` — context manager trả `psycopg.Connection` đã đăng ký kiểu `vector`; `db.apply_schema() -> None`
+- Produces: `db.get_conn()` — context manager trả `psycopg.Connection` đã đăng ký kiểu `vector`; `db.apply_schema() -> None`; `db.as_vector(gia_tri: list[float]) -> pgvector.psycopg.Vector` — **bắt buộc bọc mọi vector truyền làm tham số SQL**
 
 - [ ] **Step 1: Thêm phụ thuộc**
 
@@ -140,7 +140,7 @@ def test_luu_va_doc_lai_duoc_vector_512_chieu():
         conn.execute(
             "INSERT INTO ai.face_embedding (id, resident_id, embedding, quality) "
             "VALUES (%s, %s, %s, %s)",
-            (uuid.uuid4(), ma_cu_dan, vector, 0.9),
+            (uuid.uuid4(), ma_cu_dan, db.as_vector(vector), 0.9),
         )
         conn.commit()
         doc_ra = conn.execute(
@@ -159,11 +159,11 @@ def test_toan_tu_cosine_chay_duoc():
         conn.execute(
             "INSERT INTO ai.face_embedding (id, resident_id, embedding, quality) "
             "VALUES (%s, %s, %s, %s)",
-            (uuid.uuid4(), uuid.uuid4(), a, 0.9),
+            (uuid.uuid4(), uuid.uuid4(), db.as_vector(a), 0.9),
         )
         conn.commit()
         khoang_cach = conn.execute(
-            "SELECT embedding <=> %s FROM ai.face_embedding", (a,)
+            "SELECT embedding <=> %s FROM ai.face_embedding", (db.as_vector(a),)
         ).fetchone()[0]
 
     # Cosine distance cua mot vector voi chinh no la 0.
@@ -193,7 +193,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 import psycopg
-from pgvector.psycopg import register_vector
+from pgvector.psycopg import Vector, register_vector
 from psycopg_pool import ConnectionPool
 
 logger = logging.getLogger(__name__)
@@ -230,6 +230,19 @@ def get_pool() -> ConnectionPool:
 def get_conn():
     with get_pool().connection() as conn:
         yield conn
+
+
+def as_vector(gia_tri: list[float]) -> Vector:
+    """Boc list[float] thanh kieu vector cua Postgres.
+
+    register_vector() chi dang ky dumper cho numpy.ndarray va Vector, KHONG cho
+    list thuan. Mot list gui thang se thanh `double precision[]`: cau INSERT van
+    chay nho cast ngam theo kieu cot, nhung `embedding <=> %s` thi gay ngay voi
+    loi "operator does not exist: vector <=> double precision[]".
+
+    Nen MOI cho truyen vector lam tham so deu phai boc qua ham nay.
+    """
+    return Vector(gia_tri)
 
 
 def apply_schema() -> None:
@@ -879,7 +892,7 @@ def save(resident_id: str, vectors: list[tuple[list[float], float]]) -> int:
             conn.execute(
                 "INSERT INTO ai.face_embedding (id, resident_id, embedding, quality) "
                 "VALUES (%s, %s, %s, %s)",
-                (uuid.uuid4(), resident_id, embedding, quality),
+                (uuid.uuid4(), resident_id, db.as_vector(embedding), quality),
             )
         conn.commit()
     return len(vectors)
@@ -915,7 +928,7 @@ def identify(embedding: list[float]) -> Match | None:
             "FROM ai.face_embedding "
             "ORDER BY embedding <=> %s "
             "LIMIT %s",
-            (embedding, embedding, SO_HANG_LAY_VE),
+            (db.as_vector(embedding), db.as_vector(embedding), SO_HANG_LAY_VE),
         ).fetchall()
 
     if not dong:
