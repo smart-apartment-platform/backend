@@ -3,3 +3,5 @@ __pycache__/
 *.pyc
 .env
 tests/fixtures/*.jpg
+# Anh mau chinh chu tai luc test (tests/conftest.py), khong commit
+tests/.cache_anh_mau/

@@ -1,4 +1,7 @@
+import hashlib
+import http.client
 import os
+import urllib.request
 from pathlib import Path
 
 import pytest
@@ -35,6 +38,58 @@ def pytest_collection_modifyitems(config, items):
     for item in items:
         if item.get_closest_marker("can_model"):
             item.add_marker(bo_qua)
+
+
+# Anh mau CHINH CHU cua kho model (yakhyo/face-anti-spoofing, Apache 2.0): mot mat that,
+# mot anh gia. Tai luc test, KHONG commit. Ghim commit (khong dung nhanh main) va
+# SHA-256 tung file, de kho thay doi hay bi sua cung khong am tham doi du lieu test.
+# Nguon goc chi tiet: models/README.md.
+KHO_ANH_MAU = "yakhyo/face-anti-spoofing"
+COMMIT_ANH_MAU = "aea85c1fa14e4d52a7910af75d59ef51e62a2267"
+SHA256_ANH_MAU = {
+    "image_T1.jpg": "f4455149f488f76205fdee5499ec5261d08ef6279a1cff7b778ea85405331e94",  # that
+    "image_F1.jpg": "4b11b5d7a8a8e4a88f5f16a5426a0a7692e39e5bb45bb03b4ebe5e1606336860",  # gia
+}
+THU_MUC_CACHE_ANH_MAU = Path(__file__).parent / ".cache_anh_mau"     # da gitignore
+
+
+@pytest.fixture(scope="session")
+def anh_mau_chinh_chu():
+    """Tra ve ham lay(ten) -> bytes cua anh mau da kiem SHA-256.
+
+    Dung lai ban trong cache neu dung hash; neu khong thi tai ve. Khong co mang hoac
+    hash sai thi SKIP kem ly do — test KHONG BAO GIO fail vi mang."""
+
+    def lay(ten: str) -> bytes:
+        mong_doi = SHA256_ANH_MAU[ten]
+        duong_dan = THU_MUC_CACHE_ANH_MAU / ten
+        if duong_dan.exists():
+            du_lieu = duong_dan.read_bytes()
+            if hashlib.sha256(du_lieu).hexdigest() == mong_doi:
+                return du_lieu
+            # Ban cache sai hash (tai do dang, bi sua) -> bo qua, tai lai ben duoi.
+
+        url = f"https://raw.githubusercontent.com/{KHO_ANH_MAU}/{COMMIT_ANH_MAU}/assets/{ten}"
+        try:
+            with urllib.request.urlopen(url, timeout=20) as phan_hoi:
+                du_lieu = phan_hoi.read()
+        except (OSError, http.client.HTTPException) as loi:   # URLError, timeout, SSL deu la OSError
+            pytest.skip(f"Khong tai duoc anh mau {ten} tu {url} (khong co mang?): {loi}")
+
+        thuc_te = hashlib.sha256(du_lieu).hexdigest()
+        if thuc_te != mong_doi:
+            pytest.skip(
+                f"SHA-256 anh mau {ten} khong khop (mong doi {mong_doi}, nhan {thuc_te}) — "
+                f"khong dung du lieu khong kiem chung duoc"
+            )
+
+        THU_MUC_CACHE_ANH_MAU.mkdir(exist_ok=True)
+        tam = duong_dan.with_name(ten + ".dang_tai")
+        tam.write_bytes(du_lieu)
+        tam.replace(duong_dan)          # doi ten nguyen tu: khong de lai file cache do dang
+        return du_lieu
+
+    return lay
 
 
 @pytest.fixture(scope="session", autouse=True)
