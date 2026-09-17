@@ -71,3 +71,18 @@ def test_gop_theo_nguoi_lay_diem_cao_nhat():
 
     assert khop.resident_id == ma
     assert khop.similarity == pytest.approx(1.0, abs=1e-4)
+
+
+def test_save_loi_giua_vong_lap_khong_lam_mat_vector_cu():
+    """save() phai nguyen tu: mot vector sai chieu lam INSERT thu hai nem loi thi
+    toan bo (ca DELETE) phai rollback, khong duoc mat vector da dang ky truoc do."""
+    ma = str(uuid.uuid4())
+    kho.save(ma, [(vector(0), 0.9)])
+
+    with pytest.raises(Exception):
+        kho.save(ma, [(vector(1), 0.9), ([0.0, 0.0, 0.0], 0.8)])
+
+    assert kho.count(ma)[0] == 1
+    khop = kho.identify(vector(0))
+    assert khop is not None
+    assert khop.resident_id == ma
