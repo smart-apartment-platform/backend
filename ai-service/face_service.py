@@ -15,6 +15,8 @@ import cv2
 import numpy as np
 from insightface.app import FaceAnalysis
 
+from anti_spoof import AntiSpoof
+
 logger = logging.getLogger(__name__)
 
 CHIEU_VECTOR = 512
@@ -44,6 +46,7 @@ class FaceService:
         )
         self._app.prepare(ctx_id=-1, det_size=(640, 640))
         logger.info("Da nap model nhan dien khuon mat buffalo_l")
+        self._chong_gia = AntiSpoof()
 
     def detect(self, image_bytes: bytes) -> list[DetectedFace]:
         try:
@@ -83,7 +86,7 @@ class FaceService:
                 bbox=(x1, y1, rong, cao),
                 embedding=[float(v) for v in vector],
                 quality=self._cham_chat_luong(mat, rong, cao),
-                liveness=1.0,
+                liveness=self._chong_gia.score(anh, (x1, y1, rong, cao)),
             ))
         return ket_qua
 

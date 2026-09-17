@@ -85,9 +85,17 @@ class AppGia:
         return self._mats
 
 
+class ChongGiaGia:
+    """Gia lap AntiSpoof — khong dung model that, luon tra diem co dinh."""
+
+    def score(self, anh_bgr, bbox) -> float:
+        return 1.0
+
+
 def engine_gia(mats) -> FaceService:
     engine = object.__new__(FaceService)
     engine._app = AppGia(mats)
+    engine._chong_gia = ChongGiaGia()
     return engine
 
 
