@@ -14,10 +14,13 @@ import java.time.temporal.ChronoUnit;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Chot hai CHECK constraint cua access_event nam o tang DB, khong chi o tang service —
- * logic quet (ap dung cac rang buoc nay truoc, tra loi tieng Viet) la Task 4, chua viet.
- * Mot client khac hay mot dong code sau nay quen goi service van khong pha duoc rang buoc
+ * Chot cac CHECK constraint cua access_event nam o tang DB, khong chi o tang service —
+ * mot client khac hay mot dong code sau nay quen goi service van khong pha duoc rang buoc
  * o day. Chay tren Postgres that (khong H2, vi H2 khong mo phong dung CHECK phuc tap).
+ *
+ * <p>Bang nay dung chung voi luong verify cua AccessSecurityService sau khi gop hai bang
+ * access_event lam mot. Vi vay rang buoc "tu choi phai co ly do" CHI ap cho hang do
+ * ScanService ghi (access_method = 'GATE_SCAN') — xem test cuoi.
  */
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
@@ -56,9 +59,13 @@ class AccessSchemaPersistenceTest {
     @Autowired
     private VisitorReadRepository visitorReads;
 
+    private static final String CODE = "A7K2M9QX3RTV";
+    private static final String KHACH = "Nguyen Van Khach";
+    private static final String CAN_HO = "A1-101";
+
     @Test
-    void directionOutsideVaoRaRejectedByDb() {
-        AccessEvent su = new AccessEvent("A7K2M9QX3RTV", "SANG_NGANG", "CHO_PHEP", null, "CONG_CHINH", null);
+    void directionOutsideInOutRejectedByDb() {
+        AccessEvent su = AccessEvent.allow(CODE, KHACH, CAN_HO, "SANG_NGANG", "CONG_CHINH", null);
 
         assertThatThrownBy(() -> accessEvents.saveAndFlush(su))
                 .isInstanceOf(DataIntegrityViolationException.class);
@@ -66,7 +73,7 @@ class AccessSchemaPersistenceTest {
 
     @Test
     void tuChoiWithoutReasonRejectedByDb() {
-        AccessEvent su = new AccessEvent("A7K2M9QX3RTV", "VAO", "TU_CHOI", null, "CONG_CHINH", null);
+        AccessEvent su = AccessEvent.refuse(CODE, KHACH, CAN_HO, "IN", "CONG_CHINH", null, null);
 
         assertThatThrownBy(() -> accessEvents.saveAndFlush(su))
                 .isInstanceOf(DataIntegrityViolationException.class);
@@ -74,7 +81,17 @@ class AccessSchemaPersistenceTest {
 
     @Test
     void tuChoiWithReasonSavesSuccessfully() {
-        AccessEvent su = new AccessEvent("A7K2M9QX3RTV", "VAO", "TU_CHOI", "ma da het han", "CONG_CHINH", null);
+        AccessEvent su = AccessEvent.refuse(CODE, KHACH, CAN_HO, "IN", "CONG_CHINH", null, "ma da het han");
+
+        accessEvents.saveAndFlush(su);
+    }
+
+    @Test
+    void tuChoiWithoutReasonAllowedOutsideGateScan() {
+        // Luong verify cua AccessSecurityService co nhanh tra DENIED voi note NULL. Neu CHECK
+        // "tu choi phai co ly do" ap cho ca bang thi endpoint do gay — day la hang rao chan.
+        AccessEvent su = new AccessEvent("STAFF", "Nhan vien ky thuat", CODE, CAN_HO,
+                "CARD", "IN", "DENIED", null, null);
 
         accessEvents.saveAndFlush(su);
     }
@@ -83,7 +100,7 @@ class AccessSchemaPersistenceTest {
     void visitorReadSavesSuccessfully() {
         Instant tu = Instant.now();
         Instant den = tu.plus(1, ChronoUnit.DAYS);
-        VisitorRead vr = new VisitorRead("A7K2M9QX3RTV", "Nguyen Van A", "A1-101", "51H-12345", tu, den);
+        VisitorRead vr = new VisitorRead(CODE, "Nguyen Van A", CAN_HO, "51H-12345", tu, den);
 
         visitorReads.saveAndFlush(vr);
     }

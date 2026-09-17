@@ -87,7 +87,7 @@ public class SecurityConfig {
 
                         // Kiem soat ra vao, canh bao, dashboard van hanh: cu dan khong co
                         // nghiep vu nay trong bang chuc nang.
-                        .pathMatchers("/api/v1/access/**").hasAnyRole("ADMIN", "MANAGER", "SECURITY")
+                        .pathMatchers("/api/v1/access/**").hasRole("SECURITY")
                         .pathMatchers("/ws/**").hasAnyRole("ADMIN", "MANAGER", "SECURITY")
 
                         // --- residence/**: cu dan/can ho/ho gia dinh/phuong tien -------------
@@ -106,6 +106,13 @@ public class SecurityConfig {
                         // Phai dat TRUOC luat /residence/** tong quat de Spring Security uu tien dung.
                         .pathMatchers("/api/v1/residence/residents/me",
                                       "/api/v1/residence/residents/me/**")
+                                .hasAnyRole("ADMIN", "MANAGER", "RESIDENT")
+                        // Không để client giả mạo lời gọi nội bộ giữa residence và access.
+                        .pathMatchers("/api/v1/residence/resident/internal/**").denyAll()
+                        .pathMatchers("/api/v1/residence/resident/admin/**")
+                                .hasAnyRole("ADMIN", "MANAGER")
+                        .pathMatchers("/api/v1/residence/resident",
+                                      "/api/v1/residence/resident/**")
                                 .hasAnyRole("ADMIN", "MANAGER", "RESIDENT")
                         .pathMatchers(HttpMethod.GET, "/api/v1/residence/**")
                                 .hasAnyRole("ADMIN", "MANAGER", "RESIDENT")

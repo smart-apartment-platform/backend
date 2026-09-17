@@ -62,7 +62,7 @@ public class IdempotencyService {
         }
         String hash = sha256Hex(body == null ? "" : body);
 
-        if (repo.acquireLock(key, endpoint, hash) == 0) return convert(previousResult(key, hash), responseType);
+        if (repo.acquireLock(key, endpoint, hash) == 0) return previousResult(key, hash, responseType);
 
         T result;
         try {
@@ -100,16 +100,7 @@ public class IdempotencyService {
         return result;
     }
 
-    private <T> T convert(Object result, Class<T> responseType) {
-        if (responseType.isInstance(result)) return responseType.cast(result);
-        try {
-            return json.convertValue(result, responseType);
-        } catch (IllegalArgumentException e) {
-            throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "khong doc lai duoc ket qua da luu");
-        }
-    }
-
-    private Object previousResult(String key, String hash) {
+    private <T> T previousResult(String key, String hash, Class<T> responseType) {
         IdempotencyKey existing = repo.findById(key).orElseThrow(() ->
                 new ApiException(HttpStatus.CONFLICT, "yeu cau truoc dang duoc xu ly, thu lai sau"));
         if (!hash.equals(existing.getRequestHash())) {
@@ -120,7 +111,10 @@ public class IdempotencyService {
             throw new ApiException(HttpStatus.CONFLICT, "yeu cau truoc dang duoc xu ly, thu lai sau");
         }
         try {
-            return json.readTree(existing.getResponseBody());
+            // Deserialize truc tiep tu chuoi JSON. Neu readTree/convertValue duoc dung,
+            // cac so thap phan (dac biet Instant co nanosecond) co the bi rut qua DoubleNode
+            // va bi lech khi phat lai ket qua idempotency.
+            return json.readValue(existing.getResponseBody(), responseType);
         } catch (Exception e) {
             throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "khong doc lai duoc ket qua da luu");
         }

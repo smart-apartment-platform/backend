@@ -5,6 +5,7 @@ import java.util.Optional;
 import java.util.UUID;
 public interface InvoiceRepository extends JpaRepository<Invoice, UUID> {
     Page<Invoice> findAllBy(Pageable pageable);
+    long countByStatus(String status);
     boolean existsByApartmentCodeAndPeriod(String apartmentCode, String period);
     Optional<Invoice> findByCode(String code);
     java.util.List<Invoice> findByStatusAndDueDateBefore(String status, java.time.LocalDate date);
@@ -17,6 +18,11 @@ public interface InvoiceRepository extends JpaRepository<Invoice, UUID> {
 
     Page<Invoice> findByApartmentCodeAndPeriodAndStatus(String apartmentCode, String period,
                                                         String status, Pageable pageable);
+
+    /** Tong gia tri hoa don khong bi huy, dung cho bao cao thu phi cua quan ly. */
+    @org.springframework.data.jpa.repository.Query(
+            "select coalesce(sum(i.totalAmount), 0) from Invoice i where i.status <> 'CANCELLED'")
+    long sumGiaTriHoaDonChuaHuy();
 
     /** Tong tien cac hoa don chua thu duoc cua mot can ho. */
     @org.springframework.data.jpa.repository.Query(

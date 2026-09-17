@@ -87,19 +87,27 @@ public class ResidentController {
         return residentService.getMe(userId);
     }
 
+    @PatchMapping("/me")
+    ResidentResponse updateMe(@RequestHeader("X-User-Id") UUID userId,
+                              @Valid @RequestBody UpdateResidentRequest req) {
+        return residentService.updateMe(userId, req);
+    }
+
     /**
-     * Buoc 1 xac thuc CCCD: cu dan upload anh CCCD.
-     * Backend gui den FPT.AI OCR, tra ket qua de Frontend hien thi cho cu dan kiem tra.
+     * Buoc 1 xac thuc CCCD: cu dan upload du anh mat truoc va mat sau CCCD.
+     * Backend OCR tung mat, gop ket qua va tra ve de Frontend hien thi cho cu dan kiem tra.
      * KHONG luu du lieu o buoc nay.
      *
      * @param userId Header {@code X-User-Id} tu gateway
-     * @param image  File anh CCCD (jpg/png/webp, toi da 5 MB)
+     * @param frontImage File anh mat truoc CCCD (jpg/png/webp, toi da 5 MB)
+     * @param backImage  File anh mat sau CCCD (jpg/png/webp, toi da 5 MB)
      */
     @PostMapping(value = "/me/verify-cccd", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     CccdOcrResult verifyCccd(
             @RequestHeader("X-User-Id") UUID userId,
-            @RequestPart("image") MultipartFile image) {
-        return residentService.ocrCccd(userId, image);
+            @RequestPart("frontImage") MultipartFile frontImage,
+            @RequestPart("backImage") MultipartFile backImage) {
+        return residentService.ocrCccd(userId, frontImage, backImage);
     }
 
     /**

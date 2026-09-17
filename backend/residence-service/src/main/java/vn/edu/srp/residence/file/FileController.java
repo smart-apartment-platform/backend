@@ -37,6 +37,9 @@ public class FileController {
         if (file.isEmpty()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "File is empty");
         }
+        if (file.getContentType() == null || !file.getContentType().startsWith("image/")) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Chi chap nhan file hinh anh");
+        }
 
         String originalFilename = StringUtils.cleanPath(file.getOriginalFilename() != null ? file.getOriginalFilename() : "");
         if (originalFilename.contains("..")) {

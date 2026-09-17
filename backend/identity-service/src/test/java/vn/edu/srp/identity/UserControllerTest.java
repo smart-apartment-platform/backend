@@ -4,9 +4,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -34,7 +34,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 // Nap dung SecurityConfig cua ung dung. Thieu dong nay thi slice test dung cau hinh mac
 // dinh cua Spring Security (bat CSRF + httpBasic) -> POST/DELETE tra 403 va GET tra 401,
 // khong phan anh cach dich vu chay that (tin gateway, moi request deu permitAll).
-@Import(SecurityConfig.class)
+// Chi dinh context tuong minh de khong nap IdentityServiceApplication. Lop ung dung co
+// @EnableJpaRepositories de nhan OutboxRepository, trong khi web slice khong khoi tao
+// entityManagerFactory, khien test hong truoc khi chay request.
+@ContextConfiguration(classes = { UserController.class, ApiExceptionHandler.class, SecurityConfig.class })
 class UserControllerTest {
 
     @Autowired

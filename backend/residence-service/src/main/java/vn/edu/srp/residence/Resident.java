@@ -54,11 +54,10 @@ public class Resident {
     private Instant createdAt = Instant.now();
 
     // -------------------------------------------------------------------------
-    // Cac truong them tu V10__verification.sql (tich hop FPT.AI CCCD)
+    // Cac truong them tu V6__verification.sql (OCR CCCD)
     //
     // user_id KHONG nam o day: no da duoc them tu V5__resident_user_link.sql cung voi
-    // partial unique index idx_resident_user_id. Hai nhanh song song deu them cot nay
-    // va deu danh so V5 — xem chu thich dau V10.
+    // partial unique index idx_resident_user_id.
     // -------------------------------------------------------------------------
 
     /**
@@ -75,6 +74,10 @@ public class Resident {
     /** Quoc tich lay tu OCR CCCD. */
     @Column(name = "nationality")
     private String nationality;
+
+    /** Que quan lay tu OCR CCCD. */
+    @Column(name = "hometown")
+    private String hometown;
 
     /** Dia chi thuong tru lay tu OCR CCCD. */
     @Column(name = "address")
@@ -128,6 +131,7 @@ public class Resident {
     public String getVerificationStatus() { return verificationStatus; }
     public LocalDate getDateOfBirth() { return dateOfBirth; }
     public String getNationality() { return nationality; }
+    public String getHometown() { return hometown; }
     public String getAddress() { return address; }
     public LocalDate getIssueDate() { return issueDate; }
     public LocalDate getExpiryDate() { return expiryDate; }
@@ -150,6 +154,7 @@ public class Resident {
     void setVerificationStatus(String verificationStatus) { this.verificationStatus = verificationStatus; }
     void setDateOfBirth(LocalDate dateOfBirth) { this.dateOfBirth = dateOfBirth; }
     void setNationality(String nationality) { this.nationality = nationality; }
+    void setHometown(String hometown) { this.hometown = hometown; }
     void setAddress(String address) { this.address = address; }
     void setIssueDate(LocalDate issueDate) { this.issueDate = issueDate; }
     void setExpiryDate(LocalDate expiryDate) { this.expiryDate = expiryDate; }
