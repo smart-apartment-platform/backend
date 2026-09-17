@@ -164,6 +164,13 @@ services:
       context: ./ai-service
       dockerfile: Dockerfile
     container_name: srp-ai-service
+    environment:
+      DB_URL: postgresql://postgres:5432/srp
+      DB_USER: ai_user
+      DB_PASSWORD: ai_dev          # DEV ONLY
+    depends_on:
+      postgres:
+        condition: service_healthy
     networks: [srp-net]
 
   # --- Nginx: diem vao duy nhat ra host (Muc 3.1) -----------------------------
