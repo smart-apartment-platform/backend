@@ -11,6 +11,10 @@ os.environ.setdefault("DB_URL", os.getenv("TEST_DB_URL", "postgresql://localhost
 os.environ.setdefault("DB_USER", os.getenv("TEST_DB_USER", "ai_user"))
 os.environ.setdefault("DB_PASSWORD", os.getenv("TEST_DB_PASSWORD", "ai_dev"))
 
+# TestClient chay lifespan cua main.app o MOI test route. Shell cua dev co san
+# FACE_PRELOAD=1 thi moi test route se nap model that — bo bien nay cho test kin.
+os.environ.pop("FACE_PRELOAD", None)
+
 # Model chong gia mao KHONG nam trong git (file nhi phan lon, xem models/README.md),
 # ma FaceService() va AntiSpoof() deu bat buoc nap no. May vua clone ve se thieu file
 # nay: test can model phai SKIP kem ly do, khong duoc vo thanh ERROR NO_SUCHFILE.
