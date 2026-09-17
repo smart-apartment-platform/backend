@@ -11,7 +11,7 @@ import uuid
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 
 import face_repository as kho
-from face_service import FaceService
+from face_service import AnhKhongDocDuoc, FaceService
 
 logger = logging.getLogger(__name__)
 
@@ -44,7 +44,12 @@ async def enroll(resident_id: uuid.UUID = Form(...),
 
     vectors: list[tuple[list[float], float]] = []
     for thu_tu, anh in enumerate(images):
-        mat = engine.detect(await anh.read())
+        try:
+            mat = engine.detect(await anh.read())
+        except AnhKhongDocDuoc:
+            # Anh hong / bytes rong la loi DAU VAO (422), khong phai ai-service chet
+            # (5xx). Ben goi can phan biet hai loai nay: 5xx moi fail-closed va bao dong.
+            raise HTTPException(422, f"Anh thu {thu_tu + 1}: khong doc duoc anh (file hong hoac rong)")
         if not mat:
             raise HTTPException(422, f"Anh thu {thu_tu + 1}: khong thay mat nguoi trong anh")
         if len(mat) > 1:
@@ -69,8 +74,14 @@ async def enroll(resident_id: uuid.UUID = Form(...),
 async def identify(image: UploadFile = File(...),
                    engine: FaceService = Depends(get_engine)):
     """Tra ve MOI khuon mat trong khung hinh, ke ca nhung mat khong khop ai."""
+    try:
+        mats = engine.detect(await image.read())
+    except AnhKhongDocDuoc:
+        # Khung hinh hong la 422 de ben goi khong nham voi ai-service chet (5xx).
+        raise HTTPException(422, "Khong doc duoc anh (file hong hoac rong)")
+
     faces = []
-    for mat in engine.detect(await image.read()):
+    for mat in mats:
         khop = kho.identify(mat.embedding)
         faces.append({
             "bbox": list(mat.bbox),

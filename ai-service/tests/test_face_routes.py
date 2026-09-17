@@ -5,7 +5,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import face_repository as kho
-from face_service import DetectedFace
+from face_service import DetectedFace, FaceService
 
 
 class EngineGia:
@@ -217,3 +217,79 @@ def test_delete_xoa_het_va_get_bao_so_khong(client):
 
     r = client.get(f"/api/v1/ai/face/{ma}")
     assert r.json() == {"count": 0, "enrolled_at": None}
+
+
+# --- Anh hong: phai la 422 (loi dau vao), khong duoc la 500 (ai-service chet) ---
+# Dung FaceService THAT qua object.__new__ (khong nap model): detect() nem ValueError
+# ngay o buoc cv2.imdecode, truoc khi cham toi model — dung loi ma route phai bat.
+
+BYTES_RAC = b"day khong phai anh, chi la chuoi byte rac"
+
+
+class EngineAnhHong:
+    """Anh co noi dung BYTES_RAC di qua detect() that (nem ValueError that);
+    anh khac tra ve mot mat hop le."""
+
+    def __init__(self):
+        self._that = object.__new__(FaceService)
+
+    def detect(self, image_bytes: bytes) -> list[DetectedFace]:
+        if image_bytes == BYTES_RAC:
+            return self._that.detect(image_bytes)
+        return [mat(0)]
+
+
+def test_identify_anh_hong_tra_422_khong_phai_500(client):
+    import face_routes
+    client._app.dependency_overrides[face_routes.get_engine] = lambda: object.__new__(FaceService)
+
+    r = client.post("/api/v1/ai/face/identify",
+                    files={"image": ("rac.jpg", io.BytesIO(BYTES_RAC), "image/jpeg")})
+
+    assert r.status_code == 422
+
+
+def test_identify_bytes_rong_tra_422(client):
+    import face_routes
+    client._app.dependency_overrides[face_routes.get_engine] = lambda: object.__new__(FaceService)
+
+    r = client.post("/api/v1/ai/face/identify",
+                    files={"image": ("rong.jpg", io.BytesIO(b""), "image/jpeg")})
+
+    assert r.status_code == 422
+
+
+def test_enroll_anh_hong_tra_422_va_chi_ro_anh_thu_may(client):
+    import face_routes
+    client._app.dependency_overrides[face_routes.get_engine] = lambda: EngineAnhHong()
+    ma = str(uuid.uuid4())
+
+    r = client.post("/api/v1/ai/face/enroll",
+                    data={"resident_id": ma},
+                    files=[("images", anh_gia("1.jpg")),
+                           ("images", ("2.jpg", io.BytesIO(BYTES_RAC), "image/jpeg")),
+                           ("images", anh_gia("3.jpg"))])
+
+    assert r.status_code == 422
+    assert "anh thu 2" in r.json()["detail"].lower()
+    assert kho.count(ma)[0] == 0
+
+
+def test_identify_loi_noi_bo_cua_model_van_la_5xx_khong_bi_nuot_thanh_422():
+    """Chi ANH HONG moi la 422. Mot ValueError tu ben trong model la loi cua dich vu:
+    doi no thanh 422 se khien ben goi tuong khung hinh hong va bo qua bao dong."""
+    import face_routes
+    from main import app
+
+    class EngineLoiNoiBo:
+        def detect(self, image_bytes: bytes):
+            raise ValueError("loi ben trong model")
+
+    app.dependency_overrides[face_routes.get_engine] = lambda: EngineLoiNoiBo()
+    try:
+        with TestClient(app, raise_server_exceptions=False) as c:
+            r = c.post("/api/v1/ai/face/identify", files={"image": anh_gia()})
+    finally:
+        app.dependency_overrides.clear()
+
+    assert r.status_code == 500
