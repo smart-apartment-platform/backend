@@ -21,6 +21,14 @@ logger = logging.getLogger(__name__)
 
 CHIEU_VECTOR = 512
 
+
+class AnhKhongDocDuoc(ValueError):
+    """Bytes khong giai ma duoc thanh anh (file hong, rong, sai dinh dang).
+
+    Tach lop rieng thay vi nem ValueError tran: route bat DUNG loi nay de tra 422,
+    con mot ValueError tu ben trong model (loi that cua dich vu) van ra 5xx — ben
+    goi dua vao su phan biet do de fail-closed va bao dong."""
+
 # Mat nho hon nguong nay thi anh qua xa hoac qua mo de nhan dang tin cay.
 CANH_MAT_TOI_THIEU = 60
 
@@ -55,7 +63,7 @@ class FaceService:
             # bytes rong lam cv2.imdecode nem cv2.error (!buf.empty()) thay vi tra None
             anh = None
         if anh is None:
-            raise ValueError("Khong doc duoc anh")
+            raise AnhKhongDocDuoc("Khong doc duoc anh")
 
         ket_qua: list[DetectedFace] = []
         for mat in self._app.get(anh):
