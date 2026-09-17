@@ -56,6 +56,29 @@ def test_mat_that_luon_cao_hon_anh_in(cham, engine):
     assert diem(cham, engine, "nguoi_a_1.jpg") > diem(cham, engine, "anh_in_a.jpg")
 
 
+def liveness_duy_nhat(engine, du_lieu: bytes) -> float:
+    mat = engine.detect(du_lieu)
+    assert len(mat) == 1, f"Anh mau phai co dung mot khuon mat, thay {len(mat)}"
+    return mat[0].liveness
+
+
+@pytest.mark.can_model
+def test_anh_mau_chinh_chu_mat_that_cao_hon_han_anh_gia(engine, anh_mau_chinh_chu):
+    """Luoi an toan cho loi nguy hiem nhat cua tinh nang: DAO LOP. Doi xac_suat[1]
+    thanh xac_suat[0] se chan nguoi that va cho anh in qua — truoc test nay ca bo
+    test van xanh.
+
+    Chay TOAN BO pipeline that FaceService.detect() (SCRFD -> cat vung -> MiniFASNet)
+    tren anh mau chinh chu cua kho model (tai luc test, xem tests/conftest.py).
+    Day la anh ben thu ba cho test tu dong, KHONG thay the anh nhom tu chup cho
+    chuong thuc nghiem (cac test nguoi_a_1.jpg / anh_in_a.jpg o tren)."""
+    that = liveness_duy_nhat(engine, anh_mau_chinh_chu("image_T1.jpg"))
+    gia = liveness_duy_nhat(engine, anh_mau_chinh_chu("image_F1.jpg"))
+
+    assert that > 0.6 > gia
+    assert that - gia > 0.5
+
+
 # --- Test cau truc: khong can anh khuon mat nguoi, chi can model tren dia. ---
 # Muc dich: dam bao anti_spoof.py co it nhat mot vai test THUC SU CHAY duoc
 # tren may khong co fixture anh nguoi (moi CI/clone moi deu roi vao truong hop
