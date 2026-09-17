@@ -45,12 +45,23 @@ def test_bang_rong_thi_tra_ve_none():
     assert kho.identify(vector(0)) is None
 
 
-def test_nguoi_hoan_toan_la_thi_tra_ve_none_chu_khong_gan_bua():
-    """Khong co nguong san thi nguoi la van bi gan cho cu dan 'gan nhat' voi diem
-    ~0, va endpoint se khong bao gio tra ve resident_id null nhu spec muc 7.1."""
-    kho.save(str(uuid.uuid4()), [(vector(0), 0.9)])
+def test_nguoi_la_van_tra_similarity_that_du_rat_thap():
+    """Kho la ham thuan: KHONG nuot nguoi la thanh None. similarity cua nguoi la
+    phai ra nguyen ven de ve phan phoi diem FAR/FRR (spec muc 6.2, match_score).
 
-    assert kho.identify(vector(300)) is None      # truc vuong goc -> similarity ~ 0
+    Dung vector KHONG vuong goc (cos = 0.1) chu khong phai vuong goc hoan toan:
+    vuong goc cho similarity 0.0, khong phan biet duoc "tra dung 0.0" voi "ep ve 0"."""
+    ma = str(uuid.uuid4())
+    kho.save(ma, [(vector(0), 0.9)])
+
+    la = [0.0] * 512
+    la[0], la[300] = 0.1, (1 - 0.1 ** 2) ** 0.5    # vector don vi, cos voi vector(0) = 0.1
+
+    khop = kho.identify(la)
+
+    assert khop is not None
+    assert khop.resident_id == ma
+    assert khop.similarity == pytest.approx(0.1, abs=1e-4)
 
 
 def test_xoa_thi_khong_tim_thay_nua():
