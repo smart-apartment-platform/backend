@@ -18,8 +18,9 @@ class ResidentUserLinkTest {
     ResidentRepository residents = mock(ResidentRepository.class);
     ApartmentRepository apartments = mock(ApartmentRepository.class);
     OutboxRecorder outbox = mock(OutboxRecorder.class);
+    ApartmentService apartmentService = mock(ApartmentService.class);
     OcrService ocrService = mock(OcrService.class);
-    ResidentService service = new ResidentService(residents, apartments, outbox, ocrService);
+    ResidentService service = new ResidentService(residents, apartments, outbox, apartmentService, ocrService);
     ObjectMapper json = new ObjectMapper();
 
     CreateResidentRequest req() {
@@ -36,22 +37,26 @@ class ResidentUserLinkTest {
 
     @Test
     @DisplayName("taoTuTaiKhoan gan userId vao ban ghi cu dan")
-    void taoTuTaiKhoan_gan_userId() {
+    void createFromAccount_setsUserId() {
         UUID userId = UUID.randomUUID();
 
-        service.taoTuTaiKhoan(req(), userId);
+        service.createFromAccount(req(), userId);
 
         ArgumentCaptor<Resident> captor = ArgumentCaptor.forClass(Resident.class);
         verify(residents).save(captor.capture());
         assertThat(captor.getValue().getUserId()).isEqualTo(userId);
+        // Pin duong nay: neu ai do chuyen loi goi dong bo tu taoTuTaiKhoan sang create(),
+        // duong tu identity-service (goi thang taoTuTaiKhoan) se mat dong bo ma test nao
+        // cung xanh, vi test kia chi drive qua create().
+        verify(apartmentService).syncStatus("A1-101");
     }
 
     @Test
     @DisplayName("payload resident.events mang userId de billing dung lam khoa")
-    void su_kien_mang_userId() throws Exception {
+    void event_carries_userId() throws Exception {
         UUID userId = UUID.randomUUID();
 
-        service.taoTuTaiKhoan(req(), userId);
+        service.createFromAccount(req(), userId);
 
         ArgumentCaptor<ResidentEvent> captor = ArgumentCaptor.forClass(ResidentEvent.class);
         verify(outbox).record(captor.capture());
@@ -61,7 +66,7 @@ class ResidentUserLinkTest {
 
     @Test
     @DisplayName("create() thuong khong co userId -> null, khong vo")
-    void create_khong_userId() {
+    void create_without_userId() {
         service.create(req());
 
         ArgumentCaptor<Resident> captor = ArgumentCaptor.forClass(Resident.class);

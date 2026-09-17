@@ -45,14 +45,14 @@ public class ApiExceptionHandler {
      */
     @ExceptionHandler(MethodArgumentNotValidException.class)
     ProblemDetail handle(MethodArgumentNotValidException e) {
-        Map<String, String> loiTungTruong = new LinkedHashMap<>();
+        Map<String, String> fieldErrors = new LinkedHashMap<>();
         for (FieldError fe : e.getBindingResult().getFieldErrors()) {
             // Mot truong co the vi pham nhieu rang buoc (vua @NotBlank vua @Size) -> gop lai.
-            loiTungTruong.merge(fe.getField(), fe.getDefaultMessage(), (cu, moi) -> cu + "; " + moi);
+            fieldErrors.merge(fe.getField(), fe.getDefaultMessage(), (existing, next) -> existing + "; " + next);
         }
         ProblemDetail pd = problem(HttpStatus.BAD_REQUEST, "du lieu gui len khong hop le");
         // Truong mo rong ngoai chuan RFC 7807 — chuan cho phep bo sung thuoc tinh rieng.
-        pd.setProperty("errors", loiTungTruong);
+        pd.setProperty("errors", fieldErrors);
         return pd;
     }
 

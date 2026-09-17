@@ -9,7 +9,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
-import vn.edu.srp.common.web.Trang;
+import vn.edu.srp.common.web.PageResponse;
 
 import java.util.List;
 import java.util.UUID;
@@ -48,7 +48,7 @@ class ResidentControllerTest {
     @MockitoBean
     ResidentService residentService;
 
-    private static final String HOP_LE = """
+    private static final String VALID_BODY = """
             {"fullName":"Nguyen Van A","block":"A1","apartmentCode":"A1-101",
              "phone":"0901111111","idCard":"001234567890","gender":"MALE",
              "status":"ACTIVE","joinDate":"2024-01-01"}
@@ -56,9 +56,9 @@ class ResidentControllerTest {
 
     @Test
     @DisplayName("CCCD 8 chu so -> 400 kem thong bao tieng Viet cua rang buoc")
-    void cccdSaiDinhDang() throws Exception {
+    void idCardWrongFormat() throws Exception {
         mockMvc.perform(post("/residents").contentType(MediaType.APPLICATION_JSON)
-                        .content(HOP_LE.replace("001234567890", "12345678")))
+                        .content(VALID_BODY.replace("001234567890", "12345678")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.detail").value("du lieu gui len khong hop le"))
                 .andExpect(jsonPath("$.errors.idCard").value("CCCD phai co 12 chu so (hoac CMND 9 chu so)"));
@@ -66,16 +66,16 @@ class ResidentControllerTest {
 
     @Test
     @DisplayName("so dien thoai khong bat dau bang 0 -> 400")
-    void dienThoaiSaiDinhDang() throws Exception {
+    void phoneWrongFormat() throws Exception {
         mockMvc.perform(post("/residents").contentType(MediaType.APPLICATION_JSON)
-                        .content(HOP_LE.replace("0901111111", "9901111111")))
+                        .content(VALID_BODY.replace("0901111111", "9901111111")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors.phone").exists());
     }
 
     @Test
     @DisplayName("PATCH ho ten toan khoang trang -> 400, khong ghi chuoi rong vao cot NOT NULL")
-    void tenToanKhoangTrang() throws Exception {
+    void nameAllBlank() throws Exception {
         mockMvc.perform(patch("/residents/{id}", UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"fullName\":\"   \"}"))
@@ -85,16 +85,16 @@ class ResidentControllerTest {
 
     @Test
     @DisplayName("thieu header X-Roles -> 400, khong am tham coi nguoi goi la vo danh")
-    void thieuHeaderVaiTro() throws Exception {
+    void missingRolesHeader() throws Exception {
         mockMvc.perform(get("/residents"))
                 .andExpect(status().isBadRequest());
     }
 
     @Test
     @DisplayName("liet ke -> tra dinh dang phan trang, khong phai mang tran")
-    void lietKePhanTrang() throws Exception {
+    void listPaged() throws Exception {
         when(residentService.list(eq("ADMIN"), any(), any()))
-                .thenReturn(new Trang<>(List.of(), 0, 20, 0, 0));
+                .thenReturn(new PageResponse<>(List.of(), 0, 20, 0, 0));
 
         mockMvc.perform(get("/residents").header("X-Roles", "ADMIN"))
                 .andExpect(status().isOk())
@@ -106,8 +106,8 @@ class ResidentControllerTest {
 
     @Test
     @DisplayName("truyen page va size -> chuyen dung xuong service")
-    void truyenThamSoPhanTrang() throws Exception {
-        when(residentService.list(any(), any(), any())).thenReturn(new Trang<>(List.of(), 2, 5, 0, 0));
+    void passesPagingParamsThrough() throws Exception {
+        when(residentService.list(any(), any(), any())).thenReturn(new PageResponse<>(List.of(), 2, 5, 0, 0));
 
         mockMvc.perform(get("/residents").header("X-Roles", "ADMIN").param("page", "2").param("size", "5"))
                 .andExpect(status().isOk());
@@ -117,7 +117,7 @@ class ResidentControllerTest {
 
     @Test
     @DisplayName("cu dan doi xem danh ba -> giu nguyen 403 va cau giai thich cua service")
-    void cuDanBiChan() throws Exception {
+    void residentBlocked() throws Exception {
         when(residentService.list(any(), any(), any()))
                 .thenThrow(new ApiException(HttpStatus.FORBIDDEN, "khong du quyen xem danh ba cu dan"));
 
@@ -129,7 +129,7 @@ class ResidentControllerTest {
 
     @Test
     @DisplayName("xoa khong tim thay -> 404 dung dang RFC 7807")
-    void xoaKhongTonTai() throws Exception {
+    void deleteNotFound() throws Exception {
         UUID id = UUID.randomUUID();
         doThrow(new ApiException(HttpStatus.NOT_FOUND, "khong tim thay cu dan"))
                 .when(residentService).delete(id);
@@ -142,7 +142,7 @@ class ResidentControllerTest {
 
     @Test
     @DisplayName("id khong phai UUID -> van tra RFC 7807, khong phai body mac dinh cua Boot")
-    void idSaiDinhDang() throws Exception {
+    void idWrongFormat() throws Exception {
         // Day chinh la thu ma spring.mvc.problemdetails bat: loi do Spring tu sinh.
         mockMvc.perform(delete("/residents/{id}", "khong-phai-uuid"))
                 .andExpect(status().isBadRequest())
@@ -152,7 +152,7 @@ class ResidentControllerTest {
 
     @Test
     @DisplayName("body JSON hong -> 400 dang RFC 7807")
-    void bodyHong() throws Exception {
+    void malformedBody() throws Exception {
         mockMvc.perform(post("/residents").contentType(MediaType.APPLICATION_JSON).content("{khong-phai-json"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.status").value(400));

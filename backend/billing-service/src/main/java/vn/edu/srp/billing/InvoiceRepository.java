@@ -8,7 +8,7 @@ public interface InvoiceRepository extends JpaRepository<Invoice, UUID> {
     long countByStatus(String status);
     boolean existsByApartmentCodeAndPeriod(String apartmentCode, String period);
     Optional<Invoice> findByCode(String code);
-    java.util.List<Invoice> findByStatusAndDueDateBefore(String status, java.time.LocalDate ngay);
+    java.util.List<Invoice> findByStatusAndDueDateBefore(String status, java.time.LocalDate date);
 
     Page<Invoice> findByApartmentCode(String apartmentCode, Pageable pageable);
 
@@ -28,7 +28,7 @@ public interface InvoiceRepository extends JpaRepository<Invoice, UUID> {
     @org.springframework.data.jpa.repository.Query(
             "select coalesce(sum(i.totalAmount), 0) from Invoice i where i.apartmentCode = :ma "
           + "and i.status in ('UNPAID','OVERDUE','PROCESSING')")
-    long sumConNo(@org.springframework.data.repository.query.Param("ma") String apartmentCode);
+    long sumDue(@org.springframework.data.repository.query.Param("ma") String apartmentCode);
 
     /**
      * Doc co KHOA HANG, dung tren cac duong GHI TIEN (settle, recordManual). Chot hoa don la
@@ -42,11 +42,11 @@ public interface InvoiceRepository extends JpaRepository<Invoice, UUID> {
      * deadlock voi cac duong con lai.
      *
      * <p>PHAM VI: moi duong doi trang thai hoa don theo yeu cau cua MOT hoa don deu di qua day —
-     * settle, recordManual, datChoDon, goHoaDonKhoiXuLy, InvoiceService.update va
-     * {@code QuaHanInvoiceProcessor.danhDauMotHoaDon}.
+     * settle, recordManual, reserveOrder, releaseInvoiceFromProcessing, InvoiceService.update va
+     * {@code OverdueInvoiceProcessor.markOneOverdue}.
      *
-     * <p>{@link QuaHanJob} van quet ca lo bang {@link #findByStatusAndDueDateBefore} KHONG khoa —
-     * do la buoc TIM, khong phai buoc GHI. {@code QuaHanInvoiceProcessor} doc lai qua day truoc
+     * <p>{@link OverdueJob} van quet ca lo bang {@link #findByStatusAndDueDateBefore} KHONG khoa —
+     * do la buoc TIM, khong phai buoc GHI. {@code OverdueInvoiceProcessor} doc lai qua day truoc
      * khi ghi OVERDUE, nen mot anh chup da qua han luc quet nhung da duoc IPN/thu tien mat chot
      * PAID truoc khi toi luot ghi se bi bo qua thay vi bi dap OVERDUE len.
      */
@@ -58,7 +58,7 @@ public interface InvoiceRepository extends JpaRepository<Invoice, UUID> {
      * Hoa don ket PROCESSING ma khong con don MoMo nao con han. Task 6 la cho DUY NHAT ghi
      * PROCESSING nen no chiu trach nhiem cho moi loi ra; day la luoi cuoi cho nhung loi ra khong
      * co ai bao tin: cu dan mo trang MoMo roi dong tab, khong IPN, khong quay lai goi startMoMo.
-     * Khong go thi hoa don ket vinh vien va {@link QuaHanJob} chi quet UNPAID nen no cung khong
+     * Khong go thi hoa don ket vinh vien va {@link OverdueJob} chi quet UNPAID nen no cung khong
      * bao gio thanh OVERDUE.
      *
      * <p>Truy van CHI doc trang thai don, KHONG dung toi hang payment: mot don PENDING het han
@@ -74,6 +74,6 @@ public interface InvoiceRepository extends JpaRepository<Invoice, UUID> {
             "select i from Invoice i where i.status = 'PROCESSING' and not exists ("
           + "  select p.id from Payment p where p.invoiceId = i.id and p.status = 'PENDING' "
           + "    and p.method = 'MOMO' and p.expiresAt > :now)")
-    java.util.List<Invoice> findProcessingKhongConDonMoMoSong(
+    java.util.List<Invoice> findProcessingWithNoLiveMomoOrder(
             @org.springframework.data.repository.query.Param("now") java.time.Instant now);
 }

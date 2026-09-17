@@ -59,14 +59,14 @@ class ResidentEventListenerPersistenceTest {
 
     private ResidentEventListener listener;
     private ListAppender<ILoggingEvent> logAppender;
-    private Level mucLogGoc;
+    private Level originalLogLevel;
 
     @BeforeEach
     void setUp() {
         listener = new ResidentEventListener(repo, new ObjectMapper());
 
         Logger listenerLogger = (Logger) org.slf4j.LoggerFactory.getLogger(ResidentEventListener.class);
-        mucLogGoc = listenerLogger.getLevel();
+        originalLogLevel = listenerLogger.getLevel();
         // Bat DEBUG de bat duoc log no-op cua nhanh xoa lap lai (finding 1).
         listenerLogger.setLevel(Level.DEBUG);
 
@@ -79,10 +79,10 @@ class ResidentEventListenerPersistenceTest {
     void tearDown() {
         Logger listenerLogger = (Logger) org.slf4j.LoggerFactory.getLogger(ResidentEventListener.class);
         listenerLogger.detachAppender(logAppender);
-        listenerLogger.setLevel(mucLogGoc);
+        listenerLogger.setLevel(originalLogLevel);
     }
 
-    String suKien(String eventType, UUID userId, UUID residentId, String apartmentCode, String status) {
+    String event(String eventType, UUID userId, UUID residentId, String apartmentCode, String status) {
         return """
                {"eventType":"%s","data":{"residentId":"%s","userId":"%s",
                 "fullName":"Nguyen Van A","apartmentCode":"%s","status":"%s"}}
@@ -90,17 +90,17 @@ class ResidentEventListenerPersistenceTest {
     }
 
     @Test
-    void dang_ky_roi_xoa_roi_xoa_lai_khong_nem_khong_log_error() {
+    void registerThenDeleteThenDeleteAgain_doesNotThrowOrLogError() {
         UUID userId = UUID.randomUUID();
         UUID residentId = UUID.randomUUID();
 
-        listener.onMessage(suKien("resident.registered", userId, residentId, "A1-101", "ACTIVE"));
+        listener.onMessage(event("resident.registered", userId, residentId, "A1-101", "ACTIVE"));
         entityManager.flush();
         entityManager.clear();
         assertThat(repo.findById(userId)).isPresent();
 
-        String suKienXoa = suKien("resident.deleted", userId, residentId, "A1-101", "MOVED_OUT");
-        listener.onMessage(suKienXoa);
+        String deleteEvent = event("resident.deleted", userId, residentId, "A1-101", "MOVED_OUT");
+        listener.onMessage(deleteEvent);
         entityManager.flush();
         entityManager.clear();
         assertThat(repo.findById(userId)).isEmpty();
@@ -108,7 +108,7 @@ class ResidentEventListenerPersistenceTest {
         logAppender.list.clear();
 
         // Kafka at-least-once: resident.deleted toi lan thu hai la binh thuong, khong phai loi.
-        assertThatCode(() -> listener.onMessage(suKienXoa)).doesNotThrowAnyException();
+        assertThatCode(() -> listener.onMessage(deleteEvent)).doesNotThrowAnyException();
         entityManager.flush();
         entityManager.clear();
         assertThat(repo.findById(userId)).isEmpty();

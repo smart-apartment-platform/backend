@@ -5,8 +5,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.edu.srp.common.outbox.OutboxRecorder;
-import vn.edu.srp.common.web.PhanTrang;
-import vn.edu.srp.common.web.Trang;
+import vn.edu.srp.common.web.Paging;
+import vn.edu.srp.common.web.PageResponse;
 import vn.edu.srp.residence.dto.ApartmentResponse;
 import vn.edu.srp.residence.dto.CreateApartmentRequest;
 import vn.edu.srp.residence.dto.UpdateApartmentRequest;
@@ -27,7 +27,7 @@ import java.util.stream.Collectors;
 @Service
 public class ApartmentService {
 
-    private static final Set<String> TRANG_THAI_HOP_LE = Set.of("OCCUPIED", "VACANT", "MAINTENANCE");
+    private static final Set<String> VALID_STATUSES = Set.of("OCCUPIED", "VACANT", "MAINTENANCE");
 
     private final ApartmentRepository apartments;
     private final ResidentRepository residents;
@@ -40,29 +40,36 @@ public class ApartmentService {
     }
 
     @Transactional(readOnly = true)
-    public Trang<ApartmentResponse> list(Integer page, Integer size) {
+    public PageResponse<ApartmentResponse> list(Integer page, Integer size) {
         // DUNG hai truy van, khong phai N+1: mot lan lay trang can ho, mot lan lay cu dan
         // dang cu tru roi gop trong bo nho. Hoi cu dan cho TUNG can ho se thanh 1 + N truy van.
-        var trang = apartments.findAllBy(PhanTrang.doc(page, size, Sort.by("code")));
-        Map<String, List<String>> nguoiOTheoCan = residents.findAllByStatus("ACTIVE").stream()
+        var apartmentPage = apartments.findAllBy(Paging.read(page, size, Sort.by("code")));
+        Map<String, List<String>> occupantsByApartmentCode = residents.findAllByStatus("ACTIVE").stream()
                 .collect(Collectors.groupingBy(Resident::getApartmentCode,
                         Collectors.mapping(Resident::getFullName, Collectors.toList())));
 
-        return Trang.tu(trang, a -> toResponse(a, nguoiOTheoCan.getOrDefault(a.getCode(), List.of())));
+        return PageResponse.from(apartmentPage, a -> toResponse(a, occupantsByApartmentCode.getOrDefault(a.getCode(), List.of())));
     }
 
     @Transactional
     public ApartmentResponse create(CreateApartmentRequest req) {
-        kiemTraTrangThai(req.status());
+        validateStatus(req.status());
         if (apartments.existsByCode(req.code())) {
             throw new ApiException(HttpStatus.CONFLICT, "ma can ho nay da ton tai");
         }
+        boolean underMaintenance = "MAINTENANCE".equals(req.status());
+        // Khong mac dinh "chua ai o": can bi xoa roi tao lai cung ma van co the da co
+        // cu dan ACTIVE tro toi tu truoc (chuyen trang thai cu dan xay ra khi ma can
+        // khong con trong danh muc). Mac dinh sai se phat VACANT len billing.apartment_read
+        // va lam mat hoa don cua can do.
+        List<String> occupants = currentOccupants(req.code());
+        String status = computeStatus(underMaintenance, !occupants.isEmpty());
         Apartment a = apartments.save(new Apartment(
                 req.code(), req.block(), req.floor(), req.areaSqm(), req.bedrooms(),
-                req.bathrooms(), req.status(), req.monthlyFee(), rongThanhNull(req.note())));
+                req.bathrooms(), status, req.monthlyFee(), blankToNull(req.note())));
 
-        outbox.record(ApartmentEvent.daTao(a));
-        return toResponse(a, nguoiDangO(a.getCode()));
+        outbox.record(ApartmentEvent.created(a, status));
+        return toResponse(a, occupants);
     }
 
     @Transactional
@@ -76,14 +83,21 @@ public class ApartmentService {
         if (req.bedrooms() != null) a.setBedrooms(req.bedrooms());
         if (req.bathrooms() != null) a.setBathrooms(req.bathrooms());
         if (req.monthlyFee() != null) a.setMonthlyFee(req.monthlyFee());
-        if (req.note() != null) a.setNote(rongThanhNull(req.note()));
-        if (req.status() != null) {
-            kiemTraTrangThai(req.status());
-            a.setStatus(req.status());
-        }
+        if (req.note() != null) a.setNote(blankToNull(req.note()));
 
-        outbox.record(ApartmentEvent.daCapNhat(a));
-        return toResponse(a, nguoiDangO(a.getCode()));
+        // Tu nay `status` khong con la "dat trang thai" ma la Y DINH bat/tat bao tri:
+        // gui MAINTENANCE la bat, gui OCCUPIED hay VACANT la tat. Gia tri that van do
+        // computeStatus quyet dinh.
+        boolean underMaintenance = req.status() != null ? "MAINTENANCE".equals(req.status()) : isUnderMaintenance(a);
+        if (req.status() != null) {
+            validateStatus(req.status());
+        }
+        List<String> occupants = currentOccupants(a.getCode());
+        String status = computeStatus(underMaintenance, !occupants.isEmpty());
+        a.setStatus(status);
+
+        outbox.record(ApartmentEvent.updated(a, status));
+        return toResponse(a, occupants);
     }
 
     @Transactional
@@ -93,51 +107,83 @@ public class ApartmentService {
 
         // Xoa can ho dang co nguoi o se de lai cu dan tro toi mot ma khong con ton tai —
         // hoa don va kiem soat ra vao deu tra cuu theo ma nay. Bat chuyen cu dan di truoc.
-        List<String> dangO = nguoiDangO(a.getCode());
-        if (!dangO.isEmpty()) {
+        List<String> occupants = currentOccupants(a.getCode());
+        if (!occupants.isEmpty()) {
             throw new ApiException(HttpStatus.CONFLICT,
-                    "can ho dang co " + dangO.size() + " cu dan cu tru — chuyen ho di truoc khi xoa");
+                    "can ho dang co " + occupants.size() + " cu dan cu tru — chuyen ho di truoc khi xoa");
         }
 
-        outbox.record(ApartmentEvent.daXoa(a));
+        outbox.record(ApartmentEvent.deleted(a, a.getStatus()));
         apartments.delete(a);
     }
 
-    private List<String> nguoiDangO(String code) {
+    /**
+     * Tinh lai trang thai cua mot can ho roi ghi cot va phat su kien.
+     *
+     * <p>Khong phai noi duy nhat ghi {@code apartment.status} — create() va update() cung
+     * ghi. Bat bien thuc su can giu la MOI lan ghi cot nay, o bat ky noi nao, deu phai la
+     * gia tri tra ve tu {@link #computeStatus}, khong duoc gan tay mot chuoi khac.
+     *
+     * <p>Goi tu ResidentService moi khi so cu dan doi. Chay trong transaction cua thao tac
+     * goi no, nen ban ghi outbox va thay doi du lieu cung song cung chet (Outbox Pattern).
+     */
+    @Transactional
+    public void syncStatus(String apartmentCode) {
+        // Khoa hang TRUOC khi dem: neu dem truoc, hai giao dich cung can ho co the xen ke
+        // duoi READ COMMITTED, moi ben doc mot snapshot so cu dan cu va cung ket luan
+        // "khong doi" — mot ben ghi sai, ben kia bo qua, can ho lech trang thai that su.
+        Apartment a = apartments.findByCodeForUpdate(apartmentCode).orElse(null);
+        if (a == null) {
+            return;   // ma can ho khong con trong danh muc — khong co gi de dong bo
+        }
+        String newStatus = computeStatus(isUnderMaintenance(a),
+                residents.countByApartmentCodeAndStatus(apartmentCode, "ACTIVE") > 0);
+        if (newStatus.equals(a.getStatus())) {
+            return;   // khong doi thi khong lam ban topic
+        }
+        a.setStatus(newStatus);
+        outbox.record(ApartmentEvent.updated(a, newStatus));
+    }
+
+    private List<String> currentOccupants(String code) {
         return residents.findAllByStatus("ACTIVE").stream()
                 .filter(r -> code.equals(r.getApartmentCode()))
                 .map(Resident::getFullName)
                 .toList();
     }
 
-    private static void kiemTraTrangThai(String v) {
-        if (!TRANG_THAI_HOP_LE.contains(v)) {
+    private static void validateStatus(String v) {
+        if (!VALID_STATUSES.contains(v)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "trang thai khong hop le: " + v);
         }
     }
 
-    private static String rongThanhNull(String v) {
+    private static String blankToNull(String v) {
         return v == null || v.isBlank() ? null : v;
     }
 
     /**
-     * Trang thai TRA VE luon dung voi thuc te.
+     * Luat trang thai, mot cho duy nhat.
      *
-     * <p>Truoc day {@code status} la truong nhap tay trong khi danh sach nguoi o la suy ra,
-     * ma khong gi buoc chung dong bo — dat can VACANT roi them cu dan vao la co ngay du lieu
-     * tu mau thuan. Nay chi MAINTENANCE la quyet dinh cua con nguoi (may moc khong suy ra
-     * duoc "dang sua chua"); con co nguoi o hay khong thi dem la biet.
+     * <p>Hai nguoi goi cap "co nguoi o" tu hai nguon khac nhau — {@code list()} da co san
+     * danh sach nen dung {@code !nguoiO.isEmpty()}, {@code syncStatus} thi dem bang
+     * mot cau COUNT. Neu tach thanh hai ham thi som muon cung lech nhau.
      */
-    private static String trangThaiThuc(Apartment a, List<String> nguoiO) {
-        if ("MAINTENANCE".equals(a.getStatus())) {
+    private static String computeStatus(boolean underMaintenance, boolean hasOccupants) {
+        if (underMaintenance) {
             return "MAINTENANCE";
         }
-        return nguoiO.isEmpty() ? "VACANT" : "OCCUPIED";
+        return hasOccupants ? "OCCUPIED" : "VACANT";
     }
 
-    private static ApartmentResponse toResponse(Apartment a, List<String> nguoiO) {
+    private static boolean isUnderMaintenance(Apartment a) {
+        return "MAINTENANCE".equals(a.getStatus());
+    }
+
+    private static ApartmentResponse toResponse(Apartment a, List<String> occupants) {
         return new ApartmentResponse(a.getId(), a.getCode(), a.getBlock(), a.getFloor(),
-                a.getAreaSqm(), a.getBedrooms(), a.getBathrooms(), trangThaiThuc(a, nguoiO),
-                a.getMonthlyFee(), a.getNote(), nguoiO);
+                a.getAreaSqm(), a.getBedrooms(), a.getBathrooms(),
+                computeStatus(isUnderMaintenance(a), !occupants.isEmpty()),
+                a.getMonthlyFee(), a.getNote(), occupants);
     }
 }

@@ -14,7 +14,7 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
-class CuDanBillingTest {
+class ResidentBillingTest {
 
     InvoiceRepository invoices = mock(InvoiceRepository.class);
     PaymentRepository payments = mock(PaymentRepository.class);
@@ -23,12 +23,12 @@ class CuDanBillingTest {
     ResidentReadRepository residents = mock(ResidentReadRepository.class);
     OutboxRecorder outbox = mock(OutboxRecorder.class);
 
-    CuDanService cuDan = new CuDanService(residents);
-    InvoiceService service = new InvoiceService(invoices, payments, apartments, feeTypes, outbox, cuDan);
+    ResidentService residentService = new ResidentService(residents);
+    InvoiceService service = new InvoiceService(invoices, payments, apartments, feeTypes, outbox, residentService);
 
     UUID userId = UUID.randomUUID();
 
-    Invoice hoaDon(String apartmentCode) {
+    Invoice invoice(String apartmentCode) {
         Invoice i = new Invoice("INV-2026-0001", apartmentCode, "2026-09", "UNPAID",
                 LocalDate.now(), LocalDate.now().plusDays(15), 500_000, null);
         i.replaceItems(List.of(new InvoiceItem("Phi quan ly", 500_000, (short) 0, "MANAGEMENT")));
@@ -44,48 +44,48 @@ class CuDanBillingTest {
 
     @Test
     @DisplayName("chi tra hoa don cua can ho minh, kem tong con no")
-    void chi_tra_hoa_don_cua_minh() {
+    void onlyReturnsMyInvoices() {
         when(invoices.findByApartmentCode(eq("A1-101"), any(Pageable.class)))
-                .thenReturn(new PageImpl<>(List.of(hoaDon("A1-101"))));
-        when(invoices.sumConNo("A1-101")).thenReturn(500_000L);
+                .thenReturn(new PageImpl<>(List.of(invoice("A1-101"))));
+        when(invoices.sumDue("A1-101")).thenReturn(500_000L);
 
-        var res = service.hoaDonCuaToi(userId.toString(), null, null, null, null);
+        var res = service.myInvoices(userId.toString(), null, null, null, null);
 
-        assertThat(res.trang().items()).hasSize(1);
-        assertThat(res.trang().items().get(0).apartmentCode()).isEqualTo("A1-101");
-        assertThat(res.tongConNo()).isEqualTo(500_000L);
+        assertThat(res.page().items()).hasSize(1);
+        assertThat(res.page().items().get(0).apartmentCode()).isEqualTo("A1-101");
+        assertThat(res.totalDue()).isEqualTo(500_000L);
         verify(invoices).findByApartmentCode(eq("A1-101"), any(Pageable.class));
     }
 
     @Test
     @DisplayName("mo hoa don cua CAN KHAC -> 404, khong tiet lo hoa don do ton tai")
-    void hoa_don_can_khac_thi_404() {
-        Invoice cuaNguoiKhac = hoaDon("B2-202");
-        when(invoices.findById(cuaNguoiKhac.getId())).thenReturn(Optional.of(cuaNguoiKhac));
+    void otherApartmentInvoice_returns404() {
+        Invoice othersInvoice = invoice("B2-202");
+        when(invoices.findById(othersInvoice.getId())).thenReturn(Optional.of(othersInvoice));
 
-        assertThatThrownBy(() -> service.hoaDonCuaToiChiTiet(userId.toString(), cuaNguoiKhac.getId()))
+        assertThatThrownBy(() -> service.myInvoiceDetail(userId.toString(), othersInvoice.getId()))
                 .isInstanceOf(ApiException.class)
                 .satisfies(e -> assertThat(((ApiException) e).getStatus()).isEqualTo(HttpStatus.NOT_FOUND));
     }
 
     @Test
     @DisplayName("mo hoa don cua chinh minh -> tra chi tiet kem loai phi tung dong")
-    void hoa_don_cua_minh_thi_tra_chi_tiet() {
-        Invoice cuaToi = hoaDon("A1-101");
-        when(invoices.findById(cuaToi.getId())).thenReturn(Optional.of(cuaToi));
+    void myInvoice_returnsDetail() {
+        Invoice mine = invoice("A1-101");
+        when(invoices.findById(mine.getId())).thenReturn(Optional.of(mine));
 
-        var res = service.hoaDonCuaToiChiTiet(userId.toString(), cuaToi.getId());
+        var res = service.myInvoiceDetail(userId.toString(), mine.getId());
 
         assertThat(res.items().get(0).feeTypeCode()).isEqualTo("MANAGEMENT");
     }
 
     @Test
     @DisplayName("tai khoan chua co ho so cu dan -> 403")
-    void chua_co_ho_so_thi_403() {
-        UUID la = UUID.randomUUID();
-        when(residents.findById(la)).thenReturn(Optional.empty());
+    void noProfile_returns403() {
+        UUID unknown = UUID.randomUUID();
+        when(residents.findById(unknown)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.hoaDonCuaToi(la.toString(), null, null, null, null))
+        assertThatThrownBy(() -> service.myInvoices(unknown.toString(), null, null, null, null))
                 .isInstanceOf(ApiException.class)
                 .satisfies(e -> assertThat(((ApiException) e).getStatus()).isEqualTo(HttpStatus.FORBIDDEN));
     }
@@ -99,15 +99,15 @@ class CuDanBillingTest {
      */
     @Test
     @DisplayName("A biet dung UUID hoa don cua B nhung khong the trich duoc bat ky truong nao cua no")
-    void khong_the_ro_ri_du_mot_phan_hoa_don_cua_nguoi_khac() {
-        Invoice cuaB = hoaDon("B2-202");
+    void cannotLeakAnyFieldOfOthersInvoice() {
+        Invoice cuaB = invoice("B2-202");
         when(invoices.findById(cuaB.getId())).thenReturn(Optional.of(cuaB));
 
-        ApiException loi = catchThrowableOfType(ApiException.class,
-                () -> service.hoaDonCuaToiChiTiet(userId.toString(), cuaB.getId()));
+        ApiException error = catchThrowableOfType(ApiException.class,
+                () -> service.myInvoiceDetail(userId.toString(), cuaB.getId()));
 
-        assertThat(loi.getStatus()).isEqualTo(HttpStatus.NOT_FOUND);
-        assertThat(loi.getMessage())
+        assertThat(error.getStatus()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(error.getMessage())
                 .as("thong bao loi khong duoc chua ma can, so tien hay bat ky du lieu nao cua B")
                 .doesNotContain("B2-202", "500000", "500,000", "500.000");
     }

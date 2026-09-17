@@ -1,0 +1,192 @@
+package vn.edu.srp.access;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
+import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import vn.edu.srp.access.dto.ScanResult;
+
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Tung nhanh cua thu tu kiem o spec muc 4.3, cong voi chuan hoa dau vao va bat buoc
+ * "tu choi van phai ghi access_event". Khong dung Import ScanService@DataJpaTest ma khong
+ * override propagation: moi test tu rollback rieng, khong can don du lieu tay (khac
+ * ScanConcurrencyTest, noi phai tat rollback de hai luong that thay nhau).
+ */
+@DataJpaTest
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@Import(ScanService.class)
+class ScanServiceTest {
+
+    @DynamicPropertySource
+    static void datasourceProps(DynamicPropertyRegistry registry) {
+        String url = System.getenv().getOrDefault("TEST_DB_URL", "jdbc:postgresql://localhost:55432/srp");
+        String user = System.getenv().getOrDefault("TEST_DB_USER", "access_user");
+        String pass = System.getenv().getOrDefault("TEST_DB_PASSWORD", "access_dev");
+        registry.add("spring.datasource.url", () -> url);
+        registry.add("spring.datasource.username", () -> user);
+        registry.add("spring.datasource.password", () -> pass);
+        registry.add("spring.flyway.enabled", () -> "true");
+        registry.add("spring.flyway.schemas", () -> "access");
+        registry.add("spring.flyway.default-schema", () -> "access");
+        registry.add("spring.flyway.create-schemas", () -> "true");
+        registry.add("spring.jpa.hibernate.ddl-auto", () -> "validate");
+        registry.add("spring.jpa.properties.hibernate.default_schema", () -> "access");
+        registry.add("spring.datasource.hikari.maximum-pool-size", () -> "5");
+        registry.add("spring.datasource.hikari.minimum-idle", () -> "1");
+    }
+
+    @Autowired ScanService scanService;
+    @Autowired VisitorReadRepository visitorReads;
+    @Autowired AccessEventRepository accessEvents;
+
+    private static final String CODE = "A7K2M9QX3RTV";
+    private static final UUID GUARD_ID = UUID.randomUUID();
+
+    private VisitorRead validVisitor(Instant now) {
+        return new VisitorRead(CODE, "Nguyen Van Khach", "A1-101", "51H-12345",
+                now.minus(1, ChronoUnit.HOURS), now.plus(1, ChronoUnit.HOURS));
+    }
+
+    @Test
+    @DisplayName("buoc 0: chuoi rong sau khi chuan hoa -> thieu ma, van ghi access_event")
+    void step0_blankCode_refusedWithThieuMa() {
+        ScanResult r = scanService.scan("   ", "IN", "CONG_CHINH", GUARD_ID);
+
+        assertThat(r.allowed()).isFalse();
+        assertThat(r.reason()).isEqualTo("thieu ma");
+        assertThat(accessEvents.findByIdentifier("")).hasSize(1);
+        assertThat(accessEvents.findByIdentifier("").get(0).getDecision()).isEqualTo("DENIED");
+    }
+
+    @Test
+    @DisplayName("buoc 1: khong co trong visitor_read -> khong tim thay ma, van ghi access_event")
+    void step1_unknownCode_refusedWithKhongTimThayMa() {
+        ScanResult r = scanService.scan(CODE, "IN", "CONG_CHINH", GUARD_ID);
+
+        assertThat(r.allowed()).isFalse();
+        assertThat(r.reason()).isEqualTo("khong tim thay ma");
+        assertThat(accessEvents.findByIdentifier(CODE)).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("buoc 2: da_huy -> luot tham da bi huy, van ghi access_event")
+    void step2_cancelled_refusedWithLuotThamDaBiHuy() {
+        Instant now = Instant.now();
+        VisitorRead v = validVisitor(now);
+        v.markCancelled();
+        visitorReads.saveAndFlush(v);
+
+        ScanResult r = scanService.scan(CODE, "IN", "CONG_CHINH", GUARD_ID);
+
+        assertThat(r.allowed()).isFalse();
+        assertThat(r.reason()).isEqualTo("luot tham da bi huy");
+        assertThat(accessEvents.findByIdentifier(CODE)).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("buoc 3: chua toi hieu_luc_tu -> chua toi gio hen, van ghi access_event")
+    void step3_notYetValid_refusedWithChuaToiGioHen() {
+        Instant now = Instant.now();
+        visitorReads.saveAndFlush(new VisitorRead(CODE, "Nguyen Van Khach", "A1-101", null,
+                now.plus(1, ChronoUnit.HOURS), now.plus(2, ChronoUnit.HOURS)));
+
+        ScanResult r = scanService.scan(CODE, "IN", "CONG_CHINH", GUARD_ID);
+
+        assertThat(r.allowed()).isFalse();
+        assertThat(r.reason()).isEqualTo("chua toi gio hen");
+        assertThat(accessEvents.findByIdentifier(CODE)).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("buoc 4: qua hieu_luc_den -> ma da het han, van ghi access_event")
+    void step4_expired_refusedWithMaDaHetHan() {
+        Instant now = Instant.now();
+        visitorReads.saveAndFlush(new VisitorRead(CODE, "Nguyen Van Khach", "A1-101", null,
+                now.minus(2, ChronoUnit.HOURS), now.minus(1, ChronoUnit.HOURS)));
+
+        ScanResult r = scanService.scan(CODE, "IN", "CONG_CHINH", GUARD_ID);
+
+        assertThat(r.allowed()).isFalse();
+        assertThat(r.reason()).isEqualTo("ma da het han");
+        assertThat(accessEvents.findByIdentifier(CODE)).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("buoc 5: da co IN/ALLOWED -> ma da duoc su dung, van ghi access_event")
+    void step5_alreadyUsed_refusedWithMaDaDuocSuDung() {
+        Instant now = Instant.now();
+        visitorReads.saveAndFlush(validVisitor(now));
+        accessEvents.saveAndFlush(AccessEvent.allow(CODE, "Nguyen Van Khach", "A1-101", "IN", "CONG_PHU", GUARD_ID));
+
+        ScanResult r = scanService.scan(CODE, "IN", "CONG_CHINH", GUARD_ID);
+
+        assertThat(r.allowed()).isFalse();
+        assertThat(r.reason()).isEqualTo("ma da duoc su dung");
+        assertThat(accessEvents.findByIdentifier(CODE)).hasSize(2);
+    }
+
+    @Test
+    @DisplayName("hop le: ma dung, con hieu luc, chua dung -> ALLOWED va ghi access_event")
+    void validCode_allowedAndRecorded() {
+        Instant now = Instant.now();
+        visitorReads.saveAndFlush(validVisitor(now));
+
+        ScanResult r = scanService.scan(CODE, "IN", "CONG_CHINH", GUARD_ID);
+
+        assertThat(r.allowed()).isTrue();
+        assertThat(r.reason()).isNull();
+        assertThat(accessEvents.findByIdentifier(CODE)).hasSize(1);
+        AccessEvent saved = accessEvents.findByIdentifier(CODE).get(0);
+        assertThat(saved.getDecision()).isEqualTo("ALLOWED");
+        assertThat(saved.getDirection()).isEqualTo("IN");
+        assertThat(saved.getGate()).isEqualTo("CONG_CHINH");
+        assertThat(saved.getOperatorId()).isEqualTo(GUARD_ID);
+    }
+
+    @Test
+    @DisplayName("chuan hoa: khoang trang, gach ngang va chu thuong deu tra ve ma dung")
+    void normalize_stripsSpacesDashesAndUppercases() {
+        Instant now = Instant.now();
+        visitorReads.saveAndFlush(validVisitor(now));
+
+        ScanResult r = scanService.scan(" a7k2-m9qx-3rtv ", "IN", "CONG_CHINH", GUARD_ID);
+
+        assertThat(r.allowed()).isTrue();
+    }
+
+    @Test
+    @DisplayName("thu tu: da_huy (buoc 2) phai thang ma da het han (buoc 4) khi ca hai dung")
+    void order_cancelledBeatsExpired() {
+        Instant now = Instant.now();
+        VisitorRead v = new VisitorRead(CODE, "Nguyen Van Khach", "A1-101", null,
+                now.minus(2, ChronoUnit.HOURS), now.minus(1, ChronoUnit.HOURS));
+        v.markCancelled();
+        visitorReads.saveAndFlush(v);
+
+        ScanResult r = scanService.scan(CODE, "IN", "CONG_CHINH", GUARD_ID);
+
+        assertThat(r.reason()).isEqualTo("luot tham da bi huy");
+    }
+
+    @Test
+    @DisplayName("OUT dung index rieng: da IN/ALLOWED khong chan duoc luot OUT dau tien")
+    void raDirection_usesSeparateCheckFromVao() {
+        Instant now = Instant.now();
+        visitorReads.saveAndFlush(validVisitor(now));
+        accessEvents.saveAndFlush(AccessEvent.allow(CODE, "Nguyen Van Khach", "A1-101", "IN", "CONG_CHINH", GUARD_ID));
+
+        ScanResult r = scanService.scan(CODE, "OUT", "CONG_CHINH", GUARD_ID);
+
+        assertThat(r.allowed()).isTrue();
+    }
+}

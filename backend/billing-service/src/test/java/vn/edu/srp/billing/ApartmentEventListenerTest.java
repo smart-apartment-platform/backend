@@ -14,7 +14,7 @@ class ApartmentEventListenerTest {
             new com.fasterxml.jackson.databind.ObjectMapper());
 
     @Test @DisplayName("registered: tao moi apartment_read")
-    void registered_tao_moi() {
+    void registered_createsNew() {
         when(repo.findById("A1-101")).thenReturn(Optional.empty());
         String msg = """
             {"eventType":"apartment.registered","aggregateId":"x","schemaVersion":1,
@@ -27,19 +27,19 @@ class ApartmentEventListenerTest {
     }
 
     @Test @DisplayName("updated: cap nhat ban ghi cu")
-    void updated_cap_nhat() {
-        ApartmentRead cu = new ApartmentRead("A1-101","A1",3_500_000,"OCCUPIED");
-        when(repo.findById("A1-101")).thenReturn(Optional.of(cu));
+    void updated_updatesExisting() {
+        ApartmentRead existing = new ApartmentRead("A1-101","A1",3_500_000,"OCCUPIED");
+        when(repo.findById("A1-101")).thenReturn(Optional.of(existing));
         String msg = """
             {"eventType":"apartment.updated","data":{"code":"A1-101","status":"MAINTENANCE","monthlyFee":3500000}}
             """;
         listener.onMessage(msg);
-        assertThat(cu.getStatus()).isEqualTo("MAINTENANCE");
-        verify(repo).save(cu);
+        assertThat(existing.getStatus()).isEqualTo("MAINTENANCE");
+        verify(repo).save(existing);
     }
 
     @Test @DisplayName("malformed message: khong nem loi, bo qua va khong luu")
-    void malformed_message_khong_nem() {
+    void malformedMessage_doesNotThrow() {
         assertThatCode(() -> listener.onMessage("{ this is not valid json"))
                 .doesNotThrowAnyException();
         verify(repo, never()).save(any());

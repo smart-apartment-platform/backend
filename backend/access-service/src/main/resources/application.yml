@@ -26,6 +26,13 @@ spring:
     schemas: access
     default-schema: access
 
+  # RFC 7807 cho ca cac loi do Spring tu sinh (404, 405, UUID sai dinh dang, body hong).
+  # Thieu dong nay thi ApiExceptionHandler chi phu duoc loi nghiep vu, con lai tra ve dang
+  # mac dinh cua Boot va frontend mat thong bao tieng Viet.
+  mvc:
+    problemdetails:
+      enabled: true
+
   # Kafka bất đồng bộ giữa các dịch vụ (mục 5.1, 5.4 — JSON, 1 broker KRaft)
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:29092}

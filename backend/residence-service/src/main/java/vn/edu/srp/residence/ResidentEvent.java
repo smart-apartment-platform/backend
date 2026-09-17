@@ -13,14 +13,14 @@ import vn.edu.srp.common.event.Topics;
  */
 public record ResidentEvent(String aggregateId, String eventType, Object data) implements DomainEvent {
 
-    public static ResidentEvent daTao(Resident r)      { return new ResidentEvent(r.getId().toString(), "resident.registered", tomTat(r)); }
-    public static ResidentEvent daCapNhat(Resident r)  { return new ResidentEvent(r.getId().toString(), "resident.updated", tomTat(r)); }
+    public static ResidentEvent created(Resident r)      { return new ResidentEvent(r.getId().toString(), "resident.registered", summary(r)); }
+    public static ResidentEvent updated(Resident r)  { return new ResidentEvent(r.getId().toString(), "resident.updated", summary(r)); }
 
     /** Cu dan chuyen di: ban ghi VAN CON, chi doi trang thai sang MOVED_OUT. */
-    public static ResidentEvent daChuyenDi(Resident r) { return new ResidentEvent(r.getId().toString(), "resident.deactivated", tomTat(r)); }
+    public static ResidentEvent deactivated(Resident r) { return new ResidentEvent(r.getId().toString(), "resident.deactivated", summary(r)); }
 
     /** Cu dan quay lai (MOVED_OUT -> ACTIVE). Doi xung voi daChuyenDi. */
-    public static ResidentEvent daQuayLai(Resident r)  { return new ResidentEvent(r.getId().toString(), "resident.reactivated", tomTat(r)); }
+    public static ResidentEvent reactivated(Resident r)  { return new ResidentEvent(r.getId().toString(), "resident.reactivated", summary(r)); }
 
     /**
      * Ban ghi bi XOA HAN khoi danh ba — khac han "chuyen di": consumer phai don du lieu
@@ -28,9 +28,9 @@ public record ResidentEvent(String aggregateId, String eventType, Object data) i
      * khong con ton tai; de nguyen ACTIVE thi consumer mirror theo data.status se danh dau
      * nguoi vua bi xoa la dang hoat dong va khong bao gio thu hoi quyen ra vao.
      */
-    public static ResidentEvent daXoa(Resident r) {
+    public static ResidentEvent deleted(Resident r) {
         return new ResidentEvent(r.getId().toString(), "resident.deleted",
-                new TomTat(r.getId().toString(), nullAnToan(r.getUserId()),
+                new Summary(r.getId().toString(), toNullableString(r.getUserId()),
                         r.getFullName(), r.getApartmentCode(), "MOVED_OUT"));
     }
 
@@ -39,14 +39,14 @@ public record ResidentEvent(String aggregateId, String eventType, Object data) i
      * Su kien la hop dong cong khai giua cac dich vu; gui du thi moi lan them cot la mot
      * lan doi hop dong, va CCCD/email lo ra nhung noi khong can den.
      */
-    private static Object tomTat(Resident r) {
-        return new TomTat(r.getId().toString(), nullAnToan(r.getUserId()),
+    private static Object summary(Resident r) {
+        return new Summary(r.getId().toString(), toNullableString(r.getUserId()),
                 r.getFullName(), r.getApartmentCode(), r.getStatus());
     }
 
-    private static String nullAnToan(java.util.UUID v) { return v == null ? null : v.toString(); }
+    private static String toNullableString(java.util.UUID v) { return v == null ? null : v.toString(); }
 
-    private record TomTat(String residentId, String userId, String fullName,
+    private record Summary(String residentId, String userId, String fullName,
                           String apartmentCode, String status) {}
 
     @Override

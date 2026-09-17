@@ -6,8 +6,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 import vn.edu.srp.common.outbox.OutboxRecorder;
-import vn.edu.srp.common.web.PhanTrang;
-import vn.edu.srp.common.web.Trang;
+import vn.edu.srp.common.web.Paging;
+import vn.edu.srp.common.web.PageResponse;
 import vn.edu.srp.residence.dto.CccdOcrResult;
 import vn.edu.srp.residence.dto.ConfirmCccdRequest;
 import vn.edu.srp.residence.dto.CreateResidentRequest;
@@ -36,19 +36,22 @@ import java.util.UUID;
 @Service
 public class ResidentService {
 
-    private static final Set<String> GIOI_TINH_HOP_LE = Set.of("MALE", "FEMALE");
-    private static final Set<String> TRANG_THAI_HOP_LE = Set.of("ACTIVE", "MOVED_OUT");
+    private static final Set<String> VALID_GENDERS = Set.of("MALE", "FEMALE");
+    private static final Set<String> VALID_STATUSES = Set.of("ACTIVE", "MOVED_OUT");
 
     private final ResidentRepository residents;
     private final ApartmentRepository apartments;
     private final OutboxRecorder outbox;
+    private final ApartmentService apartmentService;
     private final OcrService ocrService;
 
     ResidentService(ResidentRepository residents, ApartmentRepository apartments,
-                    OutboxRecorder outbox, OcrService ocrService) {
+                    OutboxRecorder outbox, ApartmentService apartmentService,
+                    OcrService ocrService) {
         this.residents = residents;
         this.apartments = apartments;
         this.outbox = outbox;
+        this.apartmentService = apartmentService;
         this.ocrService = ocrService;
     }
 
@@ -60,27 +63,27 @@ public class ResidentService {
      * thong ke ma khong ai biet. Can ho la danh muc co dinh cua toa nha, cu dan den va di —
      * nen doi can ho co truoc la dung thu tu nghiep vu.
      */
-    private void kiemTraMaCanHo(String maCanHo) {
-        if (!apartments.existsByCode(maCanHo)) {
+    private void validateApartmentCode(String apartmentCode) {
+        if (!apartments.existsByCode(apartmentCode)) {
             throw new ApiException(HttpStatus.BAD_REQUEST,
-                    "can ho " + maCanHo + " khong co trong danh muc — them can ho truoc");
+                    "can ho " + apartmentCode + " khong co trong danh muc — them can ho truoc");
         }
     }
 
     /** Vai tro duoc xem toan bo danh ba. Cu dan va bao ve khong nam trong so nay. */
-    private static final Set<String> DUOC_XEM_DANH_BA = Set.of("ADMIN", "MANAGER");
+    private static final Set<String> DIRECTORY_VIEWER_ROLES = Set.of("ADMIN", "MANAGER");
 
     /**
-     * @param vaiTro chuoi tu header {@code X-Roles} do gateway ghi. Gateway LUON xoa header
+     * @param role chuoi tu header {@code X-Roles} do gateway ghi. Gateway LUON xoa header
      *               nay neu client tu gui (JwtClaimsRelayFilter), nen tin duoc.
      */
     @Transactional(readOnly = true)
-    public Trang<ResidentResponse> list(String vaiTro, Integer page, Integer size) {
-        if (docVaiTro(vaiTro).stream().noneMatch(DUOC_XEM_DANH_BA::contains)) {
+    public PageResponse<ResidentResponse> list(String role, Integer page, Integer size) {
+        if (parseRoles(role).stream().noneMatch(DIRECTORY_VIEWER_ROLES::contains)) {
             throw new ApiException(HttpStatus.FORBIDDEN, "khong du quyen xem danh ba cu dan");
         }
-        return Trang.tu(
-                residents.findAllBy(PhanTrang.doc(page, size, Sort.by(Sort.Direction.DESC, "createdAt"))),
+        return PageResponse.from(
+                residents.findAllBy(Paging.read(page, size, Sort.by(Sort.Direction.DESC, "createdAt"))),
                 ResidentService::toResponse);
     }
 
@@ -109,10 +112,10 @@ public class ResidentService {
             throw new ApiException(HttpStatus.FORBIDDEN, "cu dan khong duoc tu thay doi thong tin quan ly ho so");
         }
         if (req.fullName() != null) r.setFullName(req.fullName().trim());
-        if (req.phone() != null) r.setPhone(rongThanhNull(req.phone()));
-        if (req.email() != null) r.setEmail(rongThanhNull(req.email()));
-        if (req.avatarUrl() != null) r.setAvatarUrl(rongThanhNull(req.avatarUrl()));
-        outbox.record(ResidentEvent.daCapNhat(r));
+        if (req.phone() != null) r.setPhone(blankToNull(req.phone()));
+        if (req.email() != null) r.setEmail(blankToNull(req.email()));
+        if (req.avatarUrl() != null) r.setAvatarUrl(blankToNull(req.avatarUrl()));
+        outbox.record(ResidentEvent.updated(r));
         return toResponse(r);
     }
 
@@ -235,7 +238,7 @@ public class ResidentService {
 
     @Transactional
     public ResidentResponse create(CreateResidentRequest req) {
-        return taoTuTaiKhoan(req, null);
+        return createFromAccount(req, null);
     }
 
     /**
@@ -243,22 +246,27 @@ public class ResidentService {
      * tra duoc "can ho cua toi". userId null nghia la ho so do quan tri tao tay.
      */
     @Transactional
-    public ResidentResponse taoTuTaiKhoan(CreateResidentRequest req, UUID userId) {
-        kiemTraGioiTinh(req.gender());
-        kiemTraTrangThai(req.status());
-        kiemTraMaCanHo(req.apartmentCode());
+    public ResidentResponse createFromAccount(CreateResidentRequest req, UUID userId) {
+        validateGender(req.gender());
+        validateStatus(req.status());
+        validateApartmentCode(req.apartmentCode());
         if (residents.existsByIdCard(req.idCard())) {
             throw new ApiException(HttpStatus.CONFLICT, "CCCD nay da co trong danh ba");
         }
         Resident r = new Resident(
                 req.fullName(), req.block(), req.apartmentCode(),
-                rongThanhNull(req.phone()), rongThanhNull(req.email()), req.idCard(),
-                req.gender(), req.status(), req.joinDate(), rongThanhNull(req.avatarUrl()));
+                blankToNull(req.phone()), blankToNull(req.email()), req.idCard(),
+                req.gender(), req.status(), req.joinDate(), blankToNull(req.avatarUrl()));
         r.setUserId(userId);
         r = residents.save(r);
 
         // Cung transaction voi INSERT o tren — diem cot loi cua Outbox Pattern (muc 5.5).
-        outbox.record(ResidentEvent.daTao(r));
+        outbox.record(ResidentEvent.created(r));
+
+        // flush truoc khi dong bo: syncStatus dem cu dan bang mot cau COUNT, ban ghi
+        // vua save phai xuong DB thi no moi dem duoc. Khong dua vao auto-flush cua Hibernate.
+        residents.flush();
+        apartmentService.syncStatus(r.getApartmentCode());
         return toResponse(r);
     }
 
@@ -267,40 +275,60 @@ public class ResidentService {
         Resident r = residents.findById(id)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "khong tim thay cu dan"));
 
+        String previousApartmentCode = r.getApartmentCode();          // TRUOC moi thay doi, de dong bo lai can cu neu doi ma
+
         if (req.fullName() != null) r.setFullName(req.fullName());
         if (req.block() != null) r.setBlock(req.block());
         if (req.apartmentCode() != null) {
-            kiemTraMaCanHo(req.apartmentCode());
+            validateApartmentCode(req.apartmentCode());
             r.setApartmentCode(req.apartmentCode());
         }
-        if (req.phone() != null) r.setPhone(rongThanhNull(req.phone()));
-        if (req.email() != null) r.setEmail(rongThanhNull(req.email()));
+        if (req.phone() != null) r.setPhone(blankToNull(req.phone()));
+        if (req.email() != null) r.setEmail(blankToNull(req.email()));
         if (req.joinDate() != null) r.setJoinDate(req.joinDate());
-        if (req.avatarUrl() != null) r.setAvatarUrl(rongThanhNull(req.avatarUrl()));
+        if (req.avatarUrl() != null) r.setAvatarUrl(blankToNull(req.avatarUrl()));
         if (req.gender() != null) {
-            kiemTraGioiTinh(req.gender());
+            validateGender(req.gender());
             r.setGender(req.gender());
         }
 
         // Doi trang thai la su kien RIENG, khong gop vao "updated": access-service can biet
         // de thu hoi (hoac cap lai) quyen ra vao, billing-service can biet de chot hoa don.
         // Phai tinh TRUOC setStatus, neu khong thi so sanh cu-moi mat nghia.
-        String trangThaiCu = r.getStatus();
+        String previousStatus = r.getStatus();
         if (req.status() != null) {
-            kiemTraTrangThai(req.status());
+            validateStatus(req.status());
             r.setStatus(req.status());
         }
-        boolean vuaChuyenDi = "MOVED_OUT".equals(r.getStatus()) && !"MOVED_OUT".equals(trangThaiCu);
-        boolean vuaQuayLai = "ACTIVE".equals(r.getStatus()) && "MOVED_OUT".equals(trangThaiCu);
+        boolean justMovedOut = "MOVED_OUT".equals(r.getStatus()) && !"MOVED_OUT".equals(previousStatus);
+        boolean justReactivated = "ACTIVE".equals(r.getStatus()) && "MOVED_OUT".equals(previousStatus);
 
-        if (vuaChuyenDi) {
-            outbox.record(ResidentEvent.daChuyenDi(r));
-        } else if (vuaQuayLai) {
+        // Request khong gui apartmentCode thi nhanh validateApartmentCode o tren (dong 136) khong
+        // chay — nhung ma can ho cu van co the da bi xoa khoi danh muc trong luc nguoi nay
+        // MOVED_OUT (xoa can chi chan khi con cu dan ACTIVE). Quay lai ACTIVE ma khong kiem
+        // tra lai se tao mot cu dan ACTIVE tro toi ma khong ton tai — vo hinh voi /apartments
+        // va hoa don, y het loi da sua o create().
+        if (justReactivated) {
+            validateApartmentCode(r.getApartmentCode());
+        }
+
+        if (justMovedOut) {
+            outbox.record(ResidentEvent.deactivated(r));
+        } else if (justReactivated) {
             // Thieu nhanh nay thi consumer da thu hoi quyen khi nhan deactivated se khong co
             // tin hieu nao de cap lai sau khi sua nham chuyen di.
-            outbox.record(ResidentEvent.daQuayLai(r));
+            outbox.record(ResidentEvent.reactivated(r));
         } else {
-            outbox.record(ResidentEvent.daCapNhat(r));
+            outbox.record(ResidentEvent.updated(r));
+        }
+
+        // flush truoc khi dong bo, cung ly do nhu taoTuTaiKhoan.
+        residents.flush();
+        if (!previousApartmentCode.equals(r.getApartmentCode())) {
+            apartmentService.syncStatus(previousApartmentCode);               // can cu co the thanh VACANT
+            apartmentService.syncStatus(r.getApartmentCode()); // can moi co the thanh OCCUPIED
+        } else if (justMovedOut || justReactivated) {
+            apartmentService.syncStatus(previousApartmentCode);
         }
         return toResponse(r);
     }
@@ -311,28 +339,33 @@ public class ResidentService {
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "khong tim thay cu dan"));
         // resident.deleted chu KHONG phai deactivated: ban ghi bien mat han, consumer phai
         // don du lieu lien quan chu khong chi doi trang thai.
-        outbox.record(ResidentEvent.daXoa(r));
+        outbox.record(ResidentEvent.deleted(r));
         residents.delete(r);
+
+        // flush truoc khi dong bo, cung ly do nhu taoTuTaiKhoan: dem ACTIVE bang COUNT,
+        // ban ghi vua xoa phai xuong DB thi cau dem moi khong con tinh nham nguoi nay.
+        residents.flush();
+        apartmentService.syncStatus(r.getApartmentCode());
     }
 
     // -------------------------------------------------------------------------
     // Helper noi bo
     // -------------------------------------------------------------------------
 
-    private static void kiemTraGioiTinh(String v) {
-        if (!GIOI_TINH_HOP_LE.contains(v)) {
+    private static void validateGender(String v) {
+        if (!VALID_GENDERS.contains(v)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "gioi tinh khong hop le: " + v);
         }
     }
 
-    private static void kiemTraTrangThai(String v) {
-        if (!TRANG_THAI_HOP_LE.contains(v)) {
+    private static void validateStatus(String v) {
+        if (!VALID_STATUSES.contains(v)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "trang thai khong hop le: " + v);
         }
     }
 
     /** Chuoi rong luu thanh null de cot nullable khong chua "" lan lon voi "chua co". */
-    private static String rongThanhNull(String v) {
+    private static String blankToNull(String v) {
         return v == null || v.isBlank() ? null : v;
     }
 
@@ -371,7 +404,7 @@ public class ResidentService {
         return decomposed.replaceAll("[^\\p{L}\\p{N}]", "").toUpperCase(Locale.ROOT);
     }
 
-    private static List<String> docVaiTro(String header) {
+    private static List<String> parseRoles(String header) {
         if (header == null || header.isBlank()) {
             return List.of();
         }

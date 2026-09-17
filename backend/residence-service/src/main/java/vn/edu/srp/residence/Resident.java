@@ -47,16 +47,18 @@ public class Resident {
     private String avatarUrl;
 
     /** Tai khoan dang nhap tuong ung ben identity-service. Null neu ho so tao tay. */
+    @Column(name = "user_id")
+    private UUID userId;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
 
     // -------------------------------------------------------------------------
-    // Cac truong them tu V5__verification.sql (tich hop FPT.AI CCCD)
+    // Cac truong them tu V6__verification.sql (OCR CCCD)
+    //
+    // user_id KHONG nam o day: no da duoc them tu V5__resident_user_link.sql cung voi
+    // partial unique index idx_resident_user_id.
     // -------------------------------------------------------------------------
-
-    /** Lien ket toi AppUser trong identity-service; dung de cu dan tim ban ghi cua minh. */
-    @Column(name = "user_id", unique = true)
-    private UUID userId;
 
     /**
      * Trang thai xac thuc CCCD.

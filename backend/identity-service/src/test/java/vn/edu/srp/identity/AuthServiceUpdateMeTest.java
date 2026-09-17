@@ -48,7 +48,7 @@ class AuthServiceUpdateMeTest {
     AppUser user;
 
     @BeforeEach
-    void chuanBi() {
+    void setUp() {
         JwtProperties props = new JwtProperties("srp-identity", Duration.ofMinutes(15), Duration.ofDays(7), "", "");
         authService = new AuthService(users, passwordEncoder, jwtEncoder, jwtDecoder, redis, props, outbox);
         user = new AppUser("cudan01", "$2a$10$hashCu", "Nguyen Van A", "a@srp.local", Set.of("RESIDENT"));
@@ -61,19 +61,19 @@ class AuthServiceUpdateMeTest {
 
     @Test
     @DisplayName("sua ho ten va email -> luu lai, tra ve ho so moi")
-    void suaHoSo() {
-        var kq = authService.updateMe(id(), "RESIDENT",
+    void updatesProfile() {
+        var result = authService.updateMe(id(), "RESIDENT",
                 new UpdateMeRequest("Nguyen Van B", "b@srp.local", null, null));
 
-        assertThat(kq.fullName()).isEqualTo("Nguyen Van B");
-        assertThat(kq.email()).isEqualTo("b@srp.local");
-        assertThat(kq.username()).isEqualTo("cudan01");
-        assertThat(kq.roles()).containsExactly("RESIDENT");
+        assertThat(result.fullName()).isEqualTo("Nguyen Van B");
+        assertThat(result.email()).isEqualTo("b@srp.local");
+        assertThat(result.username()).isEqualTo("cudan01");
+        assertThat(result.roles()).containsExactly("RESIDENT");
     }
 
     @Test
     @DisplayName("doi mat khau MA KHONG gui mat khau hien tai -> 401, khong ghi gi")
-    void doiMatKhauThieuXacNhan() {
+    void changePasswordMissingConfirm() {
         assertThatThrownBy(() -> authService.updateMe(id(), "RESIDENT",
                 new UpdateMeRequest(null, null, null, "MatKhauMoi123")))
                 .isInstanceOf(ApiException.class)
@@ -85,7 +85,7 @@ class AuthServiceUpdateMeTest {
 
     @Test
     @DisplayName("mat khau hien tai SAI -> 401, khong ghi gi")
-    void matKhauHienTaiSai() {
+    void currentPasswordWrong() {
         when(passwordEncoder.matches("doanBua", "$2a$10$hashCu")).thenReturn(false);
 
         assertThatThrownBy(() -> authService.updateMe(id(), "RESIDENT",
@@ -99,7 +99,7 @@ class AuthServiceUpdateMeTest {
 
     @Test
     @DisplayName("mat khau hien tai DUNG -> bam va thay hash moi")
-    void doiMatKhauThanhCong() {
+    void changePasswordSucceeds() {
         when(passwordEncoder.matches("MatKhauCu123", "$2a$10$hashCu")).thenReturn(true);
         when(passwordEncoder.encode("MatKhauMoi123")).thenReturn("$2a$10$hashMoi");
 
@@ -111,7 +111,7 @@ class AuthServiceUpdateMeTest {
 
     @Test
     @DisplayName("email da thuoc ve nguoi khac -> 409")
-    void emailTrung() {
+    void duplicateEmail() {
         when(users.existsByEmail("daco@srp.local")).thenReturn(true);
 
         assertThatThrownBy(() -> authService.updateMe(id(), "RESIDENT",
@@ -122,20 +122,20 @@ class AuthServiceUpdateMeTest {
 
     @Test
     @DisplayName("giu nguyen email cua chinh minh -> khong bao trung")
-    void giuNguyenEmailCuaMinh() {
-        var kq = authService.updateMe(id(), "RESIDENT",
+    void keepsOwnEmail() {
+        var result = authService.updateMe(id(), "RESIDENT",
                 new UpdateMeRequest(null, "a@srp.local", null, null));
 
-        assertThat(kq.email()).isEqualTo("a@srp.local");
+        assertThat(result.email()).isEqualTo("a@srp.local");
     }
 
     @Test
     @DisplayName("vai tro lay tu header do gateway ghi, KHONG lay tu body")
-    void vaiTroKhongSuaDuocQuaDay() {
+    void roleCannotBeChangedHere() {
         // UpdateMeRequest co y khong co truong roles/enabled — khong co duong nao tu nang quyen.
-        var kq = authService.updateMe(id(), "RESIDENT", new UpdateMeRequest("X", null, null, null));
+        var result = authService.updateMe(id(), "RESIDENT", new UpdateMeRequest("X", null, null, null));
 
-        assertThat(kq.roles()).containsExactly("RESIDENT");
+        assertThat(result.roles()).containsExactly("RESIDENT");
         assertThat(user.getRoles()).containsExactly("RESIDENT");
     }
 }

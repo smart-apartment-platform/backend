@@ -7,8 +7,8 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Ghi mot dong nhat ky IPN trong GIAO DICH RIENG.
  *
- * <p>Tach thanh bean rieng vi hai ly do, giong het khuon mau {@link QuaHanJob} +
- * {@link QuaHanInvoiceProcessor}:
+ * <p>Tach thanh bean rieng vi hai ly do, giong het khuon mau {@link OverdueJob} +
+ * {@link OverdueInvoiceProcessor}:
  *
  * <ul>
  *   <li>{@code REQUIRES_NEW} la ban chat cua viec nay, khong phai lam cho chac. {@code settle()}
@@ -28,17 +28,17 @@ import org.springframework.transaction.annotation.Transactional;
 class PaymentIpnLogWriter {
 
     /** Do dai cot order_id trong V6__payment_idempotency.sql. */
-    private static final int DAI_TOI_DA_ORDER_ID = 50;
+    private static final int ORDER_ID_MAX_LENGTH = 50;
 
-    private final PaymentIpnLogRepository nhatKy;
+    private final PaymentIpnLogRepository logs;
 
-    PaymentIpnLogWriter(PaymentIpnLogRepository nhatKy) {
-        this.nhatKy = nhatKy;
+    PaymentIpnLogWriter(PaymentIpnLogRepository logs) {
+        this.logs = logs;
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    void ghi(String orderId, String rawBody, boolean matched) {
-        nhatKy.save(new PaymentIpnLog(catNgan(orderId), rawBody, matched));
+    void write(String orderId, String rawBody, boolean matched) {
+        logs.save(new PaymentIpnLog(truncate(orderId), rawBody, matched));
     }
 
     /**
@@ -46,9 +46,9 @@ class PaymentIpnLogWriter {
      * duoc mot orderId dai hon VARCHAR(50). De nguyen thi INSERT chet va MAT LUON dong nhat ky —
      * dung cai ma bang nay sinh ra de giu. Gia tri day du van con nguyen trong raw_body.
      */
-    private static String catNgan(String orderId) {
-        return orderId == null || orderId.length() <= DAI_TOI_DA_ORDER_ID
+    private static String truncate(String orderId) {
+        return orderId == null || orderId.length() <= ORDER_ID_MAX_LENGTH
                 ? orderId
-                : orderId.substring(0, DAI_TOI_DA_ORDER_ID);
+                : orderId.substring(0, ORDER_ID_MAX_LENGTH);
     }
 }

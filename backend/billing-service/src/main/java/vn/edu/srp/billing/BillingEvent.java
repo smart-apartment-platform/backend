@@ -7,16 +7,16 @@ import vn.edu.srp.common.event.Topics;
 public record BillingEvent(String aggregateId, String eventType, Object data) implements DomainEvent {
     public static BillingEvent invoiceIssued(Invoice i) {
         return new BillingEvent(i.getId().toString(), "invoice.issued",
-                new TomTat(i.getId().toString(), i.getApartmentCode(), i.getPeriod(), i.getTotalAmount(), i.getStatus()));
+                new Summary(i.getId().toString(), i.getApartmentCode(), i.getPeriod(), i.getTotalAmount(), i.getStatus()));
     }
     public static BillingEvent paymentReceived(Invoice i, Payment p) {
         return new BillingEvent(i.getId().toString(), "payment.received",
-                new TomTat(i.getId().toString(), i.getApartmentCode(), i.getPeriod(), p.getAmount(), i.getStatus()));
+                new Summary(i.getId().toString(), i.getApartmentCode(), i.getPeriod(), p.getAmount(), i.getStatus()));
     }
     public static BillingEvent overdue(Invoice i) {
         return new BillingEvent(i.getId().toString(), "invoice.overdue",
-                new TomTat(i.getId().toString(), i.getApartmentCode(), i.getPeriod(), i.getTotalAmount(), i.getStatus()));
+                new Summary(i.getId().toString(), i.getApartmentCode(), i.getPeriod(), i.getTotalAmount(), i.getStatus()));
     }
-    private record TomTat(String invoiceId, String apartmentCode, String period, long amount, String status) { }
+    private record Summary(String invoiceId, String apartmentCode, String period, long amount, String status) { }
     @Override public String topic() { return Topics.BILLING_EVENTS; }
 }

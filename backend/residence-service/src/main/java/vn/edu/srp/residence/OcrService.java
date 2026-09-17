@@ -87,7 +87,7 @@ public class OcrService {
     /** OCR mot mat, voi side de bo tro xu ly ngay tren mat sau. */
     private CccdOcrResult ocr(MultipartFile image, String side) {
 
-        kiemTraDinhDangAnh(image);
+        validateImageFormat(image);
 
         byte[] imageBytes;
         String originalFilename;
@@ -131,7 +131,7 @@ public class OcrService {
     // Noi bo
     // -------------------------------------------------------------------------
 
-    private void kiemTraDinhDangAnh(MultipartFile image) {
+    private void validateImageFormat(MultipartFile image) {
         if (image == null || image.isEmpty()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Anh CCCD khong duoc de trong");
         }

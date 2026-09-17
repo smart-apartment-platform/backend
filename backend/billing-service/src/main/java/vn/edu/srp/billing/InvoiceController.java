@@ -4,7 +4,7 @@ import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 import vn.edu.srp.billing.dto.*;
-import vn.edu.srp.common.web.Trang;
+import vn.edu.srp.common.web.PageResponse;
 import java.util.UUID;
 
 /** Hoa don. Gateway KHONG chan ghi cho billing/** — chan ADMIN/MANAGER o day qua X-Roles. */
@@ -16,7 +16,7 @@ public class InvoiceController {
     InvoiceController(InvoiceService service) { this.service = service; }
 
     @GetMapping
-    Trang<InvoiceResponse> list(@RequestHeader("X-Roles") String roles,
+    PageResponse<InvoiceResponse> list(@RequestHeader("X-Roles") String roles,
                                 @RequestParam(required = false) Integer page,
                                 @RequestParam(required = false) Integer size) {
         return service.list(roles, page, size);
@@ -35,32 +35,33 @@ public class InvoiceController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     InvoiceResponse create(@RequestHeader("X-Roles") String roles, @Valid @RequestBody CreateInvoiceRequest req) {
-        chanGhi(roles);
+        requireAdminAccess(roles);
         return service.create(req);
     }
 
     @PatchMapping("/{id}")
     InvoiceResponse update(@RequestHeader("X-Roles") String roles, @PathVariable UUID id,
                            @Valid @RequestBody UpdateInvoiceRequest req) {
-        chanGhi(roles);
+        requireAdminAccess(roles);
         return service.update(id, req);
     }
 
     @PostMapping("/generate")
     @ResponseStatus(HttpStatus.CREATED)
-    GenerateResponse generate(@RequestHeader("X-Roles") String roles, @RequestParam String period) {
-        chanGhi(roles);
-        return service.generate(period);
+    GenerateResponse generate(@RequestHeader("X-Roles") String roles,
+                              @Valid @RequestBody GenerateRequest req) {
+        requireAdminAccess(roles);
+        return service.generate(req);
     }
 
     // Gateway cho RESIDENT vao billing/** ca ghi lan doc; chan ghi phai o tang dich vu.
-    static void chanGhi(String roles) {
-        if (!laQuanTri(roles)) throw new ApiException(HttpStatus.FORBIDDEN, "khong du quyen ghi hoa don");
+    static void requireAdminAccess(String roles) {
+        if (!isAdmin(roles)) throw new ApiException(HttpStatus.FORBIDDEN, "khong du quyen ghi hoa don");
     }
 
     /** Cung phep doc vai tro nhu chanGhi, nhung tra ve thay vi nem: co duong (confirm thanh toan)
      *  ma cu dan KHONG bi chan, chi doi sang nhanh kiem quyen so huu. */
-    static boolean laQuanTri(String roles) {
+    static boolean isAdmin(String roles) {
         return roles != null && java.util.Arrays.stream(roles.split(","))
                 .map(String::trim).anyMatch(r -> r.equals("ADMIN") || r.equals("MANAGER"));
     }

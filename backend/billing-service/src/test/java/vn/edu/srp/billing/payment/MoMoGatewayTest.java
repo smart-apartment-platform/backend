@@ -15,16 +15,16 @@ class MoMoGatewayTest {
     MoMoGateway gw = new MoMoGateway(props, null, new com.fasterxml.jackson.databind.ObjectMapper());
 
     @Test @DisplayName("HMAC-SHA256 dung vector chuan")
-    void hmac_dung() {
+    void hmac_matchesKnownVector() {
         // rawData don gian, chu ky doi chieu tinh san bang cong cu ngoai
         String raw = "accessKey=F8BBA842ECF85&amount=1000";
-        String sig = gw.kyHmac(raw);
+        String sig = gw.signHmac(raw);
         // gia tri tinh truoc bang: printf '...' | openssl dgst -sha256 -hmac '<secretKey>'
         assertThat(sig).isEqualTo("a218e73338a0d786328051efec63845249304b4201956ce8d1a872f5bae27c28");
     }
 
     @Test @DisplayName("verifyIpn: chu ky dung thi verified=true, chu ky sai thi verified=false")
-    void verifyIpn_kiem_chu_ky() {
+    void verifyIpn_checksSignature() {
         Map<String, String> body = new LinkedHashMap<>();
         body.put("partnerCode", "MOMO");
         body.put("orderId", "DH001");
@@ -52,7 +52,7 @@ class MoMoGatewayTest {
                 + "&responseTime=" + body.get("responseTime")
                 + "&resultCode=" + body.get("resultCode")
                 + "&transId=" + body.get("transId");
-        body.put("signature", gw.kyHmac(raw));
+        body.put("signature", gw.signHmac(raw));
 
         assertThat(gw.verifyIpn(body).verified()).isTrue();
 
@@ -61,7 +61,7 @@ class MoMoGatewayTest {
     }
 
     @Test @DisplayName("verifyIpn: input rac (amount/resultCode khong phai so) khong nem loi, verified=false")
-    void verifyIpn_input_rac_khong_nem() {
+    void verifyIpn_garbageInput_doesNotThrow() {
         Map<String, String> body = new LinkedHashMap<>();
         body.put("partnerCode", "MOMO");
         body.put("orderId", "DH001");
@@ -84,7 +84,7 @@ class MoMoGatewayTest {
     // ---- Bug 1: MoMo KHONG ky phan hoi cua /query (quan sat that tren sandbox) ----
 
     /** Dung RestClient that, chan o interceptor de tra ve mot phan hoi co san. */
-    private MoMoGateway gatewayTraVe(String body) {
+    private MoMoGateway gatewayReturning(String body) {
         var http = org.springframework.web.client.RestClient.builder()
                 .requestInterceptor((req, reqBody, exec) ->
                         new org.springframework.mock.http.client.MockClientHttpResponse(
@@ -95,13 +95,13 @@ class MoMoGatewayTest {
     }
 
     @Test @DisplayName("queryStatus: phan hoi khong co signature van verified=true (MoMo khong ky /query)")
-    void queryStatus_khong_co_chu_ky_van_verified() {
+    void queryStatus_noSignature_stillVerified() {
         String resp = """
                 {"partnerCode":"MOMO","orderId":"DH001","requestId":"R1","extraData":"",
                  "amount":3600000,"transId":0,"payType":"","resultCode":1000,
                  "message":"Giao dich da duoc khoi tao","responseTime":1788583751895}""";
 
-        var r = gatewayTraVe(resp).queryStatus("DH001");
+        var r = gatewayReturning(resp).queryStatus("DH001");
 
         assertThat(r.verified()).isTrue();
         assertThat(r.resultCode()).isEqualTo(1000);
@@ -109,20 +109,20 @@ class MoMoGatewayTest {
     }
 
     @Test @DisplayName("queryStatus: neu MoMo CO gui signature ma sai thi verified=false")
-    void queryStatus_co_chu_ky_sai_thi_khong_verified() {
+    void queryStatus_wrongSignature_notVerified() {
         String resp = """
                 {"partnerCode":"MOMO","orderId":"DH001","requestId":"R1","extraData":"",
                  "amount":3600000,"transId":0,"payType":"","resultCode":0,
                  "message":"","orderInfo":"","orderType":"","responseTime":"",
                  "signature":"deadbeef"}""";
 
-        assertThat(gatewayTraVe(resp).queryStatus("DH001").verified()).isFalse();
+        assertThat(gatewayReturning(resp).queryStatus("DH001").verified()).isFalse();
     }
 
     // ---- Bug 2: rawResponse phai la JSON hop le (cot billing.payment.raw_response la jsonb) ----
 
     @Test @DisplayName("verifyIpn: rawResponse la JSON hop le, khong phai Map.toString()")
-    void verifyIpn_rawResponse_la_json() throws Exception {
+    void verifyIpn_rawResponseIsJson() throws Exception {
         Map<String, String> body = new LinkedHashMap<>();
         body.put("partnerCode", "MOMO");
         body.put("orderId", "DH001");
@@ -142,10 +142,10 @@ class MoMoGatewayTest {
     // ---- orderExpireTime: trong BODY nhung NGOAI chu ky ----
 
     /** Nhu gatewayTraVe nhung giu lai body da gui di de kiem chung. */
-    private MoMoGateway gatewayGhiLaiBody(java.util.concurrent.atomic.AtomicReference<String> hop) {
+    private MoMoGateway gatewayCapturingBody(java.util.concurrent.atomic.AtomicReference<String> captured) {
         var http = org.springframework.web.client.RestClient.builder()
                 .requestInterceptor((req, reqBody, exec) -> {
-                    hop.set(new String(reqBody, java.nio.charset.StandardCharsets.UTF_8));
+                    captured.set(new String(reqBody, java.nio.charset.StandardCharsets.UTF_8));
                     return new org.springframework.mock.http.client.MockClientHttpResponse(
                             "{\"resultCode\":0,\"payUrl\":\"https://momo.vn/pay/x\"}"
                                     .getBytes(java.nio.charset.StandardCharsets.UTF_8),
@@ -159,7 +159,7 @@ class MoMoGatewayTest {
      * Han cua don phai do TA dat, khong duoc de mac dinh: MoMo KHONG cong bo han mac dinh nao cho
      * don {@code /create} (con so 15 phut tung duoc ghim trong code la han URL lien ket vi trong
      * tai lieu tokenization, gan nham). Khong gui {@code orderExpireTime} thi bien an toan
-     * {@code HAN_DON > han cua MoMo} khong dua tren gi ca.
+     * {@code ORDER_TTL > han cua MoMo} khong dua tren gi ca.
      *
      * <p>Va no phai nam NGOAI chuoi ky. Kiem chung tren sandbox that (3 lenh /create, cung mot bo
      * creds, khac orderId):
@@ -171,15 +171,15 @@ class MoMoGatewayTest {
      * </ul>
      */
     @Test @DisplayName("createPayment: gui orderExpireTime trong body nhung KHONG dua vao chuoi ky")
-    void createPayment_gui_orderExpireTime_ngoai_chu_ky() throws Exception {
-        var hop = new java.util.concurrent.atomic.AtomicReference<String>();
+    void createPayment_sendsOrderExpireTimeOutsideSignature() throws Exception {
+        var captured = new java.util.concurrent.atomic.AtomicReference<String>();
 
-        gatewayGhiLaiBody(hop).createPayment("DH001", 50_000, "Thanh toan DH001");
+        gatewayCapturingBody(captured).createPayment("DH001", 50_000, "Thanh toan DH001");
 
-        var body = new com.fasterxml.jackson.databind.ObjectMapper().readTree(hop.get());
+        var body = new com.fasterxml.jackson.databind.ObjectMapper().readTree(captured.get());
         assertThat(body.path("orderExpireTime").asLong())
                 .as("don vi cua orderExpireTime la PHUT")
-                .isEqualTo(MoMoGateway.HAN_DON_GUI_MOMO.toMinutes());
+                .isEqualTo(MoMoGateway.MOMO_ORDER_EXPIRY.toMinutes());
 
         // Chu ky phai van la chu ky cua DUNG 10 truong. Viet lai chuoi o day (khong goi lai code
         // san xuat) de test that su rang buoc danh sach truong, chu khong chi lap lai no.
@@ -195,7 +195,7 @@ class MoMoGatewayTest {
                 + "&requestType=captureWallet";
         assertThat(body.path("signature").asText())
                 .as("them orderExpireTime vao chuoi ky lam MoMo tra 11007 — sandbox da xac nhan")
-                .isEqualTo(gw.kyHmac(raw));
+                .isEqualTo(gw.signHmac(raw));
     }
 
     // ------------------------------------------------------- I7 (vong cuoi): resultCode cua /create
@@ -207,12 +207,12 @@ class MoMoGatewayTest {
      * CACHE cai null do. Trinh duyet sau do chay {@code location.href = null}, va moi lan bam lai
      * deu nhan lai dung cai null da cache.
      *
-     * <p>Duong toi day co that: {@code datChoDon} tao don theo PHAN CON NO, nen mot phan du nho sau
+     * <p>Duong toi day co that: {@code reserveOrder} tao don theo PHAN CON NO, nen mot phan du nho sau
      * khi da thu tay mot phan roi xuong duoi muc toi thieu cua MoMo.
      */
     @Test @DisplayName("I7: /create tra resultCode != 0 (HTTP 200) -> nem, khong tra CreateResult(null)")
-    void create_resultCode_khac_0_thi_nem() {
-        var gw = gatewayTraVe("{\"resultCode\":11,\"message\":\"So tien khong hop le\"}");
+    void create_nonZeroResultCode_throws() {
+        var gw = gatewayReturning("{\"resultCode\":11,\"message\":\"So tien khong hop le\"}");
 
         assertThatThrownBy(() -> gw.createPayment("DH-LOI", 500, "Thanh toan DH-LOI"))
                 .isInstanceOf(IllegalStateException.class)
@@ -223,16 +223,16 @@ class MoMoGatewayTest {
     }
 
     @Test @DisplayName("I7: /create bao resultCode 0 nhung thieu payUrl -> van nem")
-    void create_thieu_payUrl_thi_nem() {
-        var gw = gatewayTraVe("{\"resultCode\":0}");
+    void create_missingPayUrl_throws() {
+        var gw = gatewayReturning("{\"resultCode\":0}");
 
         assertThatThrownBy(() -> gw.createPayment("DH-RONG", 50_000, "Thanh toan DH-RONG"))
                 .isInstanceOf(IllegalStateException.class);
     }
 
     @Test @DisplayName("I7: /create thanh cong van tra payUrl nhu cu")
-    void create_thanh_cong_van_chay() {
-        var gw = gatewayTraVe("{\"resultCode\":0,\"payUrl\":\"https://momo.vn/pay/ok\"}");
+    void create_success_stillWorks() {
+        var gw = gatewayReturning("{\"resultCode\":0,\"payUrl\":\"https://momo.vn/pay/ok\"}");
 
         assertThat(gw.createPayment("DH-OK", 50_000, "Thanh toan DH-OK").payUrl())
                 .isEqualTo("https://momo.vn/pay/ok");

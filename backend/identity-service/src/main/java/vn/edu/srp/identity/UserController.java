@@ -13,7 +13,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
-import vn.edu.srp.common.web.Trang;
+import vn.edu.srp.common.web.PageResponse;
 import vn.edu.srp.identity.dto.CreateUserRequest;
 import vn.edu.srp.identity.dto.UpdateUserRequest;
 import vn.edu.srp.identity.dto.UserResponse;
@@ -41,7 +41,7 @@ public class UserController {
     }
 
     @GetMapping
-    Trang<UserResponse> list(@RequestParam(required = false) Integer page,
+    PageResponse<UserResponse> list(@RequestParam(required = false) Integer page,
                              @RequestParam(required = false) Integer size) {
         return userService.list(page, size);
     }
@@ -55,13 +55,13 @@ public class UserController {
     @PatchMapping("/{id}")
     UserResponse update(@PathVariable UUID id,
                         @Valid @RequestBody UpdateUserRequest req,
-                        @RequestHeader("X-User-Id") UUID nguoiGoi) {
-        return userService.update(id, req, nguoiGoi);
+                        @RequestHeader("X-User-Id") UUID callerId) {
+        return userService.update(id, req, callerId);
     }
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    void delete(@PathVariable UUID id, @RequestHeader("X-User-Id") UUID nguoiGoi) {
-        userService.delete(id, nguoiGoi);
+    void delete(@PathVariable UUID id, @RequestHeader("X-User-Id") UUID callerId) {
+        userService.delete(id, callerId);
     }
 }

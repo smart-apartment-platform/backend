@@ -35,9 +35,9 @@ public class JwtConfig {
 
     @Bean
     RSAKey rsaKey(JwtProperties props) throws GeneralSecurityException {
-        KeyPair cap = coKhoaCauHinh(props) ? napPem(props) : tuSinh();
-        return new RSAKey.Builder((RSAPublicKey) cap.getPublic())
-                .privateKey(cap.getPrivate())
+        KeyPair keyPair = hasConfiguredKeys(props) ? loadPem(props) : generateEphemeralKeyPair();
+        return new RSAKey.Builder((RSAPublicKey) keyPair.getPublic())
+                .privateKey(keyPair.getPrivate())
                 .keyID(UUID.randomUUID().toString())
                 .algorithm(JWSAlgorithm.RS256)
                 .build();
@@ -54,12 +54,12 @@ public class JwtConfig {
         return NimbusJwtDecoder.withPublicKey(rsaKey.toRSAPublicKey()).build();
     }
 
-    private static boolean coKhoaCauHinh(JwtProperties props) {
+    private static boolean hasConfiguredKeys(JwtProperties props) {
         return props.privateKey() != null && !props.privateKey().isBlank()
                 && props.publicKey() != null && !props.publicKey().isBlank();
     }
 
-    private static KeyPair napPem(JwtProperties props) throws GeneralSecurityException {
+    private static KeyPair loadPem(JwtProperties props) throws GeneralSecurityException {
         KeyFactory factory = KeyFactory.getInstance("RSA");
         return new KeyPair(
                 factory.generatePublic(new X509EncodedKeySpec(der(props.publicKey()))),
@@ -71,7 +71,7 @@ public class JwtConfig {
         return Base64.getMimeDecoder().decode(pem.replaceAll("-----[A-Z ]+-----", ""));
     }
 
-    private static KeyPair tuSinh() throws NoSuchAlgorithmException {
+    private static KeyPair generateEphemeralKeyPair() throws NoSuchAlgorithmException {
         log.warn("""
                 srp.jwt.private-key/public-key chua duoc cau hinh -> tu sinh cap RSA 2048 luc khoi dong.
                 Moi lan restart sinh khoa moi, nen TOAN BO token da phat hanh se mat hieu luc va

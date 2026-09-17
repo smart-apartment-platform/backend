@@ -21,7 +21,7 @@ import java.util.function.Supplier;
  * <p>Chen duoc thi minh la nguoi xu ly; chen truot thi doc ban ghi cu ra tra ve (cung body ->
  * ket qua cu; khac body -> 422; chua xong -> 409). CHINH viec that bai thi nha khoa de lan sau
  * con thu lai duoc, khong ket vinh vien o 409 — nhung viec DA CHAY XONG ma buoc ghi ket qua hong
- * thi khoa PHAI o lai (xem khoi try thu hai trong {@link #chay}).
+ * thi khoa PHAI o lai (xem khoi try thu hai trong {@link #run}).
  *
  * <p>repo.chiemKhoa/ghiKetQua/nhaKhoa mang @Transactional(REQUIRES_NEW) NGAY TREN PHUONG THUC
  * repository (xem {@link IdempotencyKeyRepository}) thay vi qua mot bean rieng: goi repo.xxx(...)
@@ -43,30 +43,30 @@ public class IdempotencyService {
     }
 
     /** Endpoint tra 200 va nguoi goi tu xu ly kieu ket qua. */
-    public Object chay(String key, String endpoint, String body, Supplier<Object> viec) {
-        return chay(key, endpoint, body, HttpStatus.OK, Object.class, viec::get);
+    public Object run(String key, String endpoint, String body, Supplier<Object> action) {
+        return run(key, endpoint, body, HttpStatus.OK, Object.class, action::get);
     }
 
     /**
-     * Ban co kieu: ket qua phat lai tu ban ghi cu duoc doi ve dung {@code kieu} thay vi de nguoi
+     * Ban co kieu: ket qua phat lai tu ban ghi cu duoc doi ve dung {@code responseType} thay vi de nguoi
      * goi tu do JsonNode ra. Khong co no, moi endpoint dung idempotency phai tu viet lai mot doan
      * "neu la DTO thi cast, neu khong thi boc tung truong cua JsonNode" — sai mot truong o do la
      * lan phat lai tra ve du lieu khuyet ma khong ai bao loi.
      *
-     * @param maTrangThai ma HTTP cua endpoint, duoc ghi vao idempotency_key.status_code
+     * @param httpStatus ma HTTP cua endpoint, duoc ghi vao idempotency_key.status_code
      */
-    public <T> T chay(String key, String endpoint, String body, HttpStatus maTrangThai,
-                      Class<T> kieu, Supplier<T> viec) {
+    public <T> T run(String key, String endpoint, String body, HttpStatus httpStatus,
+                      Class<T> responseType, Supplier<T> action) {
         if (key == null || key.isBlank() || key.length() > 64) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "thieu hoac sai header Idempotency-Key");
         }
-        String hash = bam(body == null ? "" : body);
+        String hash = sha256Hex(body == null ? "" : body);
 
-        if (repo.chiemKhoa(key, endpoint, hash) == 0) return ketQuaCu(key, hash, kieu);
+        if (repo.acquireLock(key, endpoint, hash) == 0) return previousResult(key, hash, responseType);
 
-        T ketQua;
+        T result;
         try {
-            ketQua = viec.get();
+            result = action.get();
         } catch (Throwable e) {
             // CHI o day moi duoc nha khoa: viec CHUA chay xong nen chua co gi de bao ve.
             //
@@ -74,7 +74,7 @@ public class IdempotencyService {
             // lop) bay qua day ma khong nha khoa se de lai hang khoa DA COMMIT voi response_body
             // NULL — va moi lan thu lai sau do deu roi vao nhanh "yeu cau truoc dang duoc xu ly"
             // cua ketQuaCu, tuc la khoa do KET VINH VIEN o 409.
-            repo.nhaKhoa(key);
+            repo.releaseLock(key);
             if (e instanceof RuntimeException re) throw re;
             if (e instanceof Error err) throw err;
             throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "khong luu duoc ket qua");
@@ -87,7 +87,7 @@ public class IdempotencyService {
         // mot hoa don, tu mot loi DB thoang qua. De khoa o lai thi lan thu lai nhan 409 — kho
         // chiu, nhung khong mat tien va doi soat duoc.
         try {
-            repo.ghiKetQua(key, json.writeValueAsString(ketQua), maTrangThai.value());
+            repo.recordResult(key, json.writeValueAsString(result), httpStatus.value());
         } catch (Throwable e) {
             log.error("Idempotency-Key '{}' (endpoint {}): viec DA CHAY XONG (va da commit) nhung "
                     + "khong ghi duoc ket qua. Hang khoa nam lai voi response_body NULL, nen moi "
@@ -97,30 +97,30 @@ public class IdempotencyService {
             if (e instanceof Error err) throw err;
             throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "khong luu duoc ket qua");
         }
-        return ketQua;
+        return result;
     }
 
-    private <T> T ketQuaCu(String key, String hash, Class<T> kieu) {
-        IdempotencyKey daCo = repo.findById(key).orElseThrow(() ->
+    private <T> T previousResult(String key, String hash, Class<T> responseType) {
+        IdempotencyKey existing = repo.findById(key).orElseThrow(() ->
                 new ApiException(HttpStatus.CONFLICT, "yeu cau truoc dang duoc xu ly, thu lai sau"));
-        if (!hash.equals(daCo.getRequestHash())) {
+        if (!hash.equals(existing.getRequestHash())) {
             throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY,
                     "Idempotency-Key da dung cho mot yeu cau khac");
         }
-        if (daCo.getResponseBody() == null) {
+        if (existing.getResponseBody() == null) {
             throw new ApiException(HttpStatus.CONFLICT, "yeu cau truoc dang duoc xu ly, thu lai sau");
         }
         try {
             // Deserialize truc tiep tu chuoi JSON. Neu readTree/convertValue duoc dung,
             // cac so thap phan (dac biet Instant co nanosecond) co the bi rut qua DoubleNode
             // va bi lech khi phat lai ket qua idempotency.
-            return json.readValue(daCo.getResponseBody(), kieu);
+            return json.readValue(existing.getResponseBody(), responseType);
         } catch (Exception e) {
             throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "khong doc lai duoc ket qua da luu");
         }
     }
 
-    public static String bam(String s) {
+    public static String sha256Hex(String s) {
         try {
             MessageDigest md = MessageDigest.getInstance("SHA-256");
             return HexFormat.of().formatHex(md.digest(s.getBytes(StandardCharsets.UTF_8)));

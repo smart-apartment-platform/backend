@@ -18,10 +18,10 @@ import java.util.function.Function;
  * @param total   TONG so ban ghi thoa dieu kien (khong phai so ban ghi cua trang nay)
  * @param pages   tong so trang
  */
-public record Trang<T>(List<T> items, int page, int size, long total, int pages) {
+public record PageResponse<T>(List<T> items, int page, int size, long total, int pages) {
 
-    public static <E, T> Trang<T> tu(Page<E> trang, Function<E, T> doi) {
-        return new Trang<>(trang.getContent().stream().map(doi).toList(),
+    public static <E, T> PageResponse<T> from(Page<E> trang, Function<E, T> doi) {
+        return new PageResponse<>(trang.getContent().stream().map(doi).toList(),
                 trang.getNumber(), trang.getSize(), trang.getTotalElements(), trang.getTotalPages());
     }
 }

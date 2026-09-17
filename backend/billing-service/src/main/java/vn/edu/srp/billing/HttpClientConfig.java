@@ -19,18 +19,18 @@ public class HttpClientConfig {
      * {@code /query} (duoi mot giay tren sandbox), nhung van du ngan de mot request treo nha ra
      * trong vong doi cua mot lan bam nut. Timeout o day di ra thanh RuntimeException, va ca hai
      * duong goi MoMo deu da co nhanh xu ly cho no: {@code startMoMo} nhip 2 go hoa don khoi
-     * PROCESSING roi tra 502, {@code hoiTrangThai} nuot va di tiep.
+     * PROCESSING roi tra 502, {@code tryQueryStatus} nuot va di tiep.
      */
-    private static final Duration HAN_DOC = Duration.ofSeconds(15);
+    private static final Duration READ_TIMEOUT = Duration.ofSeconds(15);
 
     /** Bat tay TCP + TLS voi MoMo. Ngan hon HAN_DOC: khong noi duoc thi biet ngay. */
-    private static final Duration HAN_KET_NOI = Duration.ofSeconds(5);
+    private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(5);
 
     @Bean
     RestClient restClient() {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(HAN_KET_NOI);
-        factory.setReadTimeout(HAN_DOC);
+        factory.setConnectTimeout(CONNECT_TIMEOUT);
+        factory.setReadTimeout(READ_TIMEOUT);
         return RestClient.builder().requestFactory(factory).build();
     }
 }

@@ -42,6 +42,8 @@ jobs:
   # va MoMoCheckoutPersistenceTest (ranh gioi transaction cua luong tao don MoMo).
   # Service `postgres` duoi day cung cap DB do. Test tu bat Flyway (create-schemas)
   # nen tu dung schema `billing` + bang truoc khi chay — khong can nap init.sql.
+  # residence-service co HouseholdPersistenceTest chot partial unique index
+  # household_mot_chu_ho, cung dung service `postgres` va cac bien TEST_DB_* duoi day.
   # Cac module con lai chi co unit/@WebMvcTest nen khong dung toi DB nay.
   build-backend:
     needs: changes

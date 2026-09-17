@@ -10,7 +10,7 @@ import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
-import vn.edu.srp.common.web.Trang;
+import vn.edu.srp.common.web.PageResponse;
 import java.util.List;
 import java.util.UUID;
 
@@ -46,11 +46,11 @@ class UserControllerTest {
     @MockitoBean
     UserService userService;
 
-    private static final UUID NGUOI_GOI = UUID.fromString("00000000-0000-0000-0000-000000000001");
+    private static final UUID CALLER_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
 
     @Test
     @DisplayName("mat khau ngan hon 8 ky tu -> 400 kem danh sach loi tung truong")
-    void matKhauNgan() throws Exception {
+    void passwordTooShort() throws Exception {
         mockMvc.perform(post("/users")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -63,7 +63,7 @@ class UserControllerTest {
 
     @Test
     @DisplayName("thieu vai tro -> 400, khong cham toi service")
-    void thieuVaiTro() throws Exception {
+    void missingRole() throws Exception {
         mockMvc.perform(post("/users")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -75,7 +75,7 @@ class UserControllerTest {
 
     @Test
     @DisplayName("email sai dinh dang -> 400")
-    void emailSai() throws Exception {
+    void invalidEmail() throws Exception {
         mockMvc.perform(post("/users")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -88,31 +88,31 @@ class UserControllerTest {
 
     @Test
     @DisplayName("xoa thanh cong -> 204 va truyen dung id nguoi goi tu header")
-    void xoaThanhCong() throws Exception {
-        UUID mucTieu = UUID.randomUUID();
+    void deleteSucceeds() throws Exception {
+        UUID targetId = UUID.randomUUID();
 
-        mockMvc.perform(delete("/users/{id}", mucTieu).header("X-User-Id", NGUOI_GOI))
+        mockMvc.perform(delete("/users/{id}", targetId).header("X-User-Id", CALLER_ID))
                 .andExpect(status().isNoContent());
 
         // Gateway ghi header nay; thieu no thi khong chan duoc "tu xoa chinh minh".
-        verify(userService).delete(eq(mucTieu), eq(NGUOI_GOI));
+        verify(userService).delete(eq(targetId), eq(CALLER_ID));
     }
 
     @Test
     @DisplayName("thieu header X-User-Id -> 400, khong am tham coi nguoi goi la vo danh")
-    void thieuHeaderNguoiGoi() throws Exception {
+    void missingCallerHeader() throws Exception {
         mockMvc.perform(delete("/users/{id}", UUID.randomUUID()))
                 .andExpect(status().isBadRequest());
     }
 
     @Test
     @DisplayName("loi nghiep vu tu service -> giu nguyen ma trang thai va cau giai thich")
-    void loiNghiepVuGiuNguyen() throws Exception {
+    void businessErrorPreserved() throws Exception {
         UUID id = UUID.randomUUID();
         doThrow(new ApiException(HttpStatus.CONFLICT, "khong the tu xoa tai khoan cua chinh minh"))
                 .when(userService).delete(any(), any());
 
-        mockMvc.perform(delete("/users/{id}", id).header("X-User-Id", NGUOI_GOI))
+        mockMvc.perform(delete("/users/{id}", id).header("X-User-Id", CALLER_ID))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.detail").value("khong the tu xoa tai khoan cua chinh minh"))
                 .andExpect(jsonPath("$.title").value("Conflict"));
@@ -120,8 +120,8 @@ class UserControllerTest {
 
     @Test
     @DisplayName("liet ke -> 200 va tra ve mang JSON")
-    void lietKe() throws Exception {
-        when(userService.list(null, null)).thenReturn(new Trang<>(List.of(), 0, 20, 0, 0));
+    void list() throws Exception {
+        when(userService.list(null, null)).thenReturn(new PageResponse<>(List.of(), 0, 20, 0, 0));
 
         mockMvc.perform(get("/users"))
                 .andExpect(status().isOk())

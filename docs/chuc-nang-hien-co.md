@@ -26,7 +26,7 @@ Ký hiệu: **✅ chạy được** · **🟡 có khung, chưa có nghiệp vụ
 | residence-service — hộ gia đình / phương tiện · access | 🟡 khung + bảng `outbox`, chưa có endpoint |
 | billing-service — hóa đơn, thanh toán | ✅ CRUD hóa đơn + sinh hóa đơn theo kỳ + thanh toán thủ công + MoMo (`pay`/`confirm`/`ipn`) |
 | ai-service (Python) | ❌ chưa có trong repo |
-| Frontend — `/login`, `/accounts`, `/profile`, `/residents`, `/apartments` | ✅ chạy hoàn toàn trên dữ liệu thật |
+| Frontend — `/login`, `/accounts`, `/profile`, `/residents`, `/apartments`, `/households` | ✅ chạy hoàn toàn trên dữ liệu thật |
 | Frontend — 3 màn hình nghiệp vụ còn lại | 🟡 giao diện đầy đủ, **dữ liệu vẫn là mock** |
 | Đăng nhập trên frontend | ✅ login/logout/gia hạn token thật, chặn route theo vai trò |
 
@@ -112,7 +112,7 @@ Ma trận đã kiểm chứng bằng 4 tài khoản thật × 4 phương thức 
 | `GET` apartments | qua | qua | **403** | qua |
 | `POST` · `PATCH` · `DELETE` residents / apartments | qua | qua | **403** | **403** |
 
-> Đo lại ngày 2026-09-03 (xem [`chuc-nang-theo-vai-tro.md`](chuc-nang-theo-vai-tro.md)): `RESIDENT` **bị chặn** ở `GET residents` — `ResidentService` chỉ cho `ADMIN`/`MANAGER` xem danh bạ vì bảng cư dân chứa CCCD, số điện thoại, ngày sinh. Nhưng `GET apartments` thì `RESIDENT` vẫn qua và đọc được **toàn bộ** danh mục căn hộ kèm tên người đang ở từng căn. `households`/`vehicles` chưa có backend nên không tính.
+> Đo lại ngày 2026-09-03 (xem [`chuc-nang-theo-vai-tro.md`](chuc-nang-theo-vai-tro.md)): `RESIDENT` **bị chặn** ở `GET residents` — `ResidentService` chỉ cho `ADMIN`/`MANAGER` xem danh bạ vì bảng cư dân chứa CCCD, số điện thoại, ngày sinh. Nhưng `GET apartments` thì `RESIDENT` vẫn qua và đọc được **toàn bộ** danh mục căn hộ kèm tên người đang ở từng căn. `vehicles` chưa có backend nên không tính; `households` thì đã có endpoint, với luật còn khắt khe hơn cả apartments — `HouseholdService.list` chặn ở tầng dịch vụ bất kỳ ai không phải `ADMIN`/`MANAGER`, vì bản ghi hộ gia đình mang ngày sinh, số điện thoại và nghề nghiệp của từng thành viên.
 
 **Chưa có: lọc theo phạm vi bản ghi.** Gateway chỉ chặn theo đường dẫn và phương thức, không biết bản ghi thuộc về ai. Việc "cư dân chỉ thấy dữ liệu của chính mình" phải làm bên trong từng dịch vụ — danh bạ cư dân đã chặn cứng cả vai trò, nhưng danh mục căn hộ thì chưa lọc theo căn hộ của người đăng nhập.
 
@@ -226,6 +226,8 @@ Cổng 8081. Dịch vụ **duy nhất** hiện có nghiệp vụ thật.
 
 | `GET` | `/api/v1/residence/apartments` | `ADMIN`, `MANAGER`, `RESIDENT` | Danh mục căn hộ, kèm danh sách người đang cư trú |
 | `POST` `PATCH` `DELETE` | `/api/v1/residence/apartments{/id}` | `ADMIN`, `MANAGER` | Thêm / sửa / xóa. **Không đổi được mã căn hộ**; **không xóa được căn đang có người cư trú** |
+
+`status` giữ nguyên tên nhưng nay chỉ còn mang nghĩa Ý ĐỊNH bật/tắt bảo trì (`MAINTENANCE` = bật, `OCCUPIED`/`VACANT` = tắt) — giá trị thật do số cư dân `ACTIVE` của căn quyết định, xem đoạn "Trạng thái căn hộ được suy ra" bên dưới.
 
 Mã căn hộ theo định dạng `A1-101`, trùng với `resident.apartment_code`. Danh sách người ở của một căn được **suy ra** từ bảng cư dân (chỉ tính người `ACTIVE`), không lưu lặp — nhờ vậy xóa một cư dân là thẻ căn hộ cập nhật theo, không còn cảnh hiển thị tên người đã chuyển đi. Liệt kê dùng đúng **hai truy vấn**, không N+1.
 
@@ -358,7 +360,7 @@ Nút khóa đổi giao diện trước cho mượt nhưng **hoàn tác** nếu m
 
 #### `/apartments` — Quản lý căn hộ · `ADMIN`, `MANAGER`
 
-- **Thêm / Sửa** — số căn hộ, tòa, tầng, diện tích, số phòng ngủ, số phòng vệ sinh, trạng thái, tên người ở, phí hằng tháng, ghi chú.
+- **Thêm / Sửa** — số căn hộ, tòa, tầng, diện tích, số phòng ngủ, số phòng vệ sinh, công tắc bảo trì, phí hằng tháng, ghi chú.
 - **Xóa** — có modal xác nhận.
 - **Lọc** theo tòa (A/B/C/D) và trạng thái (`Còn trống` / `Đã có người ở` / `Đang bảo trì`).
 - **3 thẻ thống kê** theo trạng thái.
@@ -367,8 +369,8 @@ Nút khóa đổi giao diện trước cho mượt nhưng **hoàn tác** nếu m
 
 Màn hình duy nhất có dữ liệu lồng nhau.
 
-- **Thêm / Sửa hộ** — căn hộ, chủ hộ, ngày chuyển đến, trạng thái (`Đã duyệt` / `Chờ duyệt` / `Đã chuyển đi`).
-- **Quản lý thành viên trong hộ** — thêm/xóa từng người với họ tên, quan hệ (Chủ hộ / Vợ / Chồng / Con / Bố Mẹ / Khác), ngày sinh, điện thoại, nghề nghiệp.
+- **Thêm / Sửa hộ** — căn hộ, ngày chuyển đến, trạng thái (`Đã duyệt` / `Chờ duyệt` / `Đã chuyển đi`). Chủ hộ không gõ tay: đánh dấu bằng radio ở danh sách thành viên bên dưới, backend suy ra tên chủ hộ từ đó.
+- **Quản lý thành viên trong hộ** — thêm/xóa từng người với họ tên, đánh dấu chủ hộ (radio), quan hệ với chủ hộ (9 mã: Vợ/Chồng, Con, Bố/Mẹ, Anh/Chị/Em, Ông/Bà, Cháu, Họ hàng, Người thuê, Khác), ngày sinh, điện thoại, nghề nghiệp.
 - **Xóa hộ** · **Lọc** theo trạng thái duyệt · **3 thẻ thống kê**.
 
 #### `/vehicles` — Quản lý phương tiện · `ADMIN`, `MANAGER`
@@ -439,7 +441,7 @@ Refresh token **xoay vòng** nên mọi lần gia hạn dùng chung một promis
 
 | Màn hình | Thiếu gì |
 |---|---|
-| `/households` `/vehicles` | residence-service chưa có hai nghiệp vụ này |
+| `/vehicles` | residence-service chưa có nghiệp vụ này |
 | `/cameras` | access-service rỗng |
 
 `/billing` đã ra khỏi bảng này — `billing-service` nay có endpoint thật (CRUD hóa đơn, sinh hóa đơn theo kỳ, thanh toán thủ công và MoMo), xem mục 6.

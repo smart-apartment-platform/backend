@@ -36,6 +36,6 @@ public interface AppUserRepository extends JpaRepository<AppUser, UUID> {
      * sua thang database moi cuu duoc.
      */
     @Query("SELECT COUNT(u) FROM AppUser u JOIN u.roles r "
-            + "WHERE r = 'ADMIN' AND u.enabled = TRUE AND u.id <> :boQua")
-    long demAdminConHoatDong(@Param("boQua") UUID boQua);
+            + "WHERE r = 'ADMIN' AND u.enabled = TRUE AND u.id <> :excludeId")
+    long countActiveAdmins(@Param("excludeId") UUID excludeId);
 }

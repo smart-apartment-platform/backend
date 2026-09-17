@@ -21,7 +21,7 @@ public class PaymentController {
      * la ghi nhan thu thua tien that. Nay bat buoc Idempotency-Key.
      *
      * <p>Cho boc idempotency nam O DAY chu khong trong PaymentService, va do la rang buoc ky
-     * thuat: {@code idem.chay(..., () -> recordManual(...))} viet ben trong PaymentService la
+     * thuat: {@code idem.run(..., () -> recordManual(...))} viet ben trong PaymentService la
      * self-invocation — khong di qua AOP proxy — nen {@code @Transactional} cua recordManual im
      * lang bien mat, dung cai bay ma Task 6 da tach MoMoCheckoutService de tranh. Controller la
      * mot bean KHAC nen loi goi service.recordManual(...) o day van qua proxy.
@@ -38,14 +38,14 @@ public class PaymentController {
     PaymentResponse record(@RequestHeader("X-Roles") String roles,
                            @RequestHeader(value = "Idempotency-Key", required = false) String idemKey,
                            @PathVariable UUID invoiceId, @Valid @RequestBody RecordPaymentRequest req) {
-        InvoiceController.chanGhi(roles);
+        InvoiceController.requireAdminAccess(roles);
         // Ma hoa don nam trong chuoi endpoint (khong chi trong request_hash, vi hash khong doc
         // nguoc duoc): nguoi doi soat mo bang idempotency_key phai thay duoc khoa nay da thu cho
         // hoa don nao. Do dai toi da 15 + 36 + 9 = 60 ky tu, con trong VARCHAR(100).
         //
         // So tien vao request_hash: gui lai CUNG khoa voi so tien KHAC la loi cua client (422),
         // khong duoc am tham tra ve khoan thu cu nhu the da ghi nhan dung so moi.
-        return idem.chay(idemKey, "POST /invoices/" + invoiceId + "/payments",
+        return idem.run(idemKey, "POST /invoices/" + invoiceId + "/payments",
                 invoiceId + ":" + req.amount(),
                 HttpStatus.CREATED, PaymentResponse.class, () -> service.recordManual(invoiceId, req));
     }

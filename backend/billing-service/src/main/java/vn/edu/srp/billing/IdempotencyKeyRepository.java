@@ -36,7 +36,7 @@ public interface IdempotencyKeyRepository extends JpaRepository<IdempotencyKey, 
     @Query(value = "insert into billing.idempotency_key(key, endpoint, request_hash, created_at) "
                  + "values (:key, :endpoint, :hash, now()) on conflict (key) do nothing",
            nativeQuery = true)
-    int chiemKhoa(@Param("key") String key, @Param("endpoint") String endpoint, @Param("hash") String hash);
+    int acquireLock(@Param("key") String key, @Param("endpoint") String endpoint, @Param("hash") String hash);
 
     /**
      * Ma trang thai la THAM SO, khong dong cung 200. Endpoint dau tien dung idempotency
@@ -48,12 +48,12 @@ public interface IdempotencyKeyRepository extends JpaRepository<IdempotencyKey, 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     @Query(value = "update billing.idempotency_key set status_code = :ma, "
                  + "response_body = cast(:body as jsonb) where key = :key", nativeQuery = true)
-    int ghiKetQua(@Param("key") String key, @Param("body") String body, @Param("ma") int maTrangThai);
+    int recordResult(@Param("key") String key, @Param("body") String body, @Param("ma") int statusCode);
 
     /** Viec that bai -> nha khoa, neu khong lan sau se ket vinh vien o 409. */
     @Modifying
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     @Query(value = "delete from billing.idempotency_key where key = :key and response_body is null",
            nativeQuery = true)
-    int nhaKhoa(@Param("key") String key);
+    int releaseLock(@Param("key") String key);
 }

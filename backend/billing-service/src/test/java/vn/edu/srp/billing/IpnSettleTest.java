@@ -44,11 +44,11 @@ class IpnSettleTest {
 
     InvoiceRepository invoices = mock(InvoiceRepository.class);
     PaymentRepository payments = mock(PaymentRepository.class);
-    PaymentIpnLogWriter nhatKy = mock(PaymentIpnLogWriter.class);
+    PaymentIpnLogWriter ipnLogWriter = mock(PaymentIpnLogWriter.class);
     OutboxRecorder outbox = mock(OutboxRecorder.class);
     PaymentGateway momo = mock(PaymentGateway.class);
     PaymentService service =
-            new PaymentService(invoices, payments, outbox, momo, new ObjectMapper(), nhatKy);
+            new PaymentService(invoices, payments, outbox, momo, new ObjectMapper(), ipnLogWriter);
 
     Invoice inv;
     Payment p;
@@ -64,10 +64,10 @@ class IpnSettleTest {
     }
 
     /** MoMo bao tien da ve du so, va hoa don da du tien de chot. */
-    private void momoBaoTienDaVe() {
-        var ketQua = new PaymentGateway.MoMoResult(true, 0, "TXN-1", 500_000, "{}");
-        when(momo.verifyIpn(any())).thenReturn(ketQua);
-        when(momo.queryStatus("ORD-1")).thenReturn(ketQua);
+    private void momoReportsMoneyArrived() {
+        var result = new PaymentGateway.MoMoResult(true, 0, "TXN-1", 500_000, "{}");
+        when(momo.verifyIpn(any())).thenReturn(result);
+        when(momo.queryStatus("ORD-1")).thenReturn(result);
         when(payments.findByInvoiceIdAndStatus(inv.getId(), "SUCCEEDED")).thenReturn(List.of(p));
     }
 
@@ -79,12 +79,12 @@ class IpnSettleTest {
 
     @Test
     @DisplayName("confirm doc payment bang truy van CO KHOA")
-    void confirm_doc_payment_co_khoa() {
-        momoBaoTienDaVe();
+    void confirm_readsPaymentWithLock() {
+        momoReportsMoneyArrived();
 
         when(payments.existsByOurOrderId("ORD-1")).thenReturn(true);
 
-        new MoMoCheckoutService(service, momo).xacNhan("ORD-1");
+        new MoMoCheckoutService(service, momo).confirm("ORD-1");
 
         verify(payments).findByOurOrderIdForUpdate("ORD-1");
     }
@@ -98,23 +98,23 @@ class IpnSettleTest {
      */
     @Test
     @DisplayName("I3: xac nhan hoi MoMo TRUOC khi lay khoa hang payment")
-    void xac_nhan_hoi_momo_truoc_khi_khoa() {
-        momoBaoTienDaVe();
+    void confirm_queriesMomoBeforeLocking() {
+        momoReportsMoneyArrived();
         when(payments.existsByOurOrderId("ORD-1")).thenReturn(true);
 
-        new MoMoCheckoutService(service, momo).xacNhan("ORD-1");
+        new MoMoCheckoutService(service, momo).confirm("ORD-1");
 
-        InOrder thuTu = inOrder(momo, payments);
-        thuTu.verify(momo).queryStatus("ORD-1");
-        thuTu.verify(payments).findByOurOrderIdForUpdate("ORD-1");
+        InOrder order = inOrder(momo, payments);
+        order.verify(momo).queryStatus("ORD-1");
+        order.verify(payments).findByOurOrderIdForUpdate("ORD-1");
     }
 
     @Test
     @DisplayName("chotTheoKetQua doc payment bang truy van CO KHOA")
-    void chotTheoKetQua_doc_payment_co_khoa() {
-        momoBaoTienDaVe();
+    void settleByResult_readsPaymentWithLock() {
+        momoReportsMoneyArrived();
 
-        service.chotTheoKetQua("ORD-1", new PaymentGateway.MoMoResult(true, 0, "TXN-1", 500_000, "{}"));
+        service.settleByResult("ORD-1", new PaymentGateway.MoMoResult(true, 0, "TXN-1", 500_000, "{}"));
 
         verify(payments).findByOurOrderIdForUpdate("ORD-1");
     }
@@ -126,26 +126,26 @@ class IpnSettleTest {
      */
     @Test
     @DisplayName("thu tu khoa tren duong settle: payment TRUOC, hoa don SAU")
-    void settle_khoa_payment_truoc_roi_moi_khoa_hoa_don() {
-        momoBaoTienDaVe();
+    void settle_locksPaymentThenInvoice() {
+        momoReportsMoneyArrived();
 
         service.handleIpn(body());
 
-        InOrder thuTu = inOrder(payments, invoices);
-        thuTu.verify(payments).findByOurOrderIdForUpdate("ORD-1");
-        thuTu.verify(invoices).findByIdForUpdate(inv.getId());
+        InOrder order = inOrder(payments, invoices);
+        order.verify(payments).findByOurOrderIdForUpdate("ORD-1");
+        order.verify(invoices).findByIdForUpdate(inv.getId());
     }
 
     @Test
     @DisplayName("recordManual dung THU TU KHOA do: payment TRUOC, hoa don SAU (nguoc lai la deadlock)")
-    void recordManual_khoa_payment_truoc_roi_moi_khoa_hoa_don() {
+    void recordManual_locksPaymentThenInvoice() {
         when(payments.findPendingMoMoForUpdate(inv.getId())).thenReturn(Optional.of(p));
 
         service.recordManual(inv.getId(), new RecordPaymentRequest(500_000));
 
-        InOrder thuTu = inOrder(payments, invoices);
-        thuTu.verify(payments).findPendingMoMoForUpdate(inv.getId());
-        thuTu.verify(invoices).findByIdForUpdate(inv.getId());
+        InOrder order = inOrder(payments, invoices);
+        order.verify(payments).findPendingMoMoForUpdate(inv.getId());
+        order.verify(invoices).findByIdForUpdate(inv.getId());
         // Van phai vo hieu don MoMo dang cho (C1 cua Task 6): thu tien mat xong ma de lai mot
         // payUrl con song la de nguyen duong thu lan hai.
         assertThat(p.getStatus()).isEqualTo("FAILED");
@@ -155,23 +155,23 @@ class IpnSettleTest {
 
     @Test
     @DisplayName("IPN khop -> nhat ky matched=true, kem nguyen body de con doi soat")
-    void ipn_khop_van_vao_nhat_ky() {
-        momoBaoTienDaVe();
+    void matchingIpn_isLogged() {
+        momoReportsMoneyArrived();
 
         service.handleIpn(body());
 
-        verify(nhatKy).ghi(eq("ORD-1"), contains("\"orderId\":\"ORD-1\""), eq(true));
+        verify(ipnLogWriter).write(eq("ORD-1"), contains("\"orderId\":\"ORD-1\""), eq(true));
     }
 
     @Test
     @DisplayName("IPN MO COI -> nhat ky matched=false, khong nem loi, khong hoi MoMo")
-    void ipn_mo_coi_van_vao_nhat_ky() {
+    void orphanIpn_isLogged() {
         when(payments.findByOurOrderIdForUpdate("ORD-la")).thenReturn(Optional.empty());
 
         assertThatCode(() -> service.handleIpn(Map.of("orderId", "ORD-la")))
                 .doesNotThrowAnyException();
 
-        verify(nhatKy).ghi(eq("ORD-la"), anyString(), eq(false));
+        verify(ipnLogWriter).write(eq("ORD-la"), anyString(), eq(false));
         verify(momo, never()).verifyIpn(any());
     }
 
@@ -182,21 +182,21 @@ class IpnSettleTest {
      */
     @Test
     @DisplayName("chu ky sai -> nhat ky da duoc ghi TRUOC khi settle nem")
-    void nhat_ky_ghi_truoc_khi_settle_nem() {
+    void logWrittenBeforeSettleThrows() {
         when(momo.verifyIpn(any()))
                 .thenReturn(new PaymentGateway.MoMoResult(false, 0, "TXN", 500_000, "{}"));
 
         assertThatThrownBy(() -> service.handleIpn(body())).isInstanceOf(ApiException.class);
 
-        InOrder thuTu = inOrder(nhatKy, momo);
-        thuTu.verify(nhatKy).ghi(eq("ORD-1"), anyString(), eq(true));
-        thuTu.verify(momo).verifyIpn(any());
+        InOrder order = inOrder(ipnLogWriter, momo);
+        order.verify(ipnLogWriter).write(eq("ORD-1"), anyString(), eq(true));
+        order.verify(momo).verifyIpn(any());
     }
 
     @Test
     @DisplayName("IPN lap lai -> chot MOT lan, phat MOT su kien, nhung ghi nhat ky CA HAI lan")
-    void ipn_lap_lai_van_ghi_du_hai_dong_nhat_ky() {
-        momoBaoTienDaVe();
+    void duplicateIpn_stillLogsBothRows() {
+        momoReportsMoneyArrived();
 
         service.handleIpn(body());
         service.handleIpn(body());
@@ -204,6 +204,6 @@ class IpnSettleTest {
         assertThat(p.getStatus()).isEqualTo("SUCCEEDED");
         assertThat(inv.getStatus()).isEqualTo("PAID");
         verify(outbox, times(1)).record(any(BillingEvent.class));
-        verify(nhatKy, times(2)).ghi(eq("ORD-1"), anyString(), eq(true));
+        verify(ipnLogWriter, times(2)).write(eq("ORD-1"), anyString(), eq(true));
     }
 }
