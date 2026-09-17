@@ -19,14 +19,18 @@ def anh(ten: str) -> bytes:
 
 @pytest.fixture(scope="module")
 def engine() -> FaceService:
+    # Nap model that. Moi test dung fixture nay PHAI co @pytest.mark.can_model,
+    # neu khong may thieu models/anti_spoof.onnx se ERROR thay vi skip.
     return FaceService()
 
 
+@pytest.mark.can_model
 def test_anh_mot_nguoi_tra_ve_dung_mot_khuon_mat(engine):
     ket_qua = engine.detect(anh("nguoi_a_1.jpg"))
     assert len(ket_qua) == 1
 
 
+@pytest.mark.can_model
 def test_vector_co_512_chieu_va_da_chuan_hoa(engine):
     mat = engine.detect(anh("nguoi_a_1.jpg"))[0]
 
@@ -35,12 +39,14 @@ def test_vector_co_512_chieu_va_da_chuan_hoa(engine):
     assert do_dai == pytest.approx(1.0, abs=1e-4)
 
 
+@pytest.mark.can_model
 def test_anh_hai_nguoi_tra_ve_hai_khuon_mat(engine):
     """Day la ca 'quet mot luc nhieu mat' — phai ra danh sach, khong phai mot ket qua."""
     ket_qua = engine.detect(anh("hai_mat.jpg"))
     assert len(ket_qua) == 2
 
 
+@pytest.mark.can_model
 def test_anh_khong_co_mat_tra_ve_danh_sach_rong(engine):
     # Anh den 100x100, khong co khuon mat nao.
     import cv2
@@ -52,6 +58,7 @@ def test_anh_khong_co_mat_tra_ve_danh_sach_rong(engine):
     assert engine.detect(buf.tobytes()) == []
 
 
+@pytest.mark.can_model
 def test_cung_mot_nguoi_thi_giong_nhau_hon_hai_nguoi_khac(engine):
     a1 = engine.detect(anh("nguoi_a_1.jpg"))[0].embedding
     a2 = engine.detect(anh("nguoi_a_2.jpg"))[0].embedding

@@ -8,15 +8,10 @@ from anti_spoof import CANH_VAO, AntiSpoof
 from face_service import FaceService
 
 FIXTURES = Path(__file__).parent / "fixtures"
-DUONG_DAN_MODEL = Path(__file__).parent.parent / "models" / "anti_spoof.onnx"
 
-# Model khong nam trong git (file nhi phan lon, xem models/README.md). Ca file
-# test nay can model tren dia de nap AntiSpoof — thieu thi bo qua tat ca, khong
-# de loi nap model che mat loi test thuc su.
-pytestmark = pytest.mark.skipif(
-    not DUONG_DAN_MODEL.exists(),
-    reason="Thieu model models/anti_spoof.onnx — xem ai-service/models/README.md de tai",
-)
+# Test nao nap model that thi gan @pytest.mark.can_model (xem tests/conftest.py):
+# thieu models/anti_spoof.onnx thi CHI cac test do skip, con cac test tinh
+# (_softmax, _tinh_bien_cat) van chay tren may vua clone.
 
 
 def anh_bgr(ten: str):
@@ -45,15 +40,18 @@ def diem(cham, engine, ten: str) -> float:
     return cham.score(goc, mat[0].bbox)
 
 
+@pytest.mark.can_model
 def test_mat_that_duoc_diem_cao(cham, engine):
     assert diem(cham, engine, "nguoi_a_1.jpg") > 0.6
 
 
+@pytest.mark.can_model
 def test_anh_in_bi_diem_thap(cham, engine):
     """Day dung la kieu tan cong hoi dong hay thu tai cho: gio anh dien thoai len."""
     assert diem(cham, engine, "anh_in_a.jpg") < 0.6
 
 
+@pytest.mark.can_model
 def test_mat_that_luon_cao_hon_anh_in(cham, engine):
     assert diem(cham, engine, "nguoi_a_1.jpg") > diem(cham, engine, "anh_in_a.jpg")
 
@@ -64,6 +62,7 @@ def test_mat_that_luon_cao_hon_anh_in(cham, engine):
 # nay, vi cac anh nguoi trong tests/fixtures/ khong duoc commit).
 
 
+@pytest.mark.can_model
 def test_model_nap_duoc_va_dung_hinh_dang_input_output():
     cham = AntiSpoof()
     dau_vao = cham._session.get_inputs()[0]
@@ -73,6 +72,7 @@ def test_model_nap_duoc_va_dung_hinh_dang_input_output():
     assert dau_ra.shape[-1] == 3
 
 
+@pytest.mark.can_model
 def test_score_tren_anh_tong_hop_tra_ve_float_trong_0_1():
     cham = AntiSpoof()
     rng = np.random.default_rng(0)
@@ -84,6 +84,7 @@ def test_score_tren_anh_tong_hop_tra_ve_float_trong_0_1():
     assert 0.0 <= diem <= 1.0
 
 
+@pytest.mark.can_model
 def test_score_bbox_ngoai_anh_tra_ve_0_khong_crash():
     # Tam bbox nam qua xa ngoai anh (100x100) khien vung cat rong. Phai fail-closed
     # tra 0.0 thay vi de cv2.resize crash tren vung rong.
