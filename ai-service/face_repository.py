@@ -15,8 +15,11 @@ import db
 
 logger = logging.getLogger(__name__)
 
-# Lay du rong roi moi gop theo nguoi: mot nguoi co toi 5 vector, neu chi lay 1 dong
-# thi hai nguoi co vector gan nhau se che mat nhau.
+# K > 1 KHONG can cho tinh dung: identify() gop theo nguoi roi lay diem cao nhat,
+# nen nguoi thang LUON la chu cua dong co similarity cao nhat toan bang — ma dong
+# do nam trong moi top-K voi K >= 1. Da kiem chung thuc nghiem: LIMIT 1, 5, 20,
+# 100 va ca bang deu cho cung ket qua. 20 chi la bien du phong, khong phai nguong
+# can thiet.
 SO_HANG_LAY_VE = 20
 
 # Duoi muc nay thi coi nhu khong khop ai. DAY KHONG PHAI NGUONG QUYET DINH —
@@ -38,6 +41,10 @@ def save(resident_id: str, vectors: list[tuple[list[float], float]]) -> int:
     neu khong thi anh cu kem chat luong se keo tut do chinh xac mai mai."""
     with db.get_conn() as conn:
         conn.execute("DELETE FROM ai.face_embedding WHERE resident_id = %s", (resident_id,))
+        # KHONG bat try/except quanh tung INSERT: mot vector loi phai lam nem loi ca
+        # ham, de exception thoat khoi "with" nay va psycopg_pool tu rollback ca
+        # DELETE lan cac INSERT da chay — vector cu con nguyen. Nuot loi tung dong
+        # se pha vo tinh nguyen tu nay va lam mat vector cu ma khong co gi thay the.
         for embedding, quality in vectors:
             conn.execute(
                 "INSERT INTO ai.face_embedding (id, resident_id, embedding, quality) "
