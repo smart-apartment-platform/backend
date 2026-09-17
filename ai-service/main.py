@@ -2,6 +2,9 @@ import logging
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException
 from ocr_service import OcrService
 
+import db
+import face_routes
+
 # Set up logging
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -10,6 +13,16 @@ app = FastAPI(title="AI Service for SRP", version="1.0")
 
 # Initialize OCR service globally (loads model into memory)
 ocr_service = OcrService()
+
+# Tao bang neu chua co. NUOT loi co chu y: Postgres sap thi phan khuon mat hong,
+# nhung OCR CCCD khong dung toi database nen phai van chay duoc. Chet ca service
+# vi mot tinh nang khong lien quan la tu bien mot su co thanh hai.
+try:
+    db.apply_schema()
+except Exception as e:
+    logger.error("Khong ap dung duoc schema khuon mat, cac endpoint /face se loi: %s", e)
+
+app.include_router(face_routes.router)
 
 @app.post("/ocr/cccd")
 @app.post("/api/v1/ai/ocr/cccd")

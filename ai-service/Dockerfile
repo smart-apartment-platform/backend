@@ -28,7 +28,7 @@ RUN python -c "from insightface.app import FaceAnalysis; \
     a.prepare(ctx_id=-1, det_size=(640, 640))"
 
 COPY main.py ocr_service.py vietnamese_reader.py ./
-COPY db.py schema.sql face_service.py ./
+COPY db.py schema.sql face_service.py face_repository.py face_routes.py ./
 
 EXPOSE 8000
 
