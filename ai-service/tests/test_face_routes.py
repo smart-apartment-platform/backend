@@ -1,0 +1,150 @@
+import io
+import uuid
+
+import pytest
+from fastapi.testclient import TestClient
+
+import face_repository as kho
+from face_service import DetectedFace
+
+
+class EngineGia:
+    """Thay model that trong test route: model that cham va can anh mau.
+
+    Test o day kiem HOP DONG HTTP — hinh dang JSON, ma loi, ket noi cac manh —
+    chu khong kiem chat luong nhan dang. Chat luong nhan dang da co test rieng
+    o test_face_service.py va test_anti_spoof.py."""
+
+    def __init__(self, ket_qua: list[DetectedFace]):
+        self.ket_qua = ket_qua
+
+    def detect(self, image_bytes: bytes) -> list[DetectedFace]:
+        return self.ket_qua
+
+
+def vector(chieu: int) -> list[float]:
+    v = [0.0] * 512
+    v[chieu] = 1.0
+    return v
+
+
+def mat(chieu: int, liveness: float = 0.95, quality: float = 0.9) -> DetectedFace:
+    return DetectedFace(bbox=(10, 20, 100, 100), embedding=vector(chieu),
+                        quality=quality, liveness=liveness)
+
+
+class Ban:
+    """Gop client va cach thay engine vao mot cho, de test khong phai gan
+    thuoc tinh tuy tien len doi tuong app."""
+
+    def __init__(self, client: TestClient, app):
+        self._client = client
+        self._app = app
+
+    def dat_engine(self, ket_qua: list[DetectedFace]) -> None:
+        import face_routes
+        self._app.dependency_overrides[face_routes.get_engine] = lambda: EngineGia(ket_qua)
+
+    def __getattr__(self, ten):
+        return getattr(self._client, ten)      # post / get / delete chuyen thang cho client
+
+
+@pytest.fixture
+def client():
+    from main import app
+
+    with TestClient(app) as c:
+        yield Ban(c, app)
+    app.dependency_overrides.clear()
+
+
+def anh_gia(ten: str = "a.jpg"):
+    return (ten, io.BytesIO(b"khong-phai-anh-that"), "image/jpeg")
+
+
+def test_enroll_luu_du_so_anh(client):
+    ma = str(uuid.uuid4())
+    client.dat_engine([mat(0)])
+
+    r = client.post("/api/v1/ai/face/enroll",
+                    data={"resident_id": ma},
+                    files=[("images", anh_gia("1.jpg")),
+                           ("images", anh_gia("2.jpg")),
+                           ("images", anh_gia("3.jpg"))])
+
+    assert r.status_code == 200
+    assert r.json()["enrolled"] == 3
+    assert kho.count(ma)[0] == 3
+
+
+def test_enroll_tu_choi_anh_khong_thay_mat(client):
+    ma = str(uuid.uuid4())
+    client.dat_engine([])            # khong phat hien mat nao
+
+    r = client.post("/api/v1/ai/face/enroll",
+                    data={"resident_id": ma},
+                    files=[("images", anh_gia())])
+
+    assert r.status_code == 422
+    assert "khong thay mat" in r.json()["detail"].lower()
+
+
+def test_enroll_tu_choi_anh_co_nhieu_mat(client):
+    ma = str(uuid.uuid4())
+    client.dat_engine([mat(0), mat(1)])
+
+    r = client.post("/api/v1/ai/face/enroll",
+                    data={"resident_id": ma},
+                    files=[("images", anh_gia())])
+
+    assert r.status_code == 422
+    assert "nhieu mat" in r.json()["detail"].lower()
+
+
+def test_identify_tra_ve_moi_khuon_mat_trong_khung(client):
+    ma = str(uuid.uuid4())
+    kho.save(ma, [(vector(0), 0.9)])
+    client.dat_engine([mat(0), mat(300)])     # mot nguoi quen, mot nguoi la
+
+    r = client.post("/api/v1/ai/face/identify", files={"image": anh_gia()})
+
+    assert r.status_code == 200
+    faces = r.json()["faces"]
+    assert len(faces) == 2
+    assert faces[0]["resident_id"] == ma
+    assert faces[0]["similarity"] == pytest.approx(1.0, abs=1e-4)
+    assert faces[1]["resident_id"] is None
+    assert faces[0]["bbox"] == [10, 20, 100, 100]
+
+
+def test_identify_khung_khong_co_mat_tra_danh_sach_rong(client):
+    client.dat_engine([])
+    r = client.post("/api/v1/ai/face/identify", files={"image": anh_gia()})
+
+    assert r.status_code == 200
+    assert r.json()["faces"] == []
+
+
+def test_identify_van_tra_liveness_de_ben_goi_tu_quyet(client):
+    """ai-service KHONG tu choi vi liveness thap — no chi bao diem."""
+    ma = str(uuid.uuid4())
+    kho.save(ma, [(vector(0), 0.9)])
+    client.dat_engine([mat(0, liveness=0.1)])
+
+    r = client.post("/api/v1/ai/face/identify", files={"image": anh_gia()})
+
+    faces = r.json()["faces"]
+    assert faces[0]["liveness"] == pytest.approx(0.1)
+    assert faces[0]["resident_id"] == ma       # van nhan dang, khong tu chan
+
+
+def test_delete_xoa_het_va_get_bao_so_khong(client):
+    ma = str(uuid.uuid4())
+    kho.save(ma, [(vector(0), 0.9), (vector(1), 0.9)])
+
+    r = client.delete(f"/api/v1/ai/face/{ma}")
+    assert r.status_code == 200
+    assert r.json()["deleted"] == 2
+
+    r = client.get(f"/api/v1/ai/face/{ma}")
+    assert r.json() == {"count": 0, "enrolled_at": None}
