@@ -8,6 +8,7 @@ cach "quet mot luc nhieu mat" hoat dong, khong phai ghep them gi.
 Nap model mot lan vao bien toan cuc luc khoi dong, cung khuon voi OcrService.
 """
 import logging
+import math
 from dataclasses import dataclass
 
 import cv2
@@ -33,12 +34,23 @@ class DetectedFace:
 class FaceService:
     def __init__(self) -> None:
         # ctx_id=-1 nghia la CPU. det_size co dinh de ket qua on dinh giua cac lan chay.
-        self._app = FaceAnalysis(name="buffalo_l", providers=["CPUExecutionProvider"])
+        # allowed_modules gioi han chi nap detection + recognition — buffalo_l con co
+        # 1k3d68, 2d106det, genderage nhung detect() khong dung ket qua cua chung,
+        # nap thua vua ton RAM vua ton thoi gian tren moi khung hinh (kiosk gui 2 khung/giay tren CPU).
+        self._app = FaceAnalysis(
+            name="buffalo_l",
+            providers=["CPUExecutionProvider"],
+            allowed_modules=["detection", "recognition"],
+        )
         self._app.prepare(ctx_id=-1, det_size=(640, 640))
         logger.info("Da nap model nhan dien khuon mat buffalo_l")
 
     def detect(self, image_bytes: bytes) -> list[DetectedFace]:
-        anh = cv2.imdecode(np.frombuffer(image_bytes, np.uint8), cv2.IMREAD_COLOR)
+        try:
+            anh = cv2.imdecode(np.frombuffer(image_bytes, np.uint8), cv2.IMREAD_COLOR)
+        except cv2.error:
+            # bytes rong lam cv2.imdecode nem cv2.error (!buf.empty()) thay vi tra None
+            anh = None
         if anh is None:
             raise ValueError("Khong doc duoc anh")
 
@@ -50,11 +62,22 @@ class FaceService:
                 continue
 
             vector = np.asarray(mat.normed_embedding, dtype=np.float32)
+            if vector.shape != (CHIEU_VECTOR,):
+                logger.warning(
+                    "Bo qua mat: vector sai chieu (%s thay vi %s)",
+                    vector.shape, CHIEU_VECTOR,
+                )
+                continue
+
             # InsightFace da chuan hoa san, nhung chot lai o day vi CA HE THONG
             # dua vao dieu nay: cosine similarity = tich vo huong.
             do_dai = float(np.linalg.norm(vector))
-            if do_dai > 0:
-                vector = vector / do_dai
+            if not (math.isfinite(do_dai) and do_dai > 0):
+                # do_dai la nan/inf hoac 0 nghia la vector hong — tra ra se lam sai
+                # moi ket qua nhan dang ve sau, nen bo qua mat nay thay vi chuan hoa gia.
+                logger.warning("Bo qua mat: do dai vector khong hop le (%s)", do_dai)
+                continue
+            vector = vector / do_dai
 
             ket_qua.append(DetectedFace(
                 bbox=(x1, y1, rong, cao),
@@ -70,5 +93,7 @@ class FaceService:
 
         Dung de TU CHOI anh dang ky kem, khong dung de quyet dinh ra vao."""
         tin_cay = float(getattr(mat, "det_score", 1.0))
+        # 160px canh ngan la moc "mat du lon de tin cay hoan toan" (uoc luong thu cong,
+        # cao hon CANH_MAT_TOI_THIEU=60 mot khoang an toan) — tu do tro len khong cong them diem.
         do_lon = min(1.0, min(rong, cao) / 160.0)
         return round(tin_cay * do_lon, 4)
