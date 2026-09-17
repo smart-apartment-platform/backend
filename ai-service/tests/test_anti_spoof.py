@@ -109,8 +109,9 @@ def test_score_tren_anh_tong_hop_tra_ve_float_trong_0_1():
 
 @pytest.mark.can_model
 def test_score_bbox_ngoai_anh_tra_ve_0_khong_crash():
-    # Tam bbox nam qua xa ngoai anh (100x100) khien vung cat rong. Phai fail-closed
-    # tra 0.0 thay vi de cv2.resize crash tren vung rong.
+    # bbox nam hoan toan ngoai anh (100x100). Thuat toan cat goc se DICH vung cat vao
+    # goc anh (72, 72, 99, 99) va cham diem mot vung khong co mat — phai fail-closed
+    # tra 0.0 chu khong cham diem vung do (va khong crash).
     cham = AntiSpoof()
     anh = np.zeros((100, 100, 3), dtype=np.uint8)
 
@@ -130,29 +131,57 @@ def test_softmax_khong_tran_so_voi_logit_lon():
     assert xac_suat.sum() == pytest.approx(1.0)
 
 
-def test_cat_vung_noi_rong_bbox_goc_trai_tren_khong_rong_khong_tran():
+# --- Bien vung cat: thuat toan _get_new_box cua minivision (xem anti_spoof.py). ---
+# Moi so mong doi duoi day duoc tinh bang CHINH ham _get_new_box goc (chep nguyen van
+# tu kho minivision, commit b6d5f04) chu khong tinh tay. Kiem TOA DO chu khong kiem
+# vung.shape: numpy tu kep chi so slicing vuot mang, nen kiem shape se khong lo ra
+# khi thieu mot phep dich/kep. Ghi chu: kich_thuoc_anh = (cao, rong).
+
+
+def test_tinh_bien_cat_chu_nhat_theo_ti_le_bbox_khong_vuong():
+    # bbox 100x140 giua anh 400x400, khong cham bien: vung cat 270x378 (= bbox * 2.7),
+    # KHONG phai vuong 378x378 nhu cach cat cu max(rong, cao) * 2.7.
+    assert AntiSpoof._tinh_bien_cat((400, 400), (150, 130, 100, 140)) == (65, 11, 335, 389)
+
+
+def test_tinh_bien_cat_bbox_sat_trai_tren_dich_vao_giu_nguyen_kich_thuoc():
+    # Vung 54x81 tran ra ben trai (-17) va ben tren (-25.5): phai DICH sang phai/xuong
+    # duoi, giu du 54x81. Chi kep (khong dich) se ra (0, 0, 37, 55); khong kep ra so am.
+    assert AntiSpoof._tinh_bien_cat((200, 200), (0, 0, 20, 30)) == (0, 0, 54, 81)
+
+
+def test_tinh_bien_cat_bbox_sat_phai_duoi_dich_vao_giu_nguyen_kich_thuoc():
+    # Vung 54x81 tran qua bien phai/duoi (chi so cuoi 199): phai DICH sang trai/len
+    # tren, giu du 54x81 (199 - 145 = 54, 199 - 118 = 81).
+    assert AntiSpoof._tinh_bien_cat((200, 200), (190, 180, 20, 30)) == (145, 118, 199, 199)
+
+
+def test_tinh_bien_cat_mat_qua_lon_giam_he_so_cho_vua_anh():
+    # Mat cao 200 tren anh cao 300: 200 * 2.7 = 540 khong vua, he so phai giam con
+    # 299/200 = 1.495. Khong giam thi dich xong van tran, tren = -241.
+    assert AntiSpoof._tinh_bien_cat((300, 300), (100, 50, 100, 200)) == (75, 0, 224, 299)
+    # Doi xung theo chieu rong: he so bi gioi han boi (rong_anh - 1) / rong.
+    assert AntiSpoof._tinh_bien_cat((300, 300), (50, 100, 200, 100)) == (0, 75, 299, 224)
+
+
+def test_tinh_bien_cat_bbox_lon_hon_anh_nam_gon_trong_anh():
+    # bbox 300x300 tren anh 50x50: he so giam con 49/300, dich xong phu dung ca anh.
+    assert AntiSpoof._tinh_bien_cat((50, 50), (-20, -20, 300, 300)) == (0, 0, 49, 49)
+
+
+def test_cat_vung_noi_rong_lay_ca_hang_cot_bien_vi_phai_duoi_inclusive():
+    # Ban goc cat anh[tren:duoi + 1, trai:phai + 1]: (0, 0, 54, 81) -> 82 hang x 55 cot.
+    anh = np.zeros((200, 200, 3), dtype=np.uint8)
+    vung = AntiSpoof._cat_vung_noi_rong(anh, (0, 0, 20, 30))
+
+    assert vung.shape == (82, 55, 3)
+
+
+@pytest.mark.parametrize("bbox", [(10, 10, 0, 30), (10, 10, 30, 0), (10, 10, -5, 30)])
+def test_score_bbox_suy_bien_tra_ve_0_khong_chia_cho_0(bbox):
+    # Thuat toan goc chia cho rong/cao. Khong can model: score() phai chan TRUOC khi
+    # cham toi session ONNX, nen object.__new__ (bo qua __init__) la du.
+    cham = object.__new__(AntiSpoof)
     anh = np.zeros((100, 100, 3), dtype=np.uint8)
-    vung = AntiSpoof._cat_vung_noi_rong(anh, (0, 0, 10, 10))
 
-    assert vung.size > 0
-    assert vung.shape[0] <= 100 and vung.shape[1] <= 100
-
-
-def test_cat_vung_noi_rong_bbox_goc_phai_duoi_kep_dung_bien_anh():
-    # Kiem toa do bien da tinh (khong chi kich thuoc vung cat): numpy tu kep chi so
-    # slicing vuot chieu dai mang, nen kiem qua vung.shape se khong phat hien duoc
-    # neu thieu phep kep min(...) o phia phai/duoi. Tam bbox = (95, 95), canh noi
-    # rong = 10 * 2.7 = 27 -> khong kep thi phai/duoi = 95 + 13.5 = 108, vuot qua
-    # bien anh (100) — phai bi kep dung ve 100.
-    trai, tren, phai, duoi = AntiSpoof._tinh_bien_cat((100, 100), (90, 90, 10, 10))
-
-    assert (trai, tren, phai, duoi) == (81, 81, 100, 100)
-
-
-def test_cat_vung_noi_rong_bbox_lon_hon_anh_kep_dung_bien_anh():
-    # Tam bbox = (130, 130) tren anh 50x50, canh noi rong rat lon (810). Khong kep
-    # thi trai/tren am rat sau (-275) va phai/duoi vuot rat xa (535) — phai bi kep
-    # dung ve dung bien anh (0, 0, 50, 50).
-    trai, tren, phai, duoi = AntiSpoof._tinh_bien_cat((50, 50), (-20, -20, 300, 300))
-
-    assert (trai, tren, phai, duoi) == (0, 0, 50, 50)
+    assert cham.score(anh, bbox) == 0.0

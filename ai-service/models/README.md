@@ -25,7 +25,7 @@ cac test con lai van chay.
 | SHA-256 | `b32929adc2d9c34b9486f8c4c7bc97c1b69bc0ea9befefc380e4faae4e463907` — trung voi `digest` GitHub bao cho asset do |
 | Giay phep | Apache License 2.0 (ca kho goc minivision-ai lan kho export yakhyo) |
 | Vao / ra | `input` `[batch, 3, 80, 80]` float32 → `output` `[batch, 3]` float32 (logit, chua softmax) |
-| Tien xu ly | vung cat noi rong 2.7 lan quanh bbox (xem `anti_spoof.py`), resize 80×80, giu BGR, KHONG chia 255, HWC → CHW |
+| Tien xu ly | vung cat chu nhat noi rong toi da 2.7 lan quanh bbox theo dung `_get_new_box` cua minivision (xem `anti_spoof.py`), resize 80×80, giu BGR, KHONG chia 255, HWC → CHW |
 
 Luu y minh bach: file `.pth` yakhyo dang lai (1 883 219 byte) khac so byte voi
 `.pth` goc cua minivision (1 849 453 byte), nhieu kha nang chi do khac dinh dang
@@ -50,9 +50,9 @@ Output co 3 lop `[gia kieu 1, THAT, gia kieu 2]`. `anti_spoof.py` lay `xac_suat[
 
    | Anh | Nhan cua tac gia | liveness |
    |---|---|---|
-   | `image_T1.jpg` | that | 0.9908 |
-   | `image_F1.jpg` | gia | 0.0058 |
-   | `image_F2.jpg` | gia | 0.0004 |
+   | `image_T1.jpg` | that | 0.9999 |
+   | `image_F1.jpg` | gia | 0.0048 |
+   | `image_F2.jpg` | gia | 0.0027 |
 
    Test `test_anh_mau_chinh_chu_mat_that_cao_hon_han_anh_gia` khoa dieu nay: doi
    `xac_suat[1]` thanh `xac_suat[0]` thi test do.
