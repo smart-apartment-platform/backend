@@ -865,8 +865,9 @@ import db
 
 logger = logging.getLogger(__name__)
 
-# Lay du rong roi moi gop theo nguoi: mot nguoi co toi 5 vector, neu chi lay 1 dong
-# thi hai nguoi co vector gan nhau se che mat nhau.
+# K > 1 KHONG can cho tinh dung: identify() gop theo nguoi roi lay diem cao nhat,
+# nen nguoi thang luon la chu cua dong gan nhat TOAN BANG — ma dong do nam trong
+# moi top-K voi K >= 1. Giu 20 lam bien du phong, khong phai de "chong che mat nhau".
 SO_HANG_LAY_VE = 20
 
 # Duoi muc nay thi coi nhu khong khop ai. DAY KHONG PHAI NGUONG QUYET DINH —
