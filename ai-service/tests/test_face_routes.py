@@ -93,7 +93,7 @@ def test_enroll_tu_choi_anh_khong_thay_mat(client):
                     files=[("images", anh_gia())])
 
     assert r.status_code == 422
-    assert "khong thay mat" in r.json()["detail"].lower()
+    assert r.json()["rejected"] == [{"index": 0, "reason": "khong thay mat nguoi trong anh"}]
 
 
 def test_enroll_tu_choi_anh_co_nhieu_mat(client):
@@ -105,7 +105,8 @@ def test_enroll_tu_choi_anh_co_nhieu_mat(client):
                     files=[("images", anh_gia())])
 
     assert r.status_code == 422
-    assert "nhieu mat" in r.json()["detail"].lower()
+    assert len(r.json()["rejected"]) == 1
+    assert "nhieu mat" in r.json()["rejected"][0]["reason"]
 
 
 def test_identify_tra_ve_moi_khuon_mat_trong_khung(client):
@@ -263,17 +264,18 @@ def test_delete_xoa_het_va_get_bao_so_khong(client):
 BYTES_RAC = b"day khong phai anh, chi la chuoi byte rac"
 
 
-class EngineAnhHong:
-    """Anh co noi dung BYTES_RAC di qua detect() that (nem ValueError that);
-    anh khac tra ve mot mat hop le."""
+class EngineTheoNoiDung:
+    """Moi anh tra ket qua rieng theo NOI DUNG bytes, de mot lan enroll tron duoc anh
+    tot, anh kem, anh hong. BYTES_RAC di qua detect() that (nem loi anh hong that)."""
 
-    def __init__(self):
+    def __init__(self, bang: dict[bytes, list[DetectedFace]] | None = None):
+        self._bang = bang or {}
         self._that = object.__new__(FaceService)
 
     def detect(self, image_bytes: bytes) -> list[DetectedFace]:
         if image_bytes == BYTES_RAC:
             return self._that.detect(image_bytes)
-        return [mat(0)]
+        return self._bang.get(image_bytes, [mat(0)])
 
 
 def test_identify_anh_hong_tra_422_khong_phai_500(client):
@@ -296,9 +298,9 @@ def test_identify_bytes_rong_tra_422(client):
     assert r.status_code == 422
 
 
-def test_enroll_anh_hong_tra_422_va_chi_ro_anh_thu_may(client):
+def test_enroll_anh_hong_bi_loai_kem_vi_tri_anh(client):
     import face_routes
-    client._app.dependency_overrides[face_routes.get_engine] = lambda: EngineAnhHong()
+    client._app.dependency_overrides[face_routes.get_engine] = lambda: EngineTheoNoiDung()
     ma = str(uuid.uuid4())
 
     r = client.post("/api/v1/ai/face/enroll",
@@ -307,8 +309,9 @@ def test_enroll_anh_hong_tra_422_va_chi_ro_anh_thu_may(client):
                            ("images", ("2.jpg", io.BytesIO(BYTES_RAC), "image/jpeg")),
                            ("images", anh_gia("3.jpg"))])
 
-    assert r.status_code == 422
-    assert "anh thu 2" in r.json()["detail"].lower()
+    assert r.status_code == 422                  # con 2 anh dat < 3
+    assert r.json()["rejected"] == [
+        {"index": 1, "reason": "khong doc duoc anh (file hong hoac rong)"}]
     assert kho.count(ma)[0] == 0
 
 
@@ -330,3 +333,97 @@ def test_identify_loi_noi_bo_cua_model_van_la_5xx_khong_bi_nuot_thanh_422():
         app.dependency_overrides.clear()
 
     assert r.status_code == 500
+
+
+# --- Cong chat luong va danh sach rejected cua enroll (spec muc 7.1) ---
+
+def mat_q(chieu: int, quality: float) -> list[DetectedFace]:
+    return [mat(chieu, quality=quality)]
+
+
+def gui_anh(*noi_dung: bytes) -> list:
+    return [("images", (f"{i}.jpg", io.BytesIO(b), "image/jpeg")) for i, b in enumerate(noi_dung)]
+
+
+def dat_engine_theo_noi_dung(client, bang: dict[bytes, list[DetectedFace]]) -> None:
+    import face_routes
+    engine = EngineTheoNoiDung(bang)
+    client._app.dependency_overrides[face_routes.get_engine] = lambda: engine
+
+
+def test_enroll_anh_chat_luong_thap_bi_loai_kem_diem(client):
+    ma = str(uuid.uuid4())
+    dat_engine_theo_noi_dung(client, {
+        b"tot-1": mat_q(0, 0.9),
+        b"tot-2": mat_q(0, 0.7),
+        b"kem": mat_q(0, 0.3),
+        b"vua-nguong": mat_q(0, 0.5),         # dung bang nguong -> duoc nhan
+    })
+
+    r = client.post("/api/v1/ai/face/enroll", data={"resident_id": ma},
+                    files=gui_anh(b"tot-1", b"tot-2", b"kem", b"vua-nguong"))
+
+    assert r.status_code == 200
+    body = r.json()
+    assert body["enrolled"] == 3
+    assert len(body["rejected"]) == 1
+    assert body["rejected"][0]["index"] == 2
+    assert "0.3" in body["rejected"][0]["reason"]
+    assert "0.5" in body["rejected"][0]["reason"]
+    assert body["quality_avg"] == pytest.approx((0.9 + 0.7 + 0.5) / 3, abs=1e-4)
+    assert kho.count(ma)[0] == 3
+
+
+def test_enroll_du_3_anh_tot_trong_5_van_dang_ky_duoc(client):
+    """KHONG dung o anh loi dau tien: anh loi o giua van de cac anh sau duoc cham."""
+    ma = str(uuid.uuid4())
+    dat_engine_theo_noi_dung(client, {
+        b"tot-a": mat_q(0, 0.9),
+        b"khong-mat": [],
+        b"tot-b": mat_q(0, 0.8),
+        b"tot-c": mat_q(0, 0.7),
+    })
+
+    r = client.post("/api/v1/ai/face/enroll", data={"resident_id": ma},
+                    files=gui_anh(b"tot-a", b"khong-mat", b"tot-b", BYTES_RAC, b"tot-c"))
+
+    assert r.status_code == 200
+    body = r.json()
+    assert body["enrolled"] == 3
+    assert body["rejected"] == [
+        {"index": 1, "reason": "khong thay mat nguoi trong anh"},
+        {"index": 3, "reason": "khong doc duoc anh (file hong hoac rong)"},
+    ]
+    assert kho.count(ma)[0] == 3
+
+
+def test_enroll_duoi_3_anh_tot_tra_422_va_giu_nguyen_dang_ky_cu(client):
+    """Diem quan trong nhat cua cong chat luong: save() THAY THE toan bo, nen mot lan
+    dang ky kem ma van goi save() se xoa mat lan dang ky tot truoc do."""
+    ma = str(uuid.uuid4())
+    dat_engine_theo_noi_dung(client, {b"tot": mat_q(0, 0.9)})
+    r = client.post("/api/v1/ai/face/enroll", data={"resident_id": ma},
+                    files=gui_anh(b"tot", b"tot", b"tot"))
+    assert r.status_code == 200
+    truoc = kho.count(ma)
+    assert truoc[0] == 3
+
+    # Lan dang ky kem: 2 anh tot cua mot khuon mat KHAC (truc 7), 3 anh chat luong thap.
+    dat_engine_theo_noi_dung(client, {
+        b"moi-tot": mat_q(7, 0.9),
+        b"moi-kem": mat_q(7, 0.2),
+    })
+    r = client.post("/api/v1/ai/face/enroll", data={"resident_id": ma},
+                    files=gui_anh(b"moi-tot", b"moi-kem", b"moi-tot", b"moi-kem", b"moi-kem"))
+
+    assert r.status_code == 422
+    body = r.json()
+    assert body["enrolled"] == 0
+    assert [muc["index"] for muc in body["rejected"]] == [1, 3, 4]
+    assert all("chat luong" in muc["reason"] for muc in body["rejected"])
+
+    assert kho.count(ma) == truoc                       # so vector va thoi diem khong doi
+    khop = kho.identify(vector(0))
+    assert khop.resident_id == ma
+    assert khop.similarity == pytest.approx(1.0, abs=1e-4)
+    assert kho.identify(vector(7)).similarity == pytest.approx(0.0, abs=1e-4)   # vector moi khong lot vao

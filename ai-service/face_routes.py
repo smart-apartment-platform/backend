@@ -9,6 +9,7 @@ import logging
 import uuid
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi.responses import JSONResponse
 
 import face_repository as kho
 from face_service import AnhKhongDocDuoc, FaceService
@@ -19,6 +20,13 @@ router = APIRouter(prefix="/api/v1/ai/face")
 
 SO_ANH_TOI_THIEU = 3
 SO_ANH_TOI_DA = 5
+
+# Cong chat luong LUC DANG KY: kiem tra DAU VAO, khong phai quyet dinh ra vao nen duoc
+# dat o day. Chat luong = det_score * min(1, canh_ngan / 160) (face_service.
+# _cham_chat_luong): voi det_score khoang 0.9 thi chat luong >= 0.5 tuong ung canh mat
+# ngan khoang >= 89 px — hop voi anh dang ky chup gan. Gia tri se hieu chinh o chuong
+# thuc nghiem.
+NGUONG_CHAT_LUONG_DANG_KY = 0.5
 
 # Duoi muc nay thi resident_id tra ve null (coi nhu khong khop ai). DAY KHONG PHAI
 # NGUONG QUYET DINH va KHONG dung de sua similarity: no chi quyet dinh co dien
@@ -45,6 +53,13 @@ def get_engine() -> FaceService:
 async def enroll(resident_id: uuid.UUID = Form(...),
                  images: list[UploadFile] = File(...),
                  engine: FaceService = Depends(get_engine)):
+    """Cham TAT CA anh — khong dung o anh loi dau tien: moi anh hoac duoc nhan, hoac
+    bi loai kem ly do, de giao dien hien duoc ly do tung anh (spec muc 7.1, 8.1).
+
+    200: {enrolled, rejected: [{index, reason}], quality_avg}. index la vi tri trong
+    images[] (dem tu 0); quality_avg chi tinh tren anh duoc nhan.
+    422: it hon SO_ANH_TOI_THIEU anh dat -> {detail, enrolled: 0, rejected} va dang ky
+    cu con NGUYEN."""
     # Nhanh TREN nguong nam TRUOC vong lap: chan som, khoi chay model vo ich
     # tren nhung anh du gi cung se bi tu choi (vd 10 anh -> detect() 10 lan).
     if len(images) > SO_ANH_TOI_DA:
@@ -52,31 +67,46 @@ async def enroll(resident_id: uuid.UUID = Form(...),
             422, f"Can tu {SO_ANH_TOI_THIEU} den {SO_ANH_TOI_DA} anh, nhan duoc {len(images)}")
 
     vectors: list[tuple[list[float], float]] = []
+    rejected: list[dict] = []
     for thu_tu, anh in enumerate(images):
+        ly_do = None
         try:
-            mat = engine.detect(await anh.read())
+            mats = engine.detect(await anh.read())
         except AnhKhongDocDuoc:
-            # Anh hong / bytes rong la loi DAU VAO (422), khong phai ai-service chet
-            # (5xx). Ben goi can phan biet hai loai nay: 5xx moi fail-closed va bao dong.
-            raise HTTPException(422, f"Anh thu {thu_tu + 1}: khong doc duoc anh (file hong hoac rong)")
-        if not mat:
-            raise HTTPException(422, f"Anh thu {thu_tu + 1}: khong thay mat nguoi trong anh")
-        if len(mat) > 1:
-            raise HTTPException(
-                422, f"Anh thu {thu_tu + 1}: thay nhieu mat trong anh, can anh chi mot nguoi")
-        vectors.append((mat[0].embedding, mat[0].quality))
+            # Anh hong / bytes rong la loi DAU VAO, khong phai ai-service chet (5xx).
+            # Ben goi can phan biet hai loai nay: 5xx moi fail-closed va bao dong.
+            ly_do = "khong doc duoc anh (file hong hoac rong)"
+        else:
+            if not mats:
+                ly_do = "khong thay mat nguoi trong anh"
+            elif len(mats) > 1:
+                ly_do = "thay nhieu mat trong anh, can anh chi mot nguoi"
+            elif mats[0].quality < NGUONG_CHAT_LUONG_DANG_KY:
+                ly_do = (f"chat luong {round(mats[0].quality, 4)} duoi nguong "
+                         f"{NGUONG_CHAT_LUONG_DANG_KY}, chup gan va du sang hon")
 
-    # Nhanh DUOI nguong nam SAU vong lap: test gui 1 anh de kiem ca "khong thay
-    # mat" (mat) lan "nhieu mat" (mat, mat) deu phai chay qua vong lap truoc de
-    # cham dung thong bao loi cua anh cu the, chu khong bi chan som o day.
-    if len(images) < SO_ANH_TOI_THIEU:
-        raise HTTPException(
-            422, f"Can tu {SO_ANH_TOI_THIEU} den {SO_ANH_TOI_DA} anh, nhan duoc {len(images)}")
+        if ly_do:
+            rejected.append({"index": thu_tu, "reason": ly_do})
+        else:
+            vectors.append((mats[0].embedding, mats[0].quality))
+
+    # Kiem SO ANH DAT, dat SAU vong lap de moi anh deu co ly do. Khong du thi KHONG
+    # goi save(): save() thay the TOAN BO vector cu, goi no voi du lieu kem la xoa mat
+    # mot lan dang ky tot ma khong co gi thay the.
+    if len(vectors) < SO_ANH_TOI_THIEU:
+        logger.info("Tu choi dang ky cho cu dan %s: %d/%d anh dat",
+                    resident_id, len(vectors), len(images))
+        return JSONResponse(status_code=422, content={
+            "detail": (f"Chi {len(vectors)}/{len(images)} anh dat yeu cau, can toi thieu "
+                       f"{SO_ANH_TOI_THIEU}. Dang ky cu (neu co) duoc giu nguyen"),
+            "enrolled": 0,
+            "rejected": rejected,
+        })
 
     so_luong = kho.save(str(resident_id), vectors)
     diem_tb = round(sum(q for _, q in vectors) / len(vectors), 4)
-    logger.info("Da dang ky %d anh cho cu dan %s", so_luong, resident_id)
-    return {"enrolled": so_luong, "quality_avg": diem_tb}
+    logger.info("Da dang ky %d anh cho cu dan %s, loai %d", so_luong, resident_id, len(rejected))
+    return {"enrolled": so_luong, "rejected": rejected, "quality_avg": diem_tb}
 
 
 @router.post("/identify")

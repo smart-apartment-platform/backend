@@ -102,7 +102,8 @@ class FaceService:
     def _cham_chat_luong(mat, rong: int, cao: int) -> float:
         """Diem chat luong tho: do tin cay phat hien nhan voi do lon khuon mat.
 
-        Dung de TU CHOI anh dang ky kem, khong dung de quyet dinh ra vao."""
+        Dung de TU CHOI anh dang ky kem (NGUONG_CHAT_LUONG_DANG_KY trong face_routes.py),
+        khong dung de quyet dinh ra vao."""
         tin_cay = float(getattr(mat, "det_score", 1.0))
         # 160px canh ngan la moc "mat du lon de tin cay hoan toan" (uoc luong thu cong,
         # cao hon CANH_MAT_TOI_THIEU=60 mot khoang an toan) — tu do tro len khong cong them diem.
