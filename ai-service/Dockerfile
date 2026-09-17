@@ -8,10 +8,15 @@ WORKDIR /app
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends libgl1 libglib2.0-0 libgomp1 \
+       build-essential python3-dev \
     && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt ./
-RUN pip install --no-cache-dir -r requirements.txt
+# insightface==0.7.3 khong co wheel linux/arm64 nen pip phai build tu nguon —
+# can build-essential/python3-dev de bien dich. Go sau khi cai xong (chung
+# mot lenh RUN) de image khoi phinh.
+RUN pip install --no-cache-dir -r requirements.txt \
+    && apt-get purge -y --auto-remove build-essential python3-dev
 
 # Vietnamese recognition preserves the tone marks that the Latin OCR model loses.
 RUN apt-get update \

@@ -138,6 +138,75 @@ def test_identify_van_tra_liveness_de_ben_goi_tu_quyet(client):
     assert faces[0]["resident_id"] == ma       # van nhan dang, khong tu chan
 
 
+def test_enroll_resident_id_khong_phai_uuid_tra_422(client):
+    client.dat_engine([mat(0)])
+
+    r = client.post("/api/v1/ai/face/enroll",
+                    data={"resident_id": "khong-phai-uuid-abc"},
+                    files=[("images", anh_gia("1.jpg")),
+                           ("images", anh_gia("2.jpg")),
+                           ("images", anh_gia("3.jpg"))])
+
+    assert r.status_code == 422
+
+
+def test_xoa_resident_id_khong_phai_uuid_tra_422(client):
+    r = client.delete("/api/v1/ai/face/khong-phai-uuid-abc")
+
+    assert r.status_code == 422
+
+
+def test_dem_resident_id_khong_phai_uuid_tra_422(client):
+    r = client.get("/api/v1/ai/face/khong-phai-uuid-abc")
+
+    assert r.status_code == 422
+
+
+def test_enroll_duoi_nguong_so_anh_tra_422(client):
+    ma = str(uuid.uuid4())
+    client.dat_engine([mat(0)])
+
+    r = client.post("/api/v1/ai/face/enroll",
+                    data={"resident_id": ma},
+                    files=[("images", anh_gia("1.jpg")),
+                           ("images", anh_gia("2.jpg"))])
+
+    assert r.status_code == 422
+    assert "2" in r.json()["detail"]
+
+
+def test_enroll_vuot_nguong_so_anh_tra_422_va_khong_goi_detect(client):
+    ma = str(uuid.uuid4())
+
+    class EngineDemSoLanGoi(EngineGia):
+        """Dem so lan detect() duoc goi, de xac nhan nhanh vuot nguong chan
+        TRUOC vong lap thay vi chay model roi moi tu choi."""
+
+        def __init__(self):
+            super().__init__([mat(0)])
+            self.so_lan_goi = 0
+
+        def detect(self, image_bytes: bytes):
+            self.so_lan_goi += 1
+            return super().detect(image_bytes)
+
+    engine_gia = EngineDemSoLanGoi()
+    import face_routes
+    client._app.dependency_overrides[face_routes.get_engine] = lambda: engine_gia
+
+    r = client.post("/api/v1/ai/face/enroll",
+                    data={"resident_id": ma},
+                    files=[("images", anh_gia("1.jpg")),
+                           ("images", anh_gia("2.jpg")),
+                           ("images", anh_gia("3.jpg")),
+                           ("images", anh_gia("4.jpg")),
+                           ("images", anh_gia("5.jpg")),
+                           ("images", anh_gia("6.jpg"))])
+
+    assert r.status_code == 422
+    assert engine_gia.so_lan_goi == 0
+
+
 def test_delete_xoa_het_va_get_bao_so_khong(client):
     ma = str(uuid.uuid4())
     kho.save(ma, [(vector(0), 0.9), (vector(1), 0.9)])

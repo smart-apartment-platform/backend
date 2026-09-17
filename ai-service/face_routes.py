@@ -6,6 +6,7 @@ khong" va dung o do. Quyet dinh cho vao hay chan thuoc ve access-service — de 
 thi kiosk se tro thanh noi quyet dinh, ma kiosk thi khong tin duoc.
 """
 import logging
+import uuid
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 
@@ -32,9 +33,15 @@ def get_engine() -> FaceService:
 
 
 @router.post("/enroll")
-async def enroll(resident_id: str = Form(...),
+async def enroll(resident_id: uuid.UUID = Form(...),
                  images: list[UploadFile] = File(...),
                  engine: FaceService = Depends(get_engine)):
+    # Nhanh TREN nguong nam TRUOC vong lap: chan som, khoi chay model vo ich
+    # tren nhung anh du gi cung se bi tu choi (vd 10 anh -> detect() 10 lan).
+    if len(images) > SO_ANH_TOI_DA:
+        raise HTTPException(
+            422, f"Can tu {SO_ANH_TOI_THIEU} den {SO_ANH_TOI_DA} anh, nhan duoc {len(images)}")
+
     vectors: list[tuple[list[float], float]] = []
     for thu_tu, anh in enumerate(images):
         mat = engine.detect(await anh.read())
@@ -45,13 +52,14 @@ async def enroll(resident_id: str = Form(...),
                 422, f"Anh thu {thu_tu + 1}: thay nhieu mat trong anh, can anh chi mot nguoi")
         vectors.append((mat[0].embedding, mat[0].quality))
 
-    # Kiem tong so anh SAU khi kiem tung anh: de loi "khong thay mat"/"nhieu mat"
-    # cua mot anh cu the luon ro hon loi so luong chung khi ca hai deu sai.
-    if not SO_ANH_TOI_THIEU <= len(images) <= SO_ANH_TOI_DA:
+    # Nhanh DUOI nguong nam SAU vong lap: test gui 1 anh de kiem ca "khong thay
+    # mat" (mat) lan "nhieu mat" (mat, mat) deu phai chay qua vong lap truoc de
+    # cham dung thong bao loi cua anh cu the, chu khong bi chan som o day.
+    if len(images) < SO_ANH_TOI_THIEU:
         raise HTTPException(
             422, f"Can tu {SO_ANH_TOI_THIEU} den {SO_ANH_TOI_DA} anh, nhan duoc {len(images)}")
 
-    so_luong = kho.save(resident_id, vectors)
+    so_luong = kho.save(str(resident_id), vectors)
     diem_tb = round(sum(q for _, q in vectors) / len(vectors), 4)
     logger.info("Da dang ky %d anh cho cu dan %s", so_luong, resident_id)
     return {"enrolled": so_luong, "quality_avg": diem_tb}
@@ -75,11 +83,11 @@ async def identify(image: UploadFile = File(...),
 
 
 @router.delete("/{resident_id}")
-def xoa(resident_id: str):
-    return {"deleted": kho.delete(resident_id)}
+def xoa(resident_id: uuid.UUID):
+    return {"deleted": kho.delete(str(resident_id))}
 
 
 @router.get("/{resident_id}")
-def dem(resident_id: str):
-    so_luong, thoi_diem = kho.count(resident_id)
+def dem(resident_id: uuid.UUID):
+    so_luong, thoi_diem = kho.count(str(resident_id))
     return {"count": so_luong, "enrolled_at": thoi_diem}
