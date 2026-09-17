@@ -13,8 +13,11 @@ RUN apt-get update \
 
 COPY requirements.txt ./
 # insightface==0.7.3 khong co wheel linux/arm64 nen pip phai build tu nguon —
-# can build-essential/python3-dev de bien dich. Go sau khi cai xong (chung
-# mot lenh RUN) de image khoi phinh.
+# can build-essential/python3-dev de bien dich. Lenh purge o duoi chi go khoi
+# runtime (image van chat day bộ bien dich), vi layer Docker bat bien — go o
+# layer sau chi an file bang whiteout marker, khong co lại layer truoc. De giam
+# dung luong phai gop ca 3 buoc (cai, pip install, purge) vao mot RUN duy nhat
+# hoac dung multi-stage build (chua lam).
 RUN pip install --no-cache-dir -r requirements.txt \
     && apt-get purge -y --auto-remove build-essential python3-dev
 
