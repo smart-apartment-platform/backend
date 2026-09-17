@@ -84,6 +84,17 @@ def test_score_tren_anh_tong_hop_tra_ve_float_trong_0_1():
     assert 0.0 <= diem <= 1.0
 
 
+def test_score_bbox_ngoai_anh_tra_ve_0_khong_crash():
+    # Tam bbox nam qua xa ngoai anh (100x100) khien vung cat rong. Phai fail-closed
+    # tra 0.0 thay vi de cv2.resize crash tren vung rong.
+    cham = AntiSpoof()
+    anh = np.zeros((100, 100, 3), dtype=np.uint8)
+
+    diem = cham.score(anh, (5000, 5000, 10, 10))
+
+    assert diem == 0.0
+
+
 def test_softmax_tong_xac_suat_bang_1():
     xac_suat = AntiSpoof._softmax(np.array([0.5, -1.2, 3.3]))
     assert xac_suat.sum() == pytest.approx(1.0)
@@ -103,17 +114,21 @@ def test_cat_vung_noi_rong_bbox_goc_trai_tren_khong_rong_khong_tran():
     assert vung.shape[0] <= 100 and vung.shape[1] <= 100
 
 
-def test_cat_vung_noi_rong_bbox_goc_phai_duoi_khong_rong_khong_tran():
-    anh = np.zeros((100, 100, 3), dtype=np.uint8)
-    vung = AntiSpoof._cat_vung_noi_rong(anh, (90, 90, 10, 10))
+def test_cat_vung_noi_rong_bbox_goc_phai_duoi_kep_dung_bien_anh():
+    # Kiem toa do bien da tinh (khong chi kich thuoc vung cat): numpy tu kep chi so
+    # slicing vuot chieu dai mang, nen kiem qua vung.shape se khong phat hien duoc
+    # neu thieu phep kep min(...) o phia phai/duoi. Tam bbox = (95, 95), canh noi
+    # rong = 10 * 2.7 = 27 -> khong kep thi phai/duoi = 95 + 13.5 = 108, vuot qua
+    # bien anh (100) — phai bi kep dung ve 100.
+    trai, tren, phai, duoi = AntiSpoof._tinh_bien_cat((100, 100), (90, 90, 10, 10))
 
-    assert vung.size > 0
-    assert vung.shape[0] <= 100 and vung.shape[1] <= 100
+    assert (trai, tren, phai, duoi) == (81, 81, 100, 100)
 
 
-def test_cat_vung_noi_rong_bbox_lon_hon_anh_khong_rong_khong_tran():
-    anh = np.zeros((50, 50, 3), dtype=np.uint8)
-    vung = AntiSpoof._cat_vung_noi_rong(anh, (-20, -20, 300, 300))
+def test_cat_vung_noi_rong_bbox_lon_hon_anh_kep_dung_bien_anh():
+    # Tam bbox = (130, 130) tren anh 50x50, canh noi rong rat lon (810). Khong kep
+    # thi trai/tren am rat sau (-275) va phai/duoi vuot rat xa (535) — phai bi kep
+    # dung ve dung bien anh (0, 0, 50, 50).
+    trai, tren, phai, duoi = AntiSpoof._tinh_bien_cat((50, 50), (-20, -20, 300, 300))
 
-    assert vung.size > 0
-    assert vung.shape[0] <= 50 and vung.shape[1] <= 50
+    assert (trai, tren, phai, duoi) == (0, 0, 50, 50)

@@ -35,6 +35,12 @@ class AntiSpoof:
 
     def score(self, anh_bgr: np.ndarray, bbox: tuple[int, int, int, int]) -> float:
         vung = self._cat_vung_noi_rong(anh_bgr, bbox)
+        if vung.size == 0:
+            # Vung cat rong (bbox nam ngoai anh) se lam cv2.resize crash. Fail-closed:
+            # tra 0.0 (khong phai mat that) de tang quyet dinh phia sau tu choi vao —
+            # TUYET DOI khong tra 1.0 hay gia tri trung tinh, se mo cua cho gia mao.
+            logger.warning("Vung cat noi rong bi rong voi bbox=%s, tra diem 0.0", bbox)
+            return 0.0
         vung = cv2.resize(vung, (CANH_VAO, CANH_VAO))
 
         dau_vao = vung.transpose(2, 0, 1).astype(np.float32)[np.newaxis, ...]
@@ -45,16 +51,24 @@ class AntiSpoof:
         return float(xac_suat[1])
 
     @staticmethod
-    def _cat_vung_noi_rong(anh: np.ndarray, bbox: tuple[int, int, int, int]) -> np.ndarray:
+    def _tinh_bien_cat(
+        kich_thuoc_anh: tuple[int, int], bbox: tuple[int, int, int, int]
+    ) -> tuple[int, int, int, int]:
+        """Tinh (trai, tren, phai, duoi) cua vung noi rong quanh bbox, da kep vao bien anh."""
         x, y, rong, cao = bbox
         tam_x, tam_y = x + rong / 2, y + cao / 2
         canh = max(rong, cao) * HE_SO_NOI_RONG
 
-        cao_anh, rong_anh = anh.shape[:2]
+        cao_anh, rong_anh = kich_thuoc_anh
         trai = max(0, int(tam_x - canh / 2))
         tren = max(0, int(tam_y - canh / 2))
         phai = min(rong_anh, int(tam_x + canh / 2))
         duoi = min(cao_anh, int(tam_y + canh / 2))
+        return trai, tren, phai, duoi
+
+    @staticmethod
+    def _cat_vung_noi_rong(anh: np.ndarray, bbox: tuple[int, int, int, int]) -> np.ndarray:
+        trai, tren, phai, duoi = AntiSpoof._tinh_bien_cat(anh.shape[:2], bbox)
         return anh[tren:duoi, trai:phai]
 
     @staticmethod
