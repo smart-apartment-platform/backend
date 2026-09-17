@@ -28,6 +28,13 @@ def vector(chieu: int) -> list[float]:
     return v
 
 
+def vector_cos(cos: float) -> list[float]:
+    """Vector don vi co cosine voi vector(0) dung bang `cos`."""
+    v = [0.0] * 512
+    v[0], v[300] = cos, (1 - cos ** 2) ** 0.5
+    return v
+
+
 def mat(chieu: int, liveness: float = 0.95, quality: float = 0.9) -> DetectedFace:
     return DetectedFace(bbox=(10, 20, 100, 100), embedding=vector(chieu),
                         quality=quality, liveness=liveness)
@@ -115,6 +122,36 @@ def test_identify_tra_ve_moi_khuon_mat_trong_khung(client):
     assert faces[0]["similarity"] == pytest.approx(1.0, abs=1e-4)
     assert faces[1]["resident_id"] is None
     assert faces[0]["bbox"] == [10, 20, 100, 100]
+
+
+def test_identify_nguoi_la_tra_similarity_that_khong_ep_ve_0(client):
+    """Nguoi la duoi nguong san: resident_id null, nhung similarity van la gia tri
+    THAT. Ep ve 0.0 se don moi nguoi la thanh mot cot tai 0 tren bieu do FAR/FRR."""
+    kho.save(str(uuid.uuid4()), [(vector(0), 0.9)])
+    client.dat_engine([DetectedFace(bbox=(10, 20, 100, 100), embedding=vector_cos(0.1),
+                                    quality=0.9, liveness=0.95)])
+
+    r = client.post("/api/v1/ai/face/identify", files={"image": anh_gia()})
+
+    face = r.json()["faces"][0]
+    assert face["resident_id"] is None
+    assert face["similarity"] == pytest.approx(0.1, abs=1e-4)
+
+
+def test_identify_tren_nguong_san_thi_dien_resident_id(client):
+    """Nguong san chi quyet dinh co dien resident_id: 0.25 thap hon han nguong
+    quyet dinh 0.40 nhung van phai tra ve ai la nguoi gan nhat — tu choi hay khong
+    la viec cua access-service."""
+    ma = str(uuid.uuid4())
+    kho.save(ma, [(vector(0), 0.9)])
+    client.dat_engine([DetectedFace(bbox=(10, 20, 100, 100), embedding=vector_cos(0.25),
+                                    quality=0.9, liveness=0.95)])
+
+    r = client.post("/api/v1/ai/face/identify", files={"image": anh_gia()})
+
+    face = r.json()["faces"][0]
+    assert face["resident_id"] == ma
+    assert face["similarity"] == pytest.approx(0.25, abs=1e-4)
 
 
 def test_identify_khung_khong_co_mat_tra_danh_sach_rong(client):

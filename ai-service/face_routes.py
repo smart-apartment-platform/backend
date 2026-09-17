@@ -20,6 +20,15 @@ router = APIRouter(prefix="/api/v1/ai/face")
 SO_ANH_TOI_THIEU = 3
 SO_ANH_TOI_DA = 5
 
+# Duoi muc nay thi resident_id tra ve null (coi nhu khong khop ai). DAY KHONG PHAI
+# NGUONG QUYET DINH va KHONG dung de sua similarity: no chi quyet dinh co dien
+# resident_id hay khong — khong co no thi nguoi hoan toan la van bi gan cho cu dan
+# "gan nhat", va endpoint khong bao gio tra resident_id = null nhu spec muc 7.1.
+# similarity luon tra ra gia tri THAT (ke ca rat thap) vi access-service ghi no vao
+# match_score de ve FAR/FRR. Ba nguong quyet dinh (0.40 / 0.55 / liveness 0.60) nam
+# o access-service va deu cao hon han muc nay.
+NGUONG_SAN = 0.20
+
 _engine: FaceService | None = None
 
 
@@ -82,10 +91,11 @@ async def identify(image: UploadFile = File(...),
 
     faces = []
     for mat in mats:
-        khop = kho.identify(mat.embedding)
+        khop = kho.identify(mat.embedding)      # None CHI khi chua ai dang ky
         faces.append({
             "bbox": list(mat.bbox),
-            "resident_id": khop.resident_id if khop else None,
+            "resident_id": khop.resident_id if khop and khop.similarity >= NGUONG_SAN else None,
+            # 0.0 chi xay ra khi bang rong — khong co ai de so sanh.
             "similarity": round(khop.similarity, 4) if khop else 0.0,
             "liveness": round(mat.liveness, 4),
             "quality": round(mat.quality, 4),

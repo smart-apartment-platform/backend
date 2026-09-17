@@ -22,13 +22,6 @@ logger = logging.getLogger(__name__)
 # can thiet.
 SO_HANG_LAY_VE = 20
 
-# Duoi muc nay thi coi nhu khong khop ai. DAY KHONG PHAI NGUONG QUYET DINH —
-# no chi cat nhieu: khong co no thi mot nguoi hoan toan la van bi gan cho cu dan
-# "gan nhat" voi diem ~0, va endpoint khong bao gio tra ve resident_id = null.
-# Ba nguong quyet dinh (0.40 / 0.55 / liveness 0.60) nam o access-service va deu
-# cao hon han muc nay.
-NGUONG_SAN = 0.20
-
 
 @dataclass(frozen=True)
 class Match:
@@ -75,10 +68,13 @@ def count(resident_id: str) -> tuple[int, str | None]:
 
 
 def identify(embedding: list[float]) -> Match | None:
-    """Tra ve nguoi giong nhat, hoac None neu chua ai dang ky.
+    """Tra ve nguoi giong nhat CUNG similarity that cua ho, du rat thap.
 
-    KHONG ap nguong o day — day la ham nhan dang thuan. Quyet dinh cho phep hay
-    tu choi thuoc ve access-service."""
+    Chi tra None khi bang RONG (chua ai dang ky). KHONG ap nguong nao o day —
+    day la ham nhan dang thuan: similarity cua nguoi la phai ra nguyen ven de ve
+    duoc phan phoi diem FAR/FRR (spec muc 6.2, cot match_score). Viec co gan
+    resident_id hay khong do face_routes quyet dinh, cho phep/tu choi do
+    access-service quyet dinh."""
     with db.get_conn() as conn:
         dong = conn.execute(
             "SELECT resident_id, 1 - (embedding <=> %s) AS similarity "
@@ -99,6 +95,4 @@ def identify(embedding: list[float]) -> Match | None:
             tot_nhat[khoa] = similarity
 
     resident_id, similarity = max(tot_nhat.items(), key=lambda x: x[1])
-    if similarity < NGUONG_SAN:
-        return None
     return Match(resident_id=resident_id, similarity=float(similarity))
