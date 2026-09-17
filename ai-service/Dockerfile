@@ -22,7 +22,13 @@ RUN apt-get update \
 ADD https://raw.githubusercontent.com/tesseract-ocr/tessdata_best/e12c65a915945e4c28e237a9b52bc4a8f39a0cec/vie.traineddata /opt/tessdata/vie.traineddata
 ENV TESSDATA_PREFIX=/opt/tessdata
 
+# Tai san model truoc, de container khoi dong khong phai cho tai ~280 MB.
+RUN python -c "from insightface.app import FaceAnalysis; \
+    a = FaceAnalysis(name='buffalo_l', providers=['CPUExecutionProvider']); \
+    a.prepare(ctx_id=-1, det_size=(640, 640))"
+
 COPY main.py ocr_service.py vietnamese_reader.py ./
+COPY db.py schema.sql face_service.py ./
 
 EXPOSE 8000
 
