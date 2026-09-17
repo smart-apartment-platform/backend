@@ -12,6 +12,7 @@ from pathlib import Path
 
 import psycopg
 from pgvector.psycopg import Vector, register_vector
+from psycopg.conninfo import make_conninfo
 from psycopg_pool import ConnectionPool
 
 logger = logging.getLogger(__name__)
@@ -23,7 +24,8 @@ def _conninfo() -> str:
     url = os.getenv("DB_URL", "postgresql://localhost:55432/srp")
     user = os.getenv("DB_USER", "ai_user")
     password = os.getenv("DB_PASSWORD", "ai_dev")
-    return f"{url}?user={user}&password={password}"
+    # Dung make_conninfo de escape dung cach cac ky tu dac biet trong password
+    return make_conninfo(url, user=user, password=password)
 
 
 def _sau_khi_ket_noi(conn: psycopg.Connection) -> None:
