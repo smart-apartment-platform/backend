@@ -92,11 +92,21 @@ class AppGia:
         return self._mats
 
 
+# Gia tri moc: KHAC 1.0 va khac moi gia tri mac dinh, de test phan biet duoc
+# "liveness lay tu chong gia" voi "liveness gan cung 1.0" (moi anh in deu qua).
+DIEM_LIVENESS_MOC = 0.37
+
+
 class ChongGiaGia:
-    """Gia lap AntiSpoof — khong dung model that, luon tra diem co dinh."""
+    """Gia lap AntiSpoof — khong dung model that. Ghi lai anh va bbox nhan duoc de
+    kiem cho noi giua detect() va score(), tra mot diem moc co dinh."""
+
+    def __init__(self):
+        self.lan_goi: list[tuple] = []        # (anh_bgr, bbox) theo thu tu goi
 
     def score(self, anh_bgr, bbox) -> float:
-        return 1.0
+        self.lan_goi.append((anh_bgr, bbox))
+        return DIEM_LIVENESS_MOC
 
 
 def engine_gia(mats) -> FaceService:
@@ -180,3 +190,54 @@ def test_bo_qua_mat_co_vector_khong_hop_le():
     ket_qua = engine.detect(anh_den_gia())
 
     assert ket_qua == []
+
+
+def test_detect_noi_liveness_tu_chong_gia_va_truyen_bbox_dang_x_y_rong_cao():
+    """Cho noi detect() -> AntiSpoof.score(): liveness phai la diem chong gia tra ve
+    (khong gan cung 1.0), va bbox truyen vao phai la (x, y, rong, cao).
+
+    x1, y1 KHAC 0 co chu y: voi bbox bat dau o (0, 0) thi (x1, y1, x2, y2) trung
+    voi (x, y, rong, cao) va loi truyen nham dinh dang se khong lo ra."""
+    mat = MatGia(bbox=(10, 20, 110, 170), normed_embedding=vector_hop_le())
+    engine = engine_gia([mat])
+
+    ket_qua = engine.detect(anh_den_gia())
+
+    assert len(ket_qua) == 1
+    assert ket_qua[0].liveness == DIEM_LIVENESS_MOC
+    assert ket_qua[0].bbox == (10, 20, 100, 150)
+
+    assert len(engine._chong_gia.lan_goi) == 1
+    anh_nhan, bbox_nhan = engine._chong_gia.lan_goi[0]
+    assert bbox_nhan == (10, 20, 100, 150)
+    assert anh_nhan.shape == (100, 100, 3)     # anh da giai ma, khong phai bytes tho
+
+
+def test_detect_chuan_hoa_l2_lai_vector_do_dai_khac_1():
+    """Ca he thong dua vao "cosine = tich vo huong", nen vector ra PHAI co do dai 1
+    ke ca khi normed_embedding cua InsightFace khong dung la don vi."""
+    goc = np.zeros(CHIEU_VECTOR, dtype=np.float32)
+    goc[0], goc[1], goc[2] = 0.6, 0.8, 0.0                  # vector don vi
+    mat = MatGia(bbox=(10, 20, 110, 120), normed_embedding=(goc * 2).tolist())  # do dai 2
+
+    ket_qua = engine_gia([mat]).detect(anh_den_gia())
+
+    vector = np.asarray(ket_qua[0].embedding)
+    assert float(np.linalg.norm(vector)) == pytest.approx(1.0, abs=1e-6)
+    assert vector[0] == pytest.approx(0.6, abs=1e-6)        # giu nguyen huong
+    assert vector[1] == pytest.approx(0.8, abs=1e-6)
+
+
+def test_bo_qua_mat_co_vector_sai_chieu():
+    """Vector sai chieu (vd 256) ma lot ra se lam INSERT vao cot vector(512) no
+    hoac lam sai phep so sanh — phai bi bo qua, mat hop le ben canh van giu."""
+    sai_chieu = np.zeros(256, dtype=np.float32)
+    sai_chieu[0] = 1.0
+    mat_sai = MatGia(bbox=(10, 20, 110, 120), normed_embedding=sai_chieu.tolist())
+    mat_dung = MatGia(bbox=(200, 20, 300, 120), normed_embedding=vector_hop_le())
+
+    ket_qua = engine_gia([mat_sai, mat_dung]).detect(anh_den_gia())
+
+    assert len(ket_qua) == 1
+    assert ket_qua[0].bbox == (200, 20, 100, 100)
+    assert len(ket_qua[0].embedding) == CHIEU_VECTOR
