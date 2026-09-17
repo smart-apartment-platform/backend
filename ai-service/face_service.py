@@ -5,7 +5,11 @@ Dung InsightFace buffalo_l: SCRFD phat hien mat, ArcFace w600k_r50 tra vector 51
 chieu. Goi mot lan tren mot khung hinh se tra ve MOI khuon mat thay duoc — do la
 cach "quet mot luc nhieu mat" hoat dong, khong phai ghep them gi.
 
-Nap model mot lan vao bien toan cuc luc khoi dong, cung khuon voi OcrService.
+Dung FaceService() la NAP MODEL: cham va ton khoang 800 MB RSS moi lan.
+Vi vay ca tien trinh chi co MOT instance, lay qua face_routes.get_engine() (co khoa
+chong nap trung). Instance do duoc nap san luc khoi dong khi FACE_PRELOAD=1
+(main.py, lifespan — docker-compose dat san), con khong thi nap o request dau tien.
+detect() khong tu khoa: face_routes chay no trong threadpool va tuan tu hoa cac lenh.
 """
 import logging
 import math

@@ -1,5 +1,8 @@
 import io
+import threading
+import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from fastapi.testclient import TestClient
@@ -427,3 +430,122 @@ def test_enroll_duoi_3_anh_tot_tra_422_va_giu_nguyen_dang_ky_cu(client):
     assert khop.resident_id == ma
     assert khop.similarity == pytest.approx(1.0, abs=1e-4)
     assert kho.identify(vector(7)).similarity == pytest.approx(0.0, abs=1e-4)   # vector moi khong lot vao
+
+
+# --- Dong thoi: nap model mot lan, khong chan event loop, khong chay detect() chong ---
+# Cac engine gia duoi day thay THOI GIAN cua model that (nap cham, detect cham) de do
+# hanh vi dong thoi ma khong phai nap model that.
+
+
+class EngineNapCham:
+    """Thay FaceService trong face_routes: __init__ cham nhu nap model that, dem so lan dung."""
+
+    so_lan_dung = 0
+    _khoa_dem = threading.Lock()
+
+    def __init__(self):
+        with EngineNapCham._khoa_dem:
+            EngineNapCham.so_lan_dung += 1
+        time.sleep(0.5)
+
+    def detect(self, image_bytes: bytes) -> list[DetectedFace]:
+        return []
+
+
+def test_nhieu_request_luc_model_dang_nap_chi_dung_dung_mot_face_service(monkeypatch):
+    """Khong co khoa nap, moi request den trong 0.5 giay nap deu thay _engine is None va
+    tu dung FaceService rieng (model that: +826 MB RSS moi cai)."""
+    import face_routes
+    from main import app
+
+    monkeypatch.setattr(face_routes, "_engine", None)
+    monkeypatch.setattr(face_routes, "FaceService", EngineNapCham)
+    monkeypatch.setattr(EngineNapCham, "so_lan_dung", 0)
+    app.dependency_overrides.clear()                    # dung get_engine THAT
+
+    with TestClient(app) as c, ThreadPoolExecutor(max_workers=6) as pool:
+        ket_qua = list(pool.map(
+            lambda _: c.post("/api/v1/ai/face/identify", files={"image": anh_gia()}),
+            range(6)))
+
+    assert [r.status_code for r in ket_qua] == [200] * 6
+    assert EngineNapCham.so_lan_dung == 1
+
+
+class EngineDetectCham:
+    """detect() cham 1 giay; bao hieu luc bat dau va dem so lenh detect() chay chong nhau."""
+
+    def __init__(self, thoi_gian: float = 1.0):
+        self.thoi_gian = thoi_gian
+        self.da_bat_dau = threading.Event()
+        self._khoa = threading.Lock()
+        self.dang_chay = 0
+        self.chong_nhau_toi_da = 0
+
+    def detect(self, image_bytes: bytes) -> list[DetectedFace]:
+        with self._khoa:
+            self.dang_chay += 1
+            self.chong_nhau_toi_da = max(self.chong_nhau_toi_da, self.dang_chay)
+        self.da_bat_dau.set()
+        time.sleep(self.thoi_gian)
+        with self._khoa:
+            self.dang_chay -= 1
+        return []
+
+
+def test_identify_dang_chay_khong_chan_health(client):
+    """detect() goi thang trong async def se chan event loop: /health (va OCR) phai cho
+    het khung hinh dang xu ly moi duoc tra loi."""
+    engine = EngineDetectCham(thoi_gian=1.0)
+    import face_routes
+    client._app.dependency_overrides[face_routes.get_engine] = lambda: engine
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        identify = pool.submit(client.post, "/api/v1/ai/face/identify", files={"image": anh_gia()})
+        assert engine.da_bat_dau.wait(timeout=5)
+
+        bat_dau = time.monotonic()
+        r = client.get("/health")
+        thoi_gian_health = time.monotonic() - bat_dau
+        identify_van_dang_chay = not identify.done()
+
+        assert identify.result().status_code == 200
+
+    assert r.status_code == 200
+    assert identify_van_dang_chay, "identify phai con dang chay khi /health tra ve"
+    assert thoi_gian_health < 0.5, f"/health mat {thoi_gian_health:.2f}s — event loop bi chan"
+
+
+def test_cac_lenh_detect_khong_chay_chong_nhau(client):
+    """Khoa suy luan toan cuc: 4 khung hinh den cung luc van chi mot detect() chay mot luc."""
+    engine = EngineDetectCham(thoi_gian=0.2)
+    import face_routes
+    client._app.dependency_overrides[face_routes.get_engine] = lambda: engine
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        ket_qua = list(pool.map(
+            lambda _: client.post("/api/v1/ai/face/identify", files={"image": anh_gia()}),
+            range(4)))
+
+    assert [r.status_code for r in ket_qua] == [200] * 4
+    assert engine.chong_nhau_toi_da == 1
+
+
+@pytest.mark.parametrize("gia_tri, so_lan_dung", [("1", 1), (None, 0)])
+def test_face_preload_quyet_dinh_nap_model_luc_khoi_dong(monkeypatch, gia_tri, so_lan_dung):
+    """FACE_PRELOAD=1: lifespan nap model TRUOC request dau tien. Mac dinh: khong nap,
+    de test route khong phai keo model that vao."""
+    import face_routes
+    from main import app
+
+    if gia_tri is None:
+        monkeypatch.delenv("FACE_PRELOAD", raising=False)
+    else:
+        monkeypatch.setenv("FACE_PRELOAD", gia_tri)
+    monkeypatch.setattr(face_routes, "_engine", None)
+    monkeypatch.setattr(face_routes, "FaceService", EngineNapCham)
+    monkeypatch.setattr(EngineNapCham, "so_lan_dung", 0)
+
+    with TestClient(app):
+        # Chua gui request nao: chi lifespan co the da dung engine.
+        assert EngineNapCham.so_lan_dung == so_lan_dung

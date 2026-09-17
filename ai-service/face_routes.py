@@ -4,12 +4,21 @@ Endpoint nhan dien khuon mat.
 Dich vu nay la HAM NHAN DANG THUAN: no bao "day la ai, giong bao nhieu, co ve that
 khong" va dung o do. Quyet dinh cho vao hay chan thuoc ve access-service — de o day
 thi kiosk se tro thanh noi quyet dinh, ma kiosk thi khong tin duoc.
+
+KHONG CHAN EVENT LOOP: detect() (SCRFD + ArcFace + MiniFASNet tren CPU) va lenh
+Postgres dong bo deu chay trong threadpool qua run_in_threadpool. Giu handler la
+async def va day phan nang ra threadpool mot cach TUONG MINH, thay vi doi handler
+sang def: doc UploadFile van dung API async chuan (await read()), va nhin vao
+handler thay ngay cho nao nang. Goi thang detect() trong async def se bat /health,
+OCR va moi request khac xep hang sau tung khung hinh.
 """
 import logging
+import threading
 import uuid
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import JSONResponse
+from starlette.concurrency import run_in_threadpool
 
 import face_repository as kho
 from face_service import AnhKhongDocDuoc, FaceService
@@ -39,14 +48,33 @@ NGUONG_SAN = 0.20
 
 _engine: FaceService | None = None
 
+# Khoa NAP. FastAPI chay dependency dong bo get_engine trong threadpool, nen moi request
+# den trong luc model dang nap deu thay _engine is None va tu dung FaceService rieng —
+# da do duoc: nap gia lap 3 giay, kiosk 2 khung/giay -> 6 FaceService, +826 MB RSS moi cai.
+_khoa_nap = threading.Lock()
+
+# Khoa SUY LUAN toan cuc. detect() an het CPU; cho nhieu lenh chay chong len nhau khong
+# nhanh hon ma con tranh CPU voi nhau va voi OCR. Tuan tu hoa o day, ngoai event loop.
+_khoa_suy_luan = threading.Lock()
+
 
 def get_engine() -> FaceService:
-    """Nap model mot lan, lan dau co nguoi goi toi. Test ghi de bang
-    app.dependency_overrides de khong phai nap model that."""
+    """Tra ve FaceService DUY NHAT, dung dung mot lan du nhieu request den cung luc.
+
+    Nap san luc khoi dong khi FACE_PRELOAD=1 (main.py, lifespan); neu khong thi nap o
+    request dau tien. Test ghi de bang app.dependency_overrides de khong nap model that."""
     global _engine
-    if _engine is None:
-        _engine = FaceService()
+    if _engine is None:                 # duong nhanh: da nap thi khong cham toi khoa
+        with _khoa_nap:
+            if _engine is None:         # kiem lai: request khac co the vua nap xong luc minh cho khoa
+                _engine = FaceService()
     return _engine
+
+
+def _detect_tuan_tu(engine: FaceService, du_lieu: bytes):
+    """Chay trong threadpool. Giu khoa suy luan de cac lenh detect() khong chong nhau."""
+    with _khoa_suy_luan:
+        return engine.detect(du_lieu)
 
 
 @router.post("/enroll")
@@ -70,8 +98,9 @@ async def enroll(resident_id: uuid.UUID = Form(...),
     rejected: list[dict] = []
     for thu_tu, anh in enumerate(images):
         ly_do = None
+        du_lieu = await anh.read()
         try:
-            mats = engine.detect(await anh.read())
+            mats = await run_in_threadpool(_detect_tuan_tu, engine, du_lieu)
         except AnhKhongDocDuoc:
             # Anh hong / bytes rong la loi DAU VAO, khong phai ai-service chet (5xx).
             # Ben goi can phan biet hai loai nay: 5xx moi fail-closed va bao dong.
@@ -103,7 +132,7 @@ async def enroll(resident_id: uuid.UUID = Form(...),
             "rejected": rejected,
         })
 
-    so_luong = kho.save(str(resident_id), vectors)
+    so_luong = await run_in_threadpool(kho.save, str(resident_id), vectors)
     diem_tb = round(sum(q for _, q in vectors) / len(vectors), 4)
     logger.info("Da dang ky %d anh cho cu dan %s, loai %d", so_luong, resident_id, len(rejected))
     return {"enrolled": so_luong, "rejected": rejected, "quality_avg": diem_tb}
@@ -113,15 +142,16 @@ async def enroll(resident_id: uuid.UUID = Form(...),
 async def identify(image: UploadFile = File(...),
                    engine: FaceService = Depends(get_engine)):
     """Tra ve MOI khuon mat trong khung hinh, ke ca nhung mat khong khop ai."""
+    du_lieu = await image.read()
     try:
-        mats = engine.detect(await image.read())
+        mats = await run_in_threadpool(_detect_tuan_tu, engine, du_lieu)
     except AnhKhongDocDuoc:
         # Khung hinh hong la 422 de ben goi khong nham voi ai-service chet (5xx).
         raise HTTPException(422, "Khong doc duoc anh (file hong hoac rong)")
 
     faces = []
     for mat in mats:
-        khop = kho.identify(mat.embedding)      # None CHI khi chua ai dang ky
+        khop = await run_in_threadpool(kho.identify, mat.embedding)   # None CHI khi chua ai dang ky
         faces.append({
             "bbox": list(mat.bbox),
             "resident_id": khop.resident_id if khop and khop.similarity >= NGUONG_SAN else None,

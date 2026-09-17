@@ -168,6 +168,8 @@ services:
       DB_URL: postgresql://postgres:5432/srp
       DB_USER: ai_user
       DB_PASSWORD: ai_dev          # DEV ONLY
+      # Nap san model khuon mat luc khoi dong (main.py, lifespan), khong doi request dau.
+      FACE_PRELOAD: "1"
     depends_on:
       postgres:
         condition: service_healthy
