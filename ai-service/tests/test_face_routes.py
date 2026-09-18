@@ -516,6 +516,104 @@ def test_identify_dang_chay_khong_chan_health(client):
     assert thoi_gian_health < 0.5, f"/health mat {thoi_gian_health:.2f}s — event loop bi chan"
 
 
+def test_enroll_dang_chay_khong_chan_health(client):
+    """Cung khuon voi test_identify_dang_chay_khong_chan_health, nhung cho enroll:
+    detect() trong enroll cung phai chay qua run_in_threadpool, khong duoc goi thang
+    trong async def. enroll xu ly toi 5 anh (~123ms/anh voi model that) nen hoan
+    nguyen mutation nay se chan event loop lau hon nhieu so voi identify (1 anh)."""
+    engine = EngineDetectCham(thoi_gian=1.0)
+    import face_routes
+    client._app.dependency_overrides[face_routes.get_engine] = lambda: engine
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        enroll = pool.submit(
+            client.post, "/api/v1/ai/face/enroll",
+            data={"resident_id": str(uuid.uuid4())},
+            files=[("images", anh_gia("1.jpg"))])
+        assert engine.da_bat_dau.wait(timeout=5)
+
+        bat_dau = time.monotonic()
+        r = client.get("/health")
+        thoi_gian_health = time.monotonic() - bat_dau
+        enroll_van_dang_chay = not enroll.done()
+
+        # 1 anh, khong tim thay mat (EngineDetectCham.detect() tra []) -> 422, nhung
+        # ket qua HTTP khong quan trong o day: chi can cho request chay xong.
+        assert enroll.result().status_code == 422
+
+    assert r.status_code == 200
+    assert enroll_van_dang_chay, "enroll phai con dang chay khi /health tra ve"
+    assert thoi_gian_health < 0.5, f"/health mat {thoi_gian_health:.2f}s — event loop bi chan"
+
+
+def test_enroll_luu_kho_save_khong_chan_health(client, monkeypatch):
+    """kho.save() trong enroll cung chay qua run_in_threadpool (xem face_routes.py).
+    Doi ve goi thang se chan event loop trong luc ghi Postgres — gia lap bang mot
+    save() cham (threading.Event bao hieu luc bat dau) thay vi phu thuoc do tre
+    thuc cua DB, giong cach EngineDetectCham gia lap detect() cham o tren."""
+    da_bat_dau = threading.Event()
+
+    def save_cham(resident_id, vectors):
+        da_bat_dau.set()
+        time.sleep(1.0)
+        return len(vectors)
+
+    import face_repository
+    monkeypatch.setattr(face_repository, "save", save_cham)
+    client.dat_engine([mat(0)])       # detect() nhanh, moi anh mot mat chat luong 0.9
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        enroll = pool.submit(
+            client.post, "/api/v1/ai/face/enroll",
+            data={"resident_id": str(uuid.uuid4())},
+            files=[("images", anh_gia("1.jpg")),
+                   ("images", anh_gia("2.jpg")),
+                   ("images", anh_gia("3.jpg"))])
+        assert da_bat_dau.wait(timeout=5)
+
+        bat_dau = time.monotonic()
+        r = client.get("/health")
+        thoi_gian_health = time.monotonic() - bat_dau
+        enroll_van_dang_chay = not enroll.done()
+
+        assert enroll.result().status_code == 200
+
+    assert r.status_code == 200
+    assert enroll_van_dang_chay, "enroll phai con dang chay khi /health tra ve"
+    assert thoi_gian_health < 0.5, f"/health mat {thoi_gian_health:.2f}s — event loop bi chan"
+
+
+def test_identify_kho_identify_khong_chan_health(client, monkeypatch):
+    """kho.identify() trong identify() cung chay qua run_in_threadpool. Doi ve goi
+    thang se chan event loop trong luc truy van Postgres — gia lap bang identify()
+    cham thay vi phu thuoc do tre thuc cua DB."""
+    da_bat_dau = threading.Event()
+
+    def identify_cham(embedding):
+        da_bat_dau.set()
+        time.sleep(1.0)
+        return None
+
+    import face_repository
+    monkeypatch.setattr(face_repository, "identify", identify_cham)
+    client.dat_engine([mat(0)])
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        identify = pool.submit(client.post, "/api/v1/ai/face/identify", files={"image": anh_gia()})
+        assert da_bat_dau.wait(timeout=5)
+
+        bat_dau = time.monotonic()
+        r = client.get("/health")
+        thoi_gian_health = time.monotonic() - bat_dau
+        identify_van_dang_chay = not identify.done()
+
+        assert identify.result().status_code == 200
+
+    assert r.status_code == 200
+    assert identify_van_dang_chay, "identify phai con dang chay khi /health tra ve"
+    assert thoi_gian_health < 0.5, f"/health mat {thoi_gian_health:.2f}s — event loop bi chan"
+
+
 def test_cac_lenh_detect_khong_chay_chong_nhau(client):
     """Khoa suy luan toan cuc: 4 khung hinh den cung luc van chi mot detect() chay mot luc."""
     engine = EngineDetectCham(thoi_gian=0.2)
