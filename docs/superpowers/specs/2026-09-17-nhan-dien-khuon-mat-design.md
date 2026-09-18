@@ -256,10 +256,27 @@ POST /security/face/confirm    { pendingId, allow: true|false }
 
 `/api/v1/access/**` đã yêu cầu `hasRole("SECURITY")` — kiosk dùng được ngay, không sửa.
 
-`/api/v1/ai/**` hiện đang mở cho luồng OCR. Phải **siết lại**: các đường `/ai/face/**` chỉ được gọi
-nội bộ giữa các service, không expose ra ngoài gateway. Nếu không, bất kỳ ai đăng nhập cũng gọi
-thẳng được `identify` và `enroll` với `resident_id` tuỳ ý — tức là tự đăng ký khuôn mặt mình vào
-hồ sơ người khác.
+`/api/v1/ai/**` phải **chặn toàn bộ** ở gateway (`denyAll`). `ai-service` chỉ được gọi nội bộ giữa
+các service: `residence-service` gọi thẳng `http://ai-service:8000/ocr/cccd`, không đi qua gateway.
+
+Chặn **cả tiền tố**, không chỉ `/api/v1/ai/face/**`. Route `ai-service` có `StripPrefix=3`, nên:
+
+| Đường gọi | Sau khi strip | Kết quả |
+|---|---|---|
+| `/api/v1/ai/face/enroll` | `/face/enroll` | 404 — không trúng endpoint nào |
+| `/api/v1/ai/api/v1/ai/face/enroll` | `/api/v1/ai/face/enroll` | **trúng endpoint thật** |
+
+Một luật chỉ chặn `/api/v1/ai/face/**` sẽ **bỏ lọt đường nhân đôi** ở dòng thứ hai. Đây không phải
+suy đoán: bỏ luật `denyAll` ra thì ba test trong `GatewayErrorTest` chuyển từ 403 sang 503 — tức
+request đã qua tầng phân quyền và thật sự đi tới `ai-service`.
+
+Mức độ nghiêm trọng: `/api/v1/identity/auth/register` là công khai và luôn cấp vai trò `RESIDENT`,
+nên **bất kỳ ai trên mạng** cũng tự đăng ký lấy token rồi gọi `enroll` với `resident_id` tuỳ ý —
+đăng ký khuôn mặt mình vào hồ sơ người khác, xoá dữ liệu khuôn mặt của bất kỳ ai, hoặc dùng
+`identify` để tra ngược danh tính cư dân từ một tấm ảnh.
+
+Khi làm AI Agent (mục 8.2 của spec tổng) cần mở một đường riêng thì thêm luật hẹp **trước** dòng
+`denyAll`, đừng nới lại cả tiền tố.
 
 ## 8. Giao diện
 
