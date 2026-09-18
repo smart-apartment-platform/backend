@@ -48,6 +48,9 @@ class ResidentControllerTest {
     @MockitoBean
     ResidentService residentService;
 
+    @MockitoBean
+    FaceEnrollService faceEnrollService;
+
     private static final String VALID_BODY = """
             {"fullName":"Nguyen Van A","block":"A1","apartmentCode":"A1-101",
              "phone":"0901111111","idCard":"001234567890","gender":"MALE",
