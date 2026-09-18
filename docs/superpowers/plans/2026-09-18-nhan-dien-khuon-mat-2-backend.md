@@ -114,8 +114,11 @@ Trong `Resident.java`, thêm sau khối `verifiedAt`:
     // --- Dang ky khuon mat (V22) --------------------------------------------
     // Chi la co hien thi. Vector nam o schema `ai` do ai-service so huu.
 
+    // short (khong phai int) de khop SMALLINT o V22. Duoi ddl-auto=validate,
+    // Hibernate map int -> INTEGER va se tu choi khoi dong voi cot smallint.
+    // Cung khuon voi Apartment.floor/bedrooms/bathrooms trong cung package.
     @Column(name = "face_enrolled_count", nullable = false)
-    private int faceEnrolledCount = 0;
+    private short faceEnrolledCount = 0;
 
     @Column(name = "face_enrolled_at")
     private Instant faceEnrolledAt;
@@ -124,6 +127,7 @@ Trong `Resident.java`, thêm sau khối `verifiedAt`:
 Thêm getter cạnh các getter khác:
 
 ```java
+    /** Tra ve int cho goi y de dung: short lam moi cho goi phai ep kieu. */
     public int getFaceEnrolledCount() { return faceEnrolledCount; }
     public Instant getFaceEnrolledAt() { return faceEnrolledAt; }
 ```
@@ -133,7 +137,7 @@ Thêm một setter DUY NHẤT (hai trường luôn đi đôi, tách ra là mời
 ```java
     /** Dat ca hai cung luc. Xoa dang ky thi goi setFaceEnrolled(0, null). */
     void setFaceEnrolled(int soLuong, Instant luc) {
-        this.faceEnrolledCount = soLuong;
+        this.faceEnrolledCount = (short) soLuong;
         this.faceEnrolledAt = luc;
     }
 ```
