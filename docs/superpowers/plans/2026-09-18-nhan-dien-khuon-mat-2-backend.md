@@ -75,10 +75,14 @@ Tạo `FaceEnrollPersistenceTest.java` — copy nguyên khối `@DynamicProperty
     @Autowired
     private ResidentRepository residents;
 
+    /** Can de flush + clear, buoc doc lai that su cham Postgres. */
+    @Autowired
+    private jakarta.persistence.EntityManager em;
+
     @Test
     void cu_dan_moi_mac_dinh_chua_dang_ky_khuon_mat() {
         Resident r = residents.saveAndFlush(new Resident("Nguyen Van A", "A1", "A1-101",
-                "0901111111", "a@srp.local", "001234567891", "MALE", "ACTIVE",
+                "0901111111", "a@srp.local", "999900000001", "MALE", "ACTIVE",
                 LocalDate.of(2024, 1, 1), null));
 
         assertThat(r.getFaceEnrolledCount()).isZero();
@@ -88,14 +92,22 @@ Tạo `FaceEnrollPersistenceTest.java` — copy nguyên khối `@DynamicProperty
     @Test
     void ghi_va_doc_lai_duoc_hai_co() {
         Resident r = residents.saveAndFlush(new Resident("Nguyen Van B", "A1", "A1-101",
-                "0901111112", "b@srp.local", "001234567892", "MALE", "ACTIVE",
+                "0901111112", "b@srp.local", "999900000002", "MALE", "ACTIVE",
                 LocalDate.of(2024, 1, 1), null));
         Instant luc = Instant.now();
 
         r.setFaceEnrolled(4, luc);
         residents.saveAndFlush(r);
 
+        // PHAI clear persistence context truoc khi doc lai. Khong clear thi
+        // findById tra ve dung object vua sua trong RAM (session cache) — test
+        // se tu so lai gia tri minh vua gan, khong chung minh duoc gi ve viec
+        // cot smallint/timestamptz that su luu va doc dung qua JDBC.
+        em.flush();
+        em.clear();
+
         Resident doc = residents.findById(r.getId()).orElseThrow();
+        assertThat(doc).isNotSameAs(r);   // chot rang day la ban doc MOI
         assertThat(doc.getFaceEnrolledCount()).isEqualTo(4);
         assertThat(doc.getFaceEnrolledAt()).isCloseTo(luc, within(1, ChronoUnit.MILLIS));
     }
@@ -247,7 +259,7 @@ class FaceEnrollServiceTest {
 
     private static Resident cuDan() {
         return new Resident("Nguyen Van A", "A1", "A1-101", "0901111111",
-                "a@srp.local", "001234567891", "MALE", "ACTIVE",
+                "a@srp.local", "999900000001", "MALE", "ACTIVE",
                 LocalDate.of(2024, 1, 1), null);
     }
 
