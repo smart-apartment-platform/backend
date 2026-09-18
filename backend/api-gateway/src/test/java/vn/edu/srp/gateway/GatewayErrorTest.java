@@ -42,6 +42,9 @@ import java.util.Map;
         "SERVICE_RESIDENCE_URI=http://localhost:59999",
         "SERVICE_BILLING_URI=http://localhost:59999",
         "SERVICE_ACCESS_URI=http://localhost:59999",
+        // Neu luat chan /api/v1/ai/** hong, request lot sang day (503) thay vi toi mot
+        // ai-service that dang chay o localhost:8000 tren may dev.
+        "SERVICE_AI_URI=http://localhost:59999",
         // Bo qua health check cua Redis de tranh loi 503 khi chay test tren moi truong chua bat Redis.
         "management.health.redis.enabled=false"
 })
@@ -153,6 +156,40 @@ class GatewayErrorTest {
     // khong tai duoc JWKS. Spring Security khong doi loai nay, nen MOI request co token deu
     // nhan 500 kem stack trace thay vi mot loi RFC 7807 sach (dung ra nen la 503). Chua sua
     // trong lo nay; can mot ServerAuthenticationEntryPoint hoac bo bat loi rieng.
+
+    // --- /api/v1/ai/**: ai-service chi goi noi bo (xem SecurityConfig) -----------------
+    // Ly do phai chan CA TIEN TO: route ai-service co StripPrefix=3, nen duong nhan doi
+    // /api/v1/ai/api/v1/ai/face/enroll bi cat thanh /api/v1/ai/face/enroll va toi dung
+    // endpoint that. Cu dan tu dang ky duoc tai khoan, nen "da dang nhap" khong du chan.
+
+    @Test
+    @DisplayName("cu dan goi /api/v1/ai/face/enroll -> 403")
+    void aiFaceEnrollBlockedForResident() {
+        client.post().uri("/api/v1/ai/face/enroll")
+                .header("Authorization", "Bearer hop-le-cudan")
+                .exchange()
+                .expectStatus().isForbidden()
+                .expectBody().jsonPath("$.status").isEqualTo(403);
+    }
+
+    @Test
+    @DisplayName("cu dan goi duong nhan doi /api/v1/ai/api/v1/ai/face/enroll (lot qua StripPrefix=3) -> 403")
+    void aiDoubledPrefixBlockedForResident() {
+        client.post().uri("/api/v1/ai/api/v1/ai/face/enroll")
+                .header("Authorization", "Bearer hop-le-cudan")
+                .exchange()
+                .expectStatus().isForbidden()
+                .expectBody().jsonPath("$.status").isEqualTo(403);
+    }
+
+    @Test
+    @DisplayName("ke ca ADMIN cung khong goi duoc ai-service qua gateway -> 403")
+    void aiDoubledPrefixBlockedEvenForAdmin() {
+        client.delete().uri("/api/v1/ai/api/v1/ai/face/7f3c2b9e-8d1a-4c5e-9b6f-2a1d0e4c8b7a")
+                .header("Authorization", "Bearer hop-le-admin")
+                .exchange()
+                .expectStatus().isForbidden();
+    }
 
     @Test
     @DisplayName("moi phan hoi deu mang X-Request-Id, va giu nguyen ma client gui len")

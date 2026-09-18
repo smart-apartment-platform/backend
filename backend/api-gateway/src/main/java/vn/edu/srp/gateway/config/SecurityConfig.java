@@ -126,8 +126,19 @@ public class SecurityConfig {
                         // nen "cu dan chi thay du lieu cua chinh minh" bat buoc phai lam trong
                         // residence-service. Hai dong tren moi chan duoc theo duong dan.
 
-                        // ai/**: agent dung token cua chinh nguoi hoi, quyen that duoc ap khi
-                        // agent goi nguoc lai cac API o tren (muc 8.2) -> o day chi can dang nhap.
+                        // ai/**: CHAN TOAN BO. ai-service chi duoc goi NOI BO giua cac service
+                        // (residence goi thang http://ai-service:8000, khong qua gateway), va
+                        // endpoint /face/** nhan resident_id tuy y: mo ra ngoai la ai tu dang ky
+                        // (/identity/auth/register cong khai, cap RESIDENT) cung dang ky duoc
+                        // khuon mat vao ho so nguoi khac.
+                        //
+                        // Phai chan CA TIEN TO, khong chi /api/v1/ai/face/**: route ai-service co
+                        // StripPrefix=3, nen /api/v1/ai/face/enroll thanh /face/enroll (404), con
+                        // duong NHAN DOI /api/v1/ai/api/v1/ai/face/enroll bi cat thanh
+                        // /api/v1/ai/face/enroll — toi dung endpoint that ma lot qua luat /face/**.
+                        //
+                        // Khi lam AI Agent (muc 8.2) can mo duong rieng thi them luat hep TRUOC dong nay.
+                        .pathMatchers("/api/v1/ai/**").denyAll()
                         .anyExchange().authenticated())
                 // Khoa cong khai lay qua JWKS, cau hinh o application.yml (nap luoi khi co request dau tien
                 // -> Gateway van khoi dong duoc khi identity-service chua len).
