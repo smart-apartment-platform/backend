@@ -79,6 +79,51 @@ def test_anh_mau_chinh_chu_mat_that_cao_hon_han_anh_gia(engine, anh_mau_chinh_ch
     assert that - gia > 0.5
 
 
+@pytest.mark.can_model
+def test_score_khoa_chi_so_lop_mat_that_la_1_khong_can_mang():
+    """Luoi an toan OFFLINE cho cung loi DAO LOP nhu test o tren, nhung KHONG tai anh
+    tu mang: test_anh_mau_chinh_chu_mat_that_cao_hon_han_anh_gia tu SKIP khi offline
+    hoac chua co cache, nen tren CI khong mang loi doi xac_suat[1] -> [0]/[2] khong
+    con luoi nao bat. Test nay chi can models/anti_spoof.onnx tren dia (marker
+    can_model), khong dong mang.
+
+    Cach lam: goi score() (dung xac_suat[1] neu code dung), roi TU CHAY LAI model o
+    tang thap voi dung tien xu ly (cat vung noi rong -> resize -> transpose) de tinh
+    doc lap ca ba xac suat softmax, roi khang dinh score() khop CHINH XAC xac_suat[1],
+    khong khop [0] hay [2].
+
+    Anh: nhieu ngau nhien seed=5 (numpy, tat dinh, KHAC seed=0 ma
+    test_score_tren_anh_tong_hop_tra_ve_float_trong_0_1 dang dung). Da do thu qua
+    model that: cho ba xac suat tach biet rat ro (~0.003 / ~0.990 / ~0.006) — doi
+    chi so se lam gia tri tra ve lech han so voi tinh doc lap ben duoi, chu khong
+    phai lech mot chut kho nhan ra. Neu ai do doi lai ma ba gia tri tro nen gan
+    nhau, assert khac_biet ben duoi se bao ngay thay vi de test vo tinh vo dung."""
+    cham = AntiSpoof()
+    rng = np.random.default_rng(5)
+    anh = rng.integers(0, 256, size=(200, 200, 3), dtype=np.uint8)
+    bbox = (50, 50, 80, 80)
+
+    diem = cham.score(anh, bbox)
+
+    # Tu chay lai, CHINH XAC cung tien xu ly voi score(), de co ca ba xac suat
+    # doc lap voi gia tri diem tra ve o tren.
+    vung = cham._cat_vung_noi_rong(anh, bbox)
+    vung = cv2.resize(vung, (CANH_VAO, CANH_VAO))
+    dau_vao = vung.transpose(2, 0, 1).astype(np.float32)[np.newaxis, ...]
+    dau_ra = cham._session.run(None, {cham._ten_input: dau_vao})[0][0]
+    xac_suat = AntiSpoof._softmax(dau_ra)
+
+    khac_biet = min(abs(xac_suat[1] - xac_suat[0]), abs(xac_suat[1] - xac_suat[2]))
+    assert khac_biet > 0.3, (
+        f"Anh tong hop khong tach biet du ro de bat loi dao lop: xac_suat={xac_suat}")
+
+    assert diem == pytest.approx(float(xac_suat[1]))
+    # Khang dinh RO chinh la lop 1, khong phai 0 hay 2 — phong khi so sanh approx
+    # tren khong bat duoc vi ly do nao khac.
+    assert diem != pytest.approx(float(xac_suat[0]), abs=1e-3)
+    assert diem != pytest.approx(float(xac_suat[2]), abs=1e-3)
+
+
 # --- Test cau truc: khong can anh khuon mat nguoi, chi can model tren dia. ---
 # Muc dich: dam bao anti_spoof.py co it nhat mot vai test THUC SU CHAY duoc
 # tren may khong co fixture anh nguoi (moi CI/clone moi deu roi vao truong hop
