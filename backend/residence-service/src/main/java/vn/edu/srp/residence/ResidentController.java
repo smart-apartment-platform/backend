@@ -20,9 +20,12 @@ import vn.edu.srp.common.web.PageResponse;
 import vn.edu.srp.residence.dto.CccdOcrResult;
 import vn.edu.srp.residence.dto.ConfirmCccdRequest;
 import vn.edu.srp.residence.dto.CreateResidentRequest;
+import vn.edu.srp.residence.dto.FaceEnrollResult;
 import vn.edu.srp.residence.dto.ResidentResponse;
 import vn.edu.srp.residence.dto.UpdateResidentRequest;
 
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -41,9 +44,11 @@ import java.util.UUID;
 public class ResidentController {
 
     private final ResidentService residentService;
+    private final FaceEnrollService faces;
 
-    ResidentController(ResidentService residentService) {
+    ResidentController(ResidentService residentService, FaceEnrollService faces) {
         this.residentService = residentService;
+        this.faces = faces;
     }
 
     /**
@@ -122,5 +127,25 @@ public class ResidentController {
             @RequestHeader("X-User-Id") UUID userId,
             @Valid @RequestBody ConfirmCccdRequest req) {
         return residentService.confirmCccd(userId, req);
+    }
+
+    /**
+     * Dang ky khuon mat: 3-5 anh. resident_id KHONG nhan tu client — lay tu
+     * X-User-Id qua FaceEnrollService (xem chu thich bat bien an ninh o do).
+     */
+    @PostMapping(value = "/me/faces", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    FaceEnrollResult dangKyKhuonMat(@RequestHeader("X-User-Id") UUID userId,
+                                    @RequestPart("images") List<MultipartFile> images) {
+        return faces.dangKy(userId, images);
+    }
+
+    @GetMapping("/me/faces")
+    FaceEnrollResult demKhuonMat(@RequestHeader("X-User-Id") UUID userId) {
+        return faces.dem(userId);
+    }
+
+    @DeleteMapping("/me/faces")
+    Map<String, Integer> xoaKhuonMat(@RequestHeader("X-User-Id") UUID userId) {
+        return Map.of("deleted", faces.xoa(userId));
     }
 }

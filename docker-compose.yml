@@ -89,6 +89,7 @@ services:
       REDIS_PORT: 6379
       FPT_AI_API_KEY: ${FPT_AI_API_KEY}
       AI_SERVICE_URL: http://ai-service:8000/ocr/cccd
+      AI_FACE_URL: http://ai-service:8000/api/v1/ai/face
     depends_on:
       postgres:
         condition: service_healthy
