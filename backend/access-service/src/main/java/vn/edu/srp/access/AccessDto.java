@@ -63,10 +63,14 @@ public final class AccessDto {
     /**
      * Mot khuon mat trong khung hinh kiosk gui len. pendingId chi co khi PENDING.
      *
-     * <p>subjectName/apartmentCode/residentStatus CHI duoc tra cuu cho luot PENDING,
-     * con ALLOWED/DENIED thi null ca ba — xem FaceScanService.nhanDang. O luot PENDING
-     * chung van co the null neu residence-service khong tra loi duoc: thieu ten thi
-     * bao ve chot bang anh, con lam hong ca luot quet thi khong.
+     * <p>subjectName/apartmentCode/residentStatus co cho MOI quyet dinh, khong rieng
+     * PENDING — nguoi duoc nhan ra sach se khong bao gio sinh luot cho, nen neu chi tra
+     * cho PENDING thi nhat ky cua bao ve chi la mot cot UUID. Ket qua tra duoc DEM theo
+     * residentId (xem FaceScanService.hoSoCuaCuDan) nen mot nguoi dung truoc camera van
+     * chi ton dung mot loi goi mang moi TTL, khong phai moi khung hinh.
+     *
+     * <p>Ca ba van co the null: khong nhan ra ai, hoac residence-service khong tra loi
+     * duoc. Thieu ten thi bao ve chot bang anh, con lam hong ca luot quet thi khong.
      *
      * <p>residentStatus di kem CO CHU DICH: hien ten ma giau trang thai con te hon
      * khong hien gi, vi bao ve doc thay ten quen roi cho vao nhu cu dan binh thuong
