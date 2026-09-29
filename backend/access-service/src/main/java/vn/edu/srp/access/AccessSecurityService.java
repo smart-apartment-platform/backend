@@ -17,6 +17,17 @@ import java.util.UUID;
 public class AccessSecurityService {
     private static final Set<String> DECISIONS = Set.of("ALLOWED", "DENIED");
     private static final Set<String> DIRECTIONS = Set.of("IN", "OUT");
+
+    /**
+     * Phuong thuc do MAY ghi — client khong duoc gui len. Moi phuong thuc o day co
+     * mot factory rieng trong AccessEvent dat kem cac cot rang buoc cua no:
+     * GATE_SCAN chiem mot o trong index "mot ma mot lan" cua ma khach, con FACE_SCAN
+     * mang match_score. Constructor 9 tham so cua AccessEvent la public nen neu
+     * khong chan o day, client tu khai accessMethod="FACE_SCAN" la ghi duoc dong
+     * FACE_SCAN voi match_score NULL — lam hong chinh du lieu FAR/FRR ma V6 sinh ra
+     * de bao ve.
+     */
+    private static final Set<String> PHUONG_THUC_MAY_GHI = Set.of("GATE_SCAN", "FACE_SCAN");
     private static final Set<String> INCIDENT_STATUSES = Set.of("OPEN", "INVESTIGATING", "RESOLVED", "DISMISSED");
     private static final Set<String> CAMERA_STATUSES = Set.of("ONLINE", "OFFLINE", "MAINTENANCE");
     private static final Set<String> CAMERA_RESOLUTIONS = Set.of("720P", "1080P", "2K", "4K");
@@ -132,8 +143,10 @@ public class AccessSecurityService {
         String subjectType = upper(request.subjectType());
         String decision = upper(request.decision());
         String direction = upper(request.direction());
+        String accessMethod = upper(request.accessMethod());
         if (!DECISIONS.contains(decision)) throw new AccessApiException(HttpStatus.BAD_REQUEST, "quyết định truy cập không hợp lệ");
         if (!DIRECTIONS.contains(direction)) throw new AccessApiException(HttpStatus.BAD_REQUEST, "chiều ra vào không hợp lệ");
+        if (PHUONG_THUC_MAY_GHI.contains(accessMethod)) throw new AccessApiException(HttpStatus.BAD_REQUEST, "phương thức ra vào này chỉ hệ thống được ghi");
         String subjectName = clean(request.subjectName());
         String apartmentCode = clean(request.apartmentCode());
         String note = clean(request.note());
@@ -165,7 +178,7 @@ public class AccessSecurityService {
             throw new AccessApiException(HttpStatus.BAD_REQUEST, "họ tên đối tượng không được để trống");
         }
         AccessEvent saved = events.save(new AccessEvent(subjectType, subjectName,
-                request.identifier().trim(), apartmentCode, upper(request.accessMethod()), direction,
+                request.identifier().trim(), apartmentCode, accessMethod, direction,
                 decision, note, operatorId));
         return eventDto(saved);
     }
