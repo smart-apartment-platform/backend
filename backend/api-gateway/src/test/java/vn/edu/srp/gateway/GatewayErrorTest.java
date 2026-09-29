@@ -29,7 +29,7 @@ import java.util.Map;
  *
  * <p>JWKS that nam o identity-service (chua chay trong test) nen thay bang mot
  * {@link ReactiveJwtDecoder} gia: token "hop-le-admin" thanh ADMIN, "hop-le-cudan" thanh
- * RESIDENT, con lai la sai chu ky.
+ * RESIDENT, "hop-le-baove" thanh SECURITY, con lai la sai chu ky.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @TestPropertySource(properties = {
@@ -61,6 +61,7 @@ class GatewayErrorTest {
             return token -> switch (token) {
                 case "hop-le-admin" -> Mono.just(jwt("admin", List.of("ADMIN")));
                 case "hop-le-cudan" -> Mono.just(jwt("cudan", List.of("RESIDENT")));
+                case "hop-le-baove" -> Mono.just(jwt("baove", List.of("SECURITY")));
                 default -> Mono.error(new BadJwtException("chu ky khong hop le"));
             };
         }
@@ -189,6 +190,47 @@ class GatewayErrorTest {
                 .header("Authorization", "Bearer hop-le-admin")
                 .exchange()
                 .expectStatus().isForbidden();
+    }
+
+    // --- Hai nhom endpoint khuon mat ------------------------------------------------
+    // Khong co ma san xuat moi: luat san co da phu ca hai. Ba test duoi KHOA lai, de mot
+    // lan don dep SecurityConfig sau nay khong mo toang ma khong ai biet.
+    //
+    // Dung POST chu khong GET cho /residents/me/faces: neu bo luat
+    // /api/v1/residence/residents/me** thi GET van lot qua dong
+    // `pathMatchers(GET, "/api/v1/residence/**")` (cung cho RESIDENT) — test GET se
+    // khong do, tuc khong khoa duoc gi. POST roi xuong dong cuoi chi cho ADMIN/MANAGER.
+
+    @Test
+    @DisplayName("cu dan goi duoc /residents/me/faces cua chinh minh")
+    void residentReachesOwnFaces() {
+        client.post().uri("/api/v1/residence/residents/me/faces")
+                .header("Authorization", "Bearer hop-le-cudan")
+                .exchange()
+                // Dich vu phia sau khong chay trong test nen ma tra ve la 503/500/404 tuy
+                // canh; dieu dang kiem la gateway KHONG chan o tang phan quyen.
+                .expectStatus().value(status -> org.assertj.core.api.Assertions
+                        .assertThat(status).isNotEqualTo(403));
+    }
+
+    @Test
+    @DisplayName("cu dan KHONG goi duoc /security/face/identify -> 403")
+    void residentCannotReachFaceScan() {
+        client.post().uri("/api/v1/access/security/face/identify")
+                .header("Authorization", "Bearer hop-le-cudan")
+                .exchange()
+                .expectStatus().isForbidden()
+                .expectBody().jsonPath("$.status").isEqualTo(403);
+    }
+
+    @Test
+    @DisplayName("bao ve goi duoc /security/face/identify")
+    void guardReachesFaceScan() {
+        client.post().uri("/api/v1/access/security/face/identify")
+                .header("Authorization", "Bearer hop-le-baove")
+                .exchange()
+                .expectStatus().value(status -> org.assertj.core.api.Assertions
+                        .assertThat(status).isNotEqualTo(403));
     }
 
     @Test
