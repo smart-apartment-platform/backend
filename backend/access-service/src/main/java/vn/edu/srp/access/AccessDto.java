@@ -1,6 +1,7 @@
 package vn.edu.srp.access;
 
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 import java.time.Instant;
@@ -58,6 +59,19 @@ public final class AccessDto {
             @NotBlank @Size(max = 2000) String description) { }
 
     public record UpdateIncidentRequest(@NotBlank @Size(max = 20) String status) { }
+
+    /** Mot khuon mat trong khung hinh kiosk gui len. pendingId chi co khi PENDING. */
+    public record FaceResult(int[] bbox, String residentId, double similarity, double liveness,
+                             String decision, String reason, String pendingId) { }
+
+    /**
+     * Bao ve chot mot luot quet roi vao vung giua.
+     *
+     * <p>CO Y chi co hai truong: khong co similarity/liveness nao o day. Diem ghi
+     * vao nhat ky doc tu trang thai da luu phia may chu — kiosk la mot trang web
+     * chay tren may o sanh, khong tin duoc de no tu khai diem.
+     */
+    public record FaceConfirmRequest(@NotNull UUID pendingId, @NotNull Boolean allow) { }
 
     public record CameraResponse(UUID id, String name, String location, String status,
                                  String ipAddress, String resolution, String brand,
