@@ -109,6 +109,22 @@ public class FaceEnrollService {
         return ((Number) kq.getOrDefault("deleted", 0)).intValue();
     }
 
+    /**
+     * Kiem tra nhanh MOT anh truoc khi cu dan bam dang ky: chuyen thang sang ai-service
+     * va tra nguyen than ({@code ok, reason, faces, yaw, angle, brightness, quality}) de
+     * giao dien huong dan chinh tu the. Khong ghi gi vao ho so.
+     *
+     * <p>Xem chu thich tai dangKy() — cung ly do khong @Transactional.
+     *
+     * <p>BAT BIEN AN NINH: endpoint nay khong can resident_id de goi ai-service, nhung VAN
+     * tra ho so qua residents.findByUserId(userId) truoc. Bo buoc do la mo mot duong cho
+     * tai khoan chua co ho so cu dan day anh sang ai-service — dong nhat voi dem()/dangKy().
+     */
+    public Map<String, Object> kiemTraAnh(UUID userId, MultipartFile anh) {
+        hoSo(userId);
+        return goiAi(() -> goiAiKiemTra(anh));
+    }
+
     // --- goi mang toi ai-service --------------------------------------------
 
     /** Tach rieng de test @Spy chan dung MOT cho nay, con logic chay that. */
@@ -130,6 +146,18 @@ public class FaceEnrollService {
     Map<String, Object> goiAiXoa(String residentId) {
         return aiClient.delete()
                 .uri(faceUrl + "/" + residentId)
+                .retrieve()
+                .body(Map.class);
+    }
+
+    /** Tach rieng de test @Spy chan dung MOT cho nay, con logic chay that. */
+    Map<String, Object> goiAiKiemTra(MultipartFile anh) {
+        MultiValueMap<String, Object> than = new LinkedMultiValueMap<>();
+        than.add("image", phanAnh(anh));
+        return aiClient.post()
+                .uri(faceUrl + "/check")
+                .contentType(MediaType.MULTIPART_FORM_DATA)
+                .body(than)
                 .retrieve()
                 .body(Map.class);
     }
