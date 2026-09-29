@@ -48,6 +48,31 @@ class ResidentPortalServiceTest {
     }
 
     @Test
+    void traCuuTheoIdTraCaCuDanDaChuyenDi() {
+        Resident daChuyenDi = new Resident("Nguyen Van An", "A1", "A1-101", "0902222222",
+                "an@srp.local", "001234567891", "MALE", "MOVED_OUT", LocalDate.of(2021, 1, 5), null);
+        when(residents.findById(daChuyenDi.getId())).thenReturn(Optional.of(daChuyenDi));
+
+        ResidentPortalDto.SecurityResident result = service.securityResidentById(daChuyenDi.getId());
+
+        // CO Y khong loc theo status: nguoi da chuyen di ma dang dung truoc cong chinh
+        // la ca bao ve can biet nhat, va phai biet kem trang thai de khong cho vao.
+        assertThat(result.fullName()).isEqualTo("Nguyen Van An");
+        assertThat(result.apartmentCode()).isEqualTo("A1-101");
+        assertThat(result.status()).isEqualTo("MOVED_OUT");
+    }
+
+    @Test
+    void traCuuTheoIdKhongCoThiBao404() {
+        UUID khongCo = UUID.randomUUID();
+        when(residents.findById(khongCo)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.securityResidentById(khongCo))
+                .isInstanceOf(ApiException.class)
+                .hasMessageContaining("khong tim thay cu dan");
+    }
+
+    @Test
     void adminListGhepDungChuXeVaDuLieuThat() {
         ResidentVehicle vehicle = new ResidentVehicle(userId, owner.getApartmentCode(), "MOTORBIKE", "Honda", "Do", "29A-123.45");
         when(residents.findAll()).thenReturn(List.of(owner));

@@ -5,9 +5,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
-import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -20,6 +18,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -27,19 +26,33 @@ import static org.mockito.Mockito.when;
 class FaceScanServiceTest {
 
     @Mock AccessEventRepository events;
-    @Spy @InjectMocks FaceScanService service;
+    // FaceScanService khong con constructor mot tham so (can them timeoutMs de dung
+    // RestClient co timeout cho residence-service) nen @Spy @InjectMocks tren field
+    // khong dung duoc — cung ly do va cung cach xu ly nhu FaceEnrollServiceTest.
+    FaceScanService service;
 
     private static final String MA_CU_DAN = "a1b2c3d4-0000-0000-0000-000000000001";
     private static final byte[] ANH = "khong-phai-anh-that".getBytes();
 
     @BeforeEach
     void datNguong() {
+        service = spy(new FaceScanService(events, 2000));
         // @Value khong chay trong test thuan Mockito nen phai dat tay.
         ReflectionTestUtils.setField(service, "nguongChoPhep", 0.55);
         ReflectionTestUtils.setField(service, "nguongHoiBaoVe", 0.40);
         ReflectionTestUtils.setField(service, "nguongLiveness", 0.60);
         ReflectionTestUtils.setField(service, "cuaSoChongLapGiay", 30L);
         ReflectionTestUtils.setField(service, "ttlChoXacNhanGiay", 120L);
+        // Dia chi tu choi ket noi ngay: luot tra ten nao khong duoc gia lap thi that bai
+        // that su va tuc thi, de duong fail-soft luon bi di qua trong ca bo test.
+        ReflectionTestUtils.setField(service, "residenceUri", "http://127.0.0.1:1");
+    }
+
+    /** Gia lap luot tra ho so sang residence-service. */
+    private void residenceTraVe(String hoTen, String canHo, String trangThai) {
+        doReturn(new AccessDto.ResidentLookup(UUID.fromString(MA_CU_DAN), hoTen, "001234567890",
+                "A1", canHo, "0901111111", trangThai, "VERIFIED"))
+                .when(service).traHoSoCuDan(anyString());
     }
 
     /** Gia dung MOT cho: loi goi mang sang ai-service. Con lai chay that. */
@@ -225,6 +238,100 @@ class FaceScanServiceTest {
 
         assertThat(kq.decision()).isEqualTo("DENIED");
         assertThat(daGhi().getNote()).isNotBlank();
+    }
+
+    // --- ten cu dan cho man cho bao ve chot -------------------------------
+
+    @Test
+    @DisplayName("PENDING thi kem ten, can ho va trang thai de bao ve biet dang hoi ai")
+    void pending_thi_co_ten_can_ho_va_trang_thai() {
+        aiTraVe(mat(MA_CU_DAN, 0.47, 0.99));
+        residenceTraVe("Nguyen Van An", "A1-101", "ACTIVE");
+
+        var kq = service.nhanDang(ANH, "khung.jpg", "CONG_CHINH", "IN");
+
+        assertThat(kq.get(0).decision()).isEqualTo("PENDING");
+        assertThat(kq.get(0).subjectName()).isEqualTo("Nguyen Van An");
+        assertThat(kq.get(0).apartmentCode()).isEqualTo("A1-101");
+        assertThat(kq.get(0).residentStatus()).isEqualTo("ACTIVE");
+    }
+
+    @Test
+    @DisplayName("ALLOWED/DENIED KHONG tra ten: kiosk ban 2 khung/giay, tra moi khung la 2 luot goi mang moi giay")
+    void allowed_va_denied_khong_goi_tra_ten() {
+        aiTraVe(mat(MA_CU_DAN, 0.91, 0.99), mat(MA_CU_DAN, 0.12, 0.99));
+        when(events.daGhiGanDay(anyString(), anyString(), anyString(), anyString(), any()))
+                .thenReturn(false);
+
+        var kq = service.nhanDang(ANH, "khung.jpg", "CONG_CHINH", "IN");
+
+        assertThat(kq.get(0).decision()).isEqualTo("ALLOWED");
+        assertThat(kq.get(1).decision()).isEqualTo("DENIED");
+        assertThat(kq).allSatisfy(r -> {
+            assertThat(r.subjectName()).isNull();
+            assertThat(r.apartmentCode()).isNull();
+            assertThat(r.residentStatus()).isNull();
+        });
+        verify(service, never()).traHoSoCuDan(anyString());
+    }
+
+    @Test
+    @DisplayName("cu dan da chuyen di van hien ten KEM trang thai — giau trang thai con te hon khong hien gi")
+    void cu_dan_da_chuyen_di_thi_hien_ca_trang_thai() {
+        aiTraVe(mat(MA_CU_DAN, 0.47, 0.99));
+        residenceTraVe("Nguyen Van An", "A1-101", "MOVED_OUT");
+
+        var kq = service.nhanDang(ANH, "khung.jpg", "CONG_CHINH", "IN");
+
+        assertThat(kq.get(0).subjectName()).isEqualTo("Nguyen Van An");
+        assertThat(kq.get(0).residentStatus()).isEqualTo("MOVED_OUT");
+    }
+
+    @Test
+    @DisplayName("residence-service chet thi FAIL-SOFT: van PENDING, van co pendingId, chi thieu ten")
+    void residence_chet_thi_fail_soft() {
+        // KHONG gia lap traHoSoCuDan: de no goi that vao cong khong ai nghe, de chinh
+        // khoi try/catch bi kiem. Nguoc han ai-service (fail-closed) — thieu ten thi bao
+        // ve van chot duoc bang anh, con mat pendingId la mat ca luot quet.
+        aiTraVe(mat(MA_CU_DAN, 0.47, 0.99));
+
+        var kq = service.nhanDang(ANH, "khung.jpg", "CONG_CHINH", "IN");
+
+        assertThat(kq.get(0).decision()).isEqualTo("PENDING");
+        assertThat(kq.get(0).pendingId()).isNotBlank();
+        assertThat(kq.get(0).subjectName()).isNull();
+        assertThat(kq.get(0).residentStatus()).isNull();
+    }
+
+    @Test
+    @DisplayName("bao ve chot thi access_event ghi TEN THAT, khong con KHONG XAC DINH")
+    void xac_nhan_ghi_ten_that_vao_nhat_ky() {
+        aiTraVe(mat(MA_CU_DAN, 0.47, 0.99));
+        residenceTraVe("Nguyen Van An", "A1-101", "ACTIVE");
+        UUID pendingId = UUID.fromString(service.nhanDang(ANH, "khung.jpg", "CONG_CHINH", "IN")
+                .get(0).pendingId());
+
+        var kq = service.xacNhan(pendingId, true, UUID.randomUUID());
+
+        assertThat(kq.subjectName()).isEqualTo("Nguyen Van An");
+        AccessEvent su = daGhi();
+        assertThat(su.getSubjectName()).isEqualTo("Nguyen Van An");
+        assertThat(su.getApartmentCode()).isEqualTo("A1-101");
+        // Ten lay tu trang thai DA LUU phia may chu, khong tra lai luc chot.
+        verify(service).traHoSoCuDan(anyString());
+    }
+
+    @Test
+    @DisplayName("tra ten that bai thi van chot duoc, nhat ky ghi KHONG XAC DINH")
+    void xac_nhan_van_chay_khi_khong_co_ten() {
+        aiTraVe(mat(MA_CU_DAN, 0.47, 0.99));
+        UUID pendingId = UUID.fromString(service.nhanDang(ANH, "khung.jpg", "CONG_CHINH", "IN")
+                .get(0).pendingId());
+
+        var kq = service.xacNhan(pendingId, true, UUID.randomUUID());
+
+        assertThat(kq.decision()).isEqualTo("ALLOWED");
+        assertThat(daGhi().getSubjectName()).isEqualTo("KHONG XAC DINH");
     }
 
     @Test

@@ -29,6 +29,20 @@ class ResidentPortalControllerTest {
     @MockitoBean ResidentPortalService service;
 
     @Test
+    void traCuuCuDanTheoIdChoLuongQuetMat() throws Exception {
+        UUID residentId = UUID.randomUUID();
+        when(service.securityResidentById(residentId)).thenReturn(new ResidentPortalDto.SecurityResident(
+                residentId, "Nguyen Van An", "001234567891", "A1", "A1-101", "0902222222",
+                "MOVED_OUT", "VERIFIED"));
+
+        mockMvc.perform(get("/resident/internal/security/residents/" + residentId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.fullName").value("Nguyen Van An"))
+                .andExpect(jsonPath("$.apartmentCode").value("A1-101"))
+                .andExpect(jsonPath("$.status").value("MOVED_OUT"));
+    }
+
+    @Test
     void danhSachPhuongTienQuanLyTraChuXe() throws Exception {
         UUID userId = UUID.randomUUID();
         when(service.adminVehicles()).thenReturn(List.of(new ResidentPortalDto.AdminVehicle(
