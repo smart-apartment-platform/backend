@@ -3,7 +3,10 @@ import threading
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
+import cv2
+import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
@@ -647,3 +650,235 @@ def test_face_preload_quyet_dinh_nap_model_luc_khoi_dong(monkeypatch, gia_tri, s
     with TestClient(app):
         # Chua gui request nao: chi lifespan co the da dung engine.
         assert EngineNapCham.so_lan_dung == so_lan_dung
+
+
+# --- /check: cham chat luong MOT anh cho man hinh dang ky (spec muc 7.1) ---
+# Endpoint nay LUON tra 200 va KHONG dung `angle` de quyet dinh `ok`: xem docstring
+# cua face_routes.check.
+
+FIXTURES = Path(__file__).parent / "fixtures"
+
+
+def anh_that(ten: str) -> bytes:
+    duong_dan = FIXTURES / ten
+    if not duong_dan.exists():
+        pytest.skip(f"Thieu anh mau {ten} — xem tests/fixtures/README.md")
+    return duong_dan.read_bytes()
+
+
+def mat_co_kps(t: float, quality: float = 0.9, brightness: float = 0.5) -> DetectedFace:
+    """Mot khuon mat gia voi mui dat o vi tri `t` giua hai mat, theo TOA DO ANH.
+
+    Hai mat cach nhau 100 px nen mui_x = 100 + 100*t: dat t vao la biet ngay yaw phai
+    ra dung bang t. Nho vay test doc duoc chieu (t lon = quay TRAI) ma khong can model."""
+    mat_trai_anh_x, mat_phai_anh_x = 100.0, 200.0
+    mui_x = mat_trai_anh_x + t * (mat_phai_anh_x - mat_trai_anh_x)
+    kps = ((mat_trai_anh_x, 50.0), (mat_phai_anh_x, 50.0), (mui_x, 90.0),
+           (120.0, 130.0), (180.0, 130.0))
+    return DetectedFace(bbox=(10, 20, 100, 100), embedding=vector(0),
+                        quality=quality, liveness=0.95, kps=kps, brightness=brightness)
+
+
+@pytest.mark.parametrize("noi_dung", [b"", BYTES_RAC])
+def test_check_anh_hong_van_tra_200_chu_khong_phai_4xx(client, noi_dung):
+    """Khac identify (422): /check la man hinh huong dan chup, moi loi DAU VAO deu
+    phai ve mot hinh dang JSON de giao dien chi doc `reason`."""
+    import face_routes
+    client._app.dependency_overrides[face_routes.get_engine] = lambda: object.__new__(FaceService)
+
+    r = client.post("/api/v1/ai/face/check",
+                    files={"image": ("x.jpg", io.BytesIO(noi_dung), "image/jpeg")})
+
+    assert r.status_code == 200
+    assert r.json() == {"ok": False, "reason": "khong doc duoc anh (file hong hoac rong)",
+                        "faces": 0, "yaw": None, "angle": None,
+                        "brightness": None, "quality": None}
+
+
+def test_check_khong_thay_mat_tra_cac_so_do_null(client):
+    client.dat_engine([])
+
+    r = client.post("/api/v1/ai/face/check", files={"image": anh_gia()})
+
+    assert r.status_code == 200
+    assert r.json() == {"ok": False, "reason": "khong thay mat nguoi trong anh",
+                        "faces": 0, "yaw": None, "angle": None,
+                        "brightness": None, "quality": None}
+
+
+def test_check_nhieu_mat_bi_tu_choi_nhung_van_tra_so_do(client):
+    """Nhieu mat thi ok=false, nhung so do cua mat dau tien van phai ra: giao dien co
+    cai de hien, va so lieu van vao duoc du lieu hieu chinh nguong."""
+    client.dat_engine([mat_co_kps(0.7), mat_co_kps(0.5)])
+
+    body = client.post("/api/v1/ai/face/check", files={"image": anh_gia()}).json()
+
+    assert body["ok"] is False
+    assert body["reason"] == "co nhieu hon mot khuon mat trong anh"
+    assert body["faces"] == 2
+    assert body["yaw"] == pytest.approx(0.7, abs=1e-4)
+    assert body["angle"] == "TRAI"
+
+
+def test_check_chat_luong_thap_dung_NGUYEN_VAN_cau_cua_enroll(client):
+    """Cung mot cong chat luong thi nguoi dung phai doc duoc cung mot cau — khong the
+    enroll noi mot kieu con man hinh huong dan noi mot kieu khac."""
+    import face_routes
+    client.dat_engine([mat_co_kps(0.5, quality=0.3)])
+
+    body = client.post("/api/v1/ai/face/check", files={"image": anh_gia()}).json()
+
+    assert body["ok"] is False
+    assert body["reason"] == (f"chat luong 0.3 duoi nguong "
+                              f"{face_routes.NGUONG_CHAT_LUONG_DANG_KY}, chup gan va du sang hon")
+    assert body["quality"] == pytest.approx(0.3, abs=1e-4)
+
+
+def test_check_anh_qua_toi_bi_tu_choi(client):
+    client.dat_engine([mat_co_kps(0.5, quality=0.9, brightness=0.1)])
+
+    body = client.post("/api/v1/ai/face/check", files={"image": anh_gia()}).json()
+
+    assert body["ok"] is False
+    assert body["reason"] == "anh qua toi, can chup o cho du sang hon"
+    assert body["brightness"] == pytest.approx(0.1, abs=1e-4)
+
+
+@pytest.mark.parametrize("t, goc", [
+    (0.50, "GIUA"),
+    (0.45, "GIUA"),              # dung bang GIUA_MIN
+    (0.55, "GIUA"),              # dung bang GIUA_MAX
+    (0.62, "TRAI"),              # dung bang TRAI_MIN
+    (0.80, "TRAI"),
+    (0.38, "PHAI"),              # dung bang PHAI_MAX
+    (0.20, "PHAI"),
+    (0.58, "CHUA_DU"),           # da quay sang trai nhung chua du
+    (0.41, "CHUA_DU"),           # da quay sang phai nhung chua du
+])
+def test_check_phan_loai_goc_va_chieu_trai_phai(client, t, goc):
+    """KHOA CHIEU: t lon (mui lech ve phia mat ben PHAI trong anh) = nguoi dung quay
+    sang TRAI cua ho. Dao cong thuc yaw se dao het bang nay."""
+    client.dat_engine([mat_co_kps(t)])
+
+    body = client.post("/api/v1/ai/face/check", files={"image": anh_gia()}).json()
+
+    assert body["yaw"] == pytest.approx(t, abs=1e-4)
+    assert body["angle"] == goc
+
+
+@pytest.mark.parametrize("t", [0.20, 0.50, 0.80])
+def test_check_goc_khong_anh_huong_ok(client, t):
+    """Nguyen tac muc 2: ai-service khong quyet dinh. Anh du sang, du ro thi ok=true
+    du dang quay ve dau — giao dien tu doi chieu `angle` voi buoc dang huong dan."""
+    client.dat_engine([mat_co_kps(t, quality=0.9, brightness=0.5)])
+
+    body = client.post("/api/v1/ai/face/check", files={"image": anh_gia()}).json()
+
+    assert body["ok"] is True
+    assert body["reason"] is None
+    assert body["angle"] in {"TRAI", "PHAI", "GIUA", "CHUA_DU"}
+
+
+def test_check_hai_mat_trung_hoanh_do_tra_yaw_null_khong_no(client):
+    """Mau cua cong thuc yaw = 0 (mat nhin nghieng gan 90 do, landmark hong): phai ra
+    yaw/angle null, khong duoc ZeroDivisionError thanh 500."""
+    kps = ((150.0, 50.0), (150.0, 50.0), (150.0, 90.0), (120.0, 130.0), (180.0, 130.0))
+    client.dat_engine([DetectedFace(bbox=(10, 20, 100, 100), embedding=vector(0),
+                                    quality=0.9, liveness=0.95, kps=kps, brightness=0.5)])
+
+    r = client.post("/api/v1/ai/face/check", files={"image": anh_gia()})
+
+    assert r.status_code == 200
+    body = r.json()
+    assert body["yaw"] is None
+    assert body["angle"] is None
+    assert body["ok"] is True                # yaw khong do duoc khong lam anh thanh kem
+
+
+def test_check_dang_chay_khong_chan_health(client):
+    """Giong identify/enroll: detect() cua /check cung phai chay qua run_in_threadpool."""
+    engine = EngineDetectCham(thoi_gian=1.0)
+    import face_routes
+    client._app.dependency_overrides[face_routes.get_engine] = lambda: engine
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        check = pool.submit(client.post, "/api/v1/ai/face/check", files={"image": anh_gia()})
+        assert engine.da_bat_dau.wait(timeout=5)
+
+        bat_dau = time.monotonic()
+        r = client.get("/health")
+        thoi_gian_health = time.monotonic() - bat_dau
+        check_van_dang_chay = not check.done()
+
+        assert check.result().status_code == 200
+
+    assert r.status_code == 200
+    assert check_van_dang_chay, "check phai con dang chay khi /health tra ve"
+    assert thoi_gian_health < 0.5, f"/health mat {thoi_gian_health:.2f}s — event loop bi chan"
+
+
+# --- /check tren MODEL THAT va anh mau that ---
+
+
+@pytest.fixture(scope="module")
+def engine_that():
+    # Nap model that mot lan cho ca module. Moi test dung fixture nay PHAI co
+    # @pytest.mark.can_model, neu khong may thieu models/anti_spoof.onnx se ERROR.
+    from face_service import FaceService as FaceServiceThat
+    return FaceServiceThat()
+
+
+def dat_engine_that(client, engine_that) -> None:
+    import face_routes
+    client._app.dependency_overrides[face_routes.get_engine] = lambda: engine_that
+
+
+@pytest.mark.can_model
+def test_check_anh_xam_dong_mau_khong_co_mat(client, engine_that):
+    """Anh xam dong mau: du sang nhung khong co mat nao — model that phai tra faces=0."""
+    dat_engine_that(client, engine_that)
+    xam = np.full((480, 640, 3), 128, dtype=np.uint8)
+    ok, buf = cv2.imencode(".jpg", xam)
+    assert ok
+
+    body = client.post("/api/v1/ai/face/check",
+                       files={"image": ("xam.jpg", io.BytesIO(buf.tobytes()), "image/jpeg")}).json()
+
+    assert body["faces"] == 0
+    assert body["ok"] is False
+    assert body["reason"] == "khong thay mat nguoi trong anh"
+    assert body["yaw"] is None and body["brightness"] is None
+
+
+@pytest.mark.can_model
+@pytest.mark.parametrize("ten, yaw_mong_doi", [
+    ("nguoi_a_1.jpg", 0.4901),        # nhin thang
+    ("nguoi_a_2.jpg", 0.5636),        # nghieng sang TRAI cua nguoi chup
+])
+def test_check_anh_mau_that_tra_dung_yaw_va_do_sang(client, engine_that, ten, yaw_mong_doi):
+    """So do THAT tren hai anh mau. Bien do 0.01 la co chu y: dao cong thuc yaw bien
+    0.4901 thanh 0.5099 (lech 0.0198) — bien rong hon se nuot mat loi dao chieu."""
+    dat_engine_that(client, engine_that)
+
+    body = client.post("/api/v1/ai/face/check",
+                       files={"image": (ten, io.BytesIO(anh_that(ten)), "image/jpeg")}).json()
+
+    assert body["faces"] == 1
+    assert body["yaw"] == pytest.approx(yaw_mong_doi, abs=0.01)
+    assert body["brightness"] > 0
+    assert body["quality"] > 0
+
+
+@pytest.mark.can_model
+def test_check_anh_nghieng_trai_co_yaw_lon_hon_anh_nhin_thang(client, engine_that):
+    """KHOA CHIEU tren anh THAT, khong phu thuoc gia tri tuyet doi: nguoi_a_2 nghieng
+    sang TRAI cua nguoi chup nen yaw phai LON HON nguoi_a_1 (nhin thang). Dao cong
+    thuc yaw se lat bat dang thuc nay."""
+    dat_engine_that(client, engine_that)
+
+    def do_yaw(ten: str) -> float:
+        return client.post("/api/v1/ai/face/check",
+                           files={"image": (ten, io.BytesIO(anh_that(ten)), "image/jpeg")}
+                           ).json()["yaw"]
+
+    assert do_yaw("nguoi_a_2.jpg") > do_yaw("nguoi_a_1.jpg")

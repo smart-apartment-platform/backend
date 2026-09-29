@@ -43,6 +43,14 @@ class DetectedFace:
     embedding: list[float]               # 512 chieu, DA chuan hoa L2
     quality: float                       # 0..1
     liveness: float                      # 0..1 — xac suat "mat that" (lop 1) cua MiniFASNet
+    # Hai truong duoi co GIA TRI MAC DINH co chu y: chung them sau cho endpoint
+    # /face/check (huong dan nguoi dung luc dang ky), con identify/enroll khong doc
+    # toi — de mac dinh thi cac cho dang dung DetectedFace khong phai sua.
+    # 5 landmark cua InsightFace theo TOA DO ANH, thu tu
+    # [mat_trai_anh, mat_phai_anh, mui, mep_trai, mep_phai]. None khi model khong tra
+    # landmark hoac tra sai hinh dang.
+    kps: tuple[tuple[float, float], ...] | None = None
+    brightness: float = 0.0              # do sang trung binh vung mat (crop theo bbox), 0..1
 
 
 class FaceService:
@@ -99,8 +107,48 @@ class FaceService:
                 embedding=[float(v) for v in vector],
                 quality=self._cham_chat_luong(mat, rong, cao),
                 liveness=self._chong_gia.score(anh, (x1, y1, rong, cao)),
+                kps=self._doc_kps(mat),
+                brightness=self._do_sang_vung_mat(anh, (x1, y1, rong, cao)),
             ))
         return ket_qua
+
+    @staticmethod
+    def _doc_kps(mat) -> tuple[tuple[float, float], ...] | None:
+        """Lay 5 landmark cua InsightFace ra dang tuple thuan Python.
+
+        Tra None khi model khong co landmark (hoac tra sai hinh dang) thay vi nem loi:
+        landmark chi phuc vu uoc luong goc quay dau o /face/check, khong duoc keo do
+        nhan dang xuong."""
+        kps = getattr(mat, "kps", None)
+        if kps is None:
+            return None
+        diem = np.asarray(kps, dtype=np.float32)
+        if diem.shape != (5, 2):
+            logger.warning("Bo qua landmark: sai hinh dang (%s thay vi (5, 2))", diem.shape)
+            return None
+        return tuple((float(x), float(y)) for x, y in diem)
+
+    @staticmethod
+    def _do_sang_vung_mat(anh: np.ndarray, bbox: tuple[int, int, int, int]) -> float:
+        """Do sang trung binh cua RIENG vung mat, thang 0..1 (xam trung binh / 255).
+
+        Do tren vung mat chu khong tren ca khung hinh: nguoi dung dung nguoc sang thi
+        nen anh rat sang nhung mat van toi den muc khong dung duoc.
+
+        bbox cua SCRFD co the vuot mep anh, nen phai kep vao bien truoc khi cat —
+        cat bang chi so am trong numpy la lay nguoc tu cuoi mang, se do nham mot vung
+        khac han thay vi bao loi."""
+        x, y, rong, cao = bbox
+        cao_anh, rong_anh = anh.shape[:2]
+        x1, y1 = max(0, x), max(0, y)
+        x2, y2 = min(rong_anh, x + rong), min(cao_anh, y + cao)
+        if x2 <= x1 or y2 <= y1:
+            # bbox nam hoan toan ngoai anh: khong co gi de do. Tra 0.0 (coi nhu toi)
+            # de cong chat luong tu choi, thay vi tra gia tri trung tinh.
+            logger.warning("bbox=%s nam ngoai anh %sx%s, tra do sang 0.0", bbox, rong_anh, cao_anh)
+            return 0.0
+        xam = cv2.cvtColor(anh[y1:y2, x1:x2], cv2.COLOR_BGR2GRAY)
+        return round(float(xam.mean()) / 255.0, 4)
 
     @staticmethod
     def _cham_chat_luong(mat, rong: int, cao: int) -> float:
