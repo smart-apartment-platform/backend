@@ -30,6 +30,12 @@ import java.util.concurrent.ConcurrentHashMap;
  * <p>Kiosk KHONG duoc tu quyet: no gui khung hinh len va nhan ket qua ve. Khi roi
  * vao vung giua, diem duoc luu PHIA MAY CHU va bao ve chi gui lai mot pendingId —
  * kiosk khong the tu bao "toi duoc 0.99 diem".
+ *
+ * <p>TRANG THAI TRONG BO NHO: ca ba bang {@code dangCho}, {@code chiMucDangCho} va
+ * {@code luotGanNhat} deu chi song trong mot tien trinh. Khoi dong lai access-service la
+ * mat sach — nguoi dang dung truoc camera luc do se bi tinh la mot luot di qua moi va
+ * sinh them mot dong nhat ky, con the cho bao ve chot dang mo thi 404. Danh doi co y:
+ * xem javadoc cua {@link #luotGanNhat}.
  */
 @Service
 public class FaceScanService {
@@ -50,6 +56,26 @@ public class FaceScanService {
     /** Mot ho so cu dan da tra duoc, kem thoi diem tra de biet khi nao phai hoi lai. */
     private record HoSoDaTra(AccessDto.ResidentLookup hoSo, Instant layLuc) { }
 
+    /**
+     * Mot luot di qua dang mo cua (identifier|gate|direction).
+     *
+     * @param lanThayCuoi khoanh khac GAN NHAT thay nguoi nay truoc camera — moi khung hinh
+     *                    deu day moc nay len, ke ca khung khong ghi dong nao.
+     * @param ketQuaDaGhi quyet dinh DA vao so trong luot nay, null neu luot nay chua ghi
+     *                    dong nao (vd moi chi dung the cho bao ve chot).
+     */
+    private record LuotDangMo(Instant lanThayCuoi, String ketQuaDaGhi) { }
+
+    /**
+     * Ket qua cua mot lan hoi "khung nay co dang mot dong nhat ky khong", kem duong lui.
+     *
+     * @param duocGhi     co ghi dong nay khong
+     * @param trangThaiCu {@link LuotDangMo} cua khoa NGAY TRUOC lan danh dau nay, null neu
+     *                    khoa chua tung ton tai. Chi dung khi luot ghi that bai — xem
+     *                    {@link #khoiPhucDanhDau}.
+     */
+    private record QuyetDinhGhi(boolean duocGhi, LuotDangMo trangThaiCu) { }
+
     private final AccessEventRepository events;
     private final RestClient aiClient = RestClient.create();
     private final RestClient residenceClient;
@@ -64,6 +90,17 @@ public class FaceScanService {
     private final Map<String, UUID> chiMucDangCho = new ConcurrentHashMap<>();
     /** Bo dem residentId -> ho so da tra, de khoi hoi residence-service moi khung hinh. */
     private final Map<String, HoSoDaTra> demHoSo = new ConcurrentHashMap<>();
+    /**
+     * (identifier|gate|direction) -> luot di qua dang mo. Day la TOAN BO co che chong ghi
+     * lap cua luong quet mat — xem {@link #ghiNeuChuaTrung}.
+     *
+     * <p>SONG TRONG BO NHO, va do la mot danh doi co y. Khoi dong lai access-service la
+     * mat het moc "lan thay": nguoi dang dung truoc camera luc do se duoc tinh la mot luot
+     * moi va sinh THEM MOT DONG nhat ky. Mot dong thua sau moi lan khoi dong lai la gia
+     * re hon nhieu so voi mot bang trang thai trong Postgres (hoac Redis) chi de dem khung
+     * hinh — thu nay doi moi 500ms cho moi nguoi dang dung truoc moi camera.
+     */
+    private final Map<String, LuotDangMo> luotGanNhat = new ConcurrentHashMap<>();
 
     @Value("${services.ai-uri:http://localhost:8000}")
     private String aiUri;
@@ -116,6 +153,10 @@ public class FaceScanService {
             // Gia phai tra (2 luot goi mang moi giay) da duoc bo dem lo di — xem hoSoCuaCuDan.
             AccessDto.ResidentLookup hoSo = hoSoCuaCuDan(m.residentId());
             if (kl.ketQua() == FaceDecision.KetQua.HOI_BAO_VE) {
+                // Khung nay khong ghi dong nao, nhung VAN la mot lan THAY nguoi do truoc
+                // camera: phai day moc len, neu khong thi dung yen cho bao ve chot cung
+                // lam luot di qua "het han" va khung sau lai mo mot luot moi.
+                chamLanThay(m.residentId(), gate, direction);
                 // BUOC 1: luot di qua nay DA DUOC DINH DOAT roi thi DUNG HOI LAI. Kiosk
                 // ban ~2 khung/giay, nen ngay sau khi bao ve bam "Cho vao" van con nhung
                 // khung tiep theo cua dung nguoi do bay len. Khong co buoc nay thi duyet
@@ -187,31 +228,142 @@ public class FaceScanService {
     // --- phu tro ----------------------------------------------------------
 
     /**
-     * Ghi mot dong nhat ky, tru khi da co dong giong het trong cua so chong lap.
-     *
-     * <p>Kiosk ban ~2 khung/giay nen mot nguoi dung 10 giay sinh khoang 20 dong
-     * giong het. Ap cho CA dong tu choi — ly le "moi lan tu choi deu phai ghi" cua
-     * ScanService khong chuyen sang day duoc, vi o do moi lan quet la mot hanh
-     * dong cua con nguoi con o day kiosk tu ban.
+     * Ghi mot dong nhat ky, tru khi khung hinh nay chi la them mot khoanh khac cua MOT
+     * luot di qua da vao so roi.
      *
      * <p>BAT BUOC di qua AccessEvent.faceScan(...): constructor tran cua AccessEvent
      * khong dat gate lan match_score, dung no la ghi thieu dung hai cot cua V6.
+     *
+     * <p>DANH DAU CHI DUNG KHI DA GHI XONG. Danh dau truoc roi saveAndFlush nem loi la mo
+     * mot lo hong nhat ky IM LANG: luot do coi nhu "da ghi", moi khung sau trong cung luot
+     * lang le bo qua, va nguoi do di qua cong ma KHONG co dong nao trong so. Khong can DB
+     * chet moi dinh — mot vi pham CHECK (vd access_tu_choi_phai_co_ly_do, hay bat ky rang
+     * buoc nao them sau nay) nem y het, trong khi DB van khoe. Vi vay quyet dinh va dau
+     * ghi van dat trong compute() de giu tinh nguyen tu, nhung neu ghi hong thi KHOI PHUC
+     * dung trang thai truoc do roi nem tiep — khung sau se thu ghi lai.
      */
     private void ghiNeuChuaTrung(String residentId, String gate, String direction,
                                  String decision, String lyDo, Float diem, UUID operatorId,
                                  AccessDto.ResidentLookup hoSo) {
         String ma = residentId == null ? AccessEvent.IDENTIFIER_UNKNOWN : residentId;
-        Instant tu = Instant.now().minusSeconds(cuaSoChongLapGiay);
-        if (events.daGhiGanDay(ma, gate, direction, decision, tu)) {
+        QuyetDinhGhi quyet = duocGhi(ma, gate, direction, decision, operatorId);
+        if (!quyet.duocGhi()) {
             return;
         }
-        // hoSo den tu bo dem nen dong ALLOWED/DENIED tu dong cung co ten that. Van co the
-        // null (khong nhan ra ai, hoac residence-service dang chet) — luc do
-        // AccessEvent.faceScan tu dat SUBJECT_NAME_UNKNOWN.
-        events.saveAndFlush(AccessEvent.faceScan(ma,
-                hoSo == null ? null : hoSo.fullName(),
-                hoSo == null ? null : hoSo.apartmentCode(),
-                direction, decision, lyDo, diem, gate, operatorId));
+        try {
+            // hoSo den tu bo dem nen dong ALLOWED/DENIED tu dong cung co ten that. Van co
+            // the null (khong nhan ra ai, hoac residence-service dang chet) — luc do
+            // AccessEvent.faceScan tu dat SUBJECT_NAME_UNKNOWN.
+            events.saveAndFlush(AccessEvent.faceScan(ma,
+                    hoSo == null ? null : hoSo.fullName(),
+                    hoSo == null ? null : hoSo.apartmentCode(),
+                    direction, decision, lyDo, diem, gate, operatorId));
+        } catch (RuntimeException e) {
+            khoiPhucDanhDau(ma, gate, direction, quyet.trangThaiCu());
+            throw e;   // FAIL-CLOSED: kiosk phai thay loi, khong duoc nuot
+        }
+    }
+
+    /**
+     * Khoi phuc dau ghi ve dung trang thai TRUOC lan thu ghi vua hong.
+     *
+     * <p>Dat lai nguyen {@link LuotDangMo} cu (ca {@code lanThayCuoi} lan
+     * {@code ketQuaDaGhi}), KHONG phai xoa khoa. Xoa khoa la bien mot luot dang mo thanh
+     * luot moi: khung ngay sau do se ghi lai ca nhung dong ma luot nay DA ghi thanh cong
+     * tu truoc — sua mot lo hong bang cach mo mot lo trung lap.
+     *
+     * <p>Khoa chua tung ton tai (luot moi tinh) thi khoi phuc dung nghia la bo han khoa
+     * di: truoc do khong he co luot nao.
+     *
+     * <p>Thua trong cuoc dua voi mot khung khac cung nguoi: xau nhat la dap len moc
+     * {@code lanThayCuoi} mo hon mot chut, tuc co the ghi THEM mot dong. Chieu sai do la
+     * chieu chap nhan duoc — chieu con lai la im lang mat dong.
+     */
+    private void khoiPhucDanhDau(String ma, String gate, String direction, LuotDangMo cu) {
+        String khoa = khoaGop(ma, gate, direction);
+        if (cu == null) {
+            luotGanNhat.remove(khoa);
+        } else {
+            luotGanNhat.put(khoa, cu);
+        }
+    }
+
+    /**
+     * Khung hinh nay co dang mot DONG NHAT KY khong? Va ghi nhan no vao luot dang mo.
+     *
+     * <p>Kiosk ban ~2 khung/giay: mot nguoi dung 10 giay la ~20 khung cua CUNG mot lan di
+     * qua cong. Nhat ky phai ghi LUOT DI QUA, khong phai khung hinh.
+     *
+     * <p>CUA SO TRUOT THEO LAN THAY CUOI, khong theo dong ghi cuoi. Ban truoc do bang mot
+     * truy van "da co dong giong het trong 30 giay qua chua", nen dung 32 giay ra hai
+     * dong va dung 5 phut ra muoi dong — dung ta cai nhan o giao dien ("dung lau cung chi
+     * mot dong"). O day moi khung deu day {@code lanThayCuoi} len, ke ca khung khong ghi
+     * gi, nen dung bao lau cung chi la MOT luot; phai roi khoi camera lau hon cua so thi
+     * lan quay lai moi la luot moi.
+     *
+     * <p>BAT DOI XUNG THEO QUYET DINH, va co y khong doi xung:
+     * <ul>
+     *   <li>Luot nay da ghi ALLOWED -> DENIED TU DONG sau do KHONG ghi. Nguoi da duoc cho
+     *       vao ma may cham mot khung nhoe 0.36 thi do la NHIEU, khong phai mot lan bi
+     *       chan; ghi no vao la dung mot dong "bi tu choi" gia vao ho so an ninh cua cu
+     *       dan. Ban truoc co decision trong khoa chong trung nen ghi tuot.</li>
+     *   <li>Luot nay da ghi DENIED -> ALLOWED sau do VAN ghi. Thu hong roi vao duoc la
+     *       mot su kien that, va chinh cu dan can thay minh da vao duoc.</li>
+     *   <li>BAO VE DICH THAN CHOT (operatorId khac null) -> LUON ghi. Do la hanh dong cua
+     *       con nguoi, khong bao gio la nhieu cua camera.</li>
+     * </ul>
+     *
+     * <p>Sau khi da ghi ALLOWED thi ALLOWED lap lai cung khong ghi nua: cung mot luot.
+     *
+     * <p>compute() la diem noi tiep hoa — hai khung bay cung luc cua cung mot nguoi khong
+     * duoc cung thay "chua co luot nao" roi cung ghi. KHONG goi mang hay cham DB ben
+     * trong no (no giu khoa bin cua ConcurrentHashMap); viec ghi nam ngoai, o
+     * ghiNeuChuaTrung. Cung ly le voi moHoacDungLaiLuotCho.
+     *
+     * @return quyet dinh, KEM trang thai cu cua khoa de {@link #khoiPhucDanhDau} lui lai
+     *         duoc neu luot ghi that bai.
+     */
+    private QuyetDinhGhi duocGhi(String ma, String gate, String direction,
+                                 String decision, UUID operatorId) {
+        boolean[] ghi = new boolean[1];
+        LuotDangMo[] truoc = new LuotDangMo[1];
+        luotGanNhat.compute(khoaGop(ma, gate, direction), (k, cu) -> {
+            truoc[0] = cu;
+            boolean luotMoi = cu == null || luotDaTan(cu);
+            ghi[0] = operatorId != null                       // nguoi quyet: khong bao gio la nhieu
+                    || luotMoi                                // luot di qua moi: dong dau tien
+                    || cu.ketQuaDaGhi() == null               // luot mo bang the cho, chua ghi gi
+                    || (AccessEvent.DECISION_DENIED.equals(cu.ketQuaDaGhi())
+                        && AccessEvent.DECISION_ALLOWED.equals(decision));
+            return new LuotDangMo(Instant.now(),
+                    ghi[0] ? decision : cu.ketQuaDaGhi());
+        });
+        donLuotDaTan();
+        return new QuyetDinhGhi(ghi[0], truoc[0]);
+    }
+
+    /**
+     * Ghi nhan mot lan THAY nguoi nay ma khong ghi dong nhat ky nao — dung cho nhanh
+     * HOI_BAO_VE va nhanh "da dinh doat", hai nhanh co y khong ghi access_event.
+     *
+     * <p>Thieu buoc nay thi mot nguoi dung yen cho bao ve chot se tu lam luot cua minh
+     * het han, va khung hinh ngay sau do mo mot luot moi — dung lai cai loi vua sua.
+     */
+    private void chamLanThay(String residentId, String gate, String direction) {
+        String ma = residentId == null ? AccessEvent.IDENTIFIER_UNKNOWN : residentId;
+        luotGanNhat.compute(khoaGop(ma, gate, direction), (k, cu) -> new LuotDangMo(
+                Instant.now(), cu == null || luotDaTan(cu) ? null : cu.ketQuaDaGhi()));
+        donLuotDaTan();
+    }
+
+    /** Roi khoi camera lau hon cua so chong lap -> lan quay lai la mot luot di qua khac. */
+    private boolean luotDaTan(LuotDangMo luot) {
+        return luot.lanThayCuoi().isBefore(Instant.now().minusSeconds(cuaSoChongLapGiay));
+    }
+
+    /** Don ngay trong luong ghi, khoi can mot job nen rieng — cung ly le voi donChoXacNhanHetHan. */
+    private void donLuotDaTan() {
+        luotGanNhat.entrySet().removeIf(e -> luotDaTan(e.getValue()));
     }
 
     /**
