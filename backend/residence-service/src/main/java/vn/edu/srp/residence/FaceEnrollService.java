@@ -1,5 +1,6 @@
 package vn.edu.srp.residence;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -10,6 +11,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
+import org.springframework.web.client.HttpStatusCodeException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.multipart.MultipartFile;
@@ -40,6 +42,7 @@ public class FaceEnrollService {
 
     private final ResidentRepository residents;
     private final RestClient aiClient = RestClient.create();
+    private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Value("${ai.service.face-url:http://localhost:8000/api/v1/ai/face}")
     private String faceUrl;
@@ -132,14 +135,36 @@ public class FaceEnrollService {
     /**
      * ai-service chet thi KHONG duoc nuot thanh 200 rong. Cu dan phai biet la
      * chua dang ky duoc, khong phai tuong da xong.
+     *
+     * <p>Tach hai loai loi: {@link HttpStatusCodeException} (ai-service con song, TU CHOI
+     * co than JSON — vi du 422 "chi 0/3 anh dat yeu cau") phai giu nguyen ma trang thai va
+     * danh sach rejected cho client; {@link RestClientException} con lai (khong ket noi
+     * duoc, timeout) moi la truong hop dich vu thuc su khong dung duoc, giu 503 nhu cu.
      */
     private <T> T goiAi(java.util.function.Supplier<T> viec) {
         try {
             return viec.get();
+        } catch (HttpStatusCodeException e) {
+            throw dichLoiTuChoi(e);
         } catch (RestClientException e) {
             log.error("Goi ai-service that bai: {}", e.getMessage());
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE,
                     "Dich vu nhan dien khuon mat tam thoi khong dung duoc, thu lai sau");
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private FaceEnrollRejectedException dichLoiTuChoi(HttpStatusCodeException e) {
+        HttpStatus status = HttpStatus.resolve(e.getStatusCode().value());
+        if (status == null) status = HttpStatus.BAD_GATEWAY;
+        String than = e.getResponseBodyAsString();
+        try {
+            Map<String, Object> kq = objectMapper.readValue(than, Map.class);
+            String detail = String.valueOf(kq.getOrDefault("detail", e.getMessage()));
+            return new FaceEnrollRejectedException(status, detail, docLoai(kq));
+        } catch (Exception loiDocThan) {
+            log.error("ai-service tra ma {} nhung than khong doc duoc JSON: {}", e.getStatusCode(), than);
+            return new FaceEnrollRejectedException(status, e.getMessage(), List.of());
         }
     }
 }
