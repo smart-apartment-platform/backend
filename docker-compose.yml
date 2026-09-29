@@ -121,6 +121,7 @@ services:
       REDIS_HOST: redis
       REDIS_PORT: 6379
       RESIDENCE_SERVICE_URI: http://residence-service:8082
+      AI_SERVICE_URI: http://ai-service:8000
     depends_on:
       postgres:
         condition: service_healthy
