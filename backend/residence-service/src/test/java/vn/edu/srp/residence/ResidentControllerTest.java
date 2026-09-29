@@ -4,12 +4,14 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import vn.edu.srp.common.web.PageResponse;
+import vn.edu.srp.residence.dto.FaceEnrollResult;
 
 import java.util.List;
 import java.util.UUID;
@@ -21,6 +23,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -159,5 +162,58 @@ class ResidentControllerTest {
         mockMvc.perform(post("/residents").contentType(MediaType.APPLICATION_JSON).content("{khong-phai-json"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.status").value(400));
+    }
+
+    // -------------------------------------------------------------------------
+    // /me/faces — dang ky / xem / xoa khuon mat
+    // -------------------------------------------------------------------------
+
+    @Test
+    @DisplayName("POST /residents/me/faces voi nhieu anh -> goi service dung userId va danh sach anh")
+    void enrollFaces() throws Exception {
+        UUID userId = UUID.randomUUID();
+        MockMultipartFile anh1 = new MockMultipartFile("images", "a.jpg", "image/jpeg", new byte[]{1});
+        MockMultipartFile anh2 = new MockMultipartFile("images", "b.jpg", "image/jpeg", new byte[]{2});
+        when(faceEnrollService.dangKy(eq(userId), any()))
+                .thenReturn(new FaceEnrollResult(2, List.of(), 0.9, null));
+
+        mockMvc.perform(multipart("/residents/me/faces")
+                        .file(anh1).file(anh2)
+                        .header("X-User-Id", userId.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.enrolled").value(2));
+
+        verify(faceEnrollService).dangKy(eq(userId), any());
+    }
+
+    @Test
+    @DisplayName("GET /residents/me/faces -> tra dung JSON tu service")
+    void countFaces() throws Exception {
+        UUID userId = UUID.randomUUID();
+        when(faceEnrollService.dem(userId)).thenReturn(new FaceEnrollResult(3, List.of(), 0.0, null));
+
+        mockMvc.perform(get("/residents/me/faces").header("X-User-Id", userId.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.enrolled").value(3));
+    }
+
+    @Test
+    @DisplayName("DELETE /residents/me/faces -> {\"deleted\":n}")
+    void deleteFaces() throws Exception {
+        UUID userId = UUID.randomUUID();
+        when(faceEnrollService.xoa(userId)).thenReturn(1);
+
+        mockMvc.perform(delete("/residents/me/faces").header("X-User-Id", userId.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.deleted").value(1));
+    }
+
+    @Test
+    @DisplayName("POST /residents/me/faces thieu header X-User-Id -> 400, khong duoc lang le thanh 500")
+    void enrollFacesMissingUserIdHeader() throws Exception {
+        MockMultipartFile anh1 = new MockMultipartFile("images", "a.jpg", "image/jpeg", new byte[]{1});
+
+        mockMvc.perform(multipart("/residents/me/faces").file(anh1))
+                .andExpect(status().isBadRequest());
     }
 }

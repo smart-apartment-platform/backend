@@ -7,6 +7,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.LinkedMultiValueMap;
@@ -40,15 +41,28 @@ public class FaceEnrollService {
 
     private static final Logger log = LoggerFactory.getLogger(FaceEnrollService.class);
 
+    // ai-service da tu chan toi da 5 anh; day la luoi phong thu DOC LAP cua
+    // residence-service — khong duoc tin mu quang gia tri "enrolled" tu xa (Loi 3).
+    private static final int SO_ANH_TOI_THIEU = 0;
+    private static final int SO_ANH_TOI_DA = 5;
+
     private final ResidentRepository residents;
-    private final RestClient aiClient = RestClient.create();
+    private final RestClient aiClient;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Value("${ai.service.face-url:http://localhost:8000/api/v1/ai/face}")
     private String faceUrl;
 
-    FaceEnrollService(ResidentRepository residents) {
+    FaceEnrollService(ResidentRepository residents,
+                       @Value("${ai.service.timeout-ms:5000}") int timeoutMs) {
         this.residents = residents;
+        // Khong duoc de RestClient.create() mac dinh (khong timeout): ai-service treo la
+        // giu vo thoi han mot request o day. 5s mac dinh vi dang ky toi da 5 anh, moi anh
+        // mot luot suy luan model (xem application.yml, ai.service.timeout-ms).
+        SimpleClientHttpRequestFactory rf = new SimpleClientHttpRequestFactory();
+        rf.setConnectTimeout(timeoutMs);
+        rf.setReadTimeout(timeoutMs);
+        this.aiClient = RestClient.builder().requestFactory(rf).build();
     }
 
     private Resident hoSo(UUID userId) {
@@ -62,43 +76,62 @@ public class FaceEnrollService {
         return new FaceEnrollResult(r.getFaceEnrolledCount(), List.of(), 0.0, r.getFaceEnrolledAt());
     }
 
-    @Transactional
+    // KHONG @Transactional o day: goiAi() ben trong goi mang THAT SU toi ai-service, co the
+    // treo toi ai.service.timeout-ms (mac dinh 5s). Neu giu @Transactional, Spring se giu
+    // nguyen mot connection Hikari tu luc doc ho so den luc luu xong — nhieu request cung
+    // treo se can kiet pool (dung dieu Loi 2 canh bao). Thay vao do: doc ho so (transaction
+    // rieng, ngan, cua findByUserId ben trong hoSo()), goi mang NGOAI moi transaction, roi
+    // residents.save(r) (JpaRepository.save tu mo transaction rieng cho lan ghi). DUNG xoa
+    // comment nay de "don dep" gan lai @Transactional cho dangKy/xoa.
     public FaceEnrollResult dangKy(UUID userId, List<MultipartFile> anh) {
         Resident r = hoSo(userId);
 
-        MultiValueMap<String, Object> than = new LinkedMultiValueMap<>();
-        than.add("resident_id", r.getId().toString());
-        for (MultipartFile f : anh) {
-            than.add("images", phanAnh(f));
-        }
+        Map<String, Object> kq = goiAi(() -> goiAiDangKy(r.getId().toString(), anh));
 
-        Map<String, Object> kq = goiAi(() -> aiClient.post()
-                .uri(faceUrl + "/enroll")
-                .contentType(MediaType.MULTIPART_FORM_DATA)
-                .body(than)
-                .retrieve()
-                .body(Map.class));
-
-        int soLuong = ((Number) kq.getOrDefault("enrolled", 0)).intValue();
+        int soLuong = kiemSoLuong(((Number) kq.getOrDefault("enrolled", 0)).intValue());
         double diem = ((Number) kq.getOrDefault("quality_avg", 0)).doubleValue();
         Instant luc = Instant.now();
         r.setFaceEnrolled(soLuong, luc);
+        residents.save(r);
 
         log.info("Cu dan {} dang ky {} anh khuon mat", r.getId(), soLuong);
         return new FaceEnrollResult(soLuong, docLoai(kq), diem, luc);
     }
 
-    @Transactional
+    // Xem chu thich tai dangKy() — cung ly do khong @Transactional.
     public int xoa(UUID userId) {
         Resident r = hoSo(userId);
 
-        Map<String, Object> kq = goiAi(() -> aiClient.delete()
-                .uri(faceUrl + "/" + r.getId())
-                .retrieve()
-                .body(Map.class));
+        Map<String, Object> kq = goiAi(() -> goiAiXoa(r.getId().toString()));
 
         r.setFaceEnrolled(0, null);
+        residents.save(r);
         return ((Number) kq.getOrDefault("deleted", 0)).intValue();
+    }
+
+    // --- goi mang toi ai-service --------------------------------------------
+
+    /** Tach rieng de test @Spy chan dung MOT cho nay, con logic chay that. */
+    Map<String, Object> goiAiDangKy(String residentId, List<MultipartFile> anh) {
+        MultiValueMap<String, Object> than = new LinkedMultiValueMap<>();
+        than.add("resident_id", residentId);
+        for (MultipartFile f : anh) {
+            than.add("images", phanAnh(f));
+        }
+        return aiClient.post()
+                .uri(faceUrl + "/enroll")
+                .contentType(MediaType.MULTIPART_FORM_DATA)
+                .body(than)
+                .retrieve()
+                .body(Map.class);
+    }
+
+    /** Tach rieng de test @Spy chan dung MOT cho nay, con logic chay that. */
+    Map<String, Object> goiAiXoa(String residentId) {
+        return aiClient.delete()
+                .uri(faceUrl + "/" + residentId)
+                .retrieve()
+                .body(Map.class);
     }
 
     // --- phu tro ----------------------------------------------------------
@@ -130,6 +163,17 @@ public class FaceEnrollService {
             }
         }
         return ra;
+    }
+
+    /** Ep gia tri "enrolled" tu ai-service vao khoang hop le truoc khi ghi vao SMALLINT. */
+    private int kiemSoLuong(int soLuong) {
+        if (soLuong < SO_ANH_TOI_THIEU || soLuong > SO_ANH_TOI_DA) {
+            log.error("ai-service tra ve enrolled={} nam ngoai khoang hop le [{}, {}]",
+                    soLuong, SO_ANH_TOI_THIEU, SO_ANH_TOI_DA);
+            throw new ApiException(HttpStatus.BAD_GATEWAY,
+                    "ai-service tra ve du lieu khong hop le, khong the dang ky khuon mat");
+        }
+        return soLuong;
     }
 
     /**
