@@ -209,6 +209,28 @@ class ResidentControllerTest {
     }
 
     @Test
+    @DisplayName("POST /residents/me/faces bi ai-service tu choi -> 422 dang RFC 7807 kem rejected")
+    void enrollFacesRejected() throws Exception {
+        UUID userId = UUID.randomUUID();
+        MockMultipartFile anh1 = new MockMultipartFile("images", "a.jpg", "image/jpeg", new byte[]{1});
+        MockMultipartFile anh2 = new MockMultipartFile("images", "b.jpg", "image/jpeg", new byte[]{2});
+        List<FaceEnrollResult.Rejected> rejected = List.of(
+                new FaceEnrollResult.Rejected(0, "khong thay mat nguoi trong anh"),
+                new FaceEnrollResult.Rejected(1, "anh mo, khong ro net"));
+        doThrow(new FaceEnrollRejectedException(HttpStatus.UNPROCESSABLE_ENTITY,
+                "Chi 0/2 anh dat yeu cau", rejected))
+                .when(faceEnrollService).dangKy(eq(userId), any());
+
+        mockMvc.perform(multipart("/residents/me/faces")
+                        .file(anh1).file(anh2)
+                        .header("X-User-Id", userId.toString()))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.detail").value("Chi 0/2 anh dat yeu cau"))
+                .andExpect(jsonPath("$.rejected[0].reason").value("khong thay mat nguoi trong anh"))
+                .andExpect(jsonPath("$.rejected[1].reason").value("anh mo, khong ro net"));
+    }
+
+    @Test
     @DisplayName("POST /residents/me/faces thieu header X-User-Id -> 400, khong duoc lang le thanh 500")
     void enrollFacesMissingUserIdHeader() throws Exception {
         MockMultipartFile anh1 = new MockMultipartFile("images", "a.jpg", "image/jpeg", new byte[]{1});

@@ -9,6 +9,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.client.HttpServerErrorException;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -147,6 +148,30 @@ class FaceEnrollServiceTest {
     }
 
     @Test
+    void ai_loi_noi_bo_5xx_thi_tra_502_khong_forward_nguyen_xi() {
+        UUID userId = UUID.randomUUID();
+        Resident r = cuDan();
+        when(residents.findByUserId(userId)).thenReturn(Optional.of(r));
+
+        String than = "{\"detail\":\"internal error\"}";
+        HttpServerErrorException loi = HttpServerErrorException.create(
+                HttpStatus.INTERNAL_SERVER_ERROR, "Internal Server Error",
+                HttpHeaders.EMPTY, than.getBytes(StandardCharsets.UTF_8), StandardCharsets.UTF_8);
+        doThrow(loi).when(service).goiAiDangKy(anyString(), anyList());
+
+        assertThatThrownBy(() -> service.dangKy(userId, List.of(anh(), anh(), anh())))
+                .isInstanceOf(FaceEnrollRejectedException.class)
+                .satisfies(e -> {
+                    FaceEnrollRejectedException fe = (FaceEnrollRejectedException) e;
+                    // ai-service tu hong (5xx) KHONG duoc forward nguyen xi ve client —
+                    // phai ep ve 502, khong phai 500 nhu ai-service thuc su tra.
+                    assertThat(fe.getStatus()).isEqualTo(HttpStatus.BAD_GATEWAY);
+                });
+
+        verify(residents, never()).save(any());
+    }
+
+    @Test
     void ai_khong_ket_noi_duoc_thi_503() {
         UUID userId = UUID.randomUUID();
         Resident r = cuDan();
@@ -175,6 +200,23 @@ class FaceEnrollServiceTest {
 
         assertThat(r.getFaceEnrolledCount()).isEqualTo(2);
         verify(residents, never()).save(any());
+    }
+
+    @Test
+    void xoa_gui_dung_resident_id_lay_tu_userId_khong_phai_tu_client() {
+        UUID userId = UUID.randomUUID();
+        Resident r = cuDan();
+        when(residents.findByUserId(userId)).thenReturn(Optional.of(r));
+        doReturn(Map.of("deleted", 1)).when(service).goiAiXoa(anyString());
+
+        service.xoa(userId);
+
+        // r.getId() tu random rieng trong cuDan(), khac userId o tren — dam bao hai gia
+        // tri THUC SU khac nhau, neu khong test se khong phan biet duoc gi ca.
+        assertThat(r.getId()).isNotEqualTo(userId);
+        // Chot bat bien an ninh: resident_id truyen sang ai-service PHAI la r.getId()
+        // (tra ve tu findByUserId), khong duoc la userId ma client kiem soat.
+        verify(service).goiAiXoa(eq(r.getId().toString()));
     }
 
     @Test

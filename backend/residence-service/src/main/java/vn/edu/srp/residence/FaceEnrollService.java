@@ -201,6 +201,12 @@ public class FaceEnrollService {
     private FaceEnrollRejectedException dichLoiTuChoi(HttpStatusCodeException e) {
         HttpStatus status = HttpStatus.resolve(e.getStatusCode().value());
         if (status == null) status = HttpStatus.BAD_GATEWAY;
+        // Ranh gioi QUAN TRONG: 4xx la ai-service CON SONG va TU CHOI vi du lieu cu dan gui
+        // (anh khong dat yeu cau) — giu nguyen status de client biet ma sua. 5xx la ai-service
+        // TU HONG (bug/crash noi bo cua no) — day la loi dich vu phu thuoc, KHONG PHAI loi cua
+        // residence-service va cung KHONG PHAI loi cua cu dan, nen KHONG duoc forward nguyen
+        // xi ma phai ep ve 502. DUNG "don gian hoa" lai thanh forward tat ca status.
+        if (status.is5xxServerError()) status = HttpStatus.BAD_GATEWAY;
         String than = e.getResponseBodyAsString();
         try {
             Map<String, Object> kq = objectMapper.readValue(than, Map.class);
