@@ -13,9 +13,12 @@ import org.springframework.test.web.servlet.MockMvc;
 import vn.edu.srp.common.web.PageResponse;
 import vn.edu.srp.residence.dto.FaceEnrollResult;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
+import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
@@ -236,6 +239,81 @@ class ResidentControllerTest {
         MockMultipartFile anh1 = new MockMultipartFile("images", "a.jpg", "image/jpeg", new byte[]{1});
 
         mockMvc.perform(multipart("/residents/me/faces").file(anh1))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @DisplayName("POST /residents/me/faces/check -> tra nguyen JSON cua ai-service")
+    void checkFace() throws Exception {
+        UUID userId = UUID.randomUUID();
+        MockMultipartFile anh = new MockMultipartFile("image", "a.jpg", "image/jpeg", new byte[]{1});
+        Map<String, Object> than = new LinkedHashMap<>();
+        than.put("ok", true);
+        than.put("reason", null);
+        than.put("faces", 1);
+        than.put("yaw", 0.564);
+        than.put("angle", "GIUA");
+        than.put("brightness", 0.401);
+        than.put("quality", 0.724);
+        when(faceEnrollService.kiemTraAnh(eq(userId), any())).thenReturn(than);
+
+        mockMvc.perform(multipart("/residents/me/faces/check")
+                        .file(anh)
+                        .header("X-User-Id", userId.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.ok").value(true))
+                // ai-service tra reason=null khi anh dat, va null ca yaw/angle/brightness/
+                // quality khi khong do duoc. Jackson KHONG duoc loc cac khoa null nay di:
+                // giao dien doc thang `reason` de hien huong dan chup lai.
+                .andExpect(jsonPath("$.reason", nullValue()))
+                .andExpect(jsonPath("$.faces").value(1))
+                .andExpect(jsonPath("$.angle").value("GIUA"))
+                .andExpect(jsonPath("$.brightness").value(0.401))
+                .andExpect(jsonPath("$.quality").value(0.724));
+
+        verify(faceEnrollService).kiemTraAnh(eq(userId), any());
+    }
+
+    @Test
+    @DisplayName("POST /residents/me/faces/check khi chua co ho so cu dan -> 404 dang RFC 7807")
+    void checkFaceNoResident() throws Exception {
+        UUID userId = UUID.randomUUID();
+        MockMultipartFile anh = new MockMultipartFile("image", "a.jpg", "image/jpeg", new byte[]{1});
+        doThrow(new ApiException(HttpStatus.NOT_FOUND, "Chua co ho so cu dan lien ket voi tai khoan nay"))
+                .when(faceEnrollService).kiemTraAnh(eq(userId), any());
+
+        mockMvc.perform(multipart("/residents/me/faces/check")
+                        .file(anh)
+                        .header("X-User-Id", userId.toString()))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.detail").value("Chua co ho so cu dan lien ket voi tai khoan nay"));
+    }
+
+    @Test
+    @DisplayName("POST /residents/me/faces/check kem resident_id gia mao -> bo qua, van dung X-User-Id")
+    void checkFaceBoQuaResidentIdTuClient() throws Exception {
+        UUID userId = UUID.randomUUID();
+        UUID nanNhan = UUID.randomUUID();
+        MockMultipartFile anh = new MockMultipartFile("image", "a.jpg", "image/jpeg", new byte[]{1});
+        when(faceEnrollService.kiemTraAnh(eq(userId), any())).thenReturn(Map.of("ok", true));
+
+        mockMvc.perform(multipart("/residents/me/faces/check")
+                        .file(anh)
+                        .param("resident_id", nanNhan.toString())
+                        .header("X-User-Id", userId.toString()))
+                .andExpect(status().isOk());
+
+        // BAT BIEN AN NINH: resident_id do client nhet vao request PHAI bi bo qua hoan toan.
+        // Neu ai do them tham so nay vao controller va uu tien no, test nay do ngay.
+        verify(faceEnrollService).kiemTraAnh(eq(userId), any());
+    }
+
+    @Test
+    @DisplayName("POST /residents/me/faces/check thieu header X-User-Id -> 400")
+    void checkFaceMissingUserIdHeader() throws Exception {
+        MockMultipartFile anh = new MockMultipartFile("image", "a.jpg", "image/jpeg", new byte[]{1});
+
+        mockMvc.perform(multipart("/residents/me/faces/check").file(anh))
                 .andExpect(status().isBadRequest());
     }
 }

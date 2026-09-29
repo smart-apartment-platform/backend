@@ -139,6 +139,16 @@ public class ResidentController {
         return faces.dangKy(userId, images);
     }
 
+    /**
+     * Kiem tra nhanh mot anh truoc khi dang ky. Chuyen thang sang ai-service va tra nguyen
+     * than cua no, khong luu gi. Cung nhu /me/faces, khong nhan resident_id tu client.
+     */
+    @PostMapping(value = "/me/faces/check", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    Map<String, Object> kiemTraAnhKhuonMat(@RequestHeader("X-User-Id") UUID userId,
+                                           @RequestPart("image") MultipartFile image) {
+        return faces.kiemTraAnh(userId, image);
+    }
+
     @GetMapping("/me/faces")
     FaceEnrollResult demKhuonMat(@RequestHeader("X-User-Id") UUID userId) {
         return faces.dem(userId);

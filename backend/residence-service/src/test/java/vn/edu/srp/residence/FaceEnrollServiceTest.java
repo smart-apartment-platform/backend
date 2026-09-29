@@ -16,6 +16,7 @@ import org.springframework.web.multipart.MultipartFile;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -264,5 +265,128 @@ class FaceEnrollServiceTest {
 
         assertThat(r.getFaceEnrolledCount()).isZero();
         verify(residents, never()).save(any());
+    }
+
+    // -------------------------------------------------------------------------
+    // kiemTraAnh — passthrough sang POST /api/v1/ai/face/check.
+    // goiAiKiemTra bi @Spy chan lai, logic con lai chay that.
+    // -------------------------------------------------------------------------
+
+    /** Than ai-service tra ve theo hop dong da chot (reason = null khi anh dat). */
+    private static Map<String, Object> thanCheck() {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("ok", true);
+        m.put("reason", null);
+        m.put("faces", 1);
+        m.put("yaw", 0.564);
+        m.put("angle", "GIUA");
+        m.put("brightness", 0.401);
+        m.put("quality", 0.724);
+        return m;
+    }
+
+    @Test
+    void kiem_tra_anh_tra_nguyen_than_ai_service_tra_ve() {
+        UUID userId = UUID.randomUUID();
+        when(residents.findByUserId(userId)).thenReturn(Optional.of(cuDan()));
+        Map<String, Object> than = thanCheck();
+        doReturn(than).when(service).goiAiKiemTra(any());
+
+        MultipartFile a = anh();
+        Map<String, Object> kq = service.kiemTraAnh(userId, a);
+
+        // Passthrough that su: khong bot, khong doi ten, khong doi kieu truong nao —
+        // giao dien doc thang angle/quality de huong dan cu dan chinh tu the.
+        assertThat(kq).isEqualTo(than);
+        assertThat(kq).containsEntry("angle", "GIUA").containsEntry("quality", 0.724);
+        // reason = null la gia tri HOP LE trong hop dong, khong duoc loc mat khoa nay.
+        assertThat(kq).containsKey("reason");
+        verify(service).goiAiKiemTra(eq(a));
+    }
+
+    @Test
+    void kiem_tra_anh_khong_co_ho_so_cu_dan_thi_404_va_khong_goi_ai() {
+        UUID userId = UUID.randomUUID();
+        when(residents.findByUserId(userId)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.kiemTraAnh(userId, anh()))
+                .isInstanceOf(ApiException.class)
+                .hasMessageContaining("Chua co ho so cu dan lien ket voi tai khoan nay")
+                .satisfies(e -> assertThat(((ApiException) e).getStatus())
+                        .isEqualTo(HttpStatus.NOT_FOUND));
+
+        // Bat bien an ninh: tai khoan chua co ho so cu dan KHONG mo duoc duong day anh
+        // sang ai-service. Bo buoc tra ho so la mo dung duong do.
+        verify(service, never()).goiAiKiemTra(any());
+    }
+
+    @Test
+    void kiem_tra_anh_luon_lay_ho_so_tu_findByUserId_va_khong_ghi_gi() {
+        UUID userId = UUID.randomUUID();
+        Resident r = cuDan();
+        when(residents.findByUserId(userId)).thenReturn(Optional.of(r));
+        doReturn(thanCheck()).when(service).goiAiKiemTra(any());
+
+        service.kiemTraAnh(userId, anh());
+
+        // r.getId() khac userId that su — ho so PHAI den tu findByUserId(X-User-Id),
+        // khong bao gio tu than request.
+        assertThat(r.getId()).isNotEqualTo(userId);
+        verify(residents).findByUserId(userId);
+        // Chi la kiem tra truoc, khong phai dang ky: khong duoc dong vao hai co tren ho so.
+        verify(residents, never()).save(any());
+        assertThat(r.getFaceEnrolledCount()).isZero();
+    }
+
+    @Test
+    void kiem_tra_anh_ai_loi_noi_bo_5xx_thi_ep_ve_502() {
+        UUID userId = UUID.randomUUID();
+        when(residents.findByUserId(userId)).thenReturn(Optional.of(cuDan()));
+
+        String than = "{\"detail\":\"model chua nap xong\"}";
+        HttpServerErrorException loi = HttpServerErrorException.create(
+                HttpStatus.INTERNAL_SERVER_ERROR, "Internal Server Error",
+                HttpHeaders.EMPTY, than.getBytes(StandardCharsets.UTF_8), StandardCharsets.UTF_8);
+        doThrow(loi).when(service).goiAiKiemTra(any());
+
+        assertThatThrownBy(() -> service.kiemTraAnh(userId, anh()))
+                .isInstanceOf(ApiException.class)
+                .satisfies(e -> assertThat(((ApiException) e).getStatus())
+                        // ai-service tu hong: KHONG forward nguyen xi 500 ve cho cu dan.
+                        .isEqualTo(HttpStatus.BAD_GATEWAY));
+    }
+
+    @Test
+    void kiem_tra_anh_ai_tu_choi_4xx_thi_chuyen_tiep_nguyen_trang() {
+        UUID userId = UUID.randomUUID();
+        when(residents.findByUserId(userId)).thenReturn(Optional.of(cuDan()));
+
+        String than = "{\"detail\":\"file gui len khong phai anh\"}";
+        HttpClientErrorException loi = HttpClientErrorException.create(
+                HttpStatus.UNPROCESSABLE_ENTITY, "Unprocessable Entity",
+                HttpHeaders.EMPTY, than.getBytes(StandardCharsets.UTF_8), StandardCharsets.UTF_8);
+        doThrow(loi).when(service).goiAiKiemTra(any());
+
+        // HttpStatusCodeException la lop con cua RestClientException: neu bat sai thu tu
+        // thi 422 bi nuot thanh 503. Test nay chot dung thu tu do.
+        assertThatThrownBy(() -> service.kiemTraAnh(userId, anh()))
+                .isInstanceOf(ApiException.class)
+                .hasMessageContaining("file gui len khong phai anh")
+                .satisfies(e -> assertThat(((ApiException) e).getStatus())
+                        .isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY));
+    }
+
+    @Test
+    void kiem_tra_anh_ai_khong_ket_noi_duoc_thi_503() {
+        UUID userId = UUID.randomUUID();
+        when(residents.findByUserId(userId)).thenReturn(Optional.of(cuDan()));
+        doThrow(new ResourceAccessException("Connection refused"))
+                .when(service).goiAiKiemTra(any());
+
+        assertThatThrownBy(() -> service.kiemTraAnh(userId, anh()))
+                .isInstanceOf(ApiException.class)
+                .isNotInstanceOf(FaceEnrollRejectedException.class)
+                .satisfies(e -> assertThat(((ApiException) e).getStatus())
+                        .isEqualTo(HttpStatus.SERVICE_UNAVAILABLE));
     }
 }
