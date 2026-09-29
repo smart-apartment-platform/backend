@@ -17,6 +17,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -35,6 +36,9 @@ public class FaceScanService {
 
     private static final Logger log = LoggerFactory.getLogger(FaceScanService.class);
 
+    /** Ly do tra ve khi khung hinh nay den sau luc bao ve da chot xong. */
+    private static final String LY_DO_DA_CHOT = "bao ve vua chot luot quet nay";
+
     /** Mot khuon mat ai-service nhan duoc trong khung hinh. */
     public record MatNhanDuoc(int[] bbox, String residentId, double similarity, double liveness) { }
 
@@ -47,6 +51,14 @@ public class FaceScanService {
     private final RestClient aiClient = RestClient.create();
     private final RestClient residenceClient;
     private final Map<UUID, ChoXacNhan> dangCho = new ConcurrentHashMap<>();
+    /**
+     * Chi muc phu (residentId|gate|direction) -> pendingId dang mo, de gop cac khung
+     * hinh lien tiep cua CUNG mot nguoi vao CUNG mot luot cho.
+     *
+     * <p>Co gate va direction trong khoa vi mot cong khac hay mot chieu khac la mot su
+     * kien ra vao KHAC — gop chung lai la nuot mat mot luot ra/vao that.
+     */
+    private final Map<String, UUID> chiMucDangCho = new ConcurrentHashMap<>();
 
     @Value("${services.ai-uri:http://localhost:8000}")
     private String aiUri;
@@ -89,29 +101,54 @@ public class FaceScanService {
 
             String pendingId = null;
             String decision;
+            String lyDo = kl.lyDo();
             AccessDto.ResidentLookup hoSo = null;
             if (kl.ketQua() == FaceDecision.KetQua.HOI_BAO_VE) {
-                // Tra ten CHI o nhanh nay. Kiosk ban ~2 khung/giay: tra cho moi khung la
-                // 2 luot goi mang moi giay sang residence-service, dung thu ma ban doc
-                // cuc bo sinh ra de tranh. PENDING thi hiem va luon co mot nguoi dang
-                // dung cho quyet dinh, nen mot luot goi o day la xung dang.
-                hoSo = traHoSoCuDan(m.residentId());
-                // CHUA ghi access_event: chua ai chot thi chua co su kien ra vao nao.
-                UUID khoa = UUID.randomUUID();
-                dangCho.put(khoa, new ChoXacNhan(m.residentId(), gate, direction,
-                        m.similarity(), m.liveness(), Instant.now(), hoSo));
-                donChoXacNhanHetHan();
-                pendingId = khoa.toString();
-                decision = "PENDING";
+                // BUOC 1: luot di qua nay DA DUOC DINH DOAT roi thi DUNG HOI LAI. Kiosk
+                // ban ~2 khung/giay, nen ngay sau khi bao ve bam "Cho vao" van con nhung
+                // khung tiep theo cua dung nguoi do bay len. Khong co buoc nay thi duyet
+                // xong the lai hien lai, khong bao gio dut.
+                //
+                // "Dinh doat" = da ALLOWED, hoac bao ve dich than quyet (operator_id co
+                // gia tri). DENIED TU DONG khong tinh — xem javadoc ketQuaDaDinhDoat:
+                // chan theo no la chan cung nguoi that 30 giay vi mot khung hinh nhoe.
+                Optional<String> daDinhDoat = events.ketQuaDaDinhDoat(m.residentId(), gate,
+                        direction, Instant.now().minusSeconds(cuaSoChongLapGiay));
+                if (daDinhDoat.isPresent()) {
+                    // Tra lai dung quyet dinh do, khong pendingId, KHONG ghi them dong nao.
+                    decision = daDinhDoat.get();
+                    lyDo = LY_DO_DA_CHOT;
+                } else {
+                    // Tra ten CHI o nhanh nay, VA chi khi that su phai MO luot cho moi.
+                    // Kiosk ban ~2 khung/giay: tra cho moi khung roi vut di la 2 luot goi
+                    // mang moi giay sang residence-service suot thoi gian mot nguoi dung
+                    // truoc camera. Dang co luot cho con han thi ten da nam san trong muc
+                    // cho. Kiem TRUOC khi goi chu khong trong compute(): dua nhau thi xau
+                    // nhat la tra thua mot lan, vo hai.
+                    AccessDto.ResidentLookup hoSoMoi =
+                            dangCoLuotChoConHan(m.residentId(), gate, direction)
+                                    ? null : traHoSoCuDan(m.residentId());
+                    // CHUA ghi access_event: chua ai chot thi chua co su kien ra vao nao.
+                    // BUOC 2 + 3: dung lai luot cho con hieu luc cua cung nguoi/cong/chieu,
+                    // khong co thi moi mo luot moi.
+                    UUID khoa = moHoacDungLaiLuotCho(m.residentId(), gate, direction,
+                            m.similarity(), m.liveness(), hoSoMoi);
+                    // Muc cho la nguon su that: dung lai thi tra ho so DA LUU cua no.
+                    ChoXacNhan luot = dangCho.get(khoa);
+                    hoSo = luot != null ? luot.hoSo() : hoSoMoi;
+                    pendingId = khoa.toString();
+                    donChoXacNhanHetHan();
+                    decision = "PENDING";
+                }
             } else {
                 decision = kl.ketQua() == FaceDecision.KetQua.CHO_PHEP ? "ALLOWED" : "DENIED";
-                ghiNeuChuaTrung(m.residentId(), gate, direction, decision, kl.lyDo(),
+                ghiNeuChuaTrung(m.residentId(), gate, direction, decision, lyDo,
                         (float) m.similarity(), null, null);
             }
 
             ra.add(new AccessDto.FaceResult(m.bbox(), m.residentId(),
                     lamTron(m.similarity()), lamTron(m.liveness()),
-                    decision, kl.lyDo(), pendingId,
+                    decision, lyDo, pendingId,
                     hoSo == null ? null : hoSo.fullName(),
                     hoSo == null ? null : hoSo.apartmentCode(),
                     hoSo == null ? null : hoSo.status()));
@@ -171,6 +208,62 @@ public class FaceScanService {
                 direction, decision, lyDo, diem, gate, operatorId));
     }
 
+    /**
+     * Mo mot luot cho bao ve chot, hoac DUNG LAI luot con hieu luc cua cung
+     * (residentId, gate, direction). Tra ve pendingId de kiosk gui lai.
+     *
+     * <p>Sinh mot UUID moi cho moi khung la goc cua loi "bang cho chot ngap the trung":
+     * kiosk ban ~2 khung/giay nen mot nguoi dung 10 giay mo 20 luot cho. Giao dien khu
+     * trung theo pendingId, nen tra lai dung id cu la mot the duy nhat.
+     *
+     * <p>GIU NGUYEN muc cho cu khi dung lai — khong cap nhat diem, ho so hay thoi diem
+     * theo khung moi. Diem va anh phai la cua dung khoanh khac da sinh ra luot cho nay;
+     * bao ve dang nhin anh cat tu khung do, con diem ghi vao nhat ky lai doc tu muc cho.
+     * Cap nhat theo khung sau la de bao ve nhin mot anh ma chot tren mot diem khac.
+     *
+     * <p>CANH TRANH: hai khung gan nhau co the cung chay vao day. "Tim roi tao neu chua
+     * co" la hai thao tac, nen tren dangCho khong thoi thi ca hai van lot va mo hai luot.
+     * compute() tren chiMucDangCho la diem noi tiep hoa duy nhat: voi mot khoa gop, chi
+     * mot luong chay ham nay mot luc. KHONG goi mang ben trong compute (no giu khoa bin
+     * cua ConcurrentHashMap) — vi vay ho so duoc tra TRUOC va bo di neu hoa ra la dung lai.
+     *
+     * <p>dangCho.put nam TRONG compute, tuc luon xong truoc khi id moi lo ra o
+     * chiMucDangCho — nho the buoc don rac khong bao gio thay mot id "mo coi".
+     */
+    private UUID moHoacDungLaiLuotCho(String residentId, String gate, String direction,
+                                      double similarity, double liveness,
+                                      AccessDto.ResidentLookup hoSo) {
+        return chiMucDangCho.compute(khoaGop(residentId, gate, direction), (k, cu) -> {
+            ChoXacNhan luotCu = cu == null ? null : dangCho.get(cu);
+            // Con trong dangCho VA con han thi dung lai. Da chot (xacNhan da remove) hoac
+            // da qua TTL thi la mot luot moi that su.
+            if (luotCu != null && !hetHan(luotCu)) {
+                return cu;
+            }
+            UUID moi = UUID.randomUUID();
+            dangCho.put(moi, new ChoXacNhan(residentId, gate, direction,
+                    similarity, liveness, Instant.now(), hoSo));
+            return moi;
+        });
+    }
+
+    /** Mot cong khac hay mot chieu khac la mot su kien ra vao KHAC, nen ca hai nam trong khoa. */
+    private static String khoaGop(String residentId, String gate, String direction) {
+        return residentId + "|" + gate + "|" + direction;
+    }
+
+    /**
+     * Da co luot cho con han cho dung (residentId, gate, direction) nay chua?
+     *
+     * <p>Chi de tiet kiem luot tra ten — doc khong khoa, khong phai diem quyet dinh.
+     * Quyet dinh dung lai hay mo moi van nam trong compute() cua moHoacDungLaiLuotCho.
+     */
+    private boolean dangCoLuotChoConHan(String residentId, String gate, String direction) {
+        UUID cu = chiMucDangCho.get(khoaGop(residentId, gate, direction));
+        ChoXacNhan luot = cu == null ? null : dangCho.get(cu);
+        return luot != null && !hetHan(luot);
+    }
+
     private boolean hetHan(ChoXacNhan cho) {
         return cho.taoLuc().isBefore(Instant.now().minusSeconds(ttlChoXacNhanGiay));
     }
@@ -178,6 +271,8 @@ public class FaceScanService {
     /** Don rac ngay trong luong ghi, khoi can mot job nen rieng. */
     private void donChoXacNhanHetHan() {
         dangCho.entrySet().removeIf(e -> hetHan(e.getValue()));
+        // Chi muc phu tro toi khoa da het han hoac da chot xong -> bo, khong de no phinh mai.
+        chiMucDangCho.values().removeIf(id -> !dangCho.containsKey(id));
     }
 
     /** Thieu truong hoac sai kieu -> 0: diem 0 chi dan toi tu choi, khong bao gio cho qua. */
