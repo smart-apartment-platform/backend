@@ -31,6 +31,14 @@ public class AccessEvent {
     /** subject_name la NOT NULL, nhung ma khong tra cuu duoc thi chua biet khach la ai. */
     static final String SUBJECT_NAME_UNKNOWN = "KHONG XAC DINH";
 
+    /** Danh dau hang do luong quet mat ghi — xem FaceScanService. */
+    static final String ACCESS_METHOD_FACE_SCAN = "FACE_SCAN";
+    static final String SUBJECT_TYPE_RESIDENT = "RESIDENT";
+    static final String SUBJECT_TYPE_UNKNOWN = "UNKNOWN";
+
+    /** identifier la NOT NULL, nhung mat khong nhan ra thi chua biet la ai. */
+    static final String IDENTIFIER_UNKNOWN = "UNKNOWN";
+
     @Id private UUID id;
     @Column(name = "subject_type", nullable = false) private String subjectType;
     @Column(name = "subject_name", nullable = false) private String subjectName;
@@ -45,6 +53,9 @@ public class AccessEvent {
 
     /** Cong quet, chi luong ScanService dat — them boi V5__khach_vao_mot_lan.sql. */
     @Column(name = "gate") private String gate;
+
+    /** Diem giong nhau cua lan quet — chi FACE_SCAN dien (V6). */
+    @Column(name = "match_score") private Float matchScore;
 
     protected AccessEvent() { }
 
@@ -82,6 +93,26 @@ public class AccessEvent {
         return new AccessEvent(code, visitorName, apartmentCode, direction, DECISION_DENIED, reason, gate, guardId);
     }
 
+    /**
+     * Ban ghi mot lan quet mat. Nhan ra ai thi identifier la resident_id; khong
+     * nhan ra thi dung IDENTIFIER_UNKNOWN va subject_type UNKNOWN.
+     *
+     * <p>matchScore luon la diem THAT, ke ca khi rat thap — do la du lieu FAR/FRR.
+     */
+    public static AccessEvent faceScan(String identifier, String subjectName, String apartmentCode,
+                                       String direction, String decision, String note,
+                                       Float matchScore, String gate, UUID operatorId) {
+        boolean nhanRa = identifier != null && !IDENTIFIER_UNKNOWN.equals(identifier);
+        AccessEvent su = new AccessEvent(
+                nhanRa ? SUBJECT_TYPE_RESIDENT : SUBJECT_TYPE_UNKNOWN,
+                subjectName == null ? SUBJECT_NAME_UNKNOWN : subjectName,
+                nhanRa ? identifier : IDENTIFIER_UNKNOWN,
+                apartmentCode, ACCESS_METHOD_FACE_SCAN, direction, decision, note, operatorId);
+        su.gate = gate;
+        su.matchScore = matchScore;
+        return su;
+    }
+
     public UUID getId() { return id; }
     public String getSubjectType() { return subjectType; }
     public String getSubjectName() { return subjectName; }
@@ -93,5 +124,6 @@ public class AccessEvent {
     public String getNote() { return note; }
     public UUID getOperatorId() { return operatorId; }
     public String getGate() { return gate; }
+    public Float getMatchScore() { return matchScore; }
     public Instant getOccurredAt() { return occurredAt; }
 }
