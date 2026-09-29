@@ -341,6 +341,28 @@ public class ResidentPortalService {
                 .toList();
     }
 
+    /**
+     * Tra MOT cu dan theo id, cho luong quet mat ben access-service.
+     *
+     * <p>Khac securityResidents(query) o hai diem, va ca hai deu co chu dich:
+     * tim theo KHOA CHINH (quet mat chi co resident_id trong tay, khong co ten de
+     * go vao o tim kiem), va KHONG loc theo status.
+     *
+     * <p>CO Y tra ca cu dan da MOVED_OUT: nguoi da chuyen di ma dang dung truoc cong
+     * chinh la ca bao ve can biet nhat. Tra ten ma giau trang thai con te hon khong
+     * tra gi — bao ve doc thay ten quen roi cho vao nhu cu dan binh thuong. Trang thai
+     * di kem trong SecurityResident de man hinh to do no len.
+     */
+    @Transactional(readOnly = true)
+    public ResidentPortalDto.SecurityResident securityResidentById(UUID id) {
+        return residents.findById(id)
+                .map(resident -> new ResidentPortalDto.SecurityResident(
+                        resident.getId(), resident.getFullName(), resident.getIdCard(), resident.getBlock(),
+                        resident.getApartmentCode(), resident.getPhone(), resident.getStatus(),
+                        resident.getVerificationStatus()))
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "khong tim thay cu dan voi ma nay"));
+    }
+
     @Transactional(readOnly = true)
     public List<ResidentPortalDto.SecurityVehicle> securityVehicles(String query) {
         String normalized = normalizeLookup(query);

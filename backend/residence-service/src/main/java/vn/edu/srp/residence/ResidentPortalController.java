@@ -156,6 +156,16 @@ public class ResidentPortalController {
         return service.securityResidents(query);
     }
 
+    /**
+     * Tra cuu MOT cu dan theo id. Luong quet mat chi co resident_id nen khong dung
+     * duoc endpoint tim theo ten/CCCD/can ho o tren. Tra ca cu dan da chuyen di —
+     * xem chu thich tai ResidentPortalService.securityResidentById.
+     */
+    @GetMapping("/internal/security/residents/{id}")
+    ResidentPortalDto.SecurityResident securityResidentById(@PathVariable UUID id) {
+        return service.securityResidentById(id);
+    }
+
     @GetMapping("/internal/security/vehicles")
     List<ResidentPortalDto.SecurityVehicle> securityVehicles(@RequestParam(defaultValue = "") String query) {
         return service.securityVehicles(query);
