@@ -11,6 +11,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
@@ -103,5 +104,30 @@ class AccessSchemaPersistenceTest {
         VisitorRead vr = new VisitorRead(CODE, "Nguyen Van A", CAN_HO, "51H-12345", tu, den);
 
         visitorReads.saveAndFlush(vr);
+    }
+
+    @Test
+    void face_scan_ghi_duoc_match_score_va_khong_dinh_rang_buoc_cua_gate_scan() {
+        // FACE_SCAN nam NGOAI access_tu_choi_phai_co_ly_do (chi ap cho GATE_SCAN),
+        // nen mot dong DENIED khong co note van luu duoc.
+        AccessEvent su = AccessEvent.faceScan("a1b2c3d4-0000-0000-0000-000000000001",
+                KHACH, CAN_HO, "IN", "DENIED", null, 0.1234f, "CONG_CHINH", null);
+
+        accessEvents.saveAndFlush(su);
+
+        assertThat(su.getMatchScore()).isEqualTo(0.1234f);
+    }
+
+    @Test
+    void face_scan_di_qua_cong_nhieu_lan_deu_ghi_duoc() {
+        // Hai partial unique index "mot ma mot lan" chi ap cho GATE_SCAN. Cu dan
+        // di qua cong nhieu lan moi ngay nen FACE_SCAN phai nam ngoai.
+        String ma = "a1b2c3d4-0000-0000-0000-000000000002";
+        accessEvents.saveAndFlush(AccessEvent.faceScan(ma, KHACH, CAN_HO, "IN",
+                "ALLOWED", null, 0.91f, "CONG_CHINH", null));
+        accessEvents.saveAndFlush(AccessEvent.faceScan(ma, KHACH, CAN_HO, "IN",
+                "ALLOWED", null, 0.93f, "CONG_CHINH", null));
+
+        assertThat(accessEvents.findByIdentifier(ma)).hasSize(2);
     }
 }
