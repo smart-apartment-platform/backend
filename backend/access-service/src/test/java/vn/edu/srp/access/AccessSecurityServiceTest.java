@@ -1,7 +1,9 @@
 package vn.edu.srp.access;
 
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -73,5 +75,49 @@ class AccessSecurityServiceTest {
                 .isInstanceOf(AccessApiException.class)
                 .hasMessage("trạng thái camera không hợp lệ");
         verify(cameras, never()).existsByNameIgnoreCase(any(String.class));
+    }
+
+    // --- accessMethod do client gui khong duoc gia mao phuong thuc do may ghi ---
+
+    /** Dung cho cac ca khong can goi mang xac minh (khong phai VISITOR/RESIDENT/VEHICLE/SHIPPER). */
+    private static AccessDto.VerifyRequest yeuCau(String accessMethod) {
+        return new AccessDto.VerifyRequest("OTHER", "Nguyen Van A", "ID-1", "A-101",
+                accessMethod, "IN", "ALLOWED", null);
+    }
+
+    @Test
+    @DisplayName("client khong tu tao duoc dong FACE_SCAN: match_score se NULL, lam hong du lieu FAR/FRR")
+    void faceScanDoClientGuiBiTuChoi() {
+        assertThatThrownBy(() -> service.verify(yeuCau("FACE_SCAN"), UUID.randomUUID()))
+                .isInstanceOf(AccessApiException.class)
+                .hasMessage("phương thức ra vào này chỉ hệ thống được ghi");
+        verify(events, never()).save(any(AccessEvent.class));
+    }
+
+    @Test
+    @DisplayName("chan theo gia tri DA chuan hoa, khong phai chuoi tho")
+    void faceScanVietThuongCungBiTuChoi() {
+        assertThatThrownBy(() -> service.verify(yeuCau("  face_scan  "), UUID.randomUUID()))
+                .isInstanceOf(AccessApiException.class);
+        verify(events, never()).save(any(AccessEvent.class));
+    }
+
+    @Test
+    @DisplayName("GATE_SCAN gia mao se chiem mat o cua ma khach trong index 'mot ma mot lan'")
+    void gateScanDoClientGuiBiTuChoi() {
+        assertThatThrownBy(() -> service.verify(yeuCau("GATE_SCAN"), UUID.randomUUID()))
+                .isInstanceOf(AccessApiException.class);
+        verify(events, never()).save(any(AccessEvent.class));
+    }
+
+    @Test
+    void phuongThucThuongVanGhiBinhThuong() {
+        when(events.save(any(AccessEvent.class))).thenAnswer(i -> i.getArgument(0));
+
+        service.verify(yeuCau("manual"), UUID.randomUUID());
+
+        ArgumentCaptor<AccessEvent> bat = ArgumentCaptor.forClass(AccessEvent.class);
+        verify(events).save(bat.capture());
+        assertThat(bat.getValue().getAccessMethod()).isEqualTo("MANUAL");
     }
 }

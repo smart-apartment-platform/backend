@@ -1,15 +1,49 @@
 import logging
+import os
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException
 from ocr_service import OcrService
+
+import db
+import face_routes
 
 # Set up logging
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-app = FastAPI(title="AI Service for SRP", version="1.0")
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Nap san model khuon mat TRUOC khi nhan request dau tien (uvicorn chi mo cong sau
+    # khi lifespan khoi dong xong), dung "nap model mot lan luc khoi dong" cua spec
+    # muc 4. Bat bang FACE_PRELOAD=1 (docker-compose dat san). Mac dinh KHONG nap san:
+    # test route dung TestClient se chay lifespan, khong duoc keo model that vao.
+    if os.getenv("FACE_PRELOAD") == "1":
+        logger.info("FACE_PRELOAD=1: nap san model khuon mat truoc khi nhan request")
+        try:
+            face_routes.get_engine()
+        except Exception as e:
+            # Cung ly do voi apply_schema ben duoi: loi phan khuon mat khong duoc keo
+            # chet OCR. get_engine() se thu nap lai o request /face dau tien.
+            logger.error("Nap san model khuon mat that bai, se thu lai o request dau tien: %s", e)
+    yield
+
+
+app = FastAPI(title="AI Service for SRP", version="1.0", lifespan=lifespan)
 
 # Initialize OCR service globally (loads model into memory)
 ocr_service = OcrService()
+
+# Tao bang neu chua co. NUOT loi co chu y: Postgres sap thi phan khuon mat hong,
+# nhung OCR CCCD khong dung toi database nen phai van chay duoc. Chet ca service
+# vi mot tinh nang khong lien quan la tu bien mot su co thanh hai.
+try:
+    db.apply_schema()
+except Exception as e:
+    logger.error("Khong ap dung duoc schema khuon mat, cac endpoint /face se loi: %s", e)
+
+app.include_router(face_routes.router)
 
 @app.post("/ocr/cccd")
 @app.post("/api/v1/ai/ocr/cccd")

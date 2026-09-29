@@ -89,6 +89,7 @@ services:
       REDIS_PORT: 6379
       FPT_AI_API_KEY: ${FPT_AI_API_KEY}
       AI_SERVICE_URL: http://ai-service:8000/ocr/cccd
+      AI_FACE_URL: http://ai-service:8000/api/v1/ai/face
     depends_on:
       postgres:
         condition: service_healthy
@@ -120,6 +121,7 @@ services:
       REDIS_HOST: redis
       REDIS_PORT: 6379
       RESIDENCE_SERVICE_URI: http://residence-service:8082
+      AI_SERVICE_URI: http://ai-service:8000
     depends_on:
       postgres:
         condition: service_healthy
@@ -164,6 +166,15 @@ services:
       context: ./ai-service
       dockerfile: Dockerfile
     container_name: srp-ai-service
+    environment:
+      DB_URL: postgresql://postgres:5432/srp
+      DB_USER: ai_user
+      DB_PASSWORD: ai_dev          # DEV ONLY
+      # Nap san model khuon mat luc khoi dong (main.py, lifespan), khong doi request dau.
+      FACE_PRELOAD: "1"
+    depends_on:
+      postgres:
+        condition: service_healthy
     networks: [srp-net]
 
   # --- Nginx: diem vao duy nhat ra host (Muc 3.1) -----------------------------

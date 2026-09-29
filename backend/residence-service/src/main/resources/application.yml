@@ -62,6 +62,13 @@ management:
 ai:
   service:
     url: ${AI_SERVICE_URL:http://localhost:8000/ocr/cccd}
+    # Base URL cua nhom endpoint khuon mat tren ai-service. Tach khoi ai.service.url
+    # (URL day du cua OCR) vi day la mot NHOM endpoint chu khong phai mot endpoint.
+    face-url: ${AI_FACE_URL:http://localhost:8000/api/v1/ai/face}
+    # dangKy/xoa goi mang NGOAI transaction (xem FaceEnrollService) nhung van can timeout
+    # de khong treo vo thoi han neu ai-service khong phan hoi. 5s (khong phai 2s) vi dang
+    # ky toi da 5 anh, moi anh mot luot suy luan model.
+    timeout-ms: ${AI_TIMEOUT_MS:5000}
 
 # Bien nay giu tuong thich voi moi truong cu; AI Service tu luu tru khong can API key.
 fpt:

@@ -6,3 +6,16 @@ paddlepaddle==2.6.2
 pyclipper==1.3.0.post6
 numpy<2.0.0
 opencv-python-headless==4.8.1.78
+psycopg[binary,pool]==3.2.3
+pgvector==0.3.6
+pytest==8.3.4
+# Ghim 0.27.2: httpx 0.28 bo tham so 'app' cua Client, nhung starlette==0.27.0
+# (do fastapi==0.104.1 keo ve) van truyen tham so do trong TestClient nen phai giu
+# httpx duoi 0.28.
+httpx==0.27.2
+# venv tao boi uv khong co setuptools san, ma paddle (keo boi paddleocr) import
+# setuptools luc nap module, nen thieu no la main.py khong import duoc va toan bo
+# test vo khi cai moi tu file nay.
+setuptools==84.0.0
+insightface==0.7.3
+onnxruntime==1.20.1

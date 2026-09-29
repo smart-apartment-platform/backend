@@ -26,6 +26,15 @@ public class ApiExceptionHandler {
 
     private static final String TYPE_BASE = "https://smart-apartment-platform/errors/";
 
+    // Dat TRUOC handler cua ApiException (lop cha): Spring tu chon handler cu the nhat nen
+    // thu tu khai bao khong anh huong, nhung viet ro de nguoi doc khong phai doi chieu lai.
+    @ExceptionHandler(FaceEnrollRejectedException.class)
+    ProblemDetail handle(FaceEnrollRejectedException e) {
+        ProblemDetail pd = problem(e.getStatus(), e.getMessage());
+        pd.setProperty("rejected", e.getRejected());
+        return pd;
+    }
+
     @ExceptionHandler(ApiException.class)
     ProblemDetail handle(ApiException e) {
         return problem(e.getStatus(), e.getMessage());

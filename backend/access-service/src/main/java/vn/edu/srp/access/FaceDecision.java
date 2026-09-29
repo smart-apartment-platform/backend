@@ -1,0 +1,49 @@
+package vn.edu.srp.access;
+
+/**
+ * Quyet dinh cho mot khuon mat quet duoc tai cong (spec muc 5).
+ *
+ * <p>HAM THUAN: khong Spring, khong DB, khong mang. Nho vay bang quyet dinh test
+ * duoc bang bang dau vao/ket qua trong vai mili giay, va chuong thuc nghiem cua
+ * khoa luan hieu chinh nguong chi phai dung dung mot file.
+ *
+ * <p>ai-service KHONG ra quyet dinh — no chi tra similarity va liveness tho. Moi
+ * chinh sach nam o day.
+ */
+final class FaceDecision {
+
+    enum KetQua { CHO_PHEP, HOI_BAO_VE, TU_CHOI }
+
+    /** Ba nguong doc tu application.yml, khong hard-code. */
+    record Nguong(double tuDongChoPhep, double hoiBaoVe, double liveness) { }
+
+    record KetLuan(KetQua ketQua, String lyDo) { }
+
+    private FaceDecision() { }
+
+    static KetLuan quyetDinh(String residentId, double similarity, double liveness, Nguong nguong) {
+        // Liveness kiem TRUOC similarity. Mot anh in cua cu dan that se cho
+        // similarity rat cao, nen xet similarity truoc la lam buoc chong gia
+        // thanh vo nghia.
+        if (liveness < nguong.liveness()) {
+            return new KetLuan(KetQua.TU_CHOI,
+                    "nghi ngo anh gia (liveness " + lamTron(liveness) + ")");
+        }
+        if (residentId == null) {
+            return new KetLuan(KetQua.TU_CHOI, "khong nhan ra khuon mat nay");
+        }
+        if (similarity >= nguong.tuDongChoPhep()) {
+            return new KetLuan(KetQua.CHO_PHEP, null);
+        }
+        if (similarity >= nguong.hoiBaoVe()) {
+            return new KetLuan(KetQua.HOI_BAO_VE,
+                    "diem giong nhau chua du chac (" + lamTron(similarity) + ")");
+        }
+        return new KetLuan(KetQua.TU_CHOI,
+                "diem giong nhau qua thap (" + lamTron(similarity) + ")");
+    }
+
+    private static String lamTron(double x) {
+        return String.format(java.util.Locale.ROOT, "%.4f", x);
+    }
+}

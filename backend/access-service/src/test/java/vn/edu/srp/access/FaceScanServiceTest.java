@@ -1,0 +1,647 @@
+package vn.edu.srp.access;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class FaceScanServiceTest {
+
+    @Mock AccessEventRepository events;
+    // FaceScanService khong con constructor mot tham so (can them timeoutMs de dung
+    // RestClient co timeout cho residence-service) nen @Spy @InjectMocks tren field
+    // khong dung duoc — cung ly do va cung cach xu ly nhu FaceEnrollServiceTest.
+    FaceScanService service;
+
+    private static final String MA_CU_DAN = "a1b2c3d4-0000-0000-0000-000000000001";
+    private static final byte[] ANH = "khong-phai-anh-that".getBytes();
+
+    @BeforeEach
+    void datNguong() {
+        service = spy(new FaceScanService(events, 2000));
+        // @Value khong chay trong test thuan Mockito nen phai dat tay.
+        ReflectionTestUtils.setField(service, "nguongChoPhep", 0.55);
+        ReflectionTestUtils.setField(service, "nguongHoiBaoVe", 0.40);
+        ReflectionTestUtils.setField(service, "nguongLiveness", 0.60);
+        ReflectionTestUtils.setField(service, "cuaSoChongLapGiay", 30L);
+        ReflectionTestUtils.setField(service, "ttlChoXacNhanGiay", 120L);
+        // Dia chi tu choi ket noi ngay: luot tra ten nao khong duoc gia lap thi that bai
+        // that su va tuc thi, de duong fail-soft luon bi di qua trong ca bo test.
+        ReflectionTestUtils.setField(service, "residenceUri", "http://127.0.0.1:1");
+    }
+
+    /** Gia lap luot tra ho so sang residence-service. */
+    private void residenceTraVe(String hoTen, String canHo, String trangThai) {
+        doReturn(new AccessDto.ResidentLookup(UUID.fromString(MA_CU_DAN), hoTen, "001234567890",
+                "A1", canHo, "0901111111", trangThai, "VERIFIED"))
+                .when(service).traHoSoCuDan(anyString());
+    }
+
+    /** Gia dung MOT cho: loi goi mang sang ai-service. Con lai chay that. */
+    private void aiTraVe(FaceScanService.MatNhanDuoc... mat) {
+        doReturn(List.of(mat)).when(service).goiAiNhanDang(any(), anyString());
+    }
+
+    private static FaceScanService.MatNhanDuoc mat(String residentId, double similarity,
+                                                   double liveness) {
+        return new FaceScanService.MatNhanDuoc(new int[]{10, 20, 100, 120},
+                residentId, similarity, liveness);
+    }
+
+    /** Bang luot cho song trong bo nho service; dem no la cach duy nhat thay the trung. */
+    @SuppressWarnings("unchecked")
+    private Map<UUID, ?> dangCho() {
+        return (Map<UUID, ?>) ReflectionTestUtils.getField(service, "dangCho");
+    }
+
+    private String quet(String gate, String direction) {
+        return service.nhanDang(ANH, "khung.jpg", gate, direction).get(0).pendingId();
+    }
+
+    private AccessEvent daGhi() {
+        ArgumentCaptor<AccessEvent> bat = ArgumentCaptor.forClass(AccessEvent.class);
+        verify(events).saveAndFlush(bat.capture());
+        return bat.getValue();
+    }
+
+    // --- tren nguong ------------------------------------------------------
+
+    @Test
+    void tren_nguong_thi_ALLOWED_va_ghi_access_event() {
+        aiTraVe(mat(MA_CU_DAN, 0.91, 0.99));
+        when(events.daGhiGanDay(anyString(), anyString(), anyString(), anyString(), any()))
+                .thenReturn(false);
+
+        var kq = service.nhanDang(ANH, "khung.jpg", "CONG_CHINH", "IN");
+
+        assertThat(kq).hasSize(1);
+        assertThat(kq.get(0).decision()).isEqualTo("ALLOWED");
+        assertThat(kq.get(0).pendingId()).isNull();
+        AccessEvent su = daGhi();
+        assertThat(su.getDecision()).isEqualTo("ALLOWED");
+        assertThat(su.getIdentifier()).isEqualTo(MA_CU_DAN);
+        assertThat(su.getAccessMethod()).isEqualTo("FACE_SCAN");
+        // gate chi duoc dat qua AccessEvent.faceScan(...); constructor tran bo trong no.
+        assertThat(su.getGate()).isEqualTo("CONG_CHINH");
+    }
+
+    // --- vung giua --------------------------------------------------------
+
+    @Test
+    @DisplayName("vung giua thi PENDING va CHUA ghi access_event")
+    void vung_giua_thi_PENDING_va_chua_ghi() {
+        aiTraVe(mat(MA_CU_DAN, 0.47, 0.99));
+
+        var kq = service.nhanDang(ANH, "khung.jpg", "CONG_CHINH", "IN");
+
+        assertThat(kq.get(0).decision()).isEqualTo("PENDING");
+        assertThat(kq.get(0).pendingId()).isNotBlank();
+        // Chua ai chot thi chua co su kien ra vao nao xay ra.
+        verify(events, never()).saveAndFlush(any());
+    }
+
+    // --- duoi nguong ------------------------------------------------------
+
+    @Test
+    void duoi_nguong_thi_DENIED_kem_ly_do() {
+        aiTraVe(mat(MA_CU_DAN, 0.12, 0.99));
+        when(events.daGhiGanDay(anyString(), anyString(), anyString(), anyString(), any()))
+                .thenReturn(false);
+
+        var kq = service.nhanDang(ANH, "khung.jpg", "CONG_CHINH", "IN");
+
+        assertThat(kq.get(0).decision()).isEqualTo("DENIED");
+        assertThat(kq.get(0).reason()).isNotBlank();
+        assertThat(daGhi().getNote()).isNotBlank();
+    }
+
+    @Test
+    @DisplayName("liveness thap thi DENIED du similarity rat cao (anh in cua cu dan that)")
+    void liveness_thap_thang_similarity() {
+        aiTraVe(mat(MA_CU_DAN, 0.99, 0.05));
+        when(events.daGhiGanDay(anyString(), anyString(), anyString(), anyString(), any()))
+                .thenReturn(false);
+
+        var kq = service.nhanDang(ANH, "khung.jpg", "CONG_CHINH", "IN");
+
+        assertThat(kq.get(0).decision()).isEqualTo("DENIED");
+        assertThat(kq.get(0).reason()).contains("anh gia");
+    }
+
+    @Test
+    void khong_nhan_ra_ai_thi_ghi_UNKNOWN() {
+        aiTraVe(mat(null, 0.0, 0.99));
+        when(events.daGhiGanDay(anyString(), anyString(), anyString(), anyString(), any()))
+                .thenReturn(false);
+
+        var kq = service.nhanDang(ANH, "khung.jpg", "CONG_CHINH", "IN");
+
+        assertThat(kq.get(0).decision()).isEqualTo("DENIED");
+        assertThat(kq.get(0).residentId()).isNull();
+        AccessEvent su = daGhi();
+        assertThat(su.getIdentifier()).isEqualTo("UNKNOWN");
+        assertThat(su.getSubjectType()).isEqualTo("UNKNOWN");
+    }
+
+    // --- chong lap --------------------------------------------------------
+
+    @Test
+    void trong_cua_so_chong_lap_thi_khong_ghi_them_nhung_van_tra_ket_qua() {
+        aiTraVe(mat(MA_CU_DAN, 0.91, 0.99));
+        when(events.daGhiGanDay(anyString(), anyString(), anyString(), anyString(), any()))
+                .thenReturn(true);
+
+        var kq = service.nhanDang(ANH, "khung.jpg", "CONG_CHINH", "IN");
+
+        assertThat(kq.get(0).decision()).isEqualTo("ALLOWED");   // kiosk van thay ket qua
+        verify(events, never()).saveAndFlush(any());             // nhung khong ghi them dong
+    }
+
+    // --- match_score ------------------------------------------------------
+
+    @Test
+    @DisplayName("match_score ghi diem THAT ke ca khi rat thap — du lieu FAR/FRR")
+    void match_score_la_diem_that() {
+        aiTraVe(mat(MA_CU_DAN, 0.0123, 0.99));
+        when(events.daGhiGanDay(anyString(), anyString(), anyString(), anyString(), any()))
+                .thenReturn(false);
+
+        service.nhanDang(ANH, "khung.jpg", "CONG_CHINH", "IN");
+
+        assertThat(daGhi().getMatchScore()).isEqualTo(0.0123f);
+    }
+
+    // --- nhieu mat trong mot khung ----------------------------------------
+
+    @Test
+    void nhieu_mat_trong_mot_khung_thi_moi_mat_mot_ket_qua() {
+        aiTraVe(mat(MA_CU_DAN, 0.91, 0.99), mat(null, 0.0, 0.99));
+        when(events.daGhiGanDay(anyString(), anyString(), anyString(), anyString(), any()))
+                .thenReturn(false);
+
+        var kq = service.nhanDang(ANH, "khung.jpg", "CONG_CHINH", "IN");
+
+        assertThat(kq).hasSize(2);
+        assertThat(kq.get(0).decision()).isEqualTo("ALLOWED");
+        assertThat(kq.get(1).decision()).isEqualTo("DENIED");
+    }
+
+    // --- ai-service chet --------------------------------------------------
+
+    @Test
+    @DisplayName("ai-service chet thi FAIL-CLOSED: nem loi, khong tu cho qua, khong ghi gi")
+    void ai_service_chet_thi_fail_closed() {
+        // KHONG gia lap goiAiNhanDang: de no goi that vao mot cong khong ai nghe,
+        // de chinh khoi try/catch cua goiAiNhanDang bi kiem.
+        ReflectionTestUtils.setField(service, "aiUri", "http://127.0.0.1:1");
+
+        assertThatThrownBy(() -> service.nhanDang(ANH, "khung.jpg", "CONG_CHINH", "IN"))
+                .isInstanceOf(AccessApiException.class);
+
+        // Fail-open la hong nguy hiem nhat: tat ai-service di thi cong mo toang.
+        verify(events, never()).saveAndFlush(any());
+    }
+
+    // --- bao ve xac nhan --------------------------------------------------
+
+    @Test
+    void bao_ve_xac_nhan_cho_phep_thi_ghi_access_event_voi_operator_id() {
+        aiTraVe(mat(MA_CU_DAN, 0.47, 0.99));
+        String pendingId = service.nhanDang(ANH, "khung.jpg", "CONG_CHINH", "IN")
+                .get(0).pendingId();
+        UUID baoVe = UUID.randomUUID();
+
+        var kq = service.xacNhan(UUID.fromString(pendingId), true, baoVe);
+
+        assertThat(kq.decision()).isEqualTo("ALLOWED");
+        AccessEvent su = daGhi();
+        assertThat(su.getOperatorId()).isEqualTo(baoVe);
+        assertThat(su.getMatchScore()).isEqualTo(0.47f);   // diem DA LUU phia may chu
+        assertThat(su.getGate()).isEqualTo("CONG_CHINH");  // cong cung lay tu trang thai da luu
+    }
+
+    @Test
+    void bao_ve_tu_choi_thi_ghi_DENIED() {
+        aiTraVe(mat(MA_CU_DAN, 0.47, 0.99));
+        String pendingId = service.nhanDang(ANH, "khung.jpg", "CONG_CHINH", "IN")
+                .get(0).pendingId();
+
+        var kq = service.xacNhan(UUID.fromString(pendingId), false, UUID.randomUUID());
+
+        assertThat(kq.decision()).isEqualTo("DENIED");
+        assertThat(daGhi().getNote()).isNotBlank();
+    }
+
+    // --- ten cu dan cho man cho bao ve chot -------------------------------
+
+    @Test
+    @DisplayName("PENDING thi kem ten, can ho va trang thai de bao ve biet dang hoi ai")
+    void pending_thi_co_ten_can_ho_va_trang_thai() {
+        aiTraVe(mat(MA_CU_DAN, 0.47, 0.99));
+        residenceTraVe("Nguyen Van An", "A1-101", "ACTIVE");
+
+        var kq = service.nhanDang(ANH, "khung.jpg", "CONG_CHINH", "IN");
+
+        assertThat(kq.get(0).decision()).isEqualTo("PENDING");
+        assertThat(kq.get(0).subjectName()).isEqualTo("Nguyen Van An");
+        assertThat(kq.get(0).apartmentCode()).isEqualTo("A1-101");
+        assertThat(kq.get(0).residentStatus()).isEqualTo("ACTIVE");
+    }
+
+    @Test
+    @DisplayName("ALLOWED/DENIED KHONG tra ten: kiosk ban 2 khung/giay, tra moi khung la 2 luot goi mang moi giay")
+    void allowed_va_denied_khong_goi_tra_ten() {
+        aiTraVe(mat(MA_CU_DAN, 0.91, 0.99), mat(MA_CU_DAN, 0.12, 0.99));
+        when(events.daGhiGanDay(anyString(), anyString(), anyString(), anyString(), any()))
+                .thenReturn(false);
+
+        var kq = service.nhanDang(ANH, "khung.jpg", "CONG_CHINH", "IN");
+
+        assertThat(kq.get(0).decision()).isEqualTo("ALLOWED");
+        assertThat(kq.get(1).decision()).isEqualTo("DENIED");
+        assertThat(kq).allSatisfy(r -> {
+            assertThat(r.subjectName()).isNull();
+            assertThat(r.apartmentCode()).isNull();
+            assertThat(r.residentStatus()).isNull();
+        });
+        verify(service, never()).traHoSoCuDan(anyString());
+    }
+
+    @Test
+    @DisplayName("cu dan da chuyen di van hien ten KEM trang thai — giau trang thai con te hon khong hien gi")
+    void cu_dan_da_chuyen_di_thi_hien_ca_trang_thai() {
+        aiTraVe(mat(MA_CU_DAN, 0.47, 0.99));
+        residenceTraVe("Nguyen Van An", "A1-101", "MOVED_OUT");
+
+        var kq = service.nhanDang(ANH, "khung.jpg", "CONG_CHINH", "IN");
+
+        assertThat(kq.get(0).subjectName()).isEqualTo("Nguyen Van An");
+        assertThat(kq.get(0).residentStatus()).isEqualTo("MOVED_OUT");
+    }
+
+    @Test
+    @DisplayName("residence-service chet thi FAIL-SOFT: van PENDING, van co pendingId, chi thieu ten")
+    void residence_chet_thi_fail_soft() {
+        // KHONG gia lap traHoSoCuDan: de no goi that vao cong khong ai nghe, de chinh
+        // khoi try/catch bi kiem. Nguoc han ai-service (fail-closed) — thieu ten thi bao
+        // ve van chot duoc bang anh, con mat pendingId la mat ca luot quet.
+        aiTraVe(mat(MA_CU_DAN, 0.47, 0.99));
+
+        var kq = service.nhanDang(ANH, "khung.jpg", "CONG_CHINH", "IN");
+
+        assertThat(kq.get(0).decision()).isEqualTo("PENDING");
+        assertThat(kq.get(0).pendingId()).isNotBlank();
+        assertThat(kq.get(0).subjectName()).isNull();
+        assertThat(kq.get(0).residentStatus()).isNull();
+    }
+
+    @Test
+    @DisplayName("bao ve chot thi access_event ghi TEN THAT, khong con KHONG XAC DINH")
+    void xac_nhan_ghi_ten_that_vao_nhat_ky() {
+        aiTraVe(mat(MA_CU_DAN, 0.47, 0.99));
+        residenceTraVe("Nguyen Van An", "A1-101", "ACTIVE");
+        UUID pendingId = UUID.fromString(service.nhanDang(ANH, "khung.jpg", "CONG_CHINH", "IN")
+                .get(0).pendingId());
+
+        var kq = service.xacNhan(pendingId, true, UUID.randomUUID());
+
+        assertThat(kq.subjectName()).isEqualTo("Nguyen Van An");
+        AccessEvent su = daGhi();
+        assertThat(su.getSubjectName()).isEqualTo("Nguyen Van An");
+        assertThat(su.getApartmentCode()).isEqualTo("A1-101");
+        // Ten lay tu trang thai DA LUU phia may chu, khong tra lai luc chot.
+        verify(service).traHoSoCuDan(anyString());
+    }
+
+    @Test
+    @DisplayName("tra ten that bai thi van chot duoc, nhat ky ghi KHONG XAC DINH")
+    void xac_nhan_van_chay_khi_khong_co_ten() {
+        aiTraVe(mat(MA_CU_DAN, 0.47, 0.99));
+        UUID pendingId = UUID.fromString(service.nhanDang(ANH, "khung.jpg", "CONG_CHINH", "IN")
+                .get(0).pendingId());
+
+        var kq = service.xacNhan(pendingId, true, UUID.randomUUID());
+
+        assertThat(kq.decision()).isEqualTo("ALLOWED");
+        assertThat(daGhi().getSubjectName()).isEqualTo("KHONG XAC DINH");
+    }
+
+    @Test
+    void pendingId_khong_ton_tai_thi_404() {
+        assertThatThrownBy(() -> service.xacNhan(UUID.randomUUID(), true, UUID.randomUUID()))
+                .isInstanceOf(AccessApiException.class)
+                .hasMessageContaining("khong con hieu luc");
+    }
+
+    @Test
+    @DisplayName("mot pendingId chi dung duoc MOT lan")
+    void pendingId_dung_mot_lan() {
+        aiTraVe(mat(MA_CU_DAN, 0.47, 0.99));
+        UUID pendingId = UUID.fromString(service.nhanDang(ANH, "khung.jpg", "CONG_CHINH", "IN")
+                .get(0).pendingId());
+        service.xacNhan(pendingId, true, UUID.randomUUID());
+
+        assertThatThrownBy(() -> service.xacNhan(pendingId, true, UUID.randomUUID()))
+                .isInstanceOf(AccessApiException.class);
+    }
+
+    // --- "da dinh doat" thi thoi hoi, DENIED tu dong thi van phai hoi -----
+    //
+    // Ba ca duoi day tach bach dung mot cau hoi: dong FACE_SCAN gan day nao CHAN mot luot
+    // cho moi. Chung gia lap ketQuaDaDinhDoat dung nhu truy van THAT tra ve cho tung ca —
+    // ve truy van tra gi cho tung loai dong thi FaceDedupePersistenceTest chot tren
+    // Postgres that. Moi ca mot cong khac nhau.
+
+    @Test
+    @DisplayName("DENIED TU DONG roi khung sau vao vung giua: VAN dung the hoi bao ve")
+    void denied_tu_dong_roi_khung_sau_van_dung_the() {
+        // Cu dan buoc toi, khung dau nhoe vi dang di -> 0.12 -> may tu choi. Ho dung yen
+        // lai, khung sau cho 0.47. Chan ho o day la chan cung nguoi that 30 giay vi dung
+        // mot khung hinh xau, ma bao ve khong he duoc hoi.
+        doReturn(List.of(mat(MA_CU_DAN, 0.12, 0.99)))
+                .doReturn(List.of(mat(MA_CU_DAN, 0.47, 0.99)))
+                .when(service).goiAiNhanDang(any(), anyString());
+        when(events.daGhiGanDay(anyString(), anyString(), anyString(), anyString(), any()))
+                .thenReturn(false);
+
+        var khungNhoe = service.nhanDang(ANH, "khung.jpg", "CONG_MAT_TIEN", "IN").get(0);
+        assertThat(khungNhoe.decision()).isEqualTo("DENIED");
+        // Dong nay do MAY ghi -> operator_id null, va chinh cho do lam truy van
+        // "da dinh doat" bo qua no (xem FaceDedupePersistenceTest).
+        assertThat(daGhi().getOperatorId()).isNull();
+
+        // ketQuaDaDinhDoat mac dinh tra rong — dung nhu truy van that tra cho mot dong
+        // DENIED tu dong.
+        var khungRo = service.nhanDang(ANH, "khung.jpg", "CONG_MAT_TIEN", "IN").get(0);
+
+        assertThat(khungRo.decision()).isEqualTo("PENDING");
+        assertThat(khungRo.pendingId()).isNotBlank();
+        assertThat(dangCho()).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("bao ve bam Tu choi roi khung sau vao vung giua: KHONG dung the lai")
+    void bao_ve_tu_choi_roi_thi_khong_dung_the_lai() {
+        aiTraVe(mat(MA_CU_DAN, 0.47, 0.99));
+        UUID baoVe = UUID.randomUUID();
+        String p1 = quet("CONG_CHO", "OUT");
+        service.xacNhan(UUID.fromString(p1), false, baoVe);
+        // DENIED nhung CO operator_id: nguoi quyet, khong phai may -> da dinh doat.
+        assertThat(daGhi().getOperatorId()).isEqualTo(baoVe);
+        when(events.ketQuaDaDinhDoat(eq(MA_CU_DAN), eq("CONG_CHO"), eq("OUT"), any()))
+                .thenReturn(Optional.of("DENIED"));
+
+        var kq = service.nhanDang(ANH, "khung.jpg", "CONG_CHO", "OUT").get(0);
+
+        assertThat(kq.decision()).isEqualTo("DENIED");
+        assertThat(kq.pendingId()).isNull();
+        assertThat(dangCho()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("ALLOWED TU DONG roi khung sau vao vung giua: KHONG dung the")
+    void allowed_tu_dong_roi_thi_khong_dung_the() {
+        // Khong co bao ve nao, nhung da cho vao roi thi luot di qua xong that.
+        doReturn(List.of(mat(MA_CU_DAN, 0.91, 0.99)))
+                .doReturn(List.of(mat(MA_CU_DAN, 0.47, 0.99)))
+                .when(service).goiAiNhanDang(any(), anyString());
+        when(events.daGhiGanDay(anyString(), anyString(), anyString(), anyString(), any()))
+                .thenReturn(false);
+
+        var choVao = service.nhanDang(ANH, "khung.jpg", "CONG_LE_TAN", "IN").get(0);
+        assertThat(choVao.decision()).isEqualTo("ALLOWED");
+        assertThat(daGhi().getOperatorId()).isNull();
+        when(events.ketQuaDaDinhDoat(eq(MA_CU_DAN), eq("CONG_LE_TAN"), eq("IN"), any()))
+                .thenReturn(Optional.of("ALLOWED"));
+
+        var khungSau = service.nhanDang(ANH, "khung.jpg", "CONG_LE_TAN", "IN").get(0);
+
+        assertThat(khungSau.decision()).isEqualTo("ALLOWED");
+        assertThat(khungSau.pendingId()).isNull();
+        assertThat(dangCho()).isEmpty();
+    }
+
+    // --- gop khung hinh lien tiep vao MOT luot cho ------------------------
+    //
+    // Loi that: kiosk ban ~2 khung/giay va nhanh HOI_BAO_VE sinh mot UUID moi cho moi
+    // khung, nen mot nguoi dung 10 giay lam ngap bang "Dang cho bao ve chot" bang 20 the
+    // cua cung mot nguoi. Cac ca duoi day CO Y dung cong/chieu khac nhau: neu tat ca dung
+    // chung mot hang so thi mutant bo gate (hay bo direction) khoi khoa gop van song.
+
+    @Test
+    @DisplayName("ba khung lien tiep cua cung nguoi/cong/chieu chi mo MOT luot cho")
+    void ba_khung_lien_tiep_chi_mo_mot_luot_cho() {
+        aiTraVe(mat(MA_CU_DAN, 0.47, 0.99));
+
+        String p1 = quet("CONG_TAY", "IN");
+        String p2 = quet("CONG_TAY", "IN");
+        String p3 = quet("CONG_TAY", "IN");
+
+        assertThat(p1).isNotBlank();
+        assertThat(p2).isEqualTo(p1);
+        assertThat(p3).isEqualTo(p1);
+        // Giao dien khu trung theo pendingId -> mot id lap lai chi ra MOT the.
+        assertThat(dangCho()).hasSize(1);
+        verify(events, never()).saveAndFlush(any());
+    }
+
+    @Test
+    @DisplayName("bao ve da chot roi thi khung sau tra lai quyet dinh do, khong mo the moi")
+    void da_chot_roi_thi_khong_mo_luot_cho_moi() {
+        aiTraVe(mat(MA_CU_DAN, 0.47, 0.99));
+        // Nhat ky da co dong FACE_SCAN cua dung (ma, cong, chieu) trong cua so chong lap.
+        // DENIED chu khong phai ALLOWED: quyet dinh phai doc tu nhat ky, khong duoc doan.
+        when(events.ketQuaDaDinhDoat(eq(MA_CU_DAN), eq("CONG_XE_MAY"), eq("OUT"), any()))
+                .thenReturn(Optional.of("DENIED"));
+
+        var kq = service.nhanDang(ANH, "khung.jpg", "CONG_XE_MAY", "OUT").get(0);
+
+        assertThat(kq.decision()).isEqualTo("DENIED");
+        assertThat(kq.pendingId()).isNull();
+        assertThat(dangCho()).isEmpty();
+        // Bao ve da chot roi: khong ghi them dong nao nua.
+        verify(events, never()).saveAndFlush(any());
+    }
+
+    @Test
+    @DisplayName("chot xong roi quet lai: khong hien lai the, tra dung quyet dinh da chot")
+    void chot_xong_thi_khung_sau_khong_hien_lai_the() {
+        aiTraVe(mat(MA_CU_DAN, 0.47, 0.99));
+        String p1 = quet("CONG_SANH", "IN");
+        service.xacNhan(UUID.fromString(p1), true, UUID.randomUUID());
+        // Luot chot vua ghi mot dong ALLOWED vao nhat ky.
+        when(events.ketQuaDaDinhDoat(eq(MA_CU_DAN), eq("CONG_SANH"), eq("IN"), any()))
+                .thenReturn(Optional.of("ALLOWED"));
+
+        var kq = service.nhanDang(ANH, "khung.jpg", "CONG_SANH", "IN").get(0);
+
+        assertThat(kq.decision()).isEqualTo("ALLOWED");
+        assertThat(kq.pendingId()).isNull();
+        assertThat(dangCho()).isEmpty();
+        verify(events, times(1)).saveAndFlush(any());   // chi dong cua luot chot
+    }
+
+    @Test
+    @DisplayName("chot xong roi quet lai van KHONG lam pendingId cu song lai: chot lan hai 404")
+    void dung_lai_pendingId_khong_pha_quy_tac_dung_mot_lan() {
+        aiTraVe(mat(MA_CU_DAN, 0.47, 0.99));
+        String p1 = quet("CONG_HONG", "IN");
+        assertThat(quet("CONG_HONG", "IN")).isEqualTo(p1);   // khung sau dung lai dung id do
+        UUID pendingId = UUID.fromString(p1);
+        service.xacNhan(pendingId, true, UUID.randomUUID());
+
+        assertThatThrownBy(() -> service.xacNhan(pendingId, true, UUID.randomUUID()))
+                .isInstanceOf(AccessApiException.class);
+    }
+
+    @Test
+    @DisplayName("khac CONG thi van la hai luot cho rieng — hai lan ra vao that")
+    void khac_cong_thi_hai_luot_cho_rieng() {
+        aiTraVe(mat(MA_CU_DAN, 0.47, 0.99));
+
+        String pBac = quet("CONG_BAC", "OUT");
+        String pNam = quet("CONG_NAM", "OUT");   // cung nguoi, cung chieu, KHAC cong
+
+        assertThat(pNam).isNotEqualTo(pBac);
+        assertThat(dangCho()).hasSize(2);
+    }
+
+    @Test
+    @DisplayName("khac CHIEU thi van la hai luot cho rieng — vao va ra la hai su kien")
+    void khac_chieu_thi_hai_luot_cho_rieng() {
+        aiTraVe(mat(MA_CU_DAN, 0.47, 0.99));
+
+        String pVao = quet("CONG_HAM_XE", "IN");
+        String pRa = quet("CONG_HAM_XE", "OUT");   // cung nguoi, cung cong, KHAC chieu
+
+        assertThat(pRa).isNotEqualTo(pVao);
+        assertThat(dangCho()).hasSize(2);
+    }
+
+    @Test
+    @DisplayName("luot cho het han TTL thi khung sau mo luot moi, khong dung lai xac chet")
+    void luot_cho_het_han_thi_mo_luot_moi() {
+        aiTraVe(mat(MA_CU_DAN, 0.47, 0.99));
+        String cu = quet("CONG_SAU", "OUT");
+
+        // TTL am -> cua so han nam o tuong lai, muc vua tao coi nhu da qua han.
+        ReflectionTestUtils.setField(service, "ttlChoXacNhanGiay", -1L);
+        String moi = quet("CONG_SAU", "OUT");
+
+        assertThat(moi).isNotEqualTo(cu);
+    }
+
+    @Test
+    @DisplayName("hai nguoi khac nhau cung cong cung chieu thi moi nguoi mot the")
+    void hai_nguoi_khac_nhau_thi_hai_the() {
+        String maKhac = "a1b2c3d4-0000-0000-0000-000000000002";
+        aiTraVe(mat(MA_CU_DAN, 0.47, 0.99), mat(maKhac, 0.44, 0.99));
+
+        var kq = service.nhanDang(ANH, "khung.jpg", "CONG_THANG_MAY", "IN");
+
+        assertThat(kq.get(0).pendingId()).isNotEqualTo(kq.get(1).pendingId());
+        assertThat(dangCho()).hasSize(2);
+    }
+
+    @Test
+    @DisplayName("dung lai luot cho thi KHONG tra ten lai, nhung ten van con")
+    void dung_lai_luot_cho_thi_khong_tra_ten_lai() {
+        // Tra roi vut di la 2 luot goi mang moi giay sang residence-service suot thoi
+        // gian mot nguoi dung truoc camera.
+        aiTraVe(mat(MA_CU_DAN, 0.47, 0.99));
+        residenceTraVe("Nguyen Van An", "A1-101", "ACTIVE");
+
+        var k1 = service.nhanDang(ANH, "khung.jpg", "CONG_TIEN_SANH", "IN").get(0);
+        var k2 = service.nhanDang(ANH, "khung.jpg", "CONG_TIEN_SANH", "IN").get(0);
+        var k3 = service.nhanDang(ANH, "khung.jpg", "CONG_TIEN_SANH", "IN").get(0);
+
+        verify(service, times(1)).traHoSoCuDan(anyString());
+        // Khung sau van co du ten: doc tu muc cho da luu, khong phai tra lai.
+        assertThat(k1.subjectName()).isEqualTo("Nguyen Van An");
+        assertThat(k2.subjectName()).isEqualTo("Nguyen Van An");
+        assertThat(k3.subjectName()).isEqualTo("Nguyen Van An");
+        assertThat(k3.apartmentCode()).isEqualTo("A1-101");
+        assertThat(k3.residentStatus()).isEqualTo("ACTIVE");
+    }
+
+    @Test
+    @DisplayName("tam khung bay cung luc van chi mo MOT luot cho")
+    void nhieu_khung_song_song_van_mot_luot_cho() throws Exception {
+        // "Tim roi tao neu chua co" la HAI thao tac: tren mot ConcurrentHashMap thuong,
+        // hai khung gan nhau van cung thay "chua co" va cung mo mot luot. Diem noi tiep
+        // hoa la compute() tren chi muc phu — test nay la thu do no.
+        aiTraVe(mat(MA_CU_DAN, 0.47, 0.99));
+        int soLuong = 8;
+        CountDownLatch batDau = new CountDownLatch(1);
+        CountDownLatch xong = new CountDownLatch(soLuong);
+        ConcurrentLinkedQueue<String> thuDuoc = new ConcurrentLinkedQueue<>();
+        ExecutorService boBom = Executors.newFixedThreadPool(soLuong);
+        try {
+            for (int i = 0; i < soLuong; i++) {
+                boBom.submit(() -> {
+                    try {
+                        batDau.await();
+                        thuDuoc.add(quet("CONG_DONG_NGUOI", "IN"));
+                    } catch (Exception e) {
+                        // Nuot de assert duoi day bao loi that: thieu mot id la thay ngay.
+                    } finally {
+                        xong.countDown();
+                    }
+                });
+            }
+            batDau.countDown();
+            assertThat(xong.await(10, TimeUnit.SECONDS)).isTrue();
+        } finally {
+            boBom.shutdownNow();
+        }
+
+        assertThat(thuDuoc).hasSize(soLuong);
+        assertThat(thuDuoc).containsOnly(thuDuoc.peek());
+        assertThat(dangCho()).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("dung lai luot cho thi GIU NGUYEN diem cua khung dau — anh bao ve nhin la anh do")
+    void dung_lai_thi_giu_nguyen_diem_cua_khung_dau() {
+        // Khung 1: 0.47. Khung 2: 0.52 — van vung giua, nhung la mot khoanh khac khac.
+        doReturn(List.of(mat(MA_CU_DAN, 0.47, 0.99)))
+                .doReturn(List.of(mat(MA_CU_DAN, 0.52, 0.91)))
+                .when(service).goiAiNhanDang(any(), anyString());
+
+        String p1 = quet("CONG_BAO_VE", "IN");
+        assertThat(quet("CONG_BAO_VE", "IN")).isEqualTo(p1);
+        var kq = service.xacNhan(UUID.fromString(p1), true, UUID.randomUUID());
+
+        // Nhat ky va man hinh deu phai mang diem cua khung DA SINH RA luot cho nay.
+        assertThat(kq.similarity()).isEqualTo(0.47);
+        assertThat(kq.liveness()).isEqualTo(0.99);
+        assertThat(daGhi().getMatchScore()).isEqualTo(0.47f);
+    }
+}

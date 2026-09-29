@@ -1,6 +1,7 @@
 package vn.edu.srp.access;
 
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 import java.time.Instant;
@@ -58,6 +59,31 @@ public final class AccessDto {
             @NotBlank @Size(max = 2000) String description) { }
 
     public record UpdateIncidentRequest(@NotBlank @Size(max = 20) String status) { }
+
+    /**
+     * Mot khuon mat trong khung hinh kiosk gui len. pendingId chi co khi PENDING.
+     *
+     * <p>subjectName/apartmentCode/residentStatus CHI duoc tra cuu cho luot PENDING,
+     * con ALLOWED/DENIED thi null ca ba — xem FaceScanService.nhanDang. O luot PENDING
+     * chung van co the null neu residence-service khong tra loi duoc: thieu ten thi
+     * bao ve chot bang anh, con lam hong ca luot quet thi khong.
+     *
+     * <p>residentStatus di kem CO CHU DICH: hien ten ma giau trang thai con te hon
+     * khong hien gi, vi bao ve doc thay ten quen roi cho vao nhu cu dan binh thuong
+     * trong khi nguoi do da MOVED_OUT.
+     */
+    public record FaceResult(int[] bbox, String residentId, double similarity, double liveness,
+                             String decision, String reason, String pendingId,
+                             String subjectName, String apartmentCode, String residentStatus) { }
+
+    /**
+     * Bao ve chot mot luot quet roi vao vung giua.
+     *
+     * <p>CO Y chi co hai truong: khong co similarity/liveness nao o day. Diem ghi
+     * vao nhat ky doc tu trang thai da luu phia may chu — kiosk la mot trang web
+     * chay tren may o sanh, khong tin duoc de no tu khai diem.
+     */
+    public record FaceConfirmRequest(@NotNull UUID pendingId, @NotNull Boolean allow) { }
 
     public record CameraResponse(UUID id, String name, String location, String status,
                                  String ipAddress, String resolution, String brand,
