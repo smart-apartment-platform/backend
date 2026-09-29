@@ -16,6 +16,11 @@ face:
   ai-timeout-ms: 2000
   pending-ttl-seconds: 120
 
+access:
+  # Han luu tru nhat ky ra vao (access_event). Tac vu don chay 3h30 sang moi ngay va XOA
+  # HAN cac dong cu hon moc nay — xem AccessRetentionService.
+  retention-days: 30
+
 spring:
   application:
     name: access-service
