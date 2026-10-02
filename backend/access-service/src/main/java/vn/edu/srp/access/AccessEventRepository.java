@@ -1,8 +1,10 @@
 package vn.edu.srp.access;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import vn.edu.srp.access.dto.InsideRow;
 
 import java.time.Instant;
 import java.util.List;
@@ -29,22 +31,20 @@ public interface AccessEventRepository extends JpaRepository<AccessEvent, UUID> 
     List<AccessEvent> findTop100ByOrderByOccurredAtDesc();
 
     /**
-     * Da co dong FACE_SCAN giong het trong cua so chua?
+     * Xoa nhat ky ra vao qua han luu tru. Tra ve so dong da xoa.
      *
-     * <p>Kiosk ban ~2 khung/giay nen mot nguoi dung 10 giay sinh khoang 20 dong
-     * giong het nhau. Loc theo ca bon: ma, cong, chieu, va KET QUA — doi ket qua
-     * (vd tu DENIED sang ALLOWED) la mot su kien that, phai ghi.
+     * <p>XOA MOI access_method: FACE_SCAN, GATE_SCAN, luong verify cua bao ve — han luu
+     * tru la mot chinh sach cua ca bang, khong rieng luong nao.
      *
-     * <p>Chi dem dong FACE_SCAN: luong quet ma khach (GATE_SCAN) va luong verify
-     * cua bao ve dung chung bang nay nhung co quy tac ghi rieng.
+     * <p>{@code <} chu khong phai {@code <=}: dong dung bang moc van con trong han. Sai
+     * dau o day la xoa mat du lieu con han, khong bao gio lay lai duoc.
+     *
+     * <p>Mot cau DELETE ... WHERE duy nhat, khong tai len roi xoa tung dong: sau vai thang
+     * bang nay co the co hang tram nghin dong. Co san idx_access_event_occurred_at (V2).
      */
-    @Query("select count(e) > 0 from AccessEvent e "
-         + "where e.accessMethod = 'FACE_SCAN' and e.identifier = :ma "
-         + "and e.gate = :cong and e.direction = :chieu and e.decision = :ketQua "
-         + "and e.occurredAt >= :tu")
-    boolean daGhiGanDay(@Param("ma") String identifier, @Param("cong") String gate,
-                        @Param("chieu") String direction, @Param("ketQua") String decision,
-                        @Param("tu") Instant tu);
+    @Modifying
+    @Query("delete from AccessEvent e where e.occurredAt < :moc")
+    int xoaCuHon(@Param("moc") Instant moc);
 
     /**
      * Luot di qua nay DA DUOC DINH DOAT chua, va dinh doat ra sao?
@@ -69,12 +69,12 @@ public interface AccessEventRepository extends JpaRepository<AccessEvent, UUID> 
      * operatorId chinh la thu phan biet may quyet voi nguoi quyet.
      *
      * <p>Viec nay khong mo lai lo ngap the: DENIED tu dong von khong dung the nao, con
-     * viec ghi lap dong DENIED da co daGhiGanDay chan.
+     * viec ghi lap dong DENIED da co cua so chong lap trong FaceScanService chan.
      *
      * <p>Tra QUYET DINH chu khong phai boolean: da co roi thi tra lai dung quyet dinh do
      * cho kiosk, khoi ghi them dong nao.
      *
-     * <p>Van chi dem dong FACE_SCAN, cung ly do voi daGhiGanDay: bang nay dung chung voi
+     * <p>Chi dem dong FACE_SCAN: bang nay dung chung voi
      * luong quet ma khach va luong verify cua bao ve, hai luong do co quy tac ghi rieng.
      *
      * <p>order by occurredAt desc limit 1: trong cua so co the co nhieu dong da dinh doat
@@ -88,4 +88,23 @@ public interface AccessEventRepository extends JpaRepository<AccessEvent, UUID> 
          + "order by e.occurredAt desc limit 1")
     Optional<String> ketQuaDaDinhDoat(@Param("ma") String identifier, @Param("cong") String gate,
                                       @Param("chieu") String direction, @Param("tu") Instant tu);
+
+    /**
+     * Khach DANG TRONG TOA: co IN ALLOWED qua cong, chua co OUT ALLOWED. Chi dem GATE_SCAN —
+     * luong verify va FACE_SCAN co quy tac ghi rieng tren cung bang.
+     *
+     * <p>Han che da biet: AccessRetentionService xoa access_event qua 30 ngay, nen mot luot
+     * quen ghi ra lau hon the se roi khoi danh sach nay.
+     */
+    @Query("""
+            select new vn.edu.srp.access.dto.InsideRow(e.identifier, e.subjectName, e.apartmentCode,
+                   e.occurredAt, v.validTo)
+            from AccessEvent e left join VisitorRead v on v.code = e.identifier
+            where e.accessMethod = 'GATE_SCAN' and e.direction = 'IN' and e.decision = 'ALLOWED'
+              and not exists (select 1 from AccessEvent o
+                              where o.identifier = e.identifier and o.accessMethod = 'GATE_SCAN'
+                                and o.direction = 'OUT' and o.decision = 'ALLOWED')
+            order by e.occurredAt
+            """)
+    List<InsideRow> findInside();
 }

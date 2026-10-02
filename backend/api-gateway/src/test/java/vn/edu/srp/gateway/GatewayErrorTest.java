@@ -243,4 +243,37 @@ class GatewayErrorTest {
                 .exchange()
                 .expectHeader().valueEquals("X-Request-Id", "ma-cua-toi");
     }
+
+    @Test
+    @DisplayName("bao ve tao khach vang lai qua /residence/visitors -> qua duoc tang phan quyen")
+    void guardCreatesWalkIn() {
+        client.post().uri("/api/v1/residence/visitors")
+                .header("Authorization", "Bearer hop-le-baove")
+                .header("Content-Type", "application/json")
+                .bodyValue("{}")
+                .exchange()
+                .expectStatus().value(status -> org.assertj.core.api.Assertions
+                        .assertThat(status).isNotEqualTo(403));
+    }
+
+    @Test
+    @DisplayName("cu dan xac nhan khach vang lai -> qua duoc tang phan quyen")
+    void residentDecidesVisitor() {
+        client.patch().uri("/api/v1/residence/visitors/00000000-0000-0000-0000-000000000001/decision")
+                .header("Authorization", "Bearer hop-le-cudan")
+                .header("Content-Type", "application/json")
+                .bodyValue("{}")
+                .exchange()
+                .expectStatus().value(status -> org.assertj.core.api.Assertions
+                        .assertThat(status).isNotEqualTo(403));
+    }
+
+    @Test
+    @DisplayName("mo /visitors cho bao ve KHONG mo danh ba cu dan")
+    void guardStillBlockedFromResidentDirectory() {
+        client.get().uri("/api/v1/residence/residents")
+                .header("Authorization", "Bearer hop-le-baove")
+                .exchange()
+                .expectStatus().isForbidden();
+    }
 }

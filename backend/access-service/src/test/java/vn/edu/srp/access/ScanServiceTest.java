@@ -54,18 +54,24 @@ class ScanServiceTest {
 
     private VisitorRead validVisitor(Instant now) {
         return new VisitorRead(CODE, "Nguyen Van Khach", "A1-101", "51H-12345",
-                now.minus(1, ChronoUnit.HOURS), now.plus(1, ChronoUnit.HOURS));
+                now.minus(1, ChronoUnit.HOURS), now.plus(1, ChronoUnit.HOURS), "HIEU_LUC");
     }
 
     @Test
     @DisplayName("buoc 0: chuoi rong sau khi chuan hoa -> thieu ma, van ghi access_event")
     void step0_blankCode_refusedWithThieuMa() {
+        int before = accessEvents.findByIdentifier("").size();
         ScanResult r = scanService.scan("   ", "IN", "CONG_CHINH", GUARD_ID);
 
         assertThat(r.allowed()).isFalse();
         assertThat(r.reason()).isEqualTo("thieu ma");
-        assertThat(accessEvents.findByIdentifier("")).hasSize(1);
-        assertThat(accessEvents.findByIdentifier("").get(0).getDecision()).isEqualTo("DENIED");
+        assertThat(accessEvents.findByIdentifier("")).hasSize(before + 1);
+
+        AccessEvent newest = accessEvents.findByIdentifier("").stream()
+                .max((e1, e2) -> e1.getOccurredAt().compareTo(e2.getOccurredAt()))
+                .orElseThrow();
+        assertThat(newest.getDecision()).isEqualTo("DENIED");
+        assertThat(newest.getNote()).isEqualTo("thieu ma");
     }
 
     @Test
@@ -79,12 +85,11 @@ class ScanServiceTest {
     }
 
     @Test
-    @DisplayName("buoc 2: da_huy -> luot tham da bi huy, van ghi access_event")
+    @DisplayName("buoc 2: DA_HUY -> luot tham da bi huy, van ghi access_event")
     void step2_cancelled_refusedWithLuotThamDaBiHuy() {
         Instant now = Instant.now();
-        VisitorRead v = validVisitor(now);
-        v.markCancelled();
-        visitorReads.saveAndFlush(v);
+        visitorReads.saveAndFlush(new VisitorRead(CODE, "Nguyen Van Khach", "A1-101", "51H-12345",
+                now.minus(1, ChronoUnit.HOURS), now.plus(1, ChronoUnit.HOURS), "DA_HUY"));
 
         ScanResult r = scanService.scan(CODE, "IN", "CONG_CHINH", GUARD_ID);
 
@@ -98,7 +103,7 @@ class ScanServiceTest {
     void step3_notYetValid_refusedWithChuaToiGioHen() {
         Instant now = Instant.now();
         visitorReads.saveAndFlush(new VisitorRead(CODE, "Nguyen Van Khach", "A1-101", null,
-                now.plus(1, ChronoUnit.HOURS), now.plus(2, ChronoUnit.HOURS)));
+                now.plus(1, ChronoUnit.HOURS), now.plus(2, ChronoUnit.HOURS), "HIEU_LUC"));
 
         ScanResult r = scanService.scan(CODE, "IN", "CONG_CHINH", GUARD_ID);
 
@@ -112,7 +117,7 @@ class ScanServiceTest {
     void step4_expired_refusedWithMaDaHetHan() {
         Instant now = Instant.now();
         visitorReads.saveAndFlush(new VisitorRead(CODE, "Nguyen Van Khach", "A1-101", null,
-                now.minus(2, ChronoUnit.HOURS), now.minus(1, ChronoUnit.HOURS)));
+                now.minus(2, ChronoUnit.HOURS), now.minus(1, ChronoUnit.HOURS), "HIEU_LUC"));
 
         ScanResult r = scanService.scan(CODE, "IN", "CONG_CHINH", GUARD_ID);
 
@@ -165,12 +170,11 @@ class ScanServiceTest {
     }
 
     @Test
-    @DisplayName("thu tu: da_huy (buoc 2) phai thang ma da het han (buoc 4) khi ca hai dung")
+    @DisplayName("thu tu: DA_HUY (buoc 2) phai thang ma da het han (buoc 4) khi ca hai dung")
     void order_cancelledBeatsExpired() {
         Instant now = Instant.now();
         VisitorRead v = new VisitorRead(CODE, "Nguyen Van Khach", "A1-101", null,
-                now.minus(2, ChronoUnit.HOURS), now.minus(1, ChronoUnit.HOURS));
-        v.markCancelled();
+                now.minus(2, ChronoUnit.HOURS), now.minus(1, ChronoUnit.HOURS), "DA_HUY");
         visitorReads.saveAndFlush(v);
 
         ScanResult r = scanService.scan(CODE, "IN", "CONG_CHINH", GUARD_ID);
@@ -188,5 +192,112 @@ class ScanServiceTest {
         ScanResult r = scanService.scan(CODE, "OUT", "CONG_CHINH", GUARD_ID);
 
         assertThat(r.allowed()).isTrue();
+    }
+
+    // ---- spec 2026-10-02 muc 4.4 -----------------------------------------------------------
+
+    private void saveVisitor(String status, Instant from, Instant to) {
+        visitorReads.saveAndFlush(new VisitorRead(CODE, "Nguyen Van Khach", "A1-101", null, from, to, status));
+    }
+
+    private void enteredEarlier() {
+        accessEvents.saveAndFlush(AccessEvent.allow(CODE, "Nguyen Van Khach", "A1-101", "IN", "CONG_CHINH", GUARD_ID));
+    }
+
+    @Test
+    @DisplayName("IN: CHO_DUYET -> chua duoc duyet, van ghi access_event")
+    void in_pending_refused() {
+        Instant now = Instant.now();
+        saveVisitor("CHO_DUYET", now.minus(1, ChronoUnit.HOURS), now.plus(1, ChronoUnit.HOURS));
+
+        ScanResult r = scanService.scan(CODE, "IN", "CONG_CHINH", GUARD_ID);
+
+        assertThat(r.allowed()).isFalse();
+        assertThat(r.reason()).isEqualTo("chua duoc duyet");
+        assertThat(accessEvents.findByIdentifier(CODE)).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("IN: TU_CHOI -> luot tham da bi tu choi")
+    void in_rejected_refused() {
+        Instant now = Instant.now();
+        saveVisitor("TU_CHOI", now.minus(1, ChronoUnit.HOURS), now.plus(1, ChronoUnit.HOURS));
+
+        ScanResult r = scanService.scan(CODE, "IN", "CONG_CHINH", GUARD_ID);
+
+        assertThat(r.reason()).isEqualTo("luot tham da bi tu choi");
+    }
+
+    @Test
+    @DisplayName("IN thu tu: CHO_DUYET thang chua toi gio hen")
+    void in_pendingBeatsNotYetValid() {
+        Instant now = Instant.now();
+        saveVisitor("CHO_DUYET", now.plus(1, ChronoUnit.HOURS), now.plus(2, ChronoUnit.HOURS));
+
+        ScanResult r = scanService.scan(CODE, "IN", "CONG_CHINH", GUARD_ID);
+
+        assertThat(r.reason()).isEqualTo("chua duoc duyet");
+    }
+
+    @Test
+    @DisplayName("loi 1: khach o qua gio van ghi RA duoc")
+    void out_afterExpiry_allowed() {
+        Instant now = Instant.now();
+        saveVisitor("HIEU_LUC", now.minus(3, ChronoUnit.HOURS), now.minus(1, ChronoUnit.HOURS));
+        enteredEarlier();
+
+        ScanResult r = scanService.scan(CODE, "OUT", "CONG_CHINH", GUARD_ID);
+
+        assertThat(r.allowed()).isTrue();
+    }
+
+    @Test
+    @DisplayName("loi 1: luot bi huy khi khach dang trong toa van ghi RA duoc")
+    void out_afterCancel_allowed() {
+        Instant now = Instant.now();
+        saveVisitor("DA_HUY", now.minus(1, ChronoUnit.HOURS), now.plus(1, ChronoUnit.HOURS));
+        enteredEarlier();
+
+        ScanResult r = scanService.scan(CODE, "OUT", "CONG_CHINH", GUARD_ID);
+
+        assertThat(r.allowed()).isTrue();
+    }
+
+    @Test
+    @DisplayName("loi 2: RA khi chua tung VAO -> chua co luot vao, van ghi access_event")
+    void out_withoutIn_refused() {
+        Instant now = Instant.now();
+        saveVisitor("HIEU_LUC", now.minus(1, ChronoUnit.HOURS), now.plus(1, ChronoUnit.HOURS));
+
+        ScanResult r = scanService.scan(CODE, "OUT", "CONG_CHINH", GUARD_ID);
+
+        assertThat(r.allowed()).isFalse();
+        assertThat(r.reason()).isEqualTo("chua co luot vao");
+        assertThat(accessEvents.findByIdentifier(CODE)).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("RA lan hai -> da ghi ra roi")
+    void out_twice_refused() {
+        Instant now = Instant.now();
+        saveVisitor("HIEU_LUC", now.minus(1, ChronoUnit.HOURS), now.plus(1, ChronoUnit.HOURS));
+        enteredEarlier();
+        accessEvents.saveAndFlush(AccessEvent.allow(CODE, "Nguyen Van Khach", "A1-101", "OUT", "CONG_CHINH", GUARD_ID));
+
+        ScanResult r = scanService.scan(CODE, "OUT", "CONG_CHINH", GUARD_ID);
+
+        assertThat(r.reason()).isEqualTo("da ghi ra roi");
+    }
+
+    @Test
+    @DisplayName("ket qua mang ten va can de bao ve doc cho khach")
+    void result_carriesNameAndApartment() {
+        Instant now = Instant.now();
+        saveVisitor("HIEU_LUC", now.minus(1, ChronoUnit.HOURS), now.plus(1, ChronoUnit.HOURS));
+
+        ScanResult r = scanService.scan(CODE, "IN", "CONG_CHINH", GUARD_ID);
+
+        assertThat(r.fullName()).isEqualTo("Nguyen Van Khach");
+        assertThat(r.apartmentCode()).isEqualTo("A1-101");
     }
 }

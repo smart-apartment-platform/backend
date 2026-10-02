@@ -12,6 +12,7 @@ import vn.edu.srp.common.outbox.OutboxRecorder;
 import vn.edu.srp.common.event.Topics;
 import vn.edu.srp.common.web.PageResponse;
 import vn.edu.srp.residence.dto.CreateVisitorRequest;
+import vn.edu.srp.residence.dto.DecideVisitorRequest;
 import vn.edu.srp.residence.dto.VisitorResponse;
 
 import java.time.Instant;
@@ -23,10 +24,14 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -42,6 +47,7 @@ class VisitorServiceTest {
     @Mock VisitorRepository visitors;
     @Mock ResidentRepository residents;
     @Mock OutboxRecorder outbox;
+    @Mock ResidentNotificationRepository notifications;
     @InjectMocks VisitorService visitorService;
 
     private final Resident residentA1101 = new Resident(
@@ -149,7 +155,8 @@ class VisitorServiceTest {
                 .extracting(e -> ((ApiException) e).getStatus())
                 .isEqualTo(HttpStatus.FORBIDDEN);
 
-        assertThat(visit.getStatus()).isEqualTo("HIEU_LUC");
+        assertThat(visit.getStatus()).isEqualTo("CHO_DUYET");
+        verify(visitors, never()).cancelIfActive(any());
     }
 
     @Test
@@ -166,7 +173,8 @@ class VisitorServiceTest {
                 .extracting(e -> ((ApiException) e).getStatus())
                 .isEqualTo(HttpStatus.FORBIDDEN);
 
-        assertThat(visit.getStatus()).isEqualTo("HIEU_LUC");
+        assertThat(visit.getStatus()).isEqualTo("CHO_DUYET");
+        verify(visitors, never()).cancelIfActive(any());
     }
 
     @Test
@@ -175,11 +183,14 @@ class VisitorServiceTest {
         // o day bi mat, read model access-service khong bao gio nhan da_huy = true, va
         // ma bi thu hoi van mo duoc cong toi khi het han.
         Visitor visit = visitorInvitedBy(UUID.randomUUID());
-        when(visitors.findById(visit.getId())).thenReturn(Optional.of(visit));
+        Visitor cancelled = visitorInvitedBy(UUID.randomUUID());
+        cancelled.setStatus("DA_HUY");
+        when(visitors.findById(visit.getId())).thenReturn(Optional.of(visit), Optional.of(cancelled));
+        when(visitors.cancelIfActive(visit.getId())).thenReturn(1);
 
         visitorService.cancel(visit.getId(), "MANAGER", null);
 
-        assertThat(visit.getStatus()).isEqualTo("DA_HUY");
+        verify(visitors).cancelIfActive(visit.getId());
         ArgumentCaptor<VisitorEvent> captor = ArgumentCaptor.forClass(VisitorEvent.class);
         verify(outbox).record(captor.capture());
         assertThat(captor.getValue().eventType()).isEqualTo("visitor.cancelled");
@@ -246,34 +257,23 @@ class VisitorServiceTest {
     }
 
     @Test
-    void myVisitsFiltersByInviter_notByApartmentCode() {
-        // Hai cu dan CUNG can A1-101 nhung KHAC id — day la ca `spec muc 8` bat buoc:
-        // GET /visitors/toi khong duoc lo mot cai bay loc theo apartmentCode, vi nhu vay
-        // cu dan nay se doc duoc luot khach cu dan kia moi chi vi o chung mot can.
-        Resident residentB = new Resident("Tran Thi B", "A1", "A1-101", "0902222222", null,
-                "001234567891", "FEMALE", "ACTIVE", LocalDate.of(2022, 3, 15), null);
-        UUID userIdB = UUID.randomUUID();
-        when(residents.findByUserId(userIdB)).thenReturn(Optional.of(residentB));
+    void myVisitsReturnsOwnInvitesPlusWalkInsOfOwnApartment() {
+        // Khach do cu dan khac CUNG CAN moi thi khong thay; khach vang lai cua can thi thay,
+        // vi nguoi nao trong can cung xac nhan duoc (spec 2026-10-02 muc 5.1).
+        UUID userId = UUID.randomUUID();
+        when(residents.findByUserId(userId)).thenReturn(Optional.of(residentA1101));
+        when(visitors.findMine(eq(residentA1101.getId()), eq("A1-101"), any()))
+                .thenReturn(new PageImpl<>(List.of()));
 
-        Visitor visitOfB = visitorInvitedBy(residentB.getId());
-        when(visitors.findAllByInviterId(eq(residentB.getId()), any()))
-                .thenReturn(new PageImpl<>(List.of(visitOfB)));
-        // Co y KHONG stub findAllByInviterId(residentA1101.getId(), ...): neu service lo
-        // loc theo apartmentCode (ca hai cu dan cung "A1-101") thay vi nguoi_moi_id rieng
-        // cua tung nguoi, no se goi repository voi tham so khac va buoc verify ben duoi
-        // se that bai ro rang, khong am tham tra nham du lieu cua nguoi khac.
+        visitorService.myVisits("RESIDENT", userId, null, null);
 
-        PageResponse<VisitorResponse> result = visitorService.myVisits("RESIDENT", userIdB, null, null);
-
-        assertThat(result.items()).hasSize(1);
-        assertThat(result.items().get(0).code()).isEqualTo(visitOfB.getCode());
-        verify(visitors).findAllByInviterId(eq(residentB.getId()), any());
+        verify(visitors).findMine(eq(residentA1101.getId()), eq("A1-101"), any());
     }
 
     @Test
     void findAllForManagerAndSecurity_notResident() {
         assertThatThrownBy(() ->
-                visitorService.findAll("RESIDENT", null, null, null, null, null, null))
+                visitorService.findAll("RESIDENT", null, null, null, null, null, null, null))
                 .isInstanceOf(ApiException.class)
                 .extracting(e -> ((ApiException) e).getStatus())
                 .isEqualTo(HttpStatus.FORBIDDEN);
@@ -282,13 +282,310 @@ class VisitorServiceTest {
     @Test
     void findAllLetsManagerSeeEverything() {
         Visitor visit = visitorInvitedBy(UUID.randomUUID());
-        when(visitors.findByFilter(any(), any(), any(), any(), any()))
+        when(visitors.findByFilter(any(), any(), any(), any(), any(), any()))
                 .thenReturn(new PageImpl<>(List.of(visit)));
 
         PageResponse<VisitorResponse> result = visitorService.findAll(
-                "MANAGER", "A1-101", null, null, null, null, null);
+                "MANAGER", "A1-101", null, null, null, null, null, null);
 
         assertThat(result.items()).hasSize(1);
         assertThat(result.items().get(0).code()).isEqualTo(visit.getCode());
+    }
+
+    private static Resident activeWithAccount(String name, String cccd) {
+        Resident r = new Resident(name, "A1", "A1-101", "0902222222", null,
+                cccd, "FEMALE", "ACTIVE", LocalDate.of(2022, 3, 15), null);
+        r.setUserId(UUID.randomUUID());
+        return r;
+    }
+
+    private final Resident residentMovedOut = new Resident(
+            "Le Van C", "A1", "A1-101", "0903333333", null,
+            "001234567899", "MALE", "MOVED_OUT", LocalDate.of(2020, 1, 1), null);
+
+    @Test
+    void guardRegisterSavesOneNotificationPerApartment_notPerResident() {
+        when(residents.findAllByApartmentCodeAndStatus("A1-101", "ACTIVE"))
+                .thenReturn(List.of(activeWithAccount("Tran Thi B", "001234567891"),
+                        activeWithAccount("Pham Van D", "001234567892"), residentA1101));
+
+        visitorService.register(createRequest("A1-101"), "SECURITY", UUID.randomUUID());
+
+        verify(notifications, times(1)).save(argThat(n ->
+                n.getUserId() == null
+                        && "PERSONAL".equals(n.getAudience())
+                        && "VISITOR_CONFIRMATION".equals(n.getType())
+                        && "A1-101".equals(n.getApartmentCode())));
+        verifyNoMoreInteractions(notifications);
+    }
+
+    @Test
+    void managerRegisterWalkInAlsoNotifiesApartment() {
+        when(residents.findAllByApartmentCodeAndStatus("A1-101", "ACTIVE"))
+                .thenReturn(List.of(activeWithAccount("Tran Thi B", "001234567891")));
+
+        visitorService.register(createRequest("A1-101"), "MANAGER", UUID.randomUUID());
+
+        verify(notifications, times(1)).save(argThat(n -> n.getUserId() == null
+                && "A1-101".equals(n.getApartmentCode())));
+        verifyNoMoreInteractions(notifications);
+    }
+
+    @Test
+    void guardRegisterSavesNothingWhenNoResidentHasAccount() {
+        when(residents.findAllByApartmentCodeAndStatus("A1-101", "ACTIVE"))
+                .thenReturn(List.of(residentA1101)); // userId null
+
+        visitorService.register(createRequest("A1-101"), "SECURITY", UUID.randomUUID());
+
+        verify(notifications, never()).save(any());
+    }
+
+    @Test
+    void movedOutResidentCannotDecideWalkInOfFormerApartment_404() {
+        Visitor v = walkIn("A1-101");
+        when(visitors.findById(v.getId())).thenReturn(Optional.of(v));
+        when(residents.findByUserId(any())).thenReturn(Optional.of(residentMovedOut));
+
+        assertThatThrownBy(() -> visitorService.decide(v.getId(),
+                new DecideVisitorRequest("DUYET", null, null), "RESIDENT", UUID.randomUUID()))
+                .isInstanceOf(ApiException.class)
+                .extracting(e -> ((ApiException) e).getStatus())
+                .isEqualTo(HttpStatus.NOT_FOUND);
+        verify(visitors, never()).decideIfPending(any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void movedOutResidentMyVisitsForbidden_403() {
+        when(residents.findByUserId(any())).thenReturn(Optional.of(residentMovedOut));
+
+        assertThatThrownBy(() -> visitorService.myVisits("RESIDENT", UUID.randomUUID(), null, null))
+                .isInstanceOf(ApiException.class)
+                .extracting(e -> ((ApiException) e).getStatus())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    void movedOutResidentRegisterForbidden_403() {
+        when(residents.findByUserId(any())).thenReturn(Optional.of(residentMovedOut));
+
+        assertThatThrownBy(() -> visitorService.register(createRequest(null), "RESIDENT", UUID.randomUUID()))
+                .isInstanceOf(ApiException.class)
+                .extracting(e -> ((ApiException) e).getStatus())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    void residentRegisterDoesNotNotify() {
+        when(residents.findByUserId(any())).thenReturn(Optional.of(residentA1101));
+
+        visitorService.register(createRequest(null), "RESIDENT", UUID.randomUUID());
+
+        verify(notifications, never()).save(any());
+    }
+
+    // ---- decide (spec 2026-10-02 muc 3.1) -------------------------------------------------
+
+    private static Visitor walkIn(String apartmentCode) {
+        return new Visitor("WALKIN000001", "Khach Vang Lai", "0908888888", null, apartmentCode,
+                null, "BAO_VE", Instant.parse("2026-10-02T01:00:00Z"),
+                Instant.parse("2026-10-02T16:59:00Z"), null);
+    }
+
+    /** Lan doc dau tra {@code v} (CHO_DUYET); lan doc lai sau UPDATE tra ban da o trang thai {@code after}. */
+    private void stubDecideSucceeds(Visitor v, String after) {
+        Visitor fresh = new Visitor(v.getCode(), v.getFullName(), v.getPhoneNumber(), v.getPlateNumber(),
+                v.getApartmentCode(), v.getInviterId(), v.getCreatedBy(), v.getValidFrom(), v.getValidTo(),
+                v.getNote());
+        fresh.setStatus(after);
+        when(visitors.findById(v.getId())).thenReturn(Optional.of(v), Optional.of(fresh));
+        when(visitors.decideIfPending(eq(v.getId()), anyString(), anyString(), any(), any(), any(), any()))
+                .thenReturn(1);
+    }
+
+    @Test
+    void managerApprovesResidentInvite_methodQuanLy_emitsApproved() {
+        Visitor v = visitorInvitedBy(UUID.randomUUID());
+        stubDecideSucceeds(v, "HIEU_LUC");
+        UUID managerUser = UUID.randomUUID();
+
+        VisitorResponse resp = visitorService.decide(v.getId(),
+                new DecideVisitorRequest("DUYET", null, null), "MANAGER", managerUser);
+
+        assertThat(resp.status()).isEqualTo("HIEU_LUC");
+
+        verify(visitors).decideIfPending(eq(v.getId()), eq("HIEU_LUC"), eq("QUAN_LY"), eq(managerUser),
+                any(), isNull(), isNull());
+        verify(outbox).record(argThat(e -> ((VisitorEvent) e).eventType().equals("visitor.approved")));
+    }
+
+    @Test
+    void residentCannotApproveResidentInvite_403() {
+        Visitor v = visitorInvitedBy(UUID.randomUUID());
+        when(visitors.findById(v.getId())).thenReturn(Optional.of(v));
+
+        assertThatThrownBy(() -> visitorService.decide(v.getId(),
+                new DecideVisitorRequest("DUYET", null, null), "RESIDENT", UUID.randomUUID()))
+                .isInstanceOf(ApiException.class)
+                .extracting(e -> ((ApiException) e).getStatus())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+        verify(visitors, never()).decideIfPending(any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void guardCannotApproveResidentInvite_403() {
+        Visitor v = visitorInvitedBy(UUID.randomUUID());
+        when(visitors.findById(v.getId())).thenReturn(Optional.of(v));
+
+        assertThatThrownBy(() -> visitorService.decide(v.getId(),
+                new DecideVisitorRequest("DUYET", null, "da goi"), "SECURITY", UUID.randomUUID()))
+                .isInstanceOf(ApiException.class)
+                .extracting(e -> ((ApiException) e).getStatus())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    void residentOfSameApartmentApprovesWalkIn_methodCuDan() {
+        Visitor v = walkIn("A1-101");
+        stubDecideSucceeds(v, "HIEU_LUC");
+        UUID residentUser = UUID.randomUUID();
+        when(residents.findByUserId(residentUser)).thenReturn(Optional.of(residentA1101));
+
+        visitorService.decide(v.getId(), new DecideVisitorRequest("DUYET", null, null), "RESIDENT", residentUser);
+
+        verify(visitors).decideIfPending(eq(v.getId()), eq("HIEU_LUC"), eq("CU_DAN"), eq(residentUser),
+                any(), isNull(), isNull());
+    }
+
+    @Test
+    void residentOfOtherApartmentGets404_notLeakingExistence() {
+        Visitor v = walkIn("B2-305");
+        when(visitors.findById(v.getId())).thenReturn(Optional.of(v));
+        when(residents.findByUserId(any())).thenReturn(Optional.of(residentA1101));
+
+        assertThatThrownBy(() -> visitorService.decide(v.getId(),
+                new DecideVisitorRequest("DUYET", null, null), "RESIDENT", UUID.randomUUID()))
+                .isInstanceOf(ApiException.class)
+                .extracting(e -> ((ApiException) e).getStatus())
+                .isEqualTo(HttpStatus.NOT_FOUND);
+    }
+
+    @Test
+    void guardOverrideRequiresNote_400() {
+        Visitor v = walkIn("A1-101");
+        when(visitors.findById(v.getId())).thenReturn(Optional.of(v));
+
+        assertThatThrownBy(() -> visitorService.decide(v.getId(),
+                new DecideVisitorRequest("DUYET", null, "  "), "SECURITY", UUID.randomUUID()))
+                .isInstanceOf(ApiException.class)
+                .extracting(e -> ((ApiException) e).getStatus())
+                .isEqualTo(HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
+    void guardOverrideWithNote_methodBaoVeGoiDien_noteSaved() {
+        Visitor v = walkIn("A1-101");
+        stubDecideSucceeds(v, "HIEU_LUC");
+
+        visitorService.decide(v.getId(), new DecideVisitorRequest("DUYET", null, "da goi chi Lan 0905"),
+                "SECURITY", UUID.randomUUID());
+
+        verify(visitors).decideIfPending(eq(v.getId()), eq("HIEU_LUC"), eq("BAO_VE_GOI_DIEN"), any(),
+                any(), isNull(), eq("da goi chi Lan 0905"));
+    }
+
+    @Test
+    void managerCannotDecideWalkIn_403() {
+        Visitor v = walkIn("A1-101");
+        when(visitors.findById(v.getId())).thenReturn(Optional.of(v));
+
+        assertThatThrownBy(() -> visitorService.decide(v.getId(),
+                new DecideVisitorRequest("DUYET", null, null), "MANAGER", UUID.randomUUID()))
+                .isInstanceOf(ApiException.class)
+                .extracting(e -> ((ApiException) e).getStatus())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    void rejectRequiresReason_400() {
+        Visitor v = visitorInvitedBy(UUID.randomUUID());
+        when(visitors.findById(v.getId())).thenReturn(Optional.of(v));
+
+        assertThatThrownBy(() -> visitorService.decide(v.getId(),
+                new DecideVisitorRequest("TU_CHOI", null, null), "MANAGER", UUID.randomUUID()))
+                .isInstanceOf(ApiException.class)
+                .extracting(e -> ((ApiException) e).getStatus())
+                .isEqualTo(HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
+    void rejectWithReason_statusTuChoi_emitsRejected() {
+        Visitor v = visitorInvitedBy(UUID.randomUUID());
+        stubDecideSucceeds(v, "TU_CHOI");
+
+        VisitorResponse resp = visitorService.decide(v.getId(),
+                new DecideVisitorRequest("TU_CHOI", "khong quen biet", null), "MANAGER", UUID.randomUUID());
+
+        assertThat(resp.status()).isEqualTo("TU_CHOI");
+
+        verify(visitors).decideIfPending(eq(v.getId()), eq("TU_CHOI"), eq("QUAN_LY"), any(), any(),
+                eq("khong quen biet"), isNull());
+        verify(outbox).record(argThat(e -> ((VisitorEvent) e).eventType().equals("visitor.rejected")));
+    }
+
+    @Test
+    void invalidDecisionValue_400() {
+        Visitor v = visitorInvitedBy(UUID.randomUUID());
+        when(visitors.findById(v.getId())).thenReturn(Optional.of(v));
+
+        assertThatThrownBy(() -> visitorService.decide(v.getId(),
+                new DecideVisitorRequest("APPROVED", null, null), "MANAGER", UUID.randomUUID()))
+                .isInstanceOf(ApiException.class)
+                .extracting(e -> ((ApiException) e).getStatus())
+                .isEqualTo(HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
+    void alreadyDecided_409_andNoEvent() {
+        Visitor v = visitorInvitedBy(UUID.randomUUID());
+        when(visitors.findById(v.getId())).thenReturn(Optional.of(v));
+        when(visitors.decideIfPending(any(), any(), any(), any(), any(), any(), any())).thenReturn(0);
+
+        assertThatThrownBy(() -> visitorService.decide(v.getId(),
+                new DecideVisitorRequest("DUYET", null, null), "MANAGER", UUID.randomUUID()))
+                .isInstanceOf(ApiException.class)
+                .extracting(e -> ((ApiException) e).getStatus())
+                .isEqualTo(HttpStatus.CONFLICT);
+        verify(outbox, never()).record(any());
+    }
+
+    // ---- huy: SECURITY chi huy duoc khach vang lai -------------------------------------------
+
+    @Test
+    void guardCancelsWalkIn_ok() {
+        Visitor v = walkIn("A1-101");
+        Visitor cancelled = walkIn("A1-101");
+        cancelled.setStatus("DA_HUY");
+        when(visitors.findById(v.getId())).thenReturn(Optional.of(v), Optional.of(cancelled));
+        when(visitors.cancelIfActive(v.getId())).thenReturn(1);
+
+        visitorService.cancel(v.getId(), "SECURITY", UUID.randomUUID());
+
+        verify(visitors).cancelIfActive(v.getId());
+        verify(outbox).record(argThat(e -> ((VisitorEvent) e).eventType().equals("visitor.cancelled")));
+    }
+
+    @Test
+    void cancelRejectedOrCancelledVisit_409() {
+        Visitor v = walkIn("A1-101");
+        v.setStatus("TU_CHOI");
+        when(visitors.findById(v.getId())).thenReturn(Optional.of(v));
+        when(visitors.cancelIfActive(v.getId())).thenReturn(0);
+
+        assertThatThrownBy(() -> visitorService.cancel(v.getId(), "SECURITY", UUID.randomUUID()))
+                .isInstanceOf(ApiException.class)
+                .extracting(e -> ((ApiException) e).getStatus())
+                .isEqualTo(HttpStatus.CONFLICT);
+        verify(outbox, never()).record(any());
     }
 }

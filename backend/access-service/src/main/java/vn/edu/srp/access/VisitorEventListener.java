@@ -13,7 +13,7 @@ import java.time.Instant;
  * Dung ban doc cuc bo visitor_read tu visitor.events (spec muc 3.2, 5.2), de cong doi chieu
  * ma khach ma KHONG goi mang sang residence-service. Cung khuon ApartmentEventListener ben
  * billing-service: doc JsonNode tay, upsert theo khoa nghiep vu, nuot loi co ghi log kem
- * nguyen van message de truy vet.
+ * nguyen van message de truy vet. Moi su kien mang `status`; listener chi upsert (spec 2026-10-02 muc 4.3).
  */
 @Component
 public class VisitorEventListener {
@@ -37,17 +37,12 @@ public class VisitorEventListener {
             String code = d.path("code").asText(null);
             if (code == null) return;
 
-            if ("visitor.cancelled".equals(root.path("eventType").asText(""))) {
-                // Khong tung thay ma nay: co the Kafka giao lech thu tu (hiem, vi cung mot
-                // luot tham dung chung aggregateId lam khoa phan vung nen giu dung thu tu),
-                // hoac consumer nay moi khoi dong va bo lo visitor.invited truoc do trong
-                // lich su topic (auto-offset-reset khong phai luon la earliest o moi moi
-                // truong). KHONG the tao hang moi voi da_huy=true vi thieu ho_ten/apartment_code
-                // (NOT NULL) ma su kien cancelled khong mang du. Bo qua va cho visitor.invited
-                // den sau tu bu; neu no khong bao gio den thi ma nay khong ton tai trong ban
-                // doc — dung voi thuc te la bao ve chua tung thay ma nay.
-                repo.findById(code).ifPresent(vr -> { vr.markCancelled(); repo.save(vr); });
-                return;
+            String eventType = root.path("eventType").asText("");
+            // Ban tin truoc khi co buoc duyet khong mang status: invited nghia la co hieu luc
+            // ngay, cancelled nghia la da huy.
+            String status = d.path("status").asText(null);
+            if (status == null) {
+                status = "visitor.cancelled".equals(eventType) ? "DA_HUY" : "HIEU_LUC";
             }
 
             String fullName = d.path("fullName").asText(null);
@@ -56,13 +51,13 @@ public class VisitorEventListener {
             Instant validFrom = Instant.parse(d.path("validFrom").asText());
             Instant validTo = Instant.parse(d.path("validTo").asText());
 
+            // Moi su kien mang du summary nen chi can upsert — ke ca visitor.cancelled cho mot
+            // ma chua tung thay (truoc day phai bo qua vi payload thieu ho_ten/apartment_code).
             VisitorRead vr = repo.findById(code).orElse(null);
             if (vr == null) {
-                repo.save(new VisitorRead(code, fullName, apartmentCode, plateNumber, validFrom, validTo));
+                repo.save(new VisitorRead(code, fullName, apartmentCode, plateNumber, validFrom, validTo, status));
             } else {
-                // Kafka giao it nhat mot lan: visitor.invited lap lai cung ma phai cap nhat,
-                // khong duoc nem loi khoa trung hay tao them hang.
-                vr.apply(fullName, apartmentCode, plateNumber, validFrom, validTo);
+                vr.apply(fullName, apartmentCode, plateNumber, validFrom, validTo, status);
                 repo.save(vr);
             }
         } catch (Exception e) {

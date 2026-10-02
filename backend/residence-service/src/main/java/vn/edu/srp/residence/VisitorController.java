@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import vn.edu.srp.common.web.PageResponse;
 import vn.edu.srp.residence.dto.CreateVisitorRequest;
+import vn.edu.srp.residence.dto.DecideVisitorRequest;
 import vn.edu.srp.residence.dto.VisitorResponse;
 
 import java.time.Instant;
@@ -53,6 +54,15 @@ public class VisitorController {
         visitorService.cancel(id, role, userId);
     }
 
+    /** Spec 2026-10-02 muc 5.1 — ai duoc quyet dinh do VisitorService kiem theo bang 3.1. */
+    @PatchMapping("/{id}/decision")
+    VisitorResponse decide(@PathVariable UUID id,
+                           @RequestHeader("X-Roles") String role,
+                           @RequestHeader(value = "X-User-Id", required = false) UUID userId,
+                           @Valid @RequestBody DecideVisitorRequest req) {
+        return visitorService.decide(id, req, role, userId);
+    }
+
     @GetMapping("/toi")
     PageResponse<VisitorResponse> myVisits(@RequestHeader("X-Roles") String role,
                                   @RequestHeader(value = "X-User-Id", required = false) UUID userId,
@@ -65,10 +75,11 @@ public class VisitorController {
     PageResponse<VisitorResponse> list(@RequestHeader("X-Roles") String role,
                                 @RequestParam(required = false) String apartmentCode,
                                 @RequestParam(required = false) String status,
+                                @RequestParam(required = false) String createdBy,
                                 @RequestParam(required = false) Instant from,
                                 @RequestParam(required = false) Instant to,
                                 @RequestParam(required = false) Integer page,
                                 @RequestParam(required = false) Integer size) {
-        return visitorService.findAll(role, apartmentCode, status, from, to, page, size);
+        return visitorService.findAll(role, apartmentCode, status, createdBy, from, to, page, size);
     }
 }
