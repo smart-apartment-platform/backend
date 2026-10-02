@@ -3,6 +3,7 @@ package vn.edu.srp.residence;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -30,4 +31,26 @@ public interface VisitorRepository extends JpaRepository<Visitor, UUID> {
                                 @Param("from") Instant from,
                                 @Param("to") Instant to,
                                 Pageable pageable);
+
+    /**
+     * Chuyen CHO_DUYET -> HIEU_LUC | TU_CHOI MOT CACH NGUYEN TU. Tra ve so dong da doi: 0 nghia
+     * la luot da duoc nguoi khac xu ly truoc (hai cu dan cung bam, hoac cu dan va bao ve ghi
+     * de cung luc). Doc-roi-ghi o tang ung dung khong chan duoc cua so do; dieu kien
+     * {@code status = 'CHO_DUYET'} trong WHERE thi chan duoc — dong thu hai doi khoa dong,
+     * danh gia lai WHERE sau khi dong thu nhat commit, va khong con khop.
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            UPDATE Visitor v
+            SET v.status = :status, v.approvalMethod = :method, v.approverId = :approverId,
+                v.approvedAt = :at, v.rejectReason = :reason, v.note = :note
+            WHERE v.id = :id AND v.status = 'CHO_DUYET'
+            """)
+    int decideIfPending(@Param("id") UUID id,
+                        @Param("status") String status,
+                        @Param("method") String method,
+                        @Param("approverId") UUID approverId,
+                        @Param("at") Instant at,
+                        @Param("reason") String reason,
+                        @Param("note") String note);
 }

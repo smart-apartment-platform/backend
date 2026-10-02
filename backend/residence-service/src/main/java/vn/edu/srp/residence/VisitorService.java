@@ -9,12 +9,14 @@ import vn.edu.srp.common.outbox.OutboxRecorder;
 import vn.edu.srp.common.web.Paging;
 import vn.edu.srp.common.web.PageResponse;
 import vn.edu.srp.residence.dto.CreateVisitorRequest;
+import vn.edu.srp.residence.dto.DecideVisitorRequest;
 import vn.edu.srp.residence.dto.VisitorResponse;
 
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 
@@ -100,7 +102,7 @@ public class VisitorService {
     /**
      * @param role chuoi tu header {@code X-Roles}.
      * @param userId ID tai khoan tu header {@code X-User-Id}, dung de doi chieu quyen so huu
-     *               khi nguoi goi khong phai MANAGER.
+     *               khi nguoi goi khong phai MANAGER. SECURITY huy duoc khach vang lai.
      */
     @Transactional
     public void cancel(UUID id, String role, UUID userId) {
@@ -108,12 +110,12 @@ public class VisitorService {
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "khong tim thay luot tham"));
 
         List<String> roles = parseRoles(role);
-        if (!roles.contains("MANAGER")) {
+        boolean guardCancelsWalkIn = roles.contains("SECURITY") && Visitor.BAO_VE.equals(v.getCreatedBy());
+        if (!roles.contains("MANAGER") && !guardCancelsWalkIn) {
             if (!roles.contains("RESIDENT")) {
-                // SECURITY (spec 6.3 cho gateway cho qua toi ca /visitors/**) khong nam
-                // trong danh sach duoc huy (spec 6.1: chi RESIDENT voi luot cua minh, va
-                // MANAGER). Chan rieng o day de khong roi xuong nhanh RESIDENT ben duoi va
-                // bi bao sai "tai khoan chua gan voi ho so cu dan".
+                // SECURITY chi huy duoc luot vang lai (khach bo ve); luot cu dan dang ky la
+                // cua cu dan va quan ly. Chan rieng o day de khong roi xuong nhanh RESIDENT ben
+                // duoi va bi bao sai "tai khoan chua gan voi ho so cu dan".
                 throw new ApiException(HttpStatus.FORBIDDEN, "vai tro nay khong duoc huy luot tham");
             }
             // RESIDENT chi huy duoc luot CUA CHINH MINH. Kiem "co phai RESIDENT" ma khong
@@ -127,8 +129,84 @@ public class VisitorService {
             }
         }
 
-        v.setStatus("DA_HUY");
+        if (!Set.of(Visitor.CHO_DUYET, Visitor.HIEU_LUC).contains(v.getStatus())) {
+            throw new ApiException(HttpStatus.CONFLICT, "luot tham khong con huy duoc");
+        }
+
+        v.setStatus(Visitor.DA_HUY);
         outbox.record(VisitorEvent.cancelled(v));
+    }
+
+    /**
+     * PATCH /visitors/{id}/decision (spec 2026-10-02 muc 3.1, 5.1). Ai duoc quyet dinh phu
+     * thuoc vao AI TAO luot, khong chi vao vai tro cua nguoi goi.
+     */
+    @Transactional
+    public VisitorResponse decide(UUID id, DecideVisitorRequest req, String role, UUID userId) {
+        Visitor v = visitors.findById(id)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "khong tim thay luot tham"));
+
+        String decision = req.decision().trim().toUpperCase(Locale.ROOT);
+        if (!Set.of("DUYET", "TU_CHOI").contains(decision)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "quyet dinh khong hop le");
+        }
+        String reason = blankToNull(req.reason());
+        String guardNote = blankToNull(req.note());
+        if ("TU_CHOI".equals(decision) && reason == null) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "tu choi phai co ly do");
+        }
+
+        String method = approvalMethodFor(v, parseRoles(role), userId, guardNote);
+        String newStatus = "DUYET".equals(decision) ? Visitor.HIEU_LUC : Visitor.TU_CHOI;
+        String note = "BAO_VE_GOI_DIEN".equals(method) ? appendNote(v.getNote(), guardNote) : v.getNote();
+
+        int updated = visitors.decideIfPending(id, newStatus, method, userId, Instant.now(),
+                Visitor.TU_CHOI.equals(newStatus) ? reason : null, note);
+        if (updated == 0) {
+            throw new ApiException(HttpStatus.CONFLICT, "luot da duoc xu ly");
+        }
+
+        // decideIfPending xoa persistence context (clearAutomatically) — doc lai ban moi.
+        Visitor fresh = visitors.findById(id).orElseThrow();
+        outbox.record(Visitor.HIEU_LUC.equals(newStatus) ? VisitorEvent.approved(fresh) : VisitorEvent.rejected(fresh));
+        return toResponse(fresh);
+    }
+
+    /**
+     * Bang 3.1 cua spec. Khach cu dan dang ky: chi MANAGER. Khach vang lai: cu dan CUNG CAN,
+     * hoac bao ve ghi de kem ghi chu.
+     */
+    private String approvalMethodFor(Visitor v, List<String> roles, UUID userId, String guardNote) {
+        if (Visitor.CU_DAN.equals(v.getCreatedBy())) {
+            if (roles.contains("MANAGER")) return "QUAN_LY";
+            throw new ApiException(HttpStatus.FORBIDDEN, "chi quan ly duyet khach do cu dan dang ky");
+        }
+        if (roles.contains("RESIDENT")) {
+            Resident resident = residents.findByUserId(userId)
+                    .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST,
+                            "tai khoan chua gan voi ho so cu dan"));
+            // 404 chu khong 403: khong de lo rang can khac dang co khach cho o quay.
+            if (!resident.getApartmentCode().equals(v.getApartmentCode())) {
+                throw new ApiException(HttpStatus.NOT_FOUND, "khong tim thay luot tham");
+            }
+            return "CU_DAN";
+        }
+        if (roles.contains("SECURITY")) {
+            if (guardNote == null) {
+                throw new ApiException(HttpStatus.BAD_REQUEST,
+                        "bao ve quyet dinh thay cu dan phai ghi chu da xac nhan voi ai");
+            }
+            return "BAO_VE_GOI_DIEN";
+        }
+        throw new ApiException(HttpStatus.FORBIDDEN, "vai tro nay khong duoc xac nhan khach vang lai");
+    }
+
+    private static String blankToNull(String s) {
+        return s == null || s.isBlank() ? null : s.trim();
+    }
+
+    private static String appendNote(String current, String extra) {
+        return current == null || current.isBlank() ? extra : current + " · " + extra;
     }
 
     /**
@@ -214,6 +292,7 @@ public class VisitorService {
     private static VisitorResponse toResponse(Visitor v) {
         return new VisitorResponse(v.getId(), v.getCode(), v.getFullName(), v.getPhoneNumber(),
                 v.getPlateNumber(), v.getApartmentCode(), v.getCreatedBy(), v.getValidFrom(),
-                v.getValidTo(), v.getStatus(), v.getNote());
+                v.getValidTo(), v.getStatus(), v.getNote(), v.getApprovalMethod(), v.getApprovedAt(),
+                v.getRejectReason(), Instant.now().isAfter(v.getValidTo()));
     }
 }
