@@ -129,12 +129,14 @@ public class VisitorService {
             }
         }
 
-        if (!Set.of(Visitor.CHO_DUYET, Visitor.HIEU_LUC).contains(v.getStatus())) {
+        // Nguyen tu nhu decideIfPending: doc-roi-ghi se de len quyet dinh vua commit cua nguoi khac.
+        int updated = visitors.cancelIfActive(id);
+        if (updated == 0) {
             throw new ApiException(HttpStatus.CONFLICT, "luot tham khong con huy duoc");
         }
 
-        v.setStatus(Visitor.DA_HUY);
-        outbox.record(VisitorEvent.cancelled(v));
+        Visitor fresh = visitors.findById(id).orElseThrow();
+        outbox.record(VisitorEvent.cancelled(fresh));
     }
 
     /**

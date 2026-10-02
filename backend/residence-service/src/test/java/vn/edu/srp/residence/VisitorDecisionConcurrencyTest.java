@@ -87,7 +87,7 @@ class VisitorDecisionConcurrencyTest {
         var updatedTotal = new AtomicInteger();
         var errors = new ConcurrentLinkedQueue<Throwable>();
         ExecutorService pool = Executors.newFixedThreadPool(2);
-
+        try {
         Runnable resident = () -> updatedTotal.addAndGet(tx.execute(s -> visitors.decideIfPending(
                 visitorId, "HIEU_LUC", "CU_DAN", UUID.randomUUID(), Instant.now(), null, null)));
         Runnable guard = () -> updatedTotal.addAndGet(tx.execute(s -> visitors.decideIfPending(
@@ -107,12 +107,71 @@ class VisitorDecisionConcurrencyTest {
         }
         start.countDown();
         assertThat(done.await(30, TimeUnit.SECONDS)).isTrue();
-        pool.shutdown();
+        } finally {
+            pool.shutdownNow();
+        }
 
         assertThat(errors).as("khong luong nao duoc nhan loi").isEmpty();
         assertThat(updatedTotal.get()).as("dung mot quyet dinh duoc ghi").isEqualTo(1);
         String method = jdbc.queryForObject(
                 "SELECT cach_duyet FROM residence.visitor WHERE id = ?", String.class, visitorId);
         assertThat(method).isIn("CU_DAN", "BAO_VE_GOI_DIEN");
+        assertThat(jdbc.queryForObject("SELECT trang_thai FROM residence.visitor WHERE id = ?",
+                String.class, visitorId)).isEqualTo("HIEU_LUC");
+    }
+
+    @Test
+    @DisplayName("quan ly tu choi va huy chay dua -> hoac TU_CHOI giu nguyen ly do, hoac DA_HUY, khong de len nhau")
+    void rejectAndCancelRace_neverOverwritesRejection() throws Exception {
+        for (int round = 0; round < 10; round++) {
+            Visitor v = visitors.saveAndFlush(new Visitor("RACE" + (System.nanoTime() % 100_000_000L),
+                    "Khach Cho Duyet", null, null, "A1-101", UUID.randomUUID(), "CU_DAN",
+                    Instant.now(), Instant.now().plusSeconds(3600), null));
+            visitorId = v.getId();
+            UUID id = visitorId;
+
+            TransactionTemplate tx = new TransactionTemplate(txManager);
+            tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+
+            var start = new CountDownLatch(1);
+            var done = new CountDownLatch(2);
+            var decideResult = new AtomicInteger(-1);
+            var cancelResult = new AtomicInteger(-1);
+            var errors = new ConcurrentLinkedQueue<Throwable>();
+            ExecutorService pool = Executors.newFixedThreadPool(2);
+            try {
+                Runnable decide = () -> decideResult.set(tx.execute(s -> visitors.decideIfPending(
+                        id, "TU_CHOI", "QUAN_LY", UUID.randomUUID(), Instant.now(), "ly do", null)));
+                Runnable cancel = () -> cancelResult.set(tx.execute(s -> visitors.cancelIfActive(id)));
+                for (Runnable r : new Runnable[] {decide, cancel}) {
+                    pool.submit(() -> {
+                        try {
+                            start.await();
+                            r.run();
+                        } catch (Throwable e) {
+                            errors.add(e);
+                        } finally {
+                            done.countDown();
+                        }
+                    });
+                }
+                start.countDown();
+                assertThat(done.await(30, TimeUnit.SECONDS)).isTrue();
+            } finally {
+                pool.shutdownNow();
+            }
+
+            assertThat(errors).as("khong luong nao duoc nhan loi").isEmpty();
+            var row = jdbc.queryForMap(
+                    "SELECT trang_thai, ly_do_tu_choi FROM residence.visitor WHERE id = ?", id);
+            if ("TU_CHOI".equals(row.get("trang_thai"))) {
+                assertThat(row.get("ly_do_tu_choi")).isEqualTo("ly do");
+                assertThat(cancelResult.get()).as("huy phai thua khi TU_CHOI da commit").isZero();
+            } else {
+                assertThat(row.get("trang_thai")).isEqualTo("DA_HUY");
+                assertThat(decideResult.get()).as("decide phai thua khi DA_HUY da commit").isZero();
+            }
+            cleanUp();
+        }
     }
 }
