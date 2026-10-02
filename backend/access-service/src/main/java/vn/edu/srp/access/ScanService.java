@@ -41,7 +41,7 @@ public class ScanService {
         if (visitor == null) {
             return refuseAndRecord(code, null, direction, gate, guardId, "khong tim thay ma");
         }
-        if (visitor.isCancelled()) {
+        if ("DA_HUY".equals(visitor.getStatus())) {
             return refuseAndRecord(code, visitor, direction, gate, guardId, "luot tham da bi huy");
         }
 

@@ -54,7 +54,7 @@ class ScanServiceTest {
 
     private VisitorRead validVisitor(Instant now) {
         return new VisitorRead(CODE, "Nguyen Van Khach", "A1-101", "51H-12345",
-                now.minus(1, ChronoUnit.HOURS), now.plus(1, ChronoUnit.HOURS));
+                now.minus(1, ChronoUnit.HOURS), now.plus(1, ChronoUnit.HOURS), "HIEU_LUC");
     }
 
     @Test
@@ -79,12 +79,11 @@ class ScanServiceTest {
     }
 
     @Test
-    @DisplayName("buoc 2: da_huy -> luot tham da bi huy, van ghi access_event")
+    @DisplayName("buoc 2: DA_HUY -> luot tham da bi huy, van ghi access_event")
     void step2_cancelled_refusedWithLuotThamDaBiHuy() {
         Instant now = Instant.now();
-        VisitorRead v = validVisitor(now);
-        v.markCancelled();
-        visitorReads.saveAndFlush(v);
+        visitorReads.saveAndFlush(new VisitorRead(CODE, "Nguyen Van Khach", "A1-101", "51H-12345",
+                now.minus(1, ChronoUnit.HOURS), now.plus(1, ChronoUnit.HOURS), "DA_HUY"));
 
         ScanResult r = scanService.scan(CODE, "IN", "CONG_CHINH", GUARD_ID);
 
@@ -98,7 +97,7 @@ class ScanServiceTest {
     void step3_notYetValid_refusedWithChuaToiGioHen() {
         Instant now = Instant.now();
         visitorReads.saveAndFlush(new VisitorRead(CODE, "Nguyen Van Khach", "A1-101", null,
-                now.plus(1, ChronoUnit.HOURS), now.plus(2, ChronoUnit.HOURS)));
+                now.plus(1, ChronoUnit.HOURS), now.plus(2, ChronoUnit.HOURS), "HIEU_LUC"));
 
         ScanResult r = scanService.scan(CODE, "IN", "CONG_CHINH", GUARD_ID);
 
@@ -112,7 +111,7 @@ class ScanServiceTest {
     void step4_expired_refusedWithMaDaHetHan() {
         Instant now = Instant.now();
         visitorReads.saveAndFlush(new VisitorRead(CODE, "Nguyen Van Khach", "A1-101", null,
-                now.minus(2, ChronoUnit.HOURS), now.minus(1, ChronoUnit.HOURS)));
+                now.minus(2, ChronoUnit.HOURS), now.minus(1, ChronoUnit.HOURS), "HIEU_LUC"));
 
         ScanResult r = scanService.scan(CODE, "IN", "CONG_CHINH", GUARD_ID);
 
@@ -165,12 +164,11 @@ class ScanServiceTest {
     }
 
     @Test
-    @DisplayName("thu tu: da_huy (buoc 2) phai thang ma da het han (buoc 4) khi ca hai dung")
+    @DisplayName("thu tu: DA_HUY (buoc 2) phai thang ma da het han (buoc 4) khi ca hai dung")
     void order_cancelledBeatsExpired() {
         Instant now = Instant.now();
         VisitorRead v = new VisitorRead(CODE, "Nguyen Van Khach", "A1-101", null,
-                now.minus(2, ChronoUnit.HOURS), now.minus(1, ChronoUnit.HOURS));
-        v.markCancelled();
+                now.minus(2, ChronoUnit.HOURS), now.minus(1, ChronoUnit.HOURS), "DA_HUY");
         visitorReads.saveAndFlush(v);
 
         ScanResult r = scanService.scan(CODE, "IN", "CONG_CHINH", GUARD_ID);
