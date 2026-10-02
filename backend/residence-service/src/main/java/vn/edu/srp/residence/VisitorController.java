@@ -75,10 +75,11 @@ public class VisitorController {
     PageResponse<VisitorResponse> list(@RequestHeader("X-Roles") String role,
                                 @RequestParam(required = false) String apartmentCode,
                                 @RequestParam(required = false) String status,
+                                @RequestParam(required = false) String createdBy,
                                 @RequestParam(required = false) Instant from,
                                 @RequestParam(required = false) Instant to,
                                 @RequestParam(required = false) Integer page,
                                 @RequestParam(required = false) Integer size) {
-        return visitorService.findAll(role, apartmentCode, status, from, to, page, size);
+        return visitorService.findAll(role, apartmentCode, status, createdBy, from, to, page, size);
     }
 }

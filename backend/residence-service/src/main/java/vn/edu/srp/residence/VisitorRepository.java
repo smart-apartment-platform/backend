@@ -15,19 +15,35 @@ public interface VisitorRepository extends JpaRepository<Visitor, UUID> {
     /** Tien kiem truoc INSERT, thay vi bat loi tu INSERT — xem VisitorService.saveWithUniqueCode. */
     boolean existsByCode(String code);
 
-    /** GET /visitors/toi (spec 6.1): loc theo nguoi_moi_id, KHONG theo apartmentCode. */
-    Page<Visitor> findAllByInviterId(UUID inviterId, Pageable pageable);
+    /**
+     * GET /visitors/toi: luot MINH moi, cong luot vang lai cua can minh (spec 2026-10-02 muc
+     * 5.1). Luot cu dan khac cung can moi KHONG nam trong day.
+     */
+    @Query("""
+            SELECT v FROM Visitor v
+            WHERE v.inviterId = :inviterId
+               OR (v.createdBy = 'BAO_VE' AND v.apartmentCode = :apartmentCode)
+            """)
+    Page<Visitor> findMine(@Param("inviterId") UUID inviterId,
+                           @Param("apartmentCode") String apartmentCode,
+                           Pageable pageable);
 
-    /** GET /visitors (spec 6.1), danh cho MANAGER/SECURITY: loc theo can, khoang thoi gian, trang thai. */
+    /**
+     * GET /visitors cho MANAGER/SECURITY. Khoang [from, to] loc theo nghia GIAO NHAU voi khoang
+     * hieu luc — "khach co hieu luc trong hom nay" la luot bat dau truoc cuoi ngay VA ket thuc
+     * sau dau ngay, khong phai luot nam tron trong ngay.
+     */
     @Query("""
             SELECT v FROM Visitor v
             WHERE (:apartmentCode IS NULL OR v.apartmentCode = :apartmentCode)
               AND (:status IS NULL OR v.status = :status)
-              AND (:from IS NULL OR v.validFrom >= :from)
-              AND (:to IS NULL OR v.validTo <= :to)
+              AND (:createdBy IS NULL OR v.createdBy = :createdBy)
+              AND (:from IS NULL OR v.validTo >= :from)
+              AND (:to IS NULL OR v.validFrom <= :to)
             """)
     Page<Visitor> findByFilter(@Param("apartmentCode") String apartmentCode,
                                 @Param("status") String status,
+                                @Param("createdBy") String createdBy,
                                 @Param("from") Instant from,
                                 @Param("to") Instant to,
                                 Pageable pageable);
