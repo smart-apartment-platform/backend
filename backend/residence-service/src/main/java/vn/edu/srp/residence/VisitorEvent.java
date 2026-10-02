@@ -16,18 +16,20 @@ import java.time.Instant;
 public record VisitorEvent(String aggregateId, String eventType, Object data) implements DomainEvent {
 
     public static VisitorEvent invited(Visitor v) { return new VisitorEvent(v.getId().toString(), "visitor.invited", summary(v)); }
+    public static VisitorEvent approved(Visitor v) { return new VisitorEvent(v.getId().toString(), "visitor.approved", summary(v)); }
+    public static VisitorEvent rejected(Visitor v) { return new VisitorEvent(v.getId().toString(), "visitor.rejected", summary(v)); }
     public static VisitorEvent cancelled(Visitor v) { return new VisitorEvent(v.getId().toString(), "visitor.cancelled", summary(v)); }
 
     private static Object summary(Visitor v) {
         return new Summary(v.getCode(), v.getFullName(), v.getApartmentCode(), v.getPlateNumber(),
-                v.getValidFrom(), v.getValidTo());
+                v.getValidFrom(), v.getValidTo(), v.getStatus());
     }
 
-    // Ten thanh phan (code, fullName, plateNumber, validFrom, validTo) la hop dong JSON tren
-    // topic Kafka ma access-service.VisitorEventListener doc dung theo ten nay — KHONG doi
-    // o day, doi phai lam ca hai phia trong cung mot commit (Stage D).
+    // Ten thanh phan la hop dong JSON tren topic Kafka ma access-service.VisitorEventListener
+    // doc dung theo ten nay — doi phai lam ca hai phia trong cung mot commit. `status` mang
+    // trang thai SAU khi chuyen, nen ben access chi can upsert, khong can doan tu eventType.
     private record Summary(String code, String fullName, String apartmentCode, String plateNumber,
-                           Instant validFrom, Instant validTo) {}
+                           Instant validFrom, Instant validTo, String status) {}
 
     @Override
     public String topic() {

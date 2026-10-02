@@ -101,7 +101,7 @@ class AccessSchemaPersistenceTest {
     void visitorReadSavesSuccessfully() {
         Instant tu = Instant.now();
         Instant den = tu.plus(1, ChronoUnit.DAYS);
-        VisitorRead vr = new VisitorRead(CODE, "Nguyen Van A", CAN_HO, "51H-12345", tu, den);
+        VisitorRead vr = new VisitorRead(CODE, "Nguyen Van A", CAN_HO, "51H-12345", tu, den, "HIEU_LUC");
 
         visitorReads.saveAndFlush(vr);
     }

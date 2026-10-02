@@ -18,18 +18,27 @@ class VisitorEventListenerTest {
     VisitorEventListener listener = new VisitorEventListener(repo,
             new com.fasterxml.jackson.databind.ObjectMapper());
 
-    @Test
-    @DisplayName("visitor.invited: tao moi visitor_read")
-    void invited_createsNew() {
-        when(repo.findById("A7K2M9QX3RTV")).thenReturn(Optional.empty());
-        String msg = """
-            {"eventType":"visitor.invited","aggregateId":"x","schemaVersion":1,
+    private static String msg(String eventType, String status) {
+        String statusField = status == null ? "" : ",\"status\":\"" + status + "\"";
+        return """
+            {"eventType":"%s","aggregateId":"x","schemaVersion":1,
              "data":{"code":"A7K2M9QX3RTV","fullName":"Nguyen Van Khach","apartmentCode":"A1-101",
                      "plateNumber":"29A-123.45","validFrom":"2026-09-11T08:00:00Z",
-                     "validTo":"2026-09-11T17:00:00Z"}}
-            """;
+                     "validTo":"2026-09-11T17:00:00Z"%s}}
+            """.formatted(eventType, statusField);
+    }
 
-        listener.onMessage(msg);
+    private static VisitorRead existing(String status) {
+        return new VisitorRead("A7K2M9QX3RTV", "Ten Cu", "A1-101", null,
+                Instant.parse("2026-09-11T08:00:00Z"), Instant.parse("2026-09-11T17:00:00Z"), status);
+    }
+
+    @Test
+    @DisplayName("visitor.invited: tao moi visitor_read voi status tu payload")
+    void invited_createsNewWithStatus() {
+        when(repo.findById("A7K2M9QX3RTV")).thenReturn(Optional.empty());
+
+        listener.onMessage(msg("visitor.invited", "CHO_DUYET"));
 
         verify(repo).save(argThat(v ->
                 v.getCode().equals("A7K2M9QX3RTV")
@@ -38,68 +47,61 @@ class VisitorEventListenerTest {
                         && v.getPlateNumber().equals("29A-123.45")
                         && v.getValidFrom().equals(Instant.parse("2026-09-11T08:00:00Z"))
                         && v.getValidTo().equals(Instant.parse("2026-09-11T17:00:00Z"))
-                        && !v.isCancelled()));
+                        && v.getStatus().equals("CHO_DUYET")));
     }
 
     @Test
-    @DisplayName("visitor.invited hai lan cung ma: cap nhat, khong nhan doi (Kafka at-least-once)")
-    void invited_sameCodeTwice_updatesWithoutDuplicating() {
-        VisitorRead existing = new VisitorRead("A7K2M9QX3RTV", "Ten Cu", "A1-101", null,
-                Instant.parse("2026-09-11T08:00:00Z"), Instant.parse("2026-09-11T17:00:00Z"));
-        when(repo.findById("A7K2M9QX3RTV")).thenReturn(Optional.of(existing));
-        String msg = """
-            {"eventType":"visitor.invited","data":{"code":"A7K2M9QX3RTV","fullName":"Nguyen Van Khach",
-                     "apartmentCode":"A1-101","plateNumber":"29A-123.45",
-                     "validFrom":"2026-09-11T08:00:00Z","validTo":"2026-09-11T17:00:00Z"}}
-            """;
+    @DisplayName("visitor.approved: cap nhat hang co san sang HIEU_LUC, khong nhan doi")
+    void approved_updatesExisting() {
+        VisitorRead row = existing("CHO_DUYET");
+        when(repo.findById("A7K2M9QX3RTV")).thenReturn(Optional.of(row));
 
-        listener.onMessage(msg);
+        listener.onMessage(msg("visitor.approved", "HIEU_LUC"));
 
-        assertThat(existing.getFullName()).isEqualTo("Nguyen Van Khach");
-        assertThat(existing.getPlateNumber()).isEqualTo("29A-123.45");
-        verify(repo).save(existing);
-        verify(repo, never()).save(argThat(v -> v != existing));
+        assertThat(row.getStatus()).isEqualTo("HIEU_LUC");
+        assertThat(row.getFullName()).isEqualTo("Nguyen Van Khach");
+        verify(repo).save(row);
+        verify(repo, never()).save(argThat(v -> v != row));
     }
 
     @Test
-    @DisplayName("visitor.cancelled: dat da_huy=true, khong xoa hang")
-    void cancelled_setsCancelledFlagWithoutDeleting() {
-        VisitorRead existing = new VisitorRead("A7K2M9QX3RTV", "Nguyen Van Khach", "A1-101", null,
-                Instant.parse("2026-09-11T08:00:00Z"), Instant.parse("2026-09-11T17:00:00Z"));
-        when(repo.findById("A7K2M9QX3RTV")).thenReturn(Optional.of(existing));
-        String msg = """
-            {"eventType":"visitor.cancelled","data":{"code":"A7K2M9QX3RTV","fullName":"Nguyen Van Khach",
-                     "apartmentCode":"A1-101","plateNumber":null,
-                     "validFrom":"2026-09-11T08:00:00Z","validTo":"2026-09-11T17:00:00Z"}}
-            """;
+    @DisplayName("visitor.cancelled cho ma chua tung thay: tao hang DA_HUY (payload da du summary)")
+    void cancelledUnknownCode_createsCancelledRow() {
+        when(repo.findById("A7K2M9QX3RTV")).thenReturn(Optional.empty());
 
-        listener.onMessage(msg);
+        listener.onMessage(msg("visitor.cancelled", "DA_HUY"));
 
-        assertThat(existing.isCancelled()).isTrue();
-        verify(repo).save(existing);
-        verify(repo, never()).deleteById(any());
+        verify(repo).save(argThat(v -> v.getStatus().equals("DA_HUY")));
     }
 
     @Test
-    @DisplayName("visitor.cancelled cho ma chua tung thay: bo qua, khong tao hang moi")
-    void cancelled_unknownCode_skipped() {
-        when(repo.findById("KHONGTONTAI1")).thenReturn(Optional.empty());
-        String msg = """
-            {"eventType":"visitor.cancelled","data":{"code":"KHONGTONTAI1","fullName":"X",
-                     "apartmentCode":"A1-101","plateNumber":null,
-                     "validFrom":"2026-09-11T08:00:00Z","validTo":"2026-09-11T17:00:00Z"}}
-            """;
+    @DisplayName("trang thai ket thuc (DA_HUY/TU_CHOI) khong bi hoi sinh boi ban tin giao lai")
+    void terminalStatusIsNotResurrected() {
+        VisitorRead row = existing("DA_HUY");
+        when(repo.findById("A7K2M9QX3RTV")).thenReturn(Optional.of(row));
 
-        assertThatCode(() -> listener.onMessage(msg)).doesNotThrowAnyException();
+        listener.onMessage(msg("visitor.approved", "HIEU_LUC"));
 
-        verify(repo, never()).save(any());
+        assertThat(row.getStatus()).isEqualTo("DA_HUY");
     }
 
     @Test
-    @DisplayName("malformed message: khong nem loi, bo qua va khong luu")
-    void malformedMessage_doesNotThrow() {
-        assertThatCode(() -> listener.onMessage("{ this is not valid json"))
-                .doesNotThrowAnyException();
+    @DisplayName("ban tin cu khong co status: invited -> HIEU_LUC, cancelled -> DA_HUY")
+    void legacyMessageWithoutStatus() {
+        when(repo.findById("A7K2M9QX3RTV")).thenReturn(Optional.empty());
+        listener.onMessage(msg("visitor.invited", null));
+        verify(repo).save(argThat(v -> v.getStatus().equals("HIEU_LUC")));
+
+        VisitorRead row = existing("HIEU_LUC");
+        when(repo.findById("A7K2M9QX3RTV")).thenReturn(Optional.of(row));
+        listener.onMessage(msg("visitor.cancelled", null));
+        assertThat(row.getStatus()).isEqualTo("DA_HUY");
+    }
+
+    @Test
+    @DisplayName("message hong: nuot loi, khong nem ra ngoai")
+    void brokenMessage_isSwallowed() {
+        assertThatCode(() -> listener.onMessage("khong phai json")).doesNotThrowAnyException();
         verify(repo, never()).save(any());
     }
 }
