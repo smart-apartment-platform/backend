@@ -2142,7 +2142,7 @@ VID=$(curl -s -X POST "$GW/api/v1/residence/visitors" -H "Authorization: Bearer 
        \"validFrom\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"validTo\":\"$(date -u -v+4H +%Y-%m-%dT%H:%M:%SZ)\"}" \
   | tee /dev/stderr | jq -r .id)
 CODE=$(curl -s "$GW/api/v1/residence/visitors?createdBy=BAO_VE&status=CHO_DUYET" \
-  -H "Authorization: Bearer $TOKEN_BV" | jq -r ".content[] | select(.id==\"$VID\") | .code")
+  -H "Authorization: Bearer $TOKEN_BV" | jq -r ".items[] | select(.id==\"$VID\") | .code")
 
 # 2. Quet truoc khi duyet -> allowed=false, reason "chua duoc duyet"
 sleep 2
@@ -2150,7 +2150,7 @@ curl -s -X POST "$GW/api/v1/access/security/gate/scan" -H "Authorization: Bearer
   -H 'Content-Type: application/json' -d "{\"code\":\"$CODE\",\"direction\":\"IN\",\"gate\":\"CONG_CHINH\"}"
 
 # 3. Cu dan thay khach vang lai trong /toi va xac nhan -> status HIEU_LUC, approvalMethod CU_DAN
-curl -s "$GW/api/v1/residence/visitors/toi" -H "Authorization: Bearer $TOKEN_CD" | jq ".content[] | select(.id==\"$VID\")"
+curl -s "$GW/api/v1/residence/visitors/toi" -H "Authorization: Bearer $TOKEN_CD" | jq ".items[] | select(.id==\"$VID\")"
 curl -s -X PATCH "$GW/api/v1/residence/visitors/$VID/decision" -H "Authorization: Bearer $TOKEN_CD" \
   -H 'Content-Type: application/json' -d '{"decision":"DUYET"}'
 
