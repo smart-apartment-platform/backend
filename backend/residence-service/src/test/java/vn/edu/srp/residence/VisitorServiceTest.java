@@ -154,6 +154,7 @@ class VisitorServiceTest {
                 .isEqualTo(HttpStatus.FORBIDDEN);
 
         assertThat(visit.getStatus()).isEqualTo("CHO_DUYET");
+        verify(visitors, never()).cancelIfActive(any());
     }
 
     @Test
@@ -171,6 +172,7 @@ class VisitorServiceTest {
                 .isEqualTo(HttpStatus.FORBIDDEN);
 
         assertThat(visit.getStatus()).isEqualTo("CHO_DUYET");
+        verify(visitors, never()).cancelIfActive(any());
     }
 
     @Test
@@ -179,11 +181,14 @@ class VisitorServiceTest {
         // o day bi mat, read model access-service khong bao gio nhan da_huy = true, va
         // ma bi thu hoi van mo duoc cong toi khi het han.
         Visitor visit = visitorInvitedBy(UUID.randomUUID());
-        when(visitors.findById(visit.getId())).thenReturn(Optional.of(visit));
+        Visitor cancelled = visitorInvitedBy(UUID.randomUUID());
+        cancelled.setStatus("DA_HUY");
+        when(visitors.findById(visit.getId())).thenReturn(Optional.of(visit), Optional.of(cancelled));
+        when(visitors.cancelIfActive(visit.getId())).thenReturn(1);
 
         visitorService.cancel(visit.getId(), "MANAGER", null);
 
-        assertThat(visit.getStatus()).isEqualTo("DA_HUY");
+        verify(visitors).cancelIfActive(visit.getId());
         ArgumentCaptor<VisitorEvent> captor = ArgumentCaptor.forClass(VisitorEvent.class);
         verify(outbox).record(captor.capture());
         assertThat(captor.getValue().eventType()).isEqualTo("visitor.cancelled");
@@ -304,8 +309,13 @@ class VisitorServiceTest {
                 Instant.parse("2026-10-02T16:59:00Z"), null);
     }
 
-    private void stubDecideSucceeds(Visitor v) {
-        when(visitors.findById(v.getId())).thenReturn(Optional.of(v));
+    /** Lan doc dau tra {@code v} (CHO_DUYET); lan doc lai sau UPDATE tra ban da o trang thai {@code after}. */
+    private void stubDecideSucceeds(Visitor v, String after) {
+        Visitor fresh = new Visitor(v.getCode(), v.getFullName(), v.getPhoneNumber(), v.getPlateNumber(),
+                v.getApartmentCode(), v.getInviterId(), v.getCreatedBy(), v.getValidFrom(), v.getValidTo(),
+                v.getNote());
+        fresh.setStatus(after);
+        when(visitors.findById(v.getId())).thenReturn(Optional.of(v), Optional.of(fresh));
         when(visitors.decideIfPending(eq(v.getId()), anyString(), anyString(), any(), any(), any(), any()))
                 .thenReturn(1);
     }
@@ -313,10 +323,13 @@ class VisitorServiceTest {
     @Test
     void managerApprovesResidentInvite_methodQuanLy_emitsApproved() {
         Visitor v = visitorInvitedBy(UUID.randomUUID());
-        stubDecideSucceeds(v);
+        stubDecideSucceeds(v, "HIEU_LUC");
         UUID managerUser = UUID.randomUUID();
 
-        visitorService.decide(v.getId(), new DecideVisitorRequest("DUYET", null, null), "MANAGER", managerUser);
+        VisitorResponse resp = visitorService.decide(v.getId(),
+                new DecideVisitorRequest("DUYET", null, null), "MANAGER", managerUser);
+
+        assertThat(resp.status()).isEqualTo("HIEU_LUC");
 
         verify(visitors).decideIfPending(eq(v.getId()), eq("HIEU_LUC"), eq("QUAN_LY"), eq(managerUser),
                 any(), isNull(), isNull());
@@ -351,7 +364,7 @@ class VisitorServiceTest {
     @Test
     void residentOfSameApartmentApprovesWalkIn_methodCuDan() {
         Visitor v = walkIn("A1-101");
-        stubDecideSucceeds(v);
+        stubDecideSucceeds(v, "HIEU_LUC");
         UUID residentUser = UUID.randomUUID();
         when(residents.findByUserId(residentUser)).thenReturn(Optional.of(residentA1101));
 
@@ -389,7 +402,7 @@ class VisitorServiceTest {
     @Test
     void guardOverrideWithNote_methodBaoVeGoiDien_noteSaved() {
         Visitor v = walkIn("A1-101");
-        stubDecideSucceeds(v);
+        stubDecideSucceeds(v, "HIEU_LUC");
 
         visitorService.decide(v.getId(), new DecideVisitorRequest("DUYET", null, "da goi chi Lan 0905"),
                 "SECURITY", UUID.randomUUID());
@@ -425,10 +438,12 @@ class VisitorServiceTest {
     @Test
     void rejectWithReason_statusTuChoi_emitsRejected() {
         Visitor v = visitorInvitedBy(UUID.randomUUID());
-        stubDecideSucceeds(v);
+        stubDecideSucceeds(v, "TU_CHOI");
 
-        visitorService.decide(v.getId(), new DecideVisitorRequest("TU_CHOI", "khong quen biet", null),
-                "MANAGER", UUID.randomUUID());
+        VisitorResponse resp = visitorService.decide(v.getId(),
+                new DecideVisitorRequest("TU_CHOI", "khong quen biet", null), "MANAGER", UUID.randomUUID());
+
+        assertThat(resp.status()).isEqualTo("TU_CHOI");
 
         verify(visitors).decideIfPending(eq(v.getId()), eq("TU_CHOI"), eq("QUAN_LY"), any(), any(),
                 eq("khong quen biet"), isNull());
@@ -466,11 +481,14 @@ class VisitorServiceTest {
     @Test
     void guardCancelsWalkIn_ok() {
         Visitor v = walkIn("A1-101");
-        when(visitors.findById(v.getId())).thenReturn(Optional.of(v));
+        Visitor cancelled = walkIn("A1-101");
+        cancelled.setStatus("DA_HUY");
+        when(visitors.findById(v.getId())).thenReturn(Optional.of(v), Optional.of(cancelled));
+        when(visitors.cancelIfActive(v.getId())).thenReturn(1);
 
         visitorService.cancel(v.getId(), "SECURITY", UUID.randomUUID());
 
-        assertThat(v.getStatus()).isEqualTo("DA_HUY");
+        verify(visitors).cancelIfActive(v.getId());
         verify(outbox).record(argThat(e -> ((VisitorEvent) e).eventType().equals("visitor.cancelled")));
     }
 
@@ -479,10 +497,12 @@ class VisitorServiceTest {
         Visitor v = walkIn("A1-101");
         v.setStatus("TU_CHOI");
         when(visitors.findById(v.getId())).thenReturn(Optional.of(v));
+        when(visitors.cancelIfActive(v.getId())).thenReturn(0);
 
         assertThatThrownBy(() -> visitorService.cancel(v.getId(), "SECURITY", UUID.randomUUID()))
                 .isInstanceOf(ApiException.class)
                 .extracting(e -> ((ApiException) e).getStatus())
                 .isEqualTo(HttpStatus.CONFLICT);
+        verify(outbox, never()).record(any());
     }
 }

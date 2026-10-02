@@ -53,4 +53,13 @@ public interface VisitorRepository extends JpaRepository<Visitor, UUID> {
                         @Param("at") Instant at,
                         @Param("reason") String reason,
                         @Param("note") String note);
+
+    /**
+     * Huy luot dang CHO_DUYET hoac HIEU_LUC MOT CACH NGUYEN TU. Tra ve 0 neu luot da sang
+     * TU_CHOI/DA_HUY (vi du vua bi decide xu ly). Khong doc-roi-ghi de khong de len cac cot
+     * duyet/tu choi do giao dich khac vua commit.
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("UPDATE Visitor v SET v.status = 'DA_HUY' WHERE v.id = :id AND v.status IN ('CHO_DUYET', 'HIEU_LUC')")
+    int cancelIfActive(@Param("id") UUID id);
 }
