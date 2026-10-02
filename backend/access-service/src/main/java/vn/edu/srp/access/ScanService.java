@@ -2,9 +2,11 @@ package vn.edu.srp.access;
 
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import vn.edu.srp.access.dto.InsideVisitor;
 import vn.edu.srp.access.dto.ScanResult;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 
@@ -29,6 +31,15 @@ public class ScanService {
     ScanService(VisitorReadRepository visitors, AccessEventRepository events) {
         this.visitors = visitors;
         this.events = events;
+    }
+
+    /** GET /security/gate/inside — overdue suy ra luc doc, khong luu. */
+    public List<InsideVisitor> inside() {
+        Instant now = Instant.now();
+        return events.findInside().stream()
+                .map(r -> new InsideVisitor(r.code(), r.fullName(), r.apartmentCode(), r.enteredAt(),
+                        r.validTo(), r.validTo() != null && now.isAfter(r.validTo())))
+                .toList();
     }
 
     public ScanResult scan(String rawCode, String direction, String gate, UUID guardId) {
