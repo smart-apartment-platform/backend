@@ -31,15 +31,17 @@ public interface VisitorRepository extends JpaRepository<Visitor, UUID> {
     /**
      * GET /visitors cho MANAGER/SECURITY. Khoang [from, to] loc theo nghia GIAO NHAU voi khoang
      * hieu luc — "khach co hieu luc trong hom nay" la luot bat dau truoc cuoi ngay VA ket thuc
-     * sau dau ngay, khong phai luot nam tron trong ngay.
+     * sau dau ngay, khong phai luot nam tron trong ngay. {@code from}/{@code to} KHONG duoc
+     * null (Postgres khong suy ra kieu cua {@code ? IS NULL} voi timestamp): ben goi thay bang
+     * can khong han, xem VisitorService.findAll. Ba tham so String thi null = khong loc.
      */
     @Query("""
             SELECT v FROM Visitor v
             WHERE (:apartmentCode IS NULL OR v.apartmentCode = :apartmentCode)
               AND (:status IS NULL OR v.status = :status)
               AND (:createdBy IS NULL OR v.createdBy = :createdBy)
-              AND (:from IS NULL OR v.validTo >= :from)
-              AND (:to IS NULL OR v.validFrom <= :to)
+              AND v.validTo >= :from
+              AND v.validFrom <= :to
             """)
     Page<Visitor> findByFilter(@Param("apartmentCode") String apartmentCode,
                                 @Param("status") String status,
