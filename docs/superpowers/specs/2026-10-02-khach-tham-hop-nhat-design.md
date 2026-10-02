@@ -129,14 +129,14 @@ duyệt, bảo vệ sẽ nhận "không tìm thấy mã" và không đoán đư�
 ### 4.1 Khách vãng lai
 
 ```
-Bảo vệ  POST /residence/visitors {hoTen, soDienThoai, apartmentCode, bienSoXe?, hieuLucDen?}
+Bảo vệ  POST /residence/visitors {fullName, phone, apartmentCode, plateNumber?, validFrom, validTo}
           → visitor CHO_DUYET
           → ResidentNotification PERSONAL cho mọi cư dân ACTIVE có tài khoản của căn
           → outbox visitor.invited ─Kafka─► access.visitor_read (CHO_DUYET)
-Cư dân  PATCH /residence/visitors/{id}/duyet {quyetDinh: DUYET}
-        (hoặc bảo vệ PATCH ... {quyetDinh: DUYET, ghiChu: "đã gọi chị Lan 0905…"})
+Cư dân  PATCH /residence/visitors/{id}/decision {decision: DUYET}
+        (hoặc bảo vệ PATCH ... {decision: DUYET, note: "đã gọi chị Lan 0905…"})
           → HIEU_LUC → outbox visitor.approved ─Kafka─► visitor_read (HIEU_LUC)
-Bảo vệ  thấy HIEU_LUC qua polling → bấm "Cho vào" → POST /access/quet {ma, IN}
+Bảo vệ  thấy HIEU_LUC qua polling → bấm "Cho vào" → POST /access/security/gate/scan {code, IN}
 ```
 
 ### 4.2 Khách đăng ký trước
@@ -196,19 +196,23 @@ Mọi lần từ chối vẫn ghi `access_event` như cũ.
 | Phương thức | Đường dẫn | Vai | Ghi chú |
 |---|---|---|---|
 | `POST` | `/visitors` | RESIDENT, SECURITY, MANAGER | có sẵn; tạo ở `CHO_DUYET`; SECURITY/MANAGER tạo thì gửi thông báo cho cư dân |
-| `PATCH` | `/visitors/{id}/duyet` | RESIDENT, SECURITY, MANAGER | **mới**. Thân `{quyetDinh: DUYET\|TU_CHOI, lyDo?, ghiChu?}`. Kiểm quyền theo bảng 3.1. `lyDo` bắt buộc khi `TU_CHOI`; `ghiChu` bắt buộc khi SECURITY duyệt |
+| `PATCH` | `/visitors/{id}/decision` | RESIDENT, SECURITY, MANAGER | **mới**. Thân `{decision: DUYET\|TU_CHOI, reason?, note?}`. Kiểm quyền theo bảng 3.1. `reason` bắt buộc khi `TU_CHOI`; `note` bắt buộc khi SECURITY quyết định |
 | `PATCH` | `/visitors/{id}/huy` | RESIDENT, SECURITY, MANAGER | có sẵn; **thêm SECURITY**, chỉ cho lượt `tao_boi = BAO_VE` |
 | `GET` | `/visitors/toi` | RESIDENT | lượt mình mời **cộng** lượt vãng lai của căn mình |
-| `GET` | `/visitors` | MANAGER, SECURITY | có sẵn; lọc theo căn, trạng thái, khoảng thời gian, `taoBoi` |
+| `GET` | `/visitors` | MANAGER, SECURITY | có sẵn; lọc theo căn, trạng thái, `createdBy`, và khoảng thời gian theo nghĩa **giao nhau** (`validTo >= from AND validFrom <= to`) |
 
-`VisitorResponse` thêm `cachDuyet`, `duyetLuc`, `lyDoTuChoi`, và `hetHan` (boolean suy ra).
+`VisitorResponse` thêm `approvalMethod`, `approvedAt`, `rejectReason`, và `expired` (boolean suy ra).
+
+Tên khóa JSON theo quy ước đang có (tiếng Anh, như `CreateVisitorRequest`); giá trị enum giữ tiếng Việt như cột DB.
 
 ### 5.2 access-service
 
 | Phương thức | Đường dẫn | Vai | Ghi chú |
 |---|---|---|---|
-| `POST` | `/access/quet` | SECURITY | **mới**. Thân `{ma, huong: IN\|OUT, cong?}`. Trả `{choPhep, lyDo?, hoTen?, apartmentCode?}` |
-| `GET` | `/access/dang-trong-toa` | SECURITY | **mới**. Lượt có IN `ALLOWED` (GATE_SCAN) mà chưa có OUT; mỗi dòng kèm `vaoLuc`, `hieuLucDen`, `quaHan` |
+| `POST` | `/security/gate/scan` | SECURITY | **mới**. Thân `{code, direction: IN\|OUT, gate?}`. Trả `{allowed, reason?, fullName?, apartmentCode?}` |
+| `GET` | `/security/gate/inside` | SECURITY | **mới**. Lượt có IN `ALLOWED` (GATE_SCAN) mà chưa có OUT; mỗi dòng kèm `enteredAt`, `validTo`, `overdue` |
+
+Đường dẫn tính từ access-service; qua gateway là `/api/v1/access/security/gate/...` (`StripPrefix=3`), cùng chỗ với các endpoint `/security/*` đang có.
 
 `X-User-Id` của bảo vệ đi vào `guardId` của `access_event`.
 
@@ -239,7 +243,7 @@ Khu này thay form verify VISITOR cũ. Form shipper giữ nguyên.
   ⛔ **TỪ CHỐI** kèm lý do.
 - **Tạo khách vãng lai:** tên, SĐT, căn, biển số (tùy chọn), giờ hết hạn.
 - **Đang chờ cư dân xác nhận:** polling 5 giây một lần. Lượt đã `HIEU_LUC` → nút **Cho vào**
-  (gọi `/access/quet` IN). Nút **Đã xác nhận qua điện thoại** bắt buộc nhập ghi chú. Nút **Hủy**
+  (gọi `gate/scan` IN). Nút **Đã xác nhận qua điện thoại** bắt buộc nhập ghi chú. Nút **Hủy**
   dùng khi khách bỏ về. Lượt `TU_CHOI` hiện lý do.
 - **Khách đăng ký hôm nay:** lượt `HIEU_LUC` có hiệu lực trong ngày.
 - **Đang trong tòa:** nút **Ghi ra** trên từng dòng. Dòng quá hạn mang nhãn ⚠ "Quá giờ, chưa ra".
@@ -280,6 +284,7 @@ Không dùng `BarcodeDetector` có sẵn của trình duyệt vì Safari iOS ch�
 | Quét trong khoảng trễ Kafka | Từ chối "chưa được duyệt", vẫn ghi `access_event`; bảo vệ quét lại |
 | Camera hỏng hoặc bị từ chối quyền | Ô gõ mã luôn hiện |
 | Căn không có cư dân nào có tài khoản | Không ai nhận thông báo; bảo vệ dùng ghi đè qua điện thoại |
+| Khách quên ghi ra quá 30 ngày | `AccessRetentionService` xóa `access_event` cũ hơn 30 ngày, nên lượt đó rơi khỏi "đang trong tòa". Chấp nhận; ghi chú tại `findInside` |
 
 ---
 
@@ -302,7 +307,7 @@ Test chạm DB theo khuôn đang có: `@DataJpaTest` +
   chưa có IN phải bị chặn).
 - IN với `CHO_DUYET` và `TU_CHOI` trả đúng lý do.
 - Listener upsert theo `status`, kể cả khi `visitor.cancelled` đến trước khi đã thấy mã.
-- `dang-trong-toa`: loại lượt đã ra, đánh dấu lượt quá hạn.
+- `gate/inside`: loại lượt đã ra, đánh dấu lượt quá hạn.
 - `ScanServiceTest` và `ScanConcurrencyTest` đang có vẫn xanh.
 
 **gateway**
@@ -318,7 +323,7 @@ Test chạm DB theo khuôn đang có: `@DataJpaTest` +
 
 | Lát | Nội dung | Phụ thuộc |
 |---|---|---|
-| 1. BE | V23, duyệt/hủy/thông báo bên residence, summary có `status`, V7 `visitor_read.trang_thai`, listener upsert, `POST /access/quet` kèm sửa hai lỗi, `GET /access/dang-trong-toa`, gateway | — |
+| 1. BE | V23, duyệt/hủy/thông báo bên residence, summary có `status`, V7 `visitor_read.trang_thai`, listener upsert, `POST /security/gate/scan` kèm sửa hai lỗi, `GET /security/gate/inside`, gateway | — |
 | 2. FE bảo vệ | Mục 6.1, thêm `qrcode` + `jsqr` | 1 |
 | 3. FE cư dân + quản lý | Mục 6.2, 6.3 | 1 |
 | 4. Dọn A | Gỡ nhánh `VISITOR` trong `AccessSecurityService.verify` và `verifyVisitorAccess` bên residence, các endpoint `/resident/visitors` và `/resident/admin/visitors` cho khách thăm cùng DTO; xóa dòng khách thăm cũ trong `resident_visitor` (giữ shipper); cập nhật `chuc-nang-theo-vai-tro.md` | 2, 3 |
