@@ -31,6 +31,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -291,22 +292,87 @@ class VisitorServiceTest {
         assertThat(result.items().get(0).code()).isEqualTo(visit.getCode());
     }
 
+    private static Resident activeWithAccount(String name, String cccd) {
+        Resident r = new Resident(name, "A1", "A1-101", "0902222222", null,
+                cccd, "FEMALE", "ACTIVE", LocalDate.of(2022, 3, 15), null);
+        r.setUserId(UUID.randomUUID());
+        return r;
+    }
+
+    private final Resident residentMovedOut = new Resident(
+            "Le Van C", "A1", "A1-101", "0903333333", null,
+            "001234567899", "MALE", "MOVED_OUT", LocalDate.of(2020, 1, 1), null);
+
     @Test
-    void guardRegisterNotifiesEveryActiveResidentWithAccount() {
-        Resident withAccount = new Resident("Tran Thi B", "A1", "A1-101", "0902222222", null,
-                "001234567891", "FEMALE", "ACTIVE", LocalDate.of(2022, 3, 15), null);
-        withAccount.setUserId(UUID.randomUUID());
-        Resident noAccount = residentA1101; // userId null -> khong gui duoc
+    void guardRegisterSavesOneNotificationPerApartment_notPerResident() {
         when(residents.findAllByApartmentCodeAndStatus("A1-101", "ACTIVE"))
-                .thenReturn(List.of(withAccount, noAccount));
+                .thenReturn(List.of(activeWithAccount("Tran Thi B", "001234567891"),
+                        activeWithAccount("Pham Van D", "001234567892"), residentA1101));
 
         visitorService.register(createRequest("A1-101"), "SECURITY", UUID.randomUUID());
 
         verify(notifications, times(1)).save(argThat(n ->
-                n.getUserId().equals(withAccount.getUserId())
+                n.getUserId() == null
                         && "PERSONAL".equals(n.getAudience())
                         && "VISITOR_CONFIRMATION".equals(n.getType())
                         && "A1-101".equals(n.getApartmentCode())));
+        verifyNoMoreInteractions(notifications);
+    }
+
+    @Test
+    void managerRegisterWalkInAlsoNotifiesApartment() {
+        when(residents.findAllByApartmentCodeAndStatus("A1-101", "ACTIVE"))
+                .thenReturn(List.of(activeWithAccount("Tran Thi B", "001234567891")));
+
+        visitorService.register(createRequest("A1-101"), "MANAGER", UUID.randomUUID());
+
+        verify(notifications, times(1)).save(argThat(n -> n.getUserId() == null
+                && "A1-101".equals(n.getApartmentCode())));
+        verifyNoMoreInteractions(notifications);
+    }
+
+    @Test
+    void guardRegisterSavesNothingWhenNoResidentHasAccount() {
+        when(residents.findAllByApartmentCodeAndStatus("A1-101", "ACTIVE"))
+                .thenReturn(List.of(residentA1101)); // userId null
+
+        visitorService.register(createRequest("A1-101"), "SECURITY", UUID.randomUUID());
+
+        verify(notifications, never()).save(any());
+    }
+
+    @Test
+    void movedOutResidentCannotDecideWalkInOfFormerApartment_404() {
+        Visitor v = walkIn("A1-101");
+        when(visitors.findById(v.getId())).thenReturn(Optional.of(v));
+        when(residents.findByUserId(any())).thenReturn(Optional.of(residentMovedOut));
+
+        assertThatThrownBy(() -> visitorService.decide(v.getId(),
+                new DecideVisitorRequest("DUYET", null, null), "RESIDENT", UUID.randomUUID()))
+                .isInstanceOf(ApiException.class)
+                .extracting(e -> ((ApiException) e).getStatus())
+                .isEqualTo(HttpStatus.NOT_FOUND);
+        verify(visitors, never()).decideIfPending(any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void movedOutResidentMyVisitsForbidden_403() {
+        when(residents.findByUserId(any())).thenReturn(Optional.of(residentMovedOut));
+
+        assertThatThrownBy(() -> visitorService.myVisits("RESIDENT", UUID.randomUUID(), null, null))
+                .isInstanceOf(ApiException.class)
+                .extracting(e -> ((ApiException) e).getStatus())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    void movedOutResidentRegisterForbidden_403() {
+        when(residents.findByUserId(any())).thenReturn(Optional.of(residentMovedOut));
+
+        assertThatThrownBy(() -> visitorService.register(createRequest(null), "RESIDENT", UUID.randomUUID()))
+                .isInstanceOf(ApiException.class)
+                .extracting(e -> ((ApiException) e).getStatus())
+                .isEqualTo(HttpStatus.FORBIDDEN);
     }
 
     @Test
