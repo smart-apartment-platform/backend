@@ -31,6 +31,11 @@ import java.util.UUID;
 @Service
 public class VisitorService {
 
+    // Can khong han cho findByFilter: Postgres khong suy ra kieu cua tham so timestamp null
+    // trong "? IS NULL", nen thay null bang moc rat som / rat muon thay vi truyen null.
+    private static final Instant UNBOUNDED_FROM = Instant.parse("1970-01-01T00:00:00Z");
+    private static final Instant UNBOUNDED_TO = Instant.parse("9999-12-31T23:59:59Z");
+
     private static final String CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final int MAX_GENERATE_CODE_ATTEMPTS = 3;
@@ -266,7 +271,8 @@ public class VisitorService {
             throw new ApiException(HttpStatus.FORBIDDEN, "khong du quyen xem toan bo luot khach");
         }
 
-        Page<Visitor> visitorPage = visitors.findByFilter(apartmentCode, status, createdBy, from, to,
+        Page<Visitor> visitorPage = visitors.findByFilter(apartmentCode, status, createdBy,
+                from == null ? UNBOUNDED_FROM : from, to == null ? UNBOUNDED_TO : to,
                 Paging.read(page, size, Sort.by(Sort.Direction.DESC, "createdAt")));
         return PageResponse.from(visitorPage, VisitorService::toResponse);
     }
