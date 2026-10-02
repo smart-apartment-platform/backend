@@ -8,10 +8,17 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
 
-/** Mot luot khach tham (bang `residence.visitor` — xem V11__visitor.sql). */
+/** Mot luot khach tham (bang `residence.visitor` — xem V21__visitor.sql, V23__visitor_duyet.sql). */
 @Entity
 @Table(name = "visitor")
 public class Visitor {
+
+    static final String CHO_DUYET = "CHO_DUYET";
+    static final String HIEU_LUC = "HIEU_LUC";
+    static final String TU_CHOI = "TU_CHOI";
+    static final String DA_HUY = "DA_HUY";
+    static final String CU_DAN = "CU_DAN";
+    static final String BAO_VE = "BAO_VE";
 
     @Id
     private UUID id;
@@ -48,14 +55,28 @@ public class Visitor {
     private Instant validTo;
 
     /**
-     * CHI hai gia tri: HIEU_LUC | DA_HUY. HET_HAN suy ra tu hieu_luc_den luc doc, khong
-     * luu cot — va "da dung" thuoc ve access-service, khong thuoc bang nay (spec muc 2).
+     * CHO_DUYET | HIEU_LUC | TU_CHOI | DA_HUY (V23). HET_HAN suy ra tu hieu_luc_den luc doc,
+     * khong luu cot — va "da vao/da ra" thuoc ve access-service, khong thuoc bang nay.
      */
     @Column(name = "trang_thai", nullable = false)
     private String status;
 
     @Column(name = "ghi_chu")
     private String note;
+
+    /** QUAN_LY | CU_DAN | BAO_VE_GOI_DIEN; ghi ca khi duyet lan khi tu choi. */
+    @Column(name = "cach_duyet")
+    private String approvalMethod;
+
+    /** User id (X-User-Id) cua nguoi quyet dinh. Khong khoa ngoai — ban ghi lich su. */
+    @Column(name = "nguoi_duyet_id")
+    private UUID approverId;
+
+    @Column(name = "duyet_luc")
+    private Instant approvedAt;
+
+    @Column(name = "ly_do_tu_choi")
+    private String rejectReason;
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
@@ -76,7 +97,7 @@ public class Visitor {
         this.createdBy = createdBy;
         this.validFrom = validFrom;
         this.validTo = validTo;
-        this.status = "HIEU_LUC";
+        this.status = CHO_DUYET;
         this.note = note;
     }
 
@@ -93,6 +114,10 @@ public class Visitor {
     public String getStatus() { return status; }
     public String getNote() { return note; }
     public Instant getCreatedAt() { return createdAt; }
+    public String getApprovalMethod() { return approvalMethod; }
+    public UUID getApproverId() { return approverId; }
+    public Instant getApprovedAt() { return approvedAt; }
+    public String getRejectReason() { return rejectReason; }
 
     // Khong co setter cho `id`, `ma` (ngoai doiMa) hay cac truong con lai: mot luot khach
     // la ban ghi lich su, sua tay cac truong nghiep vu se lam sai lich su thuc te.

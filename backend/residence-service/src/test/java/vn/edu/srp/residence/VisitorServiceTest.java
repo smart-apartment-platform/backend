@@ -149,7 +149,7 @@ class VisitorServiceTest {
                 .extracting(e -> ((ApiException) e).getStatus())
                 .isEqualTo(HttpStatus.FORBIDDEN);
 
-        assertThat(visit.getStatus()).isEqualTo("HIEU_LUC");
+        assertThat(visit.getStatus()).isEqualTo("CHO_DUYET");
     }
 
     @Test
@@ -166,7 +166,7 @@ class VisitorServiceTest {
                 .extracting(e -> ((ApiException) e).getStatus())
                 .isEqualTo(HttpStatus.FORBIDDEN);
 
-        assertThat(visit.getStatus()).isEqualTo("HIEU_LUC");
+        assertThat(visit.getStatus()).isEqualTo("CHO_DUYET");
     }
 
     @Test
