@@ -46,6 +46,7 @@ class VisitorServiceTest {
     @Mock VisitorRepository visitors;
     @Mock ResidentRepository residents;
     @Mock OutboxRecorder outbox;
+    @Mock ResidentNotificationRepository notifications;
     @InjectMocks VisitorService visitorService;
 
     private final Resident residentA1101 = new Resident(
@@ -255,34 +256,23 @@ class VisitorServiceTest {
     }
 
     @Test
-    void myVisitsFiltersByInviter_notByApartmentCode() {
-        // Hai cu dan CUNG can A1-101 nhung KHAC id — day la ca `spec muc 8` bat buoc:
-        // GET /visitors/toi khong duoc lo mot cai bay loc theo apartmentCode, vi nhu vay
-        // cu dan nay se doc duoc luot khach cu dan kia moi chi vi o chung mot can.
-        Resident residentB = new Resident("Tran Thi B", "A1", "A1-101", "0902222222", null,
-                "001234567891", "FEMALE", "ACTIVE", LocalDate.of(2022, 3, 15), null);
-        UUID userIdB = UUID.randomUUID();
-        when(residents.findByUserId(userIdB)).thenReturn(Optional.of(residentB));
+    void myVisitsReturnsOwnInvitesPlusWalkInsOfOwnApartment() {
+        // Khach do cu dan khac CUNG CAN moi thi khong thay; khach vang lai cua can thi thay,
+        // vi nguoi nao trong can cung xac nhan duoc (spec 2026-10-02 muc 5.1).
+        UUID userId = UUID.randomUUID();
+        when(residents.findByUserId(userId)).thenReturn(Optional.of(residentA1101));
+        when(visitors.findMine(eq(residentA1101.getId()), eq("A1-101"), any()))
+                .thenReturn(new PageImpl<>(List.of()));
 
-        Visitor visitOfB = visitorInvitedBy(residentB.getId());
-        when(visitors.findAllByInviterId(eq(residentB.getId()), any()))
-                .thenReturn(new PageImpl<>(List.of(visitOfB)));
-        // Co y KHONG stub findAllByInviterId(residentA1101.getId(), ...): neu service lo
-        // loc theo apartmentCode (ca hai cu dan cung "A1-101") thay vi nguoi_moi_id rieng
-        // cua tung nguoi, no se goi repository voi tham so khac va buoc verify ben duoi
-        // se that bai ro rang, khong am tham tra nham du lieu cua nguoi khac.
+        visitorService.myVisits("RESIDENT", userId, null, null);
 
-        PageResponse<VisitorResponse> result = visitorService.myVisits("RESIDENT", userIdB, null, null);
-
-        assertThat(result.items()).hasSize(1);
-        assertThat(result.items().get(0).code()).isEqualTo(visitOfB.getCode());
-        verify(visitors).findAllByInviterId(eq(residentB.getId()), any());
+        verify(visitors).findMine(eq(residentA1101.getId()), eq("A1-101"), any());
     }
 
     @Test
     void findAllForManagerAndSecurity_notResident() {
         assertThatThrownBy(() ->
-                visitorService.findAll("RESIDENT", null, null, null, null, null, null))
+                visitorService.findAll("RESIDENT", null, null, null, null, null, null, null))
                 .isInstanceOf(ApiException.class)
                 .extracting(e -> ((ApiException) e).getStatus())
                 .isEqualTo(HttpStatus.FORBIDDEN);
@@ -291,14 +281,41 @@ class VisitorServiceTest {
     @Test
     void findAllLetsManagerSeeEverything() {
         Visitor visit = visitorInvitedBy(UUID.randomUUID());
-        when(visitors.findByFilter(any(), any(), any(), any(), any()))
+        when(visitors.findByFilter(any(), any(), any(), any(), any(), any()))
                 .thenReturn(new PageImpl<>(List.of(visit)));
 
         PageResponse<VisitorResponse> result = visitorService.findAll(
-                "MANAGER", "A1-101", null, null, null, null, null);
+                "MANAGER", "A1-101", null, null, null, null, null, null);
 
         assertThat(result.items()).hasSize(1);
         assertThat(result.items().get(0).code()).isEqualTo(visit.getCode());
+    }
+
+    @Test
+    void guardRegisterNotifiesEveryActiveResidentWithAccount() {
+        Resident withAccount = new Resident("Tran Thi B", "A1", "A1-101", "0902222222", null,
+                "001234567891", "FEMALE", "ACTIVE", LocalDate.of(2022, 3, 15), null);
+        withAccount.setUserId(UUID.randomUUID());
+        Resident noAccount = residentA1101; // userId null -> khong gui duoc
+        when(residents.findAllByApartmentCodeAndStatus("A1-101", "ACTIVE"))
+                .thenReturn(List.of(withAccount, noAccount));
+
+        visitorService.register(createRequest("A1-101"), "SECURITY", UUID.randomUUID());
+
+        verify(notifications, times(1)).save(argThat(n ->
+                n.getUserId().equals(withAccount.getUserId())
+                        && "PERSONAL".equals(n.getAudience())
+                        && "VISITOR_CONFIRMATION".equals(n.getType())
+                        && "A1-101".equals(n.getApartmentCode())));
+    }
+
+    @Test
+    void residentRegisterDoesNotNotify() {
+        when(residents.findByUserId(any())).thenReturn(Optional.of(residentA1101));
+
+        visitorService.register(createRequest(null), "RESIDENT", UUID.randomUUID());
+
+        verify(notifications, never()).save(any());
     }
 
     // ---- decide (spec 2026-10-02 muc 3.1) -------------------------------------------------

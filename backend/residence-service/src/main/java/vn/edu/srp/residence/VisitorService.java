@@ -17,6 +17,7 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
@@ -39,10 +40,14 @@ public class VisitorService {
     private final ResidentRepository residents;
     private final OutboxRecorder outbox;
 
-    VisitorService(VisitorRepository visitors, ResidentRepository residents, OutboxRecorder outbox) {
+    private final ResidentNotificationRepository notifications;
+
+    VisitorService(VisitorRepository visitors, ResidentRepository residents, OutboxRecorder outbox,
+                   ResidentNotificationRepository notifications) {
         this.visitors = visitors;
         this.residents = residents;
         this.outbox = outbox;
+        this.notifications = notifications;
     }
 
     /**
@@ -96,6 +101,9 @@ public class VisitorService {
 
         // Cung transaction voi INSERT o tren — diem cot loi cua Outbox Pattern.
         outbox.record(VisitorEvent.invited(v));
+        if (Visitor.BAO_VE.equals(createdBy)) {
+            notifyApartment(v);
+        }
         return toResponse(v);
     }
 
@@ -203,6 +211,22 @@ public class VisitorService {
         throw new ApiException(HttpStatus.FORBIDDEN, "vai tro nay khong duoc xac nhan khach vang lai");
     }
 
+    /**
+     * Khach vang lai dang dung o quay: bao cho MOI cu dan dang o can co tai khoan, ai mo app
+     * truoc thi xac nhan. Can khong ai co tai khoan thi khong ai nhan — bao ve dung ghi de qua
+     * dien thoai (spec 2026-10-02 muc 7).
+     */
+    private void notifyApartment(Visitor v) {
+        String phone = v.getPhoneNumber() == null ? "" : " (" + v.getPhoneNumber() + ")";
+        String content = "Khách " + v.getFullName() + phone + " đang chờ ở quầy bảo vệ để thăm căn "
+                + v.getApartmentCode() + ". Mở mục Khách để cho vào hoặc từ chối.";
+        residents.findAllByApartmentCodeAndStatus(v.getApartmentCode(), "ACTIVE").stream()
+                .map(Resident::getUserId)
+                .filter(Objects::nonNull)
+                .forEach(userId -> notifications.save(new ResidentNotification("PERSONAL", userId,
+                        v.getApartmentCode(), "Khách đang chờ bạn xác nhận", content, "VISITOR_CONFIRMATION")));
+    }
+
     private static String blankToNull(String s) {
         return s == null || s.isBlank() ? null : s.trim();
     }
@@ -212,9 +236,9 @@ public class VisitorService {
     }
 
     /**
-     * GET /visitors/toi (spec 6.1) — cu dan xem luot DO CHINH MINH moi, khong phai moi
-     * luot vao can minh. Loc theo nguoi_moi_id tra tu X-User-Id, KHONG theo apartmentCode:
-     * hai nguoi cung can khong nhat thiet duoc xem khach cua nhau.
+     * GET /visitors/toi — cu dan xem luot DO CHINH MINH moi cong luot khach vang lai cua can
+     * minh (spec 2026-10-02 muc 5.1). Luot do cu dan khac cung can moi KHONG hien: nguoi_moi_id
+     * tra tu X-User-Id, chi luot vang lai (tao_boi = BAO_VE) moi mo theo apartmentCode.
      */
     @Transactional(readOnly = true)
     public PageResponse<VisitorResponse> myVisits(String role, UUID userId, Integer page, Integer size) {
@@ -225,7 +249,7 @@ public class VisitorService {
                 .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST,
                         "tai khoan chua gan voi ho so cu dan"));
 
-        Page<Visitor> visitorPage = visitors.findAllByInviterId(resident.getId(),
+        Page<Visitor> visitorPage = visitors.findMine(resident.getId(), resident.getApartmentCode(),
                 Paging.read(page, size, Sort.by(Sort.Direction.DESC, "createdAt")));
         return PageResponse.from(visitorPage, VisitorService::toResponse);
     }
@@ -236,13 +260,13 @@ public class VisitorService {
      * gateway).
      */
     @Transactional(readOnly = true)
-    public PageResponse<VisitorResponse> findAll(String role, String apartmentCode, String status,
+    public PageResponse<VisitorResponse> findAll(String role, String apartmentCode, String status, String createdBy,
                                          Instant from, Instant to, Integer page, Integer size) {
         if (parseRoles(role).stream().noneMatch(VIEW_ALL_ROLES::contains)) {
             throw new ApiException(HttpStatus.FORBIDDEN, "khong du quyen xem toan bo luot khach");
         }
 
-        Page<Visitor> visitorPage = visitors.findByFilter(apartmentCode, status, from, to,
+        Page<Visitor> visitorPage = visitors.findByFilter(apartmentCode, status, createdBy, from, to,
                 Paging.read(page, size, Sort.by(Sort.Direction.DESC, "createdAt")));
         return PageResponse.from(visitorPage, VisitorService::toResponse);
     }
