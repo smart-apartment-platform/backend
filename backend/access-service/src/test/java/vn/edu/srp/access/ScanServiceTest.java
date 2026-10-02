@@ -60,12 +60,18 @@ class ScanServiceTest {
     @Test
     @DisplayName("buoc 0: chuoi rong sau khi chuan hoa -> thieu ma, van ghi access_event")
     void step0_blankCode_refusedWithThieuMa() {
+        int before = accessEvents.findByIdentifier("").size();
         ScanResult r = scanService.scan("   ", "IN", "CONG_CHINH", GUARD_ID);
 
         assertThat(r.allowed()).isFalse();
         assertThat(r.reason()).isEqualTo("thieu ma");
-        assertThat(accessEvents.findByIdentifier("")).hasSize(1);
-        assertThat(accessEvents.findByIdentifier("").get(0).getDecision()).isEqualTo("DENIED");
+        assertThat(accessEvents.findByIdentifier("")).hasSize(before + 1);
+
+        AccessEvent newest = accessEvents.findByIdentifier("").stream()
+                .max((e1, e2) -> e1.getOccurredAt().compareTo(e2.getOccurredAt()))
+                .orElseThrow();
+        assertThat(newest.getDecision()).isEqualTo("DENIED");
+        assertThat(newest.getNote()).isEqualTo("thieu ma");
     }
 
     @Test
