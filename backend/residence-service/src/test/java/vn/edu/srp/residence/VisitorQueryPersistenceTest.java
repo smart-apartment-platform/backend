@@ -6,6 +6,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
@@ -62,7 +63,7 @@ class VisitorQueryPersistenceTest {
     }
 
     private List<UUID> ids(String apt, String status, String createdBy, Instant from, Instant to) {
-        return visitors.findByFilter(apt, status, createdBy, from, to, PageRequest.of(0, 50))
+        return visitors.findByFilter(apt, status, createdBy, from, to, PageRequest.of(0, 50, Sort.by(Sort.Direction.DESC, "createdAt")))
                 .getContent().stream().map(Visitor::getId).toList();
     }
 
@@ -112,7 +113,7 @@ class VisitorQueryPersistenceTest {
         Visitor other = save(apt, UUID.randomUUID(), "CU_DAN", null, D1, D5);
         Visitor otherApt = save(apt() + "X", null, "BAO_VE", null, D1, D5);
 
-        List<UUID> found = visitors.findMine(me, apt, PageRequest.of(0, 50))
+        List<UUID> found = visitors.findMine(me, apt, PageRequest.of(0, 50, Sort.by(Sort.Direction.DESC, "createdAt")))
                 .getContent().stream().map(Visitor::getId).toList();
 
         assertThat(found).containsExactlyInAnyOrder(own.getId(), walkIn.getId())

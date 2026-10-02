@@ -11,6 +11,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
 import java.time.Instant;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -92,5 +93,25 @@ class VisitorPersistenceTest {
                         + "duyet_luc = now() WHERE id = ?", v.getId());
 
         assertThat(rows).isEqualTo(1);
+    }
+
+    private int insertPersonalNotification(UUID userId, String apartmentCode) {
+        return jdbc.update("INSERT INTO residence.resident_notification "
+                + "(id, audience, user_id, apartment_code, title, content, type) "
+                + "VALUES (gen_random_uuid(), 'PERSONAL', ?, ?, 't', 'c', 'VISITOR_CONFIRMATION')",
+                userId, apartmentCode);
+    }
+
+    @Test
+    @DisplayName("thong bao PERSONAL khong user_id nhung co apartment_code -> ghi duoc (V24)")
+    void personalNotificationForWholeApartmentAccepted() {
+        assertThat(insertPersonalNotification(null, "A1-101")).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("thong bao PERSONAL khong user_id va khong apartment_code -> DB tu choi")
+    void personalNotificationWithoutAnyTargetRejected() {
+        assertThatThrownBy(() -> insertPersonalNotification(null, null))
+                .isInstanceOf(DataIntegrityViolationException.class);
     }
 }

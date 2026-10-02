@@ -85,6 +85,9 @@ public class VisitorService {
             Resident resident = residents.findByUserId(userId)
                     .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST,
                             "tai khoan chua gan voi ho so cu dan"));
+            if (!"ACTIVE".equals(resident.getStatus())) {
+                throw new ApiException(HttpStatus.FORBIDDEN, "ho so cu dan khong con hieu luc");
+            }
             apartmentCode = resident.getApartmentCode();
             inviterId = resident.getId();
             createdBy = "CU_DAN";
@@ -201,7 +204,8 @@ public class VisitorService {
                     .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST,
                             "tai khoan chua gan voi ho so cu dan"));
             // 404 chu khong 403: khong de lo rang can khac dang co khach cho o quay.
-            if (!resident.getApartmentCode().equals(v.getApartmentCode())) {
+            if (!"ACTIVE".equals(resident.getStatus())
+                    || !resident.getApartmentCode().equals(v.getApartmentCode())) {
                 throw new ApiException(HttpStatus.NOT_FOUND, "khong tim thay luot tham");
             }
             return "CU_DAN";
@@ -217,19 +221,22 @@ public class VisitorService {
     }
 
     /**
-     * Khach vang lai dang dung o quay: bao cho MOI cu dan dang o can co tai khoan, ai mo app
-     * truoc thi xac nhan. Can khong ai co tai khoan thi khong ai nhan — bao ve dung ghi de qua
-     * dien thoai (spec 2026-10-02 muc 7).
+     * Khach vang lai dang dung o quay: luu MOT thong bao PERSONAL cho ca can (user_id null,
+     * V24), moi cu dan dang o can deu thay va ai mo app truoc thi xac nhan. Luu mot dong moi
+     * can vi findVisible tra moi dong PERSONAL theo can: mot dong moi tai khoan thi cu dan
+     * thay N ban. Can khong ai co tai khoan thi khong luu gi — bao ve dung ghi de qua dien
+     * thoai (spec 2026-10-02 muc 7).
      */
     private void notifyApartment(Visitor v) {
+        boolean anyAccount = residents.findAllByApartmentCodeAndStatus(v.getApartmentCode(), "ACTIVE").stream()
+                .map(Resident::getUserId)
+                .anyMatch(Objects::nonNull);
+        if (!anyAccount) return;
         String phone = v.getPhoneNumber() == null ? "" : " (" + v.getPhoneNumber() + ")";
         String content = "Khách " + v.getFullName() + phone + " đang chờ ở quầy bảo vệ để thăm căn "
                 + v.getApartmentCode() + ". Mở mục Khách để cho vào hoặc từ chối.";
-        residents.findAllByApartmentCodeAndStatus(v.getApartmentCode(), "ACTIVE").stream()
-                .map(Resident::getUserId)
-                .filter(Objects::nonNull)
-                .forEach(userId -> notifications.save(new ResidentNotification("PERSONAL", userId,
-                        v.getApartmentCode(), "Khách đang chờ bạn xác nhận", content, "VISITOR_CONFIRMATION")));
+        notifications.save(new ResidentNotification("PERSONAL", null, v.getApartmentCode(),
+                "Khách đang chờ bạn xác nhận", content, "VISITOR_CONFIRMATION"));
     }
 
     private static String blankToNull(String s) {
@@ -253,6 +260,10 @@ public class VisitorService {
         Resident resident = residents.findByUserId(userId)
                 .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST,
                         "tai khoan chua gan voi ho so cu dan"));
+
+        if (!"ACTIVE".equals(resident.getStatus())) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "ho so cu dan khong con hieu luc");
+        }
 
         Page<Visitor> visitorPage = visitors.findMine(resident.getId(), resident.getApartmentCode(),
                 Paging.read(page, size, Sort.by(Sort.Direction.DESC, "createdAt")));
