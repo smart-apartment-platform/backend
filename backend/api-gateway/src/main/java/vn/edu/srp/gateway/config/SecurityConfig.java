@@ -107,6 +107,12 @@ public class SecurityConfig {
                         .pathMatchers("/api/v1/residence/residents/me",
                                       "/api/v1/residence/residents/me/**")
                                 .hasAnyRole("ADMIN", "MANAGER", "RESIDENT")
+                        // Khach tham (spec 2026-10-02 muc 5.3): cu dan tu dang ky va xac nhan
+                        // khach, bao ve tao khach vang lai va ghi de. Loc theo ban ghi (ai duoc
+                        // duyet/huy luot nao) nam trong VisitorService — gateway khong biet ban
+                        // ghi thuoc ve ai. Phai dat TRUOC luat /residence/** tong quat.
+                        .pathMatchers("/api/v1/residence/visitors", "/api/v1/residence/visitors/**")
+                                .hasAnyRole("ADMIN", "MANAGER", "SECURITY", "RESIDENT")
                         // Không để client giả mạo lời gọi nội bộ giữa residence và access.
                         .pathMatchers("/api/v1/residence/resident/internal/**").denyAll()
                         .pathMatchers("/api/v1/residence/resident/admin/**")
@@ -117,10 +123,6 @@ public class SecurityConfig {
                         .pathMatchers(HttpMethod.GET, "/api/v1/residence/**")
                                 .hasAnyRole("ADMIN", "MANAGER", "RESIDENT")
                         .pathMatchers("/api/v1/residence/**").hasAnyRole("ADMIN", "MANAGER")
-
-                        // TODO khi lam residence-service: cu dan can GHI o hai cho — tu dang ky
-                        // phuong tien cua minh va dang ky khach den tham. Luc do tach rieng
-                        // /residence/vehicles va /residence/visitors cho RESIDENT ghi duoc.
 
                         // LOC THEO BAN GHI VAN CHUA CO. Gateway khong biet ban ghi thuoc ve ai,
                         // nen "cu dan chi thay du lieu cua chinh minh" bat buoc phai lam trong
