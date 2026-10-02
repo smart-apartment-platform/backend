@@ -4,6 +4,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import vn.edu.srp.access.dto.InsideRow;
 
 import java.time.Instant;
 import java.util.List;
@@ -87,4 +88,23 @@ public interface AccessEventRepository extends JpaRepository<AccessEvent, UUID> 
          + "order by e.occurredAt desc limit 1")
     Optional<String> ketQuaDaDinhDoat(@Param("ma") String identifier, @Param("cong") String gate,
                                       @Param("chieu") String direction, @Param("tu") Instant tu);
+
+    /**
+     * Khach DANG TRONG TOA: co IN ALLOWED qua cong, chua co OUT ALLOWED. Chi dem GATE_SCAN —
+     * luong verify va FACE_SCAN co quy tac ghi rieng tren cung bang.
+     *
+     * <p>Han che da biet: AccessRetentionService xoa access_event qua 30 ngay, nen mot luot
+     * quen ghi ra lau hon the se roi khoi danh sach nay.
+     */
+    @Query("""
+            select new vn.edu.srp.access.dto.InsideRow(e.identifier, e.subjectName, e.apartmentCode,
+                   e.occurredAt, v.validTo)
+            from AccessEvent e left join VisitorRead v on v.code = e.identifier
+            where e.accessMethod = 'GATE_SCAN' and e.direction = 'IN' and e.decision = 'ALLOWED'
+              and not exists (select 1 from AccessEvent o
+                              where o.identifier = e.identifier and o.accessMethod = 'GATE_SCAN'
+                                and o.direction = 'OUT' and o.decision = 'ALLOWED')
+            order by e.occurredAt
+            """)
+    List<InsideRow> findInside();
 }
