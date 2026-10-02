@@ -22,5 +22,10 @@ public record VisitorResponse(
         Instant validFrom,
         Instant validTo,
         String status,
-        String note) {
+        String note,
+        String approvalMethod,
+        Instant approvedAt,
+        String rejectReason,
+        /** Suy ra: hieu_luc_den da qua. Khong luu (spec muc 3.1). */
+        boolean expired) {
 }

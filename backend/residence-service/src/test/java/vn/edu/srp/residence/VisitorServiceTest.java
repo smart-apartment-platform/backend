@@ -12,6 +12,7 @@ import vn.edu.srp.common.outbox.OutboxRecorder;
 import vn.edu.srp.common.event.Topics;
 import vn.edu.srp.common.web.PageResponse;
 import vn.edu.srp.residence.dto.CreateVisitorRequest;
+import vn.edu.srp.residence.dto.DecideVisitorRequest;
 import vn.edu.srp.residence.dto.VisitorResponse;
 
 import java.time.Instant;
@@ -23,6 +24,9 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -290,5 +294,195 @@ class VisitorServiceTest {
 
         assertThat(result.items()).hasSize(1);
         assertThat(result.items().get(0).code()).isEqualTo(visit.getCode());
+    }
+
+    // ---- decide (spec 2026-10-02 muc 3.1) -------------------------------------------------
+
+    private static Visitor walkIn(String apartmentCode) {
+        return new Visitor("WALKIN000001", "Khach Vang Lai", "0908888888", null, apartmentCode,
+                null, "BAO_VE", Instant.parse("2026-10-02T01:00:00Z"),
+                Instant.parse("2026-10-02T16:59:00Z"), null);
+    }
+
+    private void stubDecideSucceeds(Visitor v) {
+        when(visitors.findById(v.getId())).thenReturn(Optional.of(v));
+        when(visitors.decideIfPending(eq(v.getId()), anyString(), anyString(), any(), any(), any(), any()))
+                .thenReturn(1);
+    }
+
+    @Test
+    void managerApprovesResidentInvite_methodQuanLy_emitsApproved() {
+        Visitor v = visitorInvitedBy(UUID.randomUUID());
+        stubDecideSucceeds(v);
+        UUID managerUser = UUID.randomUUID();
+
+        visitorService.decide(v.getId(), new DecideVisitorRequest("DUYET", null, null), "MANAGER", managerUser);
+
+        verify(visitors).decideIfPending(eq(v.getId()), eq("HIEU_LUC"), eq("QUAN_LY"), eq(managerUser),
+                any(), isNull(), isNull());
+        verify(outbox).record(argThat(e -> ((VisitorEvent) e).eventType().equals("visitor.approved")));
+    }
+
+    @Test
+    void residentCannotApproveResidentInvite_403() {
+        Visitor v = visitorInvitedBy(UUID.randomUUID());
+        when(visitors.findById(v.getId())).thenReturn(Optional.of(v));
+
+        assertThatThrownBy(() -> visitorService.decide(v.getId(),
+                new DecideVisitorRequest("DUYET", null, null), "RESIDENT", UUID.randomUUID()))
+                .isInstanceOf(ApiException.class)
+                .extracting(e -> ((ApiException) e).getStatus())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+        verify(visitors, never()).decideIfPending(any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void guardCannotApproveResidentInvite_403() {
+        Visitor v = visitorInvitedBy(UUID.randomUUID());
+        when(visitors.findById(v.getId())).thenReturn(Optional.of(v));
+
+        assertThatThrownBy(() -> visitorService.decide(v.getId(),
+                new DecideVisitorRequest("DUYET", null, "da goi"), "SECURITY", UUID.randomUUID()))
+                .isInstanceOf(ApiException.class)
+                .extracting(e -> ((ApiException) e).getStatus())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    void residentOfSameApartmentApprovesWalkIn_methodCuDan() {
+        Visitor v = walkIn("A1-101");
+        stubDecideSucceeds(v);
+        UUID residentUser = UUID.randomUUID();
+        when(residents.findByUserId(residentUser)).thenReturn(Optional.of(residentA1101));
+
+        visitorService.decide(v.getId(), new DecideVisitorRequest("DUYET", null, null), "RESIDENT", residentUser);
+
+        verify(visitors).decideIfPending(eq(v.getId()), eq("HIEU_LUC"), eq("CU_DAN"), eq(residentUser),
+                any(), isNull(), isNull());
+    }
+
+    @Test
+    void residentOfOtherApartmentGets404_notLeakingExistence() {
+        Visitor v = walkIn("B2-305");
+        when(visitors.findById(v.getId())).thenReturn(Optional.of(v));
+        when(residents.findByUserId(any())).thenReturn(Optional.of(residentA1101));
+
+        assertThatThrownBy(() -> visitorService.decide(v.getId(),
+                new DecideVisitorRequest("DUYET", null, null), "RESIDENT", UUID.randomUUID()))
+                .isInstanceOf(ApiException.class)
+                .extracting(e -> ((ApiException) e).getStatus())
+                .isEqualTo(HttpStatus.NOT_FOUND);
+    }
+
+    @Test
+    void guardOverrideRequiresNote_400() {
+        Visitor v = walkIn("A1-101");
+        when(visitors.findById(v.getId())).thenReturn(Optional.of(v));
+
+        assertThatThrownBy(() -> visitorService.decide(v.getId(),
+                new DecideVisitorRequest("DUYET", null, "  "), "SECURITY", UUID.randomUUID()))
+                .isInstanceOf(ApiException.class)
+                .extracting(e -> ((ApiException) e).getStatus())
+                .isEqualTo(HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
+    void guardOverrideWithNote_methodBaoVeGoiDien_noteSaved() {
+        Visitor v = walkIn("A1-101");
+        stubDecideSucceeds(v);
+
+        visitorService.decide(v.getId(), new DecideVisitorRequest("DUYET", null, "da goi chi Lan 0905"),
+                "SECURITY", UUID.randomUUID());
+
+        verify(visitors).decideIfPending(eq(v.getId()), eq("HIEU_LUC"), eq("BAO_VE_GOI_DIEN"), any(),
+                any(), isNull(), eq("da goi chi Lan 0905"));
+    }
+
+    @Test
+    void managerCannotDecideWalkIn_403() {
+        Visitor v = walkIn("A1-101");
+        when(visitors.findById(v.getId())).thenReturn(Optional.of(v));
+
+        assertThatThrownBy(() -> visitorService.decide(v.getId(),
+                new DecideVisitorRequest("DUYET", null, null), "MANAGER", UUID.randomUUID()))
+                .isInstanceOf(ApiException.class)
+                .extracting(e -> ((ApiException) e).getStatus())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    void rejectRequiresReason_400() {
+        Visitor v = visitorInvitedBy(UUID.randomUUID());
+        when(visitors.findById(v.getId())).thenReturn(Optional.of(v));
+
+        assertThatThrownBy(() -> visitorService.decide(v.getId(),
+                new DecideVisitorRequest("TU_CHOI", null, null), "MANAGER", UUID.randomUUID()))
+                .isInstanceOf(ApiException.class)
+                .extracting(e -> ((ApiException) e).getStatus())
+                .isEqualTo(HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
+    void rejectWithReason_statusTuChoi_emitsRejected() {
+        Visitor v = visitorInvitedBy(UUID.randomUUID());
+        stubDecideSucceeds(v);
+
+        visitorService.decide(v.getId(), new DecideVisitorRequest("TU_CHOI", "khong quen biet", null),
+                "MANAGER", UUID.randomUUID());
+
+        verify(visitors).decideIfPending(eq(v.getId()), eq("TU_CHOI"), eq("QUAN_LY"), any(), any(),
+                eq("khong quen biet"), isNull());
+        verify(outbox).record(argThat(e -> ((VisitorEvent) e).eventType().equals("visitor.rejected")));
+    }
+
+    @Test
+    void invalidDecisionValue_400() {
+        Visitor v = visitorInvitedBy(UUID.randomUUID());
+        when(visitors.findById(v.getId())).thenReturn(Optional.of(v));
+
+        assertThatThrownBy(() -> visitorService.decide(v.getId(),
+                new DecideVisitorRequest("APPROVED", null, null), "MANAGER", UUID.randomUUID()))
+                .isInstanceOf(ApiException.class)
+                .extracting(e -> ((ApiException) e).getStatus())
+                .isEqualTo(HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
+    void alreadyDecided_409_andNoEvent() {
+        Visitor v = visitorInvitedBy(UUID.randomUUID());
+        when(visitors.findById(v.getId())).thenReturn(Optional.of(v));
+        when(visitors.decideIfPending(any(), any(), any(), any(), any(), any(), any())).thenReturn(0);
+
+        assertThatThrownBy(() -> visitorService.decide(v.getId(),
+                new DecideVisitorRequest("DUYET", null, null), "MANAGER", UUID.randomUUID()))
+                .isInstanceOf(ApiException.class)
+                .extracting(e -> ((ApiException) e).getStatus())
+                .isEqualTo(HttpStatus.CONFLICT);
+        verify(outbox, never()).record(any());
+    }
+
+    // ---- huy: SECURITY chi huy duoc khach vang lai -------------------------------------------
+
+    @Test
+    void guardCancelsWalkIn_ok() {
+        Visitor v = walkIn("A1-101");
+        when(visitors.findById(v.getId())).thenReturn(Optional.of(v));
+
+        visitorService.cancel(v.getId(), "SECURITY", UUID.randomUUID());
+
+        assertThat(v.getStatus()).isEqualTo("DA_HUY");
+        verify(outbox).record(argThat(e -> ((VisitorEvent) e).eventType().equals("visitor.cancelled")));
+    }
+
+    @Test
+    void cancelRejectedOrCancelledVisit_409() {
+        Visitor v = walkIn("A1-101");
+        v.setStatus("TU_CHOI");
+        when(visitors.findById(v.getId())).thenReturn(Optional.of(v));
+
+        assertThatThrownBy(() -> visitorService.cancel(v.getId(), "SECURITY", UUID.randomUUID()))
+                .isInstanceOf(ApiException.class)
+                .extracting(e -> ((ApiException) e).getStatus())
+                .isEqualTo(HttpStatus.CONFLICT);
     }
 }
