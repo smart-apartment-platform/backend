@@ -34,22 +34,23 @@ public class VisitorRead {
     @Column(name = "hieu_luc_den", nullable = false)
     private Instant validTo;
 
-    /** Dat true khi nhan duoc `visitor.cancelled` (Task 3). */
-    @Column(name = "da_huy", nullable = false)
-    private boolean cancelled = false;
+    /** CHO_DUYET | HIEU_LUC | TU_CHOI | DA_HUY — trang thai SAU su kien gan nhat (V7). */
+    @Column(name = "trang_thai", nullable = false)
+    private String status;
 
     protected VisitorRead() {
         // JPA
     }
 
     VisitorRead(String code, String fullName, String apartmentCode, String plateNumber,
-                Instant validFrom, Instant validTo) {
+                Instant validFrom, Instant validTo, String status) {
         this.code = code;
         this.fullName = fullName;
         this.apartmentCode = apartmentCode;
         this.plateNumber = plateNumber;
         this.validFrom = validFrom;
         this.validTo = validTo;
+        this.status = status;
     }
 
     public String getCode() { return code; }
@@ -58,19 +59,24 @@ public class VisitorRead {
     public String getPlateNumber() { return plateNumber; }
     public Instant getValidFrom() { return validFrom; }
     public Instant getValidTo() { return validTo; }
-    public boolean isCancelled() { return cancelled; }
+    public String getStatus() { return status; }
 
-    void markCancelled() { this.cancelled = true; }
-
-    // Cap nhat cho lan `visitor.invited` thu hai tro di (Kafka giao it nhat mot lan, Task 3).
-    // KHONG dong cham den cancelled: neu message invited nay la ban giao lai cua ban tin da xu ly
-    // truoc do (dung noi dung), va giua chung da nhan duoc visitor.cancelled, thi ghi de cancelled
-    // ve false se hoi sinh mot luot tham da bi huy — sai voi hanh vi bat buoc so 3.
-    void apply(String fullName, String apartmentCode, String plateNumber, Instant validFrom, Instant validTo) {
+    /**
+     * Upsert tu mot su kien bat ky (Kafka giao it nhat mot lan).
+     *
+     * <p>DA_HUY va TU_CHOI la trang thai KET THUC: mot ban tin giao lai (cu hon) mang
+     * HIEU_LUC khong duoc hoi sinh mot luot da bi huy/tu choi — cung ly do ban cu khong cho
+     * apply() cham vao trang thai da huy cu.
+     */
+    void apply(String fullName, String apartmentCode, String plateNumber, Instant validFrom, Instant validTo,
+               String status) {
         this.fullName = fullName;
         this.apartmentCode = apartmentCode;
         this.plateNumber = plateNumber;
         this.validFrom = validFrom;
         this.validTo = validTo;
+        if (!"DA_HUY".equals(this.status) && !"TU_CHOI".equals(this.status)) {
+            this.status = status;
+        }
     }
 }

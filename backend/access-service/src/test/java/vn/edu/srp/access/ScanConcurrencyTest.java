@@ -86,7 +86,7 @@ class ScanConcurrencyTest {
         code = "CONC" + (System.nanoTime() % 100_000_000L);
         Instant now = Instant.now();
         visitorReads.saveAndFlush(new VisitorRead(code, "Nguyen Van Khach", "A1-101", null,
-                now.minus(1, ChronoUnit.HOURS), now.plus(1, ChronoUnit.HOURS)));
+                now.minus(1, ChronoUnit.HOURS), now.plus(1, ChronoUnit.HOURS), "HIEU_LUC"));
 
         int threadCount = 2;
         var start = new CountDownLatch(1);
