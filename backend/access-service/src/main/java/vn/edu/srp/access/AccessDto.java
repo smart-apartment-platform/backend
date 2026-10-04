@@ -100,4 +100,8 @@ public final class AccessDto {
             @NotBlank @Size(max = 120) String ipAddress,
             @NotBlank @Size(max = 20) String resolution,
             @NotBlank @Size(max = 80) String brand) { }
+
+    public record AssistantRequest(@NotBlank @Size(max = 500) String question) { }
+
+    public record AssistantResponse(String answer) { }
 }

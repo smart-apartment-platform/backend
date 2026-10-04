@@ -547,6 +547,45 @@ public class ResidentPortalService {
                 notifications.countByAudience("GENERAL"));
     }
 
+    /** Trợ lý nghiệp vụ cho ADMIN/MANAGER, chỉ trả lời bằng dữ liệu residence-service thật. */
+    @Transactional(readOnly = true)
+    public ResidentPortalDto.AssistantResponse adminAnswer(ResidentPortalDto.AssistantRequest req) {
+        String question = Normalizer.normalize(req.question(), Normalizer.Form.NFD)
+                .replaceAll("\\p{M}", "")
+                .toLowerCase(Locale.ROOT);
+        if (question.contains("khach") || question.contains("visitor")) {
+            List<ResidentPortalDto.AdminVisitor> items = adminVisitors();
+            long pending = items.stream().filter(item -> "PENDING".equals(item.status())).count();
+            long approved = items.stream().filter(item -> "APPROVED".equals(item.status())).count();
+            return new ResidentPortalDto.AssistantResponse("Hiện có " + items.size()
+                    + " lượt đăng ký khách thăm; " + pending + " lượt chờ duyệt và " + approved + " lượt đã duyệt.");
+        }
+        if (question.contains("yeu cau") || question.contains("dich vu") || question.contains("xu ly")) {
+            List<ResidentPortalDto.AdminServiceRequest> items = adminRequests();
+            long open = items.stream().filter(item -> Set.of("NEW", "PROCESSING").contains(item.status())).count();
+            long done = items.stream().filter(item -> "DONE".equals(item.status())).count();
+            return new ResidentPortalDto.AssistantResponse("Có " + items.size()
+                    + " yêu cầu dịch vụ; " + open + " yêu cầu đang mở và " + done + " yêu cầu đã hoàn tất.");
+        }
+        if (question.contains("tien ich") || question.contains("dat lich") || question.contains("booking")) {
+            List<ResidentPortalDto.AdminBooking> items = adminBookings();
+            long pending = items.stream().filter(item -> "PENDING".equals(item.status())).count();
+            long confirmed = items.stream().filter(item -> "CONFIRMED".equals(item.status())).count();
+            return new ResidentPortalDto.AssistantResponse("Có " + items.size()
+                    + " lượt đặt tiện ích; " + pending + " lượt chờ duyệt và " + confirmed + " lượt đã xác nhận.");
+        }
+        if (question.contains("thong bao") || question.contains("notification")) {
+            return new ResidentPortalDto.AssistantResponse("Lịch sử hiện có " + adminNotifications().size()
+                    + " thông báo đã phát hành. Bạn có thể xem và gửi thêm tại mục Điều hành ban quản lý.");
+        }
+        ResidentPortalDto.AdminOverview overview = adminOverview();
+        return new ResidentPortalDto.AssistantResponse("Tổng quan hiện tại: " + overview.residentCount()
+                + " cư dân, " + overview.pendingVisitors() + " khách chờ duyệt, "
+                + overview.openRequests() + " yêu cầu đang mở và " + overview.activeFacilities()
+                + " tiện ích đang hoạt động. Bạn có thể hỏi cụ thể về khách thăm, yêu cầu dịch vụ,"
+                + " đặt tiện ích hoặc thông báo.");
+    }
+
     @Transactional(readOnly = true)
     public List<ResidentPortalDto.AdminVisitor> adminVisitors() {
         // Giao hàng/shipper do bảo vệ tiếp nhận và xử lý tại chốt, không đưa vào hàng đợi khách thăm.
@@ -787,6 +826,17 @@ public class ResidentPortalService {
         ResidentNotification saved = notifications.save(new ResidentNotification(audience, req.userId(), apartmentCode,
                 req.title().trim(), req.content().trim(), req.type()));
         return new ResidentPortalDto.Notification(saved.getId(), saved.getTitle(), saved.getContent(), saved.getCreatedAt(), saved.getType(), false);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ResidentPortalDto.AdminNotification> adminNotifications() {
+        return notifications.findAllByOrderByCreatedAtDesc().stream()
+                .limit(100)
+                .map(notification -> new ResidentPortalDto.AdminNotification(
+                        notification.getId(), notification.getAudience(), notification.getUserId(),
+                        notification.getApartmentCode(), notification.getTitle(), notification.getContent(),
+                        notification.getType(), notification.getCreatedAt()))
+                .toList();
     }
 
     @Transactional

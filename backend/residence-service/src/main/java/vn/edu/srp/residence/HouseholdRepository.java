@@ -8,6 +8,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.UUID;
+import java.util.List;
 import java.util.Optional;
 
 @Repository
@@ -21,4 +22,7 @@ public interface HouseholdRepository extends JpaRepository<Household, UUID> {
     boolean existsActiveHousehold(@Param("code") String code, @Param("status") String status, @Param("id") UUID id);
 
     Optional<Household> findFirstByApartmentCodeAndStatusOrderByCreatedAtDesc(String apartmentCode, String status);
+
+    @Query("SELECT h FROM Household h JOIN h.members m WHERE m.residentId = :residentId AND h.status = :status ORDER BY h.createdAt DESC")
+    List<Household> findByResidentIdAndStatus(@Param("residentId") UUID residentId, @Param("status") String status);
 }

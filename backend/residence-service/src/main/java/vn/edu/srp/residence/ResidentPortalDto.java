@@ -96,6 +96,9 @@ final class ResidentPortalDto {
     record UpdateServiceRequestStatus(@NotBlank String status) {}
 
     record Notification(UUID id, String title, String text, Instant createdAt, String type, boolean read) {}
+    /** Bản ghi phát hành để ban quản lý xem lại lịch sử thông báo đã gửi. */
+    record AdminNotification(UUID id, String audience, UUID userId, String apartmentCode,
+                             String title, String content, String type, Instant createdAt) {}
     record CreateNotificationRequest(@NotBlank String audience, UUID userId, String apartmentCode,
                                      @NotBlank String title, @NotBlank String content, String type) {}
 

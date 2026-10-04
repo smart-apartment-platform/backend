@@ -112,4 +112,30 @@ class ResidentPortalControllerTest {
                 .andExpect(jsonPath("$.status").value("CONFIRMED"));
         verify(service).updateBookingStatus(any(), any());
     }
+
+    @Test
+    void danhSachLichSuThongBaoQuanLy() throws Exception {
+        when(service.adminNotifications()).thenReturn(List.of(new ResidentPortalDto.AdminNotification(
+                UUID.randomUUID(), "PERSONAL", null, "A1-101", "Bảo trì thang máy",
+                "Thang máy tòa A bảo trì lúc 14:00.", "ANNOUNCEMENT", Instant.parse("2026-09-14T10:00:00Z"))));
+
+        mockMvc.perform(get("/resident/admin/notifications"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].audience").value("PERSONAL"))
+                .andExpect(jsonPath("$[0].apartmentCode").value("A1-101"))
+                .andExpect(jsonPath("$[0].title").value("Bảo trì thang máy"));
+    }
+
+    @Test
+    void troLyNghiepVuQuanLy() throws Exception {
+        when(service.adminAnswer(any())).thenReturn(new ResidentPortalDto.AssistantResponse(
+                "Có 2 yêu cầu dịch vụ đang mở."));
+
+        mockMvc.perform(post("/resident/admin/assistant")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"question\":\"Có yêu cầu nào chưa hoàn tất?\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.answer").value("Có 2 yêu cầu dịch vụ đang mở."));
+        verify(service).adminAnswer(any());
+    }
 }

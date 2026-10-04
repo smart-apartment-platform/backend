@@ -27,6 +27,11 @@ public class AccessSecurityController {
     @GetMapping("/dashboard")
     AccessDto.Dashboard dashboard() { return service.dashboard(); }
 
+    @PostMapping("/assistant")
+    AccessDto.AssistantResponse assistant(@Valid @RequestBody AccessDto.AssistantRequest request) {
+        return service.assistant(request);
+    }
+
     @GetMapping("/access-events")
     List<AccessDto.AccessEventResponse> events(@RequestParam(required = false) String query) { return service.events(query); }
 

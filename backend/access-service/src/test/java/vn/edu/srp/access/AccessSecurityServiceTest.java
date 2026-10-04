@@ -9,6 +9,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.Optional;
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -119,5 +120,15 @@ class AccessSecurityServiceTest {
         ArgumentCaptor<AccessEvent> bat = ArgumentCaptor.forClass(AccessEvent.class);
         verify(events).save(bat.capture());
         assertThat(bat.getValue().getAccessMethod()).isEqualTo("MANUAL");
+    @Test
+    void assistantReportsRecentDeniedEvents() {
+        when(events.findTop100ByOrderByOccurredAtDesc()).thenReturn(List.of(
+                new AccessEvent("RESIDENT", "Nguyen Van A", "012345678901", "A1-101",
+                        "ID_CARD", "IN", "DENIED", "CCCD không khớp", UUID.randomUUID())));
+
+        AccessDto.AssistantResponse result = service.assistant(
+                new AccessDto.AssistantRequest("Có bao nhiêu lượt bị từ chối?"));
+
+        assertThat(result.answer()).contains("có 1 lượt bị từ chối");
     }
 }

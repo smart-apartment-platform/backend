@@ -68,7 +68,9 @@ public class HouseholdService {
 
         Household h = new Household(req.apartment(), req.moveInDate(), req.status());
         for (HouseholdMemberDto dto : req.members()) {
-            h.addMember(new HouseholdMember(dto.name(), dto.isHead(), dto.relation(), dto.dob(), dto.phone(), dto.job()));
+            HouseholdMember member = new HouseholdMember(dto.name(), dto.isHead(), dto.relation(), dto.dob(), dto.phone(), dto.job());
+            member.setResidentId(dto.residentId());
+            h.addMember(member);
         }
         h = householdRepository.save(h);
         return toResponse(h);
@@ -93,7 +95,9 @@ public class HouseholdService {
             validateHead(req.members());
             h.clearMembers();
             for (HouseholdMemberDto dto : req.members()) {
-                h.addMember(new HouseholdMember(dto.name(), dto.isHead(), dto.relation(), dto.dob(), dto.phone(), dto.job()));
+                HouseholdMember member = new HouseholdMember(dto.name(), dto.isHead(), dto.relation(), dto.dob(), dto.phone(), dto.job());
+                member.setResidentId(dto.residentId());
+                h.addMember(member);
             }
         }
 
@@ -148,7 +152,7 @@ public class HouseholdService {
     private static HouseholdResponse toResponse(Household h) {
         List<HouseholdMemberDto> memberDtos = h.getMembers().stream()
                 .map(m -> new HouseholdMemberDto(m.getId().toString(), m.getFullName(), m.isHead(),
-                        m.getRelation(), m.getDob(), m.getPhone(), m.getJob()))
+                        m.getRelation(), m.getDob(), m.getPhone(), m.getJob(), m.getResidentId()))
                 .collect(Collectors.toList());
         // Suy ra thay vi doc cot: doi ten chu ho o bang thanh vien la response doi theo ngay.
         String headName = h.getMembers().stream()

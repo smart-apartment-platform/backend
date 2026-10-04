@@ -203,8 +203,16 @@ public class ResidentPortalController {
     @ResponseStatus(HttpStatus.CREATED)
     ResidentPortalDto.Notification createNotification(@Valid @RequestBody ResidentPortalDto.CreateNotificationRequest req) { return service.createNotification(req); }
 
+    @GetMapping("/admin/notifications")
+    List<ResidentPortalDto.AdminNotification> adminNotifications() { return service.adminNotifications(); }
+
     @GetMapping("/admin/overview")
     ResidentPortalDto.AdminOverview adminOverview() { return service.adminOverview(); }
+
+    @PostMapping("/admin/assistant")
+    ResidentPortalDto.AssistantResponse adminAssistant(@Valid @RequestBody ResidentPortalDto.AssistantRequest req) {
+        return service.adminAnswer(req);
+    }
 
     @GetMapping("/admin/visitors")
     List<ResidentPortalDto.AdminVisitor> adminVisitors() { return service.adminVisitors(); }
