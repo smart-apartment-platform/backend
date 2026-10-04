@@ -120,6 +120,8 @@ class AccessSecurityServiceTest {
         ArgumentCaptor<AccessEvent> bat = ArgumentCaptor.forClass(AccessEvent.class);
         verify(events).save(bat.capture());
         assertThat(bat.getValue().getAccessMethod()).isEqualTo("MANUAL");
+    }
+
     @Test
     void assistantReportsRecentDeniedEvents() {
         when(events.findTop100ByOrderByOccurredAtDesc()).thenReturn(List.of(
