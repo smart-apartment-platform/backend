@@ -29,6 +29,10 @@ public class HouseholdMember {
     @Column(name = "is_head", nullable = false)
     private boolean head;
 
+    /** Có thể null với các thành viên được nhập từ chức năng quản lý hộ cũ. */
+    @Column(name = "resident_id")
+    private UUID residentId;
+
     @Column
     private String relation;
 
@@ -53,16 +57,22 @@ public class HouseholdMember {
         this.job = job;
     }
 
+    public HouseholdMember(String fullName, String relation, LocalDate dob, String phone, String job) {
+        this(fullName, false, relation, dob, phone, job);
+    }
+
     public UUID getId() { return id; }
     public Household getHousehold() { return household; }
     public String getFullName() { return fullName; }
     public boolean isHead() { return head; }
+    public UUID getResidentId() { return residentId; }
     public String getRelation() { return relation; }
     public LocalDate getDob() { return dob; }
     public String getPhone() { return phone; }
     public String getJob() { return job; }
 
     void setHousehold(Household household) { this.household = household; }
+    void setResidentId(UUID residentId) { this.residentId = residentId; }
     void setFullName(String fullName) { this.fullName = fullName; }
     void setHead(boolean head) { this.head = head; }
     void setRelation(String relation) { this.relation = relation; }

@@ -1,6 +1,7 @@
 package vn.edu.srp.residence.dto;
 
 import java.time.LocalDate;
+import java.util.UUID;
 
 /**
  * Mot thanh vien ho gia dinh.
@@ -16,5 +17,12 @@ public record HouseholdMemberDto(
     String relation,
     LocalDate dob,
     String phone,
-    String job
-) {}
+    String job,
+    UUID residentId
+) {
+    /** Tương thích với payload cũ trước khi liên kết thành viên với hồ sơ cư dân. */
+    public HouseholdMemberDto(String id, String name, boolean isHead, String relation,
+                               LocalDate dob, String phone, String job) {
+        this(id, name, isHead, relation, dob, phone, job, null);
+    }
+}

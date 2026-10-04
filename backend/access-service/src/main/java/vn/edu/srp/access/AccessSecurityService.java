@@ -8,6 +8,7 @@ import org.springframework.web.client.RestClientException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.text.Normalizer;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -62,6 +63,37 @@ public class AccessSecurityService {
                 - recent.stream().filter(e -> "ALLOWED".equals(e.getDecision()) && "OUT".equals(e.getDirection())).count();
         return new AccessDto.Dashboard(recent.size(), allowed, denied,
                 incidents.countByStatusIn(List.of("OPEN", "INVESTIGATING")), Math.max(activePeople, 0));
+    }
+
+    /** Trợ lý nghiệp vụ cho bảo vệ, chỉ tổng hợp nhật ký/sự cố đã lưu trong access-service. */
+    @Transactional(readOnly = true)
+    public AccessDto.AssistantResponse assistant(AccessDto.AssistantRequest request) {
+        String question = Normalizer.normalize(request.question(), Normalizer.Form.NFD)
+                .replaceAll("\\p{M}", "")
+                .toLowerCase(Locale.ROOT);
+        List<AccessEvent> recent = events.findTop100ByOrderByOccurredAtDesc();
+        if (question.contains("su co") || question.contains("canh bao") || question.contains("incident")) {
+            long open = incidents.countByStatusIn(List.of("OPEN", "INVESTIGATING"));
+            return new AccessDto.AssistantResponse("Hiện có " + open + " sự cố đang mở hoặc đang xử lý."
+                    + " Vào mục Ghi nhận sự cố để xem chi tiết và cập nhật trạng thái.");
+        }
+        if (question.contains("tu choi") || question.contains("bi chan") || question.contains("denied")) {
+            long denied = recent.stream().filter(event -> "DENIED".equals(event.getDecision())).count();
+            return new AccessDto.AssistantResponse("Trong 100 lượt kiểm tra gần nhất có " + denied
+                    + " lượt bị từ chối. Hãy xem Lịch sử ra/vào để lọc theo đối tượng và lý do.");
+        }
+        if (question.contains("dang co mat") || question.contains("hien co mat") || question.contains("active")) {
+            long active = recent.stream().filter(event -> "ALLOWED".equals(event.getDecision()) && "IN".equals(event.getDirection())).count()
+                    - recent.stream().filter(event -> "ALLOWED".equals(event.getDecision()) && "OUT".equals(event.getDirection())).count();
+            return new AccessDto.AssistantResponse("Theo 100 lượt gần nhất, số lượt vào chưa có lượt ra tương ứng là "
+                    + Math.max(active, 0) + ". Đây là số ước tính từ nhật ký, cần đối chiếu thực tế tại chốt.");
+        }
+        long allowed = recent.stream().filter(event -> "ALLOWED".equals(event.getDecision())).count();
+        long denied = recent.stream().filter(event -> "DENIED".equals(event.getDecision())).count();
+        return new AccessDto.AssistantResponse("Trong 100 lượt kiểm tra gần nhất: " + allowed
+                + " lượt được phép, " + denied + " lượt bị từ chối và "
+                + incidents.countByStatusIn(List.of("OPEN", "INVESTIGATING")) + " sự cố đang mở."
+                + " Bạn có thể hỏi về sự cố, lượt bị từ chối hoặc số người đang có mặt.");
     }
 
     @Transactional(readOnly = true)

@@ -36,6 +36,7 @@ interface ResidentServiceRequestRepository extends JpaRepository<ResidentService
 
 interface ResidentNotificationRepository extends JpaRepository<ResidentNotification, UUID> {
     long countByAudience(String audience);
+    List<ResidentNotification> findAllByOrderByCreatedAtDesc();
 
     @Query("""
         select n from ResidentNotification n
