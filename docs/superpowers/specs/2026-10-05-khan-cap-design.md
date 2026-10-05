@@ -23,7 +23,7 @@ cho bảo vệ và quản lý ở mọi trang, ghi nhận thời gian phản h�
 | Quản lý | **Xem + được báo** (banner, không còi), không thao tác | Bảo vệ là người xử lý tại chỗ. |
 | Service sở hữu | **residence-service** | Biết cư dân/căn hộ trực tiếp, không trễ Kafka, cư dân thấy trạng thái ngay. Vẫn ghi outbox event làm chỗ nối cho WS/access sau này. |
 
-## 3. Dữ liệu — `V26__khan_cap.sql` (residence)
+## 3. Dữ liệu — `V27__khan_cap.sql` (residence)
 
 Bảng `emergency`:
 
