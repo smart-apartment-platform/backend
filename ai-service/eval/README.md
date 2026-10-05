@@ -66,11 +66,50 @@ Tham số: `--mode {flat,folders}`, `--enroll-k N` (flat), `--auto-allow 0.55`,
 - **Phân rã 3 băng**: với ngưỡng hiện tại, bao nhiêu % người thật được cho qua / phải hỏi
   bảo vệ / bị từ chối; và bao nhiêu % mạo danh **lọt** qua băng cho qua.
 
+## Đánh giá chống giả mạo — `danh_gia_liveness.py`
+
+Đo lớp liveness (MiniFASNetV2, cùng model production) theo ISO/IEC 30107-3. Dùng chung
+thư mục dữ liệu với đánh giá ngưỡng, thêm `spoof/<loại tấn công>/`:
+```
+data/P01/probe/            ảnh THẬT (dùng luôn tập probe ở trên)
+data/P01/spoof/in/         ảnh in giấy, chụp lại qua webcam cổng
+data/P01/spoof/man_hinh/   ảnh hiển thị trên điện thoại / máy tính bảng
+data/P01/spoof/video/      video phát lại (.mp4 tự trích 2 khung/giây, --fps để đổi)
+```
+Tên thư mục con của `spoof/` chính là tên loại tấn công trong báo cáo (thêm loại mới
+không cần sửa code).
+
+```bash
+docker exec srp-ai-service python /app/eval/danh_gia_liveness.py --data /app/eval/data
+```
+Tham số: `--liveness 0.60` (ngưỡng hiện hành của `access-service`), `--fps 2`, `--out <dir>`.
+
+Kết quả: `liveness_tom_tat.txt`, `liveness_diem.csv`, `liveness_phan_bo.png` (nếu có matplotlib).
+
+- **APCER** (theo từng loại): tỉ lệ mẫu **giả** được chấp nhận là thật → càng thấp càng an toàn.
+  Báo cáo cả **APCER_max** = loại tấn công tệ nhất (cách báo cáo chuẩn).
+- **BPCER**: tỉ lệ người **thật** bị coi là giả → càng thấp càng tiện.
+- Ngưỡng gợi ý: thấp nhất đạt APCER_max ≤ 5% / ≤ 1%, và điểm cân bằng APCER_max = BPCER.
+
+## Mốc tham chiếu công khai — LFW
+
+`chuan_bi_lfw.py` xếp bộ LFW (ảnh báo chí, ~5.7k người) thành cấu trúc `folders`:
+200 người có ≥ 4 ảnh, 2 ảnh đăng ký + tối đa 4 ảnh thử mỗi người, chọn ngẫu nhiên có seed.
+```bash
+curl -L -o eval/_lfw/lfw.tgz https://ndownloader.figshare.com/files/5976018
+python eval/chuan_bi_lfw.py --tgz eval/_lfw/lfw.tgz --out eval/_lfw/data
+python eval/danh_gia_nguong.py --mode folders --data eval/_lfw/data --out eval/ket_qua_lfw
+```
+Kết quả đã chạy nằm trong [`ket_qua_lfw/`](ket_qua_lfw/) (chỉ số liệu, không ảnh).
+Dùng làm **mốc so sánh** trong khóa luận: "trên ảnh chất lượng tốt (LFW) model đạt …, ở
+điều kiện camera cổng thật đạt …". LFW **không** dùng để đánh giá liveness (toàn ảnh
+chụp lại).
+
 ## Giới hạn
 
 - Cần **≥ ~10 người**, mỗi người vài ảnh, mới có ROC/EER đáng tin. 1–2 người chỉ kiểm
   được luồng chạy.
 - Ngưỡng tối ưu trên bộ ảnh tự chụp có thể **lệch điều kiện triển khai** (camera, ánh
   sáng khác) — báo cáo cần nêu cảnh báo này.
-- Ngưỡng **liveness** cần thêm ảnh giả (ảnh in / màn hình) mới định được; bản này chỉ
-  in phân bố liveness của ảnh thật.
+- Ngưỡng **liveness** phụ thuộc mạnh vào camera và ánh sáng: phải chụp ảnh giả qua
+  **đúng webcam dùng ở cổng**, nếu không số liệu không chuyển sang triển khai được.

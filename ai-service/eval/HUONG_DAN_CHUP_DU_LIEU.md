@@ -109,13 +109,48 @@ Chữ ký người tham gia: ....................   Chữ ký người thu thậ
 > Mẫu này là khung tham khảo. Nếu trường/khoa có quy định riêng về dữ liệu cá nhân,
 > hãy theo quy định đó.
 
-## 8. Chụp xong thì chạy
+## 8. Chụp ảnh giả mạo (cho đánh giá chống giả mạo)
+
+Mục tiêu: đo tỉ lệ ảnh giả **lọt** qua lớp liveness (APCER) theo từng kiểu tấn công.
+
+| Thông số | Tối thiểu | Khuyến nghị |
+|---|---|---|
+| Số người làm "nạn nhân" bị giả mạo | 5 | 10 (lấy trong số người đã chụp ở trên) |
+| Mẫu / loại / người | 5 ảnh | 10 ảnh hoặc 1 video ~10 giây |
+
+**Bắt buộc chụp qua đúng webcam/máy dùng ở cổng**, cùng khoảng cách và góc như người thật
+đứng trước cổng — liveness rất nhạy với camera, chụp bằng điện thoại khác sẽ cho số sai.
+
+Ba loại tấn công (mỗi loại một thư mục con trong `spoof/`):
+
+| Thư mục | Cách làm |
+|---|---|
+| `spoof/in/` | In ảnh chân dung (ảnh enroll) ra giấy A4/A5, cầm trước webcam; thử phẳng và hơi cong; đủ sáng |
+| `spoof/man_hinh/` | Mở ảnh chân dung trên điện thoại / máy tính bảng, độ sáng tối đa, đưa trước webcam |
+| `spoof/video/` | Phát video người đó (quay sẵn, có chớp mắt, quay đầu nhẹ) trên màn hình trước webcam; quay lại bằng webcam thành `.mp4` |
+
+Mẹo: dùng màn `/quet-mat` hoặc phần mềm webcam để chụp/quay; video `.mp4` để nguyên, script
+tự trích 2 khung/giây. Ảnh giả **cũng là dữ liệu cá nhân** — áp dụng mọi quy tắc ở mục 6.
+
+```
+data/P01/
+  enroll/  probe/                      (như mục 5)
+  spoof/in/        P01_in_1.jpg ...
+  spoof/man_hinh/  P01_mh_1.jpg ...
+  spoof/video/     P01_video_1.mp4
+```
+
+## 9. Chụp xong thì chạy
 
 ```bash
 docker cp ai-service/eval srp-ai-service:/app/eval
 docker cp data srp-ai-service:/app/eval/data
+# Ngưỡng nhận diện (FAR/FRR/EER)
 docker exec srp-ai-service python /app/eval/danh_gia_nguong.py \
     --data /app/eval/data --mode folders
+# Chống giả mạo (APCER/BPCER)
+docker exec srp-ai-service python /app/eval/danh_gia_liveness.py --data /app/eval/data
+docker cp srp-ai-service:/app/eval/data/ket_qua ./ket_qua
 ```
 
 Kết quả nằm trong `ket_qua/` (CSV điểm, `tom_tat.txt` với EER/ngưỡng, và biểu đồ nếu
