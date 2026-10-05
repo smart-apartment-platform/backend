@@ -6,11 +6,15 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
+import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
@@ -110,5 +114,88 @@ class ParcelPersistenceTest {
         assertThatThrownBy(() -> jdbc.update(
                 "UPDATE residence.parcel SET status = 'REQUESTED' WHERE id = ?", p.getId()))
                 .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    @DisplayName("tim nguoi nhan theo SDT: chi cu dan ACTIVE co tai khoan")
+    void searchRecipientsByPhone() {
+        String phone = "09" + ThreadLocalRandom.current().nextInt(10_000_000, 99_999_999);
+        Resident ok = saveResident("Le Van Co", "B2-305", phone, "ACTIVE", true);
+        saveResident("Le Van KhongTk", "B2-305", phone, "ACTIVE", false);
+        saveResident("Le Van DaDi", "B2-305", phone, "MOVED_OUT", true);
+
+        List<Resident> found = residents.searchParcelRecipients("%" + phone + "%", PageRequest.of(0, 20));
+
+        assertThat(found).extracting(Resident::getId).containsExactly(ok.getId());
+    }
+
+    @Test
+    @DisplayName("tim nguoi nhan theo ten va ma can, khong phan biet hoa thuong")
+    void searchRecipientsByNameAndApartment() {
+        String tag = "Zq" + ThreadLocalRandom.current().nextInt(100_000, 999_999);
+        Resident r = saveResident("Pham " + tag, "C3-909", "0901000002", "ACTIVE", true);
+
+        assertThat(residents.searchParcelRecipients("%" + tag.toLowerCase() + "%", PageRequest.of(0, 20)))
+                .extracting(Resident::getId).contains(r.getId());
+        assertThat(residents.searchParcelRecipients("%c3-909%", PageRequest.of(0, 20)))
+                .extracting(Resident::getId).contains(r.getId());
+    }
+
+    @Test
+    @DisplayName("danh sach cua nguoi nhan: REQUESTED len dau, loc theo trang thai")
+    void recipientListOrdersRequestedFirst() {
+        Resident r = saveResident("Tran Thi Nhan", "A1-101", "0901000001", "ACTIVE", true);
+        Parcel older = saveParcel(r);
+        Parcel newer = saveParcel(r);
+        Parcel picked = saveParcel(r);
+        assertThat(parcels.requestPickupIfWaiting(older.getId(), r.getUserId(), Instant.now())).isEqualTo(1);
+        assertThat(parcels.handOverIfOpen(picked.getId(), UUID.randomUUID(), Instant.now())).isEqualTo(1);
+
+        var page = parcels.findForRecipient(r.getUserId(), List.of("WAITING", "REQUESTED"),
+                PageRequest.of(0, 20, Sort.unsorted()));
+
+        assertThat(page.getContent()).extracting(Parcel::getId).containsExactly(older.getId(), newer.getId());
+        assertThat(page.getTotalElements()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("danh sach nhan vien loc theo ma can / ten")
+    void staffListFiltersByQuery() {
+        String tag = "Qx" + ThreadLocalRandom.current().nextInt(100_000, 999_999);
+        Resident r = saveResident("Vo " + tag, "D4-404", "0901000003", "ACTIVE", true);
+        Parcel p = saveParcel(r);
+
+        var page = parcels.findForStaff(List.of("WAITING"), "%" + tag.toLowerCase() + "%",
+                PageRequest.of(0, 20, Sort.unsorted()));
+
+        assertThat(page.getContent()).extracting(Parcel::getId).containsExactly(p.getId());
+    }
+
+    @Test
+    @DisplayName("xac nhan lay: dung chu don va WAITING moi doi duoc")
+    void requestPickupOnlyByOwnerWhileWaiting() {
+        Resident r = saveResident("Tran Thi Nhan", "A1-101", "0901000001", "ACTIVE", true);
+        Parcel p = saveParcel(r);
+
+        assertThat(parcels.requestPickupIfWaiting(p.getId(), UUID.randomUUID(), Instant.now())).isZero();
+        assertThat(parcels.requestPickupIfWaiting(p.getId(), r.getUserId(), Instant.now())).isEqualTo(1);
+        assertThat(parcels.requestPickupIfWaiting(p.getId(), r.getUserId(), Instant.now())).isZero();
+    }
+
+    @Test
+    @DisplayName("huy chi tu WAITING; giao duoc tu WAITING hoac REQUESTED, mot lan")
+    void cancelAndHandOverTransitions() {
+        Resident r = saveResident("Tran Thi Nhan", "A1-101", "0901000001", "ACTIVE", true);
+        Parcel requested = saveParcel(r);
+        parcels.requestPickupIfWaiting(requested.getId(), r.getUserId(), Instant.now());
+        UUID guard = UUID.randomUUID();
+
+        assertThat(parcels.cancelIfWaiting(requested.getId(), guard, Instant.now())).isZero();
+        assertThat(parcels.handOverIfOpen(requested.getId(), guard, Instant.now())).isEqualTo(1);
+        assertThat(parcels.handOverIfOpen(requested.getId(), guard, Instant.now())).isZero();
+
+        Parcel waiting = saveParcel(r);
+        assertThat(parcels.cancelIfWaiting(waiting.getId(), guard, Instant.now())).isEqualTo(1);
+        assertThat(parcels.handOverIfOpen(waiting.getId(), guard, Instant.now())).isZero();
     }
 }
