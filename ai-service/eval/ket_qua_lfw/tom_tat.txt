@@ -1,0 +1,21 @@
+=== DANH GIA NGUONG NHAN DIEN KHUON MAT ===
+So nguoi (identity) : 196
+Anh enroll          : 350
+Anh probe (thu)     : 532
+So cap cung-nguoi   : 532
+So cap khac-nguoi   : 103740
+Rank-1 (closed-set) : 0.9925
+
+Diem cung-nguoi : min=-0.0249 tb=0.7020 max=0.9381
+Diem khac-nguoi : min=-0.2282 tb=0.0198 max=0.3560
+
+EER             : 0.0075 tai nguong ~ 0.1677
+Nguong @FAR<=0.01  : 0.1600  (FAR thuc=0.0100, FRR=0.0075)
+Nguong @FAR<=0.001 : 0.2205  (FAR thuc=0.0010, FRR=0.0075)
+
+--- Phan ra 3 bang voi nguong hien tai (auto-allow=0.55, ask-guard=0.4) ---
+Nguoi THAT : cho_qua=0.961  hoi_bao_ve=0.032  tu_choi=0.008
+Mao danh   : cho_qua=0.000 (LOT!)  hoi_bao_ve=0.000  tu_choi=1.000
+
+Liveness probe (anh that): min=0.0002 tb=0.8793 max=1.0000
+  (De dinh nguong liveness can them anh gia — chay eval/danh_gia_liveness.py.)

@@ -226,10 +226,11 @@ def ve_bieu_do(genuine, impostor, bang, out_dir):
     # Phan bo diem
     fig, ax = plt.subplots(figsize=(7, 4))
     if genuine.size:
-        ax.hist(genuine, bins=20, alpha=0.6, label=f"Cung nguoi (n={genuine.size})", color="#22c55e")
+        ax.hist(genuine, bins=40, density=True, alpha=0.6, label=f"Cung nguoi (n={genuine.size})", color="#22c55e")
     if impostor.size:
-        ax.hist(impostor, bins=20, alpha=0.6, label=f"Khac nguoi (n={impostor.size})", color="#f43f5e")
-    ax.set_xlabel("Similarity"); ax.set_ylabel("So luot"); ax.legend(); ax.set_title("Phan bo diem")
+        ax.hist(impostor, bins=80, density=True, alpha=0.6, label=f"Khac nguoi (n={impostor.size})", color="#f43f5e")
+    # density: so cap khac-nguoi gap hang tram lan cung-nguoi, dem tho thi cot xanh bien mat.
+    ax.set_xlabel("Similarity"); ax.set_ylabel("Mat do"); ax.legend(); ax.set_title("Phan bo diem")
     fig.tight_layout(); p = out_dir / "phan_bo_diem.png"; fig.savefig(p, dpi=120); plt.close(fig); ve.append(p)
     # ROC
     if impostor.size and genuine.size:

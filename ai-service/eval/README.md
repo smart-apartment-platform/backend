@@ -101,6 +101,22 @@ python eval/chuan_bi_lfw.py --tgz eval/_lfw/lfw.tgz --out eval/_lfw/data
 python eval/danh_gia_nguong.py --mode folders --data eval/_lfw/data --out eval/ket_qua_lfw
 ```
 Kết quả đã chạy nằm trong [`ket_qua_lfw/`](ket_qua_lfw/) (chỉ số liệu, không ảnh).
+
+**Kết quả 2026-10-05** (buffalo_l, CPU; 196 người hợp lệ, 350 ảnh enroll, 532 ảnh thử,
+532 cặp cùng người, 103.740 cặp khác người; 136 ảnh bị bỏ vì có 0 hoặc ≥ 2 mặt):
+
+| Chỉ số | Giá trị |
+|---|---|
+| Rank-1 | 99,25% |
+| EER | 0,75% (ngưỡng ≈ 0,17) |
+| Ngưỡng @ FAR ≤ 0,1% | 0,22 (FRR 0,75%) |
+| Điểm khác người cao nhất | 0,356 |
+| Với ngưỡng hiện hành 0,55 / 0,40 | người thật: 96,1% cho qua · 3,2% hỏi bảo vệ · 0,8% từ chối; mạo danh lọt: **0%** |
+
+Đọc: trên ảnh chất lượng tốt, hai phân bố tách hẳn nhau và ngưỡng hiện hành **dư an
+toàn** (mạo danh cao nhất 0,356 < 0,40). Ở camera cổng thật, điểm cùng người sẽ thấp hơn
+(ví dụ cặp ảnh mẫu `tests/fixtures/nguoi_a_*` chỉ đạt 0,67), nên tỉ lệ "hỏi bảo vệ" dự
+kiến tăng — cần bộ ảnh tự chụp để quyết định có hạ ngưỡng hay không.
 Dùng làm **mốc so sánh** trong khóa luận: "trên ảnh chất lượng tốt (LFW) model đạt …, ở
 điều kiện camera cổng thật đạt …". LFW **không** dùng để đánh giá liveness (toàn ảnh
 chụp lại).
