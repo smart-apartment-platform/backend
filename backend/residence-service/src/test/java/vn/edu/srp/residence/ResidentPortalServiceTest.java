@@ -363,6 +363,92 @@ class ResidentPortalServiceTest {
     }
 
     @Test
+    void adminDoiTrangThaiYeuCauThiBaoRiengNguoiTao() {
+        UUID requestId = UUID.randomUUID();
+        ResidentServiceRequest request = new ResidentServiceRequest(userId, owner.getApartmentCode(),
+                "Vòi nước bị hư", "Kỹ thuật", "Kiểm tra giúp cư dân");
+        when(requests.findById(requestId)).thenReturn(Optional.of(request));
+
+        service.updateRequestStatus(requestId, new ResidentPortalDto.UpdateServiceRequestStatus("PROCESSING"));
+
+        ArgumentCaptor<ResidentNotification> captor = ArgumentCaptor.forClass(ResidentNotification.class);
+        verify(notifications).save(captor.capture());
+        ResidentNotification saved = captor.getValue();
+        assertThat(saved.getAudience()).isEqualTo("PERSONAL");
+        assertThat(saved.getUserId()).isEqualTo(userId);
+        // khong gan ma can ho de nguoi khac cung can khong thay thong bao rieng
+        assertThat(saved.getApartmentCode()).isNull();
+        assertThat(saved.getType()).isEqualTo("SERVICE_REQUEST_STATUS");
+        assertThat(saved.getTitle()).isEqualTo("Yêu cầu đang được xử lý");
+        assertThat(saved.getContent()).contains("Vòi nước bị hư");
+    }
+
+    @Test
+    void adminGiuNguyenTrangThaiYeuCauThiKhongBao() {
+        UUID requestId = UUID.randomUUID();
+        ResidentServiceRequest request = new ResidentServiceRequest(userId, owner.getApartmentCode(),
+                "Vòi nước bị hư", "Kỹ thuật", "Kiểm tra giúp cư dân");
+        request.setStatus("PROCESSING");
+        when(requests.findById(requestId)).thenReturn(Optional.of(request));
+
+        service.updateRequestStatus(requestId, new ResidentPortalDto.UpdateServiceRequestStatus("PROCESSING"));
+
+        verify(notifications, never()).save(any());
+    }
+
+    @Test
+    void adminDuyetLichDatThiBaoRiengNguoiDat() {
+        Facility facility = new Facility("Phòng gym", "", "Tầng 1", LocalTime.of(6, 0),
+                LocalTime.of(22, 0), true, "");
+        FacilityBooking booking = new FacilityBooking(facility, userId, owner.getApartmentCode(),
+                LocalDate.of(2026, 10, 6), LocalTime.of(18, 0), LocalTime.of(19, 0));
+        when(bookings.findById(booking.getId())).thenReturn(Optional.of(booking));
+
+        service.updateBookingStatus(booking.getId(), new ResidentPortalDto.UpdateBookingStatusRequest("CONFIRMED"));
+
+        ArgumentCaptor<ResidentNotification> captor = ArgumentCaptor.forClass(ResidentNotification.class);
+        verify(notifications).save(captor.capture());
+        ResidentNotification saved = captor.getValue();
+        assertThat(saved.getUserId()).isEqualTo(userId);
+        assertThat(saved.getApartmentCode()).isNull();
+        assertThat(saved.getType()).isEqualTo("BOOKING_STATUS");
+        assertThat(saved.getTitle()).isEqualTo("Lịch đặt tiện ích đã được duyệt");
+        assertThat(saved.getContent()).contains("Phòng gym", "06/10/2026", "18:00", "19:00");
+    }
+
+    @Test
+    void adminHuyLichDatThiBaoRiengNguoiDat() {
+        Facility facility = new Facility("Phòng gym", "", "Tầng 1", LocalTime.of(6, 0),
+                LocalTime.of(22, 0), true, "");
+        FacilityBooking booking = new FacilityBooking(facility, userId, owner.getApartmentCode(),
+                LocalDate.of(2026, 10, 6), LocalTime.of(18, 0), LocalTime.of(19, 0));
+        when(bookings.findById(booking.getId())).thenReturn(Optional.of(booking));
+
+        service.updateBookingStatus(booking.getId(), new ResidentPortalDto.UpdateBookingStatusRequest("CANCELLED"));
+
+        ArgumentCaptor<ResidentNotification> captor = ArgumentCaptor.forClass(ResidentNotification.class);
+        verify(notifications).save(captor.capture());
+        assertThat(captor.getValue().getUserId()).isEqualTo(userId);
+        assertThat(captor.getValue().getApartmentCode()).isNull();
+        assertThat(captor.getValue().getType()).isEqualTo("BOOKING_STATUS");
+        assertThat(captor.getValue().getTitle()).isEqualTo("Lịch đặt tiện ích đã bị hủy");
+    }
+
+    @Test
+    void adminGiuNguyenTrangThaiLichDatThiKhongBao() {
+        Facility facility = new Facility("Phòng gym", "", "Tầng 1", LocalTime.of(6, 0),
+                LocalTime.of(22, 0), true, "");
+        FacilityBooking booking = new FacilityBooking(facility, userId, owner.getApartmentCode(),
+                LocalDate.of(2026, 10, 6), LocalTime.of(18, 0), LocalTime.of(19, 0));
+        booking.setStatus("CONFIRMED");
+        when(bookings.findById(booking.getId())).thenReturn(Optional.of(booking));
+
+        service.updateBookingStatus(booking.getId(), new ResidentPortalDto.UpdateBookingStatusRequest("CONFIRMED"));
+
+        verify(notifications, never()).save(any());
+    }
+
+    @Test
     void adminKhongMoLaiLichDaHuy() {
         Facility facility = new Facility("Phòng gym", "", "Tầng 1", LocalTime.of(6, 0),
                 LocalTime.of(22, 0), true, "");

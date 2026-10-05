@@ -6,6 +6,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
 import java.text.Normalizer;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -628,8 +629,29 @@ public class ResidentPortalService {
             }
             throw new ApiException(HttpStatus.CONFLICT, "khong the chuyen yeu cau tu " + currentStatus + " sang " + status);
         }
-        request.setStatus(status);
+        if (!currentStatus.equals(status)) {
+            request.setStatus(status);
+            notifyRequestOwner(request);
+        }
         return adminRequestDto(request);
+    }
+
+    // Bao rieng nguoi tao yeu cau (apartmentCode = null de nguoi khac cung can khong thay)
+    private void notifyRequestOwner(ResidentServiceRequest request) {
+        if (request.getUserId() == null) return;
+        String title = switch (request.getStatus()) {
+            case "PROCESSING" -> "Yêu cầu đang được xử lý";
+            case "DONE" -> "Yêu cầu đã hoàn tất";
+            case "CANCELLED" -> "Yêu cầu đã bị hủy";
+            default -> null;
+        };
+        if (title == null) return;
+        String content = switch (request.getStatus()) {
+            case "PROCESSING" -> "Ban quản lý đã tiếp nhận yêu cầu \"" + request.getTitle() + "\".";
+            case "DONE" -> "Ban quản lý đã hoàn tất yêu cầu \"" + request.getTitle() + "\".";
+            default -> "Ban quản lý đã hủy yêu cầu \"" + request.getTitle() + "\".";
+        };
+        notifications.save(new ResidentNotification("PERSONAL", request.getUserId(), null, title, content, "SERVICE_REQUEST_STATUS"));
     }
 
     private boolean isValidServiceRequestTransition(String currentStatus, String nextStatus) {
@@ -742,8 +764,27 @@ public class ResidentPortalService {
         if ("CONFIRMED".equals(status) && !booking.getFacility().isActive()) {
             throw new ApiException(HttpStatus.CONFLICT, "khong the duyet lich cua tien ich da ngung hoat dong");
         }
-        booking.setStatus(status);
+        if (!status.equals(booking.getStatus())) {
+            booking.setStatus(status);
+            notifyBookingOwner(booking);
+        }
         return adminBookingDto(booking);
+    }
+
+    // Bao rieng nguoi dat lich khi duoc duyet hoac bi huy
+    private void notifyBookingOwner(FacilityBooking booking) {
+        if (booking.getUserId() == null) return;
+        String action = switch (booking.getStatus()) {
+            case "CONFIRMED" -> "đã được duyệt";
+            case "CANCELLED" -> "đã bị hủy";
+            default -> null;
+        };
+        if (action == null) return;
+        String title = "Lịch đặt tiện ích " + action;
+        String content = "Lịch đặt " + booking.getFacility().getName() + " ngày "
+                + booking.getBookingDate().format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))
+                + " từ " + booking.getStartTime() + " đến " + booking.getEndTime() + " " + action + ".";
+        notifications.save(new ResidentNotification("PERSONAL", booking.getUserId(), null, title, content, "BOOKING_STATUS"));
     }
 
     @Transactional
