@@ -276,4 +276,36 @@ class GatewayErrorTest {
                 .exchange()
                 .expectStatus().isForbidden();
     }
+
+    @Test
+    @DisplayName("bao ve ghi nhan don hang qua /residence/parcels -> qua duoc tang phan quyen")
+    void guardCreatesParcel() {
+        client.post().uri("/api/v1/residence/parcels")
+                .header("Authorization", "Bearer hop-le-baove")
+                .header("Content-Type", "application/json")
+                .bodyValue("{}")
+                .exchange()
+                .expectStatus().value(status -> org.assertj.core.api.Assertions
+                        .assertThat(status).isNotEqualTo(403));
+    }
+
+    @Test
+    @DisplayName("cu dan xac nhan lay hang -> qua duoc tang phan quyen")
+    void residentRequestsPickup() {
+        client.post().uri("/api/v1/residence/parcels/00000000-0000-0000-0000-000000000001/request-pickup")
+                .header("Authorization", "Bearer hop-le-cudan")
+                .exchange()
+                .expectStatus().value(status -> org.assertj.core.api.Assertions
+                        .assertThat(status).isNotEqualTo(403));
+    }
+
+    @Test
+    @DisplayName("admin xem danh sach don hang -> qua duoc tang phan quyen")
+    void adminListsParcels() {
+        client.get().uri("/api/v1/residence/parcels")
+                .header("Authorization", "Bearer hop-le-admin")
+                .exchange()
+                .expectStatus().value(status -> org.assertj.core.api.Assertions
+                        .assertThat(status).isNotEqualTo(403));
+    }
 }
