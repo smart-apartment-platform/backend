@@ -62,6 +62,7 @@ class GatewayErrorTest {
                 case "hop-le-admin" -> Mono.just(jwt("admin", List.of("ADMIN")));
                 case "hop-le-cudan" -> Mono.just(jwt("cudan", List.of("RESIDENT")));
                 case "hop-le-baove" -> Mono.just(jwt("baove", List.of("SECURITY")));
+                case "hop-le-quanly" -> Mono.just(jwt("quanly", List.of("MANAGER")));
                 default -> Mono.error(new BadJwtException("chu ky khong hop le"));
             };
         }
@@ -307,5 +308,55 @@ class GatewayErrorTest {
                 .exchange()
                 .expectStatus().value(status -> org.assertj.core.api.Assertions
                         .assertThat(status).isNotEqualTo(403));
+    }
+
+    @Test
+    @DisplayName("cu dan doc danh sach khan cap cua bao ve -> 403")
+    void residentReadsEmergencyBoard() {
+        client.get().uri("/api/v1/residence/emergencies/active")
+                .header("Authorization", "Bearer hop-le-cudan")
+                .exchange()
+                .expectStatus().isForbidden();
+    }
+
+    @Test
+    @DisplayName("quan ly tiep nhan ca khan cap -> 403 (chi bao ve thao tac)")
+    void managerAcknowledgesEmergency() {
+        client.post().uri("/api/v1/residence/emergencies/" + java.util.UUID.randomUUID() + "/acknowledge")
+                .header("Authorization", "Bearer hop-le-quanly")
+                .exchange()
+                .expectStatus().isForbidden();
+    }
+
+    @Test
+    @DisplayName("bao ve va quan ly doc danh sach khan cap -> qua tang phan quyen")
+    void guardAndManagerReadEmergencyBoard() {
+        for (String token : List.of("hop-le-baove", "hop-le-quanly")) {
+            client.get().uri("/api/v1/residence/emergencies/active")
+                    .header("Authorization", "Bearer " + token)
+                    .exchange()
+                    .expectStatus().value(status -> org.assertj.core.api.Assertions
+                            .assertThat(status).isNotIn(401, 403));
+        }
+    }
+
+    @Test
+    @DisplayName("bao ve tiep nhan ca khan cap -> qua tang phan quyen")
+    void guardAcknowledgesEmergency() {
+        client.post().uri("/api/v1/residence/emergencies/" + java.util.UUID.randomUUID() + "/acknowledge")
+                .header("Authorization", "Bearer hop-le-baove")
+                .exchange()
+                .expectStatus().value(status -> org.assertj.core.api.Assertions
+                        .assertThat(status).isNotIn(401, 403));
+    }
+
+    @Test
+    @DisplayName("cu dan bao khan cap -> qua tang phan quyen")
+    void residentRaisesEmergency() {
+        client.post().uri("/api/v1/residence/resident/emergencies")
+                .header("Authorization", "Bearer hop-le-cudan")
+                .exchange()
+                .expectStatus().value(status -> org.assertj.core.api.Assertions
+                        .assertThat(status).isNotIn(401, 403));
     }
 }
