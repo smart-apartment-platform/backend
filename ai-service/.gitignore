@@ -5,3 +5,8 @@ __pycache__/
 tests/fixtures/*.jpg
 # Anh mau chinh chu tai luc test (tests/conftest.py), khong commit
 tests/.cache_anh_mau/
+
+# Du lieu va ket qua danh gia: anh nguoi that / bo LFW tai ve, khong commit
+eval/data/
+eval/_lfw/
+eval/ket_qua/
