@@ -18,7 +18,7 @@
 - Cư dân chỉ hủy ca của chính mình khi `NEW`. Chỉ `SECURITY` tiếp nhận (`NEW→ACKNOWLEDGED`) và đóng ca (`ACKNOWLEDGED→RESOLVED`).
 - Gateway: `GET /api/v1/residence/emergencies/**` cho `ADMIN, MANAGER, SECURITY`; mọi phương thức khác ở đó chỉ `SECURITY`. Đặt TRƯỚC luật `/api/v1/residence/**` tổng quát.
 - Topic mới: `emergency.events`.
-- Migration residence tiếp theo: `V25__khan_cap.sql`.
+- Migration residence tiếp theo: `V26__khan_cap.sql`.
 - Code comment tiếng Việt không dấu, theo phong cách file xung quanh. Không Lombok. Entity: UUID tự sinh, constructor protected không tham số.
 - Commit: `<type>:[BE][Residence|Gateway] <tóm tắt không dấu>` + dòng `Co-Authored-By: Claude Opus 5.5 (1M context) <noreply@anthropic.com>`.
 - Git trong worktree này: dùng `/usr/bin/git` (hook rtk chặn `git` trần).
@@ -28,7 +28,7 @@
 
 | File | Trách nhiệm |
 |---|---|
-| Create `backend/residence-service/src/main/resources/db/migration/V25__khan_cap.sql` | Bảng `emergency`, check constraints, chỉ mục, partial unique index |
+| Create `backend/residence-service/src/main/resources/db/migration/V26__khan_cap.sql` | Bảng `emergency`, check constraints, chỉ mục, partial unique index |
 | Create `backend/residence-service/src/main/java/vn/edu/srp/residence/EmergencyType.java` | Enum loại |
 | Create `backend/residence-service/src/main/java/vn/edu/srp/residence/EmergencyStatus.java` | Enum trạng thái + `OPEN` |
 | Create `backend/residence-service/src/main/java/vn/edu/srp/residence/Emergency.java` | Entity + chuyển trạng thái (ném `ApiException` 409 khi sai) |
@@ -49,7 +49,7 @@
 ### Task 1: Migration + entity + repository
 
 **Files:**
-- Create: `backend/residence-service/src/main/resources/db/migration/V25__khan_cap.sql`
+- Create: `backend/residence-service/src/main/resources/db/migration/V26__khan_cap.sql`
 - Create: `backend/residence-service/src/main/java/vn/edu/srp/residence/EmergencyType.java`
 - Create: `backend/residence-service/src/main/java/vn/edu/srp/residence/EmergencyStatus.java`
 - Create: `backend/residence-service/src/main/java/vn/edu/srp/residence/Emergency.java`
@@ -162,7 +162,7 @@ Expected: FAIL biên dịch — `cannot find symbol: class Emergency`.
 
 - [ ] **Step 3: Migration**
 
-`backend/residence-service/src/main/resources/db/migration/V25__khan_cap.sql`:
+`backend/residence-service/src/main/resources/db/migration/V26__khan_cap.sql`:
 
 ```sql
 -- Khan cap (spec 2026-10-05): cu dan bao, bao ve tiep nhan va dong ca.
@@ -428,7 +428,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Rang buoc cua V25__khan_cap.sql tren Postgres THAT. Moi test tu rollback; dung
+ * Rang buoc cua V26__khan_cap.sql tren Postgres THAT. Moi test tu rollback; dung
  * reporter_user_id ngau nhien nen khong dung du lieu chung cua DB dev.
  */
 @DataJpaTest
@@ -513,7 +513,7 @@ Expected: PASS, 10 tests. Nếu lỗi `Schema-validation` → sửa entity cho k
 - [ ] **Step 8: Commit**
 
 ```bash
-/usr/bin/git add backend/residence-service/src/main/resources/db/migration/V25__khan_cap.sql backend/residence-service/src/main/java/vn/edu/srp/residence/Emergency*.java backend/residence-service/src/test/java/vn/edu/srp/residence/EmergencyTest.java backend/residence-service/src/test/java/vn/edu/srp/residence/EmergencyPersistenceTest.java
+/usr/bin/git add backend/residence-service/src/main/resources/db/migration/V26__khan_cap.sql backend/residence-service/src/main/java/vn/edu/srp/residence/Emergency*.java backend/residence-service/src/test/java/vn/edu/srp/residence/EmergencyTest.java backend/residence-service/src/test/java/vn/edu/srp/residence/EmergencyPersistenceTest.java
 /usr/bin/git commit -m "feat:[BE][Residence] Bang khan cap va luat chuyen trang thai
 
 Co-Authored-By: Claude Opus 5.5 (1M context) <noreply@anthropic.com>"

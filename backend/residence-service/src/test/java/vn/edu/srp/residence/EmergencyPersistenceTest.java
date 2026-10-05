@@ -16,7 +16,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Rang buoc cua V25__khan_cap.sql tren Postgres THAT. Moi test tu rollback; dung
+ * Rang buoc cua V26__khan_cap.sql tren Postgres THAT. Moi test tu rollback; dung
  * reporter_user_id ngau nhien nen khong dung du lieu chung cua DB dev.
  */
 @DataJpaTest
