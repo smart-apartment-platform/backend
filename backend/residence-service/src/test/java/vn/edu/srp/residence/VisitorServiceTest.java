@@ -31,6 +31,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
@@ -531,6 +532,71 @@ class VisitorServiceTest {
         verify(visitors).decideIfPending(eq(v.getId()), eq("TU_CHOI"), eq("QUAN_LY"), any(), any(),
                 eq("khong quen biet"), isNull());
         verify(outbox).record(argThat(e -> ((VisitorEvent) e).eventType().equals("visitor.rejected")));
+    }
+
+    // ---- thong bao cho nguoi moi khi quan ly quyet dinh ----------------------------------
+
+    /** Ho so cu dan da gan tai khoan {@code userId}, tra ve khi tim theo {@code residentId}. */
+    private void stubInviter(UUID residentId, UUID userId) {
+        Resident inviter = new Resident("Nguyen Van A", "A1", "A1-101", "0901111111", null,
+                "001234567890", "MALE", "ACTIVE", LocalDate.of(2022, 3, 15), null);
+        inviter.setUserId(userId);
+        when(residents.findById(residentId)).thenReturn(Optional.of(inviter));
+    }
+
+    @Test
+    void managerApproves_notifiesOnlyInviterAccount() {
+        UUID inviterResident = UUID.randomUUID();
+        UUID inviterUser = UUID.randomUUID();
+        Visitor v = visitorInvitedBy(inviterResident);
+        stubDecideSucceeds(v, "HIEU_LUC");
+        stubInviter(inviterResident, inviterUser);
+
+        visitorService.decide(v.getId(), new DecideVisitorRequest("DUYET", null, null), "MANAGER", UUID.randomUUID());
+
+        // userId chu khong apartmentCode: nguoi khac cung can khong can biet ai moi khach.
+        verify(notifications).save(argThat(n -> "PERSONAL".equals(n.getAudience())
+                && inviterUser.equals(n.getUserId()) && n.getApartmentCode() == null
+                && n.getContent().contains("Nguyen Van Khach")));
+    }
+
+    @Test
+    void managerRejects_notificationCarriesReason() {
+        UUID inviterResident = UUID.randomUUID();
+        UUID inviterUser = UUID.randomUUID();
+        Visitor v = visitorInvitedBy(inviterResident);
+        stubDecideSucceeds(v, "TU_CHOI");
+        stubInviter(inviterResident, inviterUser);
+
+        visitorService.decide(v.getId(), new DecideVisitorRequest("TU_CHOI", "khong quen biet", null),
+                "MANAGER", UUID.randomUUID());
+
+        verify(notifications).save(argThat(n -> inviterUser.equals(n.getUserId())
+                && n.getContent().contains("khong quen biet")));
+    }
+
+    @Test
+    void inviterWithoutAccount_noNotification() {
+        UUID inviterResident = UUID.randomUUID();
+        Visitor v = visitorInvitedBy(inviterResident);
+        stubDecideSucceeds(v, "HIEU_LUC");
+        stubInviter(inviterResident, null);
+
+        visitorService.decide(v.getId(), new DecideVisitorRequest("DUYET", null, null), "MANAGER", UUID.randomUUID());
+
+        verifyNoInteractions(notifications);
+    }
+
+    @Test
+    void residentConfirmsWalkIn_noNotificationToSelf() {
+        Visitor v = walkIn("A1-101");
+        stubDecideSucceeds(v, "HIEU_LUC");
+        UUID residentUser = UUID.randomUUID();
+        when(residents.findByUserId(residentUser)).thenReturn(Optional.of(residentA1101));
+
+        visitorService.decide(v.getId(), new DecideVisitorRequest("DUYET", null, null), "RESIDENT", residentUser);
+
+        verifyNoInteractions(notifications);
     }
 
     @Test
