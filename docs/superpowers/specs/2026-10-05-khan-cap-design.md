@@ -45,13 +45,13 @@ Bảng `emergency`:
 | `resolution_note` | varchar(1000) | |
 | `cancelled_at` | timestamptz | |
 
-Chỉ mục: `(status, created_at)` cho truy vấn ca đang mở; `(reporter_user_id, status)`.
+Chỉ mục: `(status, created_at)` cho truy vấn ca đang mở. Tra ca của một người dựa vào partial unique index bên dưới (quy mô khóa luận không cần thêm chỉ mục `(reporter_user_id, status)`).
 Partial unique index `ON emergency(reporter_user_id) WHERE status IN ('NEW','ACKNOWLEDGED')`
 — chặn hai ca mở của cùng một người ở mức DB (an toàn khi bấm đúp/đua).
 
 ## 4. Luật nghiệp vụ
 
-1. **Tạo:** cư dân phải có hồ sơ `ACTIVE` gắn căn hộ (`residentOf(userId)`), nếu không → 403/404 như các endpoint cổng cư dân khác.
+1. **Tạo:** cư dân phải có hồ sơ `ACTIVE` gắn căn hộ (`residentOf(userId)`), nếu không: chưa gắn hồ sơ → 400, hồ sơ không còn hiệu lực → 403 (cùng cách `VisitorService.register`).
 2. **Một ca mở mỗi người:** đã có ca NEW/ACKNOWLEDGED → **409**; giao diện gọi lại `GET .../active` và hiển thị ca đang mở.
 3. **Hủy:** chỉ người báo, chỉ khi `NEW` → `CANCELLED`, ghi `cancelled_at`. Trạng thái khác → 409.
 4. **Tiếp nhận:** chỉ SECURITY, chỉ khi `NEW` → `ACKNOWLEDGED`, ghi `acknowledged_at/by`. Hai bảo vệ bấm cùng lúc: người sau nhận 409 (đọc có khóa hàng `PESSIMISTIC_WRITE`, cùng cách `ApartmentRepository.findByCodeForUpdate`).
@@ -90,6 +90,9 @@ createdAt, acknowledgedAt, resolvedAt, cancelledAt, resolutionNote, responseSeco
 
 ### 6.1 Banner khẩn cấp toàn cục (`EmergencyAlertBar`, gắn trong `Layout`)
 - Bật cho SECURITY và MANAGER, ở **mọi trang**; poll `GET /residence/emergencies/active` mỗi 3 giây.
+  Nhịp poll chạy trong Web Worker (timer luồng chính bị trình duyệt giãn tới ~1 phút khi tab ẩn lâu),
+  poll ngay khi tab hiện lại; không chồng poll, mỗi poll quá 5 giây tính là mất kết nối.
+  Giả định vận hành: máy trực của bảo vệ để tab hệ thống luôn mở.
 - Ca **NEW**: banner nền đỏ, cố định trên cùng, đè lên nội dung. Mỗi ca một dòng:
   icon theo loại + nhãn tiếng Việt (Cháy, Y tế, An ninh, Rò rỉ gas, Khác), **mã căn – block – tầng** (chữ lớn),
   tên + SĐT người báo, ghi chú, đồng hồ "đã chờ m:ss" đếm lên, nút **Tiếp nhận** (chỉ SECURITY).
@@ -99,15 +102,16 @@ createdAt, acknowledgedAt, resolvedAt, cancelledAt, resolutionNote, responseSeco
 - Tiêu đề tab nhấp nháy `🚨 KHẨN CẤP` khi còn ca NEW.
 - Ca **ACKNOWLEDGED**: thanh vàng thu gọn "Đang xử lý: <căn> – <loại>", nút **Đã xử lý** (mở ô ghi chú, chỉ SECURITY).
 - MANAGER: thấy cùng banner, không còi, không nút thao tác.
-- Lỗi mạng khi poll: giữ dữ liệu cũ, hiện chấm báo "mất kết nối" nhỏ trên banner; không làm biến mất cảnh báo.
+- Lỗi mạng khi poll: giữ dữ liệu cũ, hiện "mất kết nối" (trong banner đỏ, hoặc dải riêng khi không có ca mới); không làm biến mất cảnh báo.
 
 ### 6.2 Tab Khẩn cấp
-- Tab **Khẩn cấp** đứng đầu trong `/security` (`KhanCapTab`): danh sách đang mở + lịch sử phân trang,
-  cột thời gian phản hồi / xử lý.
+- Tab **Khẩn cấp** ngay sau Tổng quan trong `/security` (`KhanCapTab`): lịch sử phân trang có lọc trạng thái
+  (lọc "Chờ tiếp nhận"/"Đang xử lý" để xem ca đang mở), cột thời gian phản hồi / xử lý. Thao tác nằm ở banner.
 - Quản lý: trang `/emergencies` dùng lại cùng component ở chế độ chỉ xem; thêm mục sidebar và `ROUTE_ROLES`.
 
 ### 6.3 Cư dân
-- Nút đỏ lớn **Khẩn cấp** ở trang tổng quan cổng cư dân.
+- Nút đỏ lớn **Khẩn cấp** ở trang tổng quan cổng cư dân, hiện ngay và độc lập với phần còn lại của trang
+  (lỗi/chậm ở phí, khách… không được làm mất nút SOS).
 - Bấm → lưới 5 ô loại lớn → ô ghi chú vị trí (không bắt buộc, gợi ý "mặc định: căn hộ của bạn") → nút xác nhận **Gửi** (chống bấm nhầm).
 - Sau khi gửi: thẻ trạng thái, poll 5 giây: "Đã gửi – đang chờ bảo vệ" → "Bảo vệ đã tiếp nhận lúc HH:mm" → "Đã xử lý". Nút **Hủy (báo nhầm)** khi còn NEW.
 - Nhận 409 → hiển thị luôn ca đang mở thay vì báo lỗi.
