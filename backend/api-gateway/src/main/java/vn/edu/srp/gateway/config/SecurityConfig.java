@@ -118,6 +118,16 @@ public class SecurityConfig {
                         // ParcelService. Phai dat TRUOC luat /residence/** tong quat.
                         .pathMatchers("/api/v1/residence/parcels", "/api/v1/residence/parcels/**")
                                 .hasAnyRole("ADMIN", "MANAGER", "SECURITY", "RESIDENT")
+                        // Khan cap (spec 2026-10-05 muc 5): bao ve + quan ly DOC bang ca dang mo/lich su,
+                        // chi BAO VE tiep nhan va dong ca. Cu dan bao/huy qua /residence/resident/emergencies
+                        // (luat /residence/resident/** ben duoi). Phai dat TRUOC luat GET /residence/**
+                        // tong quat — luat do cho RESIDENT doc va khong co SECURITY.
+                        .pathMatchers(HttpMethod.GET, "/api/v1/residence/emergencies",
+                                      "/api/v1/residence/emergencies/**")
+                                .hasAnyRole("ADMIN", "MANAGER", "SECURITY")
+                        .pathMatchers("/api/v1/residence/emergencies",
+                                      "/api/v1/residence/emergencies/**")
+                                .hasRole("SECURITY")
                         // Không để client giả mạo lời gọi nội bộ giữa residence và access.
                         .pathMatchers("/api/v1/residence/resident/internal/**").denyAll()
                         .pathMatchers("/api/v1/residence/resident/admin/**")
