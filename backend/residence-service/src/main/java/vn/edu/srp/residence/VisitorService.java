@@ -187,6 +187,9 @@ public class VisitorService {
         // decideIfPending xoa persistence context (clearAutomatically) — doc lai ban moi.
         Visitor fresh = visitors.findById(id).orElseThrow();
         outbox.record(Visitor.HIEU_LUC.equals(newStatus) ? VisitorEvent.approved(fresh) : VisitorEvent.rejected(fresh));
+        if ("QUAN_LY".equals(method)) {
+            notifyInviter(fresh, reason);
+        }
         return toResponse(fresh);
     }
 
@@ -218,6 +221,22 @@ public class VisitorService {
             return "BAO_VE_GOI_DIEN";
         }
         throw new ApiException(HttpStatus.FORBIDDEN, "vai tro nay khong duoc xac nhan khach vang lai");
+    }
+
+    /**
+     * Bao cho cu dan da moi khach biet quan ly vua duyet/tu choi. Gui theo userId cua nguoi moi,
+     * KHONG theo can: nguoi khac cung can khong can biet ai moi khach. Nguoi moi chua co tai
+     * khoan thi khong ai de bao — bo qua.
+     */
+    private void notifyInviter(Visitor v, String reason) {
+        UUID userId = residents.findById(v.getInviterId()).map(Resident::getUserId).orElse(null);
+        if (userId == null) return;
+        boolean approved = Visitor.HIEU_LUC.equals(v.getStatus());
+        String title = approved ? "Khách của bạn đã được duyệt" : "Khách của bạn bị từ chối";
+        String content = approved
+                ? "Ban quản lý đã duyệt khách " + v.getFullName() + ". Mở mục Khách để lấy mã QR gửi cho khách."
+                : "Ban quản lý từ chối khách " + v.getFullName() + ". Lý do: " + reason + ".";
+        notifications.save(new ResidentNotification("PERSONAL", userId, null, title, content, "VISITOR_DECISION"));
     }
 
     /**
