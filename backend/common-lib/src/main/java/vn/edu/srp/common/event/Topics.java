@@ -12,6 +12,7 @@ public final class Topics {
     public static final String SECURITY_ALERTS = "security.alerts";
     public static final String BILLING_EVENTS = "billing.events";
     public static final String IDENTITY_EVENTS = "identity.events";
+    public static final String EMERGENCY_EVENTS = "emergency.events";
 
     private Topics() {
     }
