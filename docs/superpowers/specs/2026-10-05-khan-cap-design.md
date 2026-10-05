@@ -104,10 +104,10 @@ createdAt, acknowledgedAt, resolvedAt, cancelledAt, resolutionNote, responseSeco
 - MANAGER: thấy cùng banner, không còi, không nút thao tác.
 - Lỗi mạng khi poll: giữ dữ liệu cũ, hiện "mất kết nối" (trong banner đỏ, hoặc dải riêng khi không có ca mới); không làm biến mất cảnh báo.
 
-### 6.2 Tab Khẩn cấp
-- Tab **Khẩn cấp** ngay sau Tổng quan trong `/security` (`KhanCapTab`): lịch sử phân trang có lọc trạng thái
-  (lọc "Chờ tiếp nhận"/"Đang xử lý" để xem ca đang mở), cột thời gian phản hồi / xử lý. Thao tác nằm ở banner.
-- Quản lý: trang `/emergencies` dùng lại cùng component ở chế độ chỉ xem; thêm mục sidebar và `ROUTE_ROLES`.
+### 6.2 Trang lịch sử khẩn cấp
+- Trang `/emergencies` (bảo vệ + quản lý, mục "Khẩn cấp" ở sidebar): lịch sử phân trang có lọc trạng thái
+  (lọc "Chờ tiếp nhận"/"Đang xử lý" để xem ca đang mở), cột thời gian phản hồi / xử lý. Chỉ xem — thao tác nằm ở banner.
+- Là trang riêng chứ không phải tab vì `/security` trên `main` frontend là `SecurityOperationsPage` một trang.
 
 ### 6.3 Cư dân
 - Nút đỏ lớn **Khẩn cấp** ở trang tổng quan cổng cư dân, hiện ngay và độc lập với phần còn lại của trang
