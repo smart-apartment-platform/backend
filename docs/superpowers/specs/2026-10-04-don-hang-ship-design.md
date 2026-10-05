@@ -39,8 +39,9 @@ Bảng `parcel`:
 | Cột | Kiểu | Ghi chú |
 |---|---|---|
 | `id` | UUID PK | |
-| `resident_id` | UUID NOT NULL | FK `resident(id)` |
+| `resident_id` | UUID NOT NULL | không khóa ngoại — bản ghi lịch sử, như visitor.nguoi_moi_id |
 | `recipient_user_id` | UUID NOT NULL | tài khoản người nhận, chụp tại lúc tạo |
+| `resident_name` | VARCHAR(100) NOT NULL | chụp tại lúc tạo |
 | `apartment_code` | VARCHAR NOT NULL | chụp tại lúc tạo, để lọc/hiển thị |
 | `quantity` | INT NOT NULL | CHECK `quantity BETWEEN 1 AND 99` |
 | `note` | VARCHAR(255) | tùy chọn |
@@ -74,7 +75,7 @@ Controller đọc `X-User-Id`, `X-Roles` từ header gateway, như `VisitorContr
 |---|---|---|
 | `GET /recipients?query=` | SECURITY | Cư dân ACTIVE có `userId`, khớp tên / SĐT / mã căn hộ (contains, không phân biệt hoa thường), tối đa 20. Trả `residentId, fullName, phone, apartmentCode, block` |
 | `POST /` `{residentId, quantity, note}` | SECURITY | Tạo `WAITING`; ghi thông báo PERSONAL `PARCEL_ARRIVED` cho `recipient_user_id` |
-| `GET /?status=&query=&page=&size=` | SECURITY, ADMIN, MANAGER: mọi đơn · RESIDENT: chỉ đơn có `recipient_user_id` = mình | Phân trang `PageResponse`. Mặc định sắp `REQUESTED` trước, rồi `received_at` mới nhất. `query` lọc theo mã căn / tên (không áp cho RESIDENT) |
+| `GET /?status=&query=&page=&size=` | SECURITY, ADMIN, MANAGER: mọi đơn · RESIDENT: chỉ đơn có `recipient_user_id` = mình | Phân trang `PageResponse`. Mặc định sắp `REQUESTED` trước, rồi `received_at` mới nhất. `query` lọc theo mã căn / tên (không áp cho RESIDENT). `status` nhận nhiều giá trị, cách nhau dấu phẩy |
 | `POST /{id}/request-pickup` | RESIDENT, chủ đơn | `WAITING → REQUESTED`, set `requested_at`. Đơn của người khác → 404 |
 | `POST /{id}/hand-over` | SECURITY | `WAITING`/`REQUESTED → PICKED_UP`; thông báo `PARCEL_PICKED_UP` |
 | `POST /{id}/cancel` | SECURITY | `WAITING → CANCELLED`; không thông báo |
