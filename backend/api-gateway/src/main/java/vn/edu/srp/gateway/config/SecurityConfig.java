@@ -113,6 +113,11 @@ public class SecurityConfig {
                         // ghi thuoc ve ai. Phai dat TRUOC luat /residence/** tong quat.
                         .pathMatchers("/api/v1/residence/visitors", "/api/v1/residence/visitors/**")
                                 .hasAnyRole("ADMIN", "MANAGER", "SECURITY", "RESIDENT")
+                        // Don hang ship (spec 2026-10-04 muc 4): bao ve ghi nhan/giao, cu dan xem
+                        // va xac nhan lay don CUA MINH, quan ly xem. Loc theo ban ghi nam trong
+                        // ParcelService. Phai dat TRUOC luat /residence/** tong quat.
+                        .pathMatchers("/api/v1/residence/parcels", "/api/v1/residence/parcels/**")
+                                .hasAnyRole("ADMIN", "MANAGER", "SECURITY", "RESIDENT")
                         // Không để client giả mạo lời gọi nội bộ giữa residence và access.
                         .pathMatchers("/api/v1/residence/resident/internal/**").denyAll()
                         .pathMatchers("/api/v1/residence/resident/admin/**")
