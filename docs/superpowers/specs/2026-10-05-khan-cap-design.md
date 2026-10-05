@@ -52,9 +52,9 @@ Partial unique index `ON emergency(reporter_user_id) WHERE status IN ('NEW','ACK
 ## 4. Luật nghiệp vụ
 
 1. **Tạo:** cư dân phải có hồ sơ `ACTIVE` gắn căn hộ (`residentOf(userId)`), nếu không → 403/404 như các endpoint cổng cư dân khác.
-2. **Một ca mở mỗi người:** đã có ca NEW/ACKNOWLEDGED → **409** `EMERGENCY_ALREADY_OPEN`, kèm id ca đang mở; giao diện hiển thị ca đó.
+2. **Một ca mở mỗi người:** đã có ca NEW/ACKNOWLEDGED → **409**; giao diện gọi lại `GET .../active` và hiển thị ca đang mở.
 3. **Hủy:** chỉ người báo, chỉ khi `NEW` → `CANCELLED`, ghi `cancelled_at`. Trạng thái khác → 409.
-4. **Tiếp nhận:** chỉ SECURITY, chỉ khi `NEW` → `ACKNOWLEDGED`, ghi `acknowledged_at/by`. Hai bảo vệ bấm cùng lúc: người sau nhận 409 (khóa lạc quan `@Version` hoặc `UPDATE ... WHERE status='NEW'`).
+4. **Tiếp nhận:** chỉ SECURITY, chỉ khi `NEW` → `ACKNOWLEDGED`, ghi `acknowledged_at/by`. Hai bảo vệ bấm cùng lúc: người sau nhận 409 (đọc có khóa hàng `PESSIMISTIC_WRITE`, cùng cách `ApartmentRepository.findByCodeForUpdate`).
 5. **Đóng ca:** chỉ SECURITY, chỉ khi `ACKNOWLEDGED` → `RESOLVED`, ghi `resolved_at/by`, `resolution_note` (không bắt buộc).
 6. **Outbox:** mỗi lần chuyển trạng thái ghi `EmergencyEvent` (`raised`/`acknowledged`/`resolved`/`cancelled`) lên topic mới `emergency.events` (thêm vào `Topics` và `create-topics.sh`). Chưa có consumer.
 
