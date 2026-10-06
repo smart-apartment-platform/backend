@@ -36,8 +36,6 @@ public class AccessSecurityService {
             new ParameterizedTypeReference<>() { };
     private static final ParameterizedTypeReference<List<AccessDto.VehicleLookup>> VEHICLE_LOOKUP_TYPE =
             new ParameterizedTypeReference<>() { };
-    private static final ParameterizedTypeReference<List<AccessDto.VisitorLookup>> VISITOR_LOOKUP_TYPE =
-            new ParameterizedTypeReference<>() { };
 
     private final AccessEventRepository events;
     private final SecurityIncidentRepository incidents;
@@ -117,59 +115,6 @@ public class AccessSecurityService {
         return getResidenceLookup("/resident/internal/security/vehicles", query, VEHICLE_LOOKUP_TYPE);
     }
 
-    @Transactional(readOnly = true)
-    public List<AccessDto.VisitorLookup> visitorLookup(String query, String kind) {
-        String normalizedKind = kind == null ? "ALL" : kind.trim().toUpperCase(Locale.ROOT);
-        if (!Set.of("ALL", "VISITOR", "SHIPPER").contains(normalizedKind)) {
-            throw new AccessApiException(HttpStatus.BAD_REQUEST, "loại khách tra cứu không hợp lệ");
-        }
-        return getResidenceLookup("/resident/internal/security/visitors?kind=" + normalizedKind,
-                query, VISITOR_LOOKUP_TYPE);
-    }
-
-    @Transactional
-    public AccessDto.VisitorLookup createDelivery(AccessDto.CreateDeliveryRequest request) {
-        try {
-            AccessDto.VisitorLookup result = residenceClient.post()
-                    .uri(residenceServiceUri + "/resident/internal/security/deliveries")
-                    .body(request)
-                    .retrieve()
-                    .body(AccessDto.VisitorLookup.class);
-            if (result == null) throw new AccessApiException(HttpStatus.BAD_GATEWAY, "Dịch vụ cư dân không trả về phiếu giao hàng.");
-            return result;
-        } catch (RestClientException error) {
-            throw new AccessApiException(HttpStatus.SERVICE_UNAVAILABLE, "Không thể kết nối dịch vụ cư dân để tạo phiếu giao hàng.");
-        }
-    }
-
-    @Transactional(readOnly = true)
-    public List<AccessDto.VisitorLookup> deliveries() {
-        try {
-            List<AccessDto.VisitorLookup> result = residenceClient.get()
-                    .uri(residenceServiceUri + "/resident/internal/security/deliveries")
-                    .retrieve()
-                    .body(VISITOR_LOOKUP_TYPE);
-            return result == null ? List.of() : result;
-        } catch (RestClientException error) {
-            throw new AccessApiException(HttpStatus.SERVICE_UNAVAILABLE, "Không thể kết nối dịch vụ cư dân để tải phiếu giao hàng.");
-        }
-    }
-
-    @Transactional
-    public AccessDto.VisitorLookup updateDelivery(UUID deliveryId, AccessDto.DeliveryActionRequest request) {
-        try {
-            AccessDto.VisitorLookup result = residenceClient.patch()
-                    .uri(residenceServiceUri + "/resident/internal/security/deliveries/{id}", deliveryId)
-                    .body(request)
-                    .retrieve()
-                    .body(AccessDto.VisitorLookup.class);
-            if (result == null) throw new AccessApiException(HttpStatus.BAD_GATEWAY, "Dịch vụ cư dân không trả về phiếu giao hàng.");
-            return result;
-        } catch (RestClientException error) {
-            throw new AccessApiException(HttpStatus.SERVICE_UNAVAILABLE, "Không thể kết nối dịch vụ cư dân để cập nhật phiếu giao hàng.");
-        }
-    }
-
     @Transactional
     public AccessDto.AccessEventResponse verify(AccessDto.VerifyRequest request, UUID operatorId) {
         String subjectType = upper(request.subjectType());
@@ -180,6 +125,11 @@ public class AccessSecurityService {
         // khong con go ma tay qua residence (spec 2026-10-02 muc 9, lat 4).
         if ("VISITOR".equals(subjectType)) {
             throw new AccessApiException(HttpStatus.BAD_REQUEST, "khach tham dung quet ma tai tab Khach tham");
+        }
+        // Hang shipper ghi nhan qua bang parcel (/parcels); luong xac minh ma shipper cu
+        // tren resident_visitor da go (spec 2026-10-04 muc 5, lat 3).
+        if ("SHIPPER".equals(subjectType)) {
+            throw new AccessApiException(HttpStatus.BAD_REQUEST, "hang shipper ghi nhan o tab Giao hang");
         }
         if (!DECISIONS.contains(decision)) throw new AccessApiException(HttpStatus.BAD_REQUEST, "quyết định truy cập không hợp lệ");
         if (!DIRECTIONS.contains(direction)) throw new AccessApiException(HttpStatus.BAD_REQUEST, "chiều ra vào không hợp lệ");
@@ -199,12 +149,6 @@ public class AccessSecurityService {
             subjectName = verification.subjectName() == null ? "Phương tiện chưa xác minh" : verification.subjectName();
             apartmentCode = verification.apartmentCode() == null ? apartmentCode : verification.apartmentCode();
             note = appendNote(note, verification.reason());
-        } else if ("SHIPPER".equals(subjectType)) {
-            VisitorVerification verification = verifyShipper(request.identifier(), direction);
-            decision = verification.allowed() ? "ALLOWED" : "DENIED";
-            subjectName = verification.subjectName() == null ? "Shipper chưa xác minh" : verification.subjectName();
-            apartmentCode = verification.apartmentCode() == null ? apartmentCode : verification.apartmentCode();
-            note = appendNote(note, verification.reason());
         } else if (subjectName == null) {
             throw new AccessApiException(HttpStatus.BAD_REQUEST, "họ tên đối tượng không được để trống");
         }
@@ -214,24 +158,9 @@ public class AccessSecurityService {
         return eventDto(saved);
     }
 
-    private VisitorVerification verifyShipper(String accessCode, String direction) {
-        try {
-            VisitorVerification result = residenceClient.get()
-                    .uri(residenceServiceUri + "/resident/internal/shippers/verify?accessCode={accessCode}&direction={direction}", accessCode, direction)
-                    .retrieve().body(VisitorVerification.class);
-            return result == null ? VisitorVerification.denied("Không nhận được kết quả xác minh shipper.") : result;
-        } catch (RestClientException error) {
-            return VisitorVerification.denied("Không thể kết nối dịch vụ cư dân để xác minh shipper.");
-        }
-    }
-
     private String appendNote(String current, String extra) {
         if (extra == null || extra.isBlank()) return current;
         return current == null || current.isBlank() ? extra : current + " · " + extra;
-    }
-
-    private record VisitorVerification(boolean allowed, String subjectName, String apartmentCode, String reason) {
-        private static VisitorVerification denied(String reason) { return new VisitorVerification(false, null, null, reason); }
     }
 
     private SubjectVerification verifyResident(String idCard) {

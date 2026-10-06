@@ -1,7 +1,5 @@
 package vn.edu.srp.residence;
 
-import jakarta.persistence.LockModeType;
-import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -9,21 +7,12 @@ import org.springframework.data.repository.query.Param;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 
 interface ResidentVehicleRepository extends JpaRepository<ResidentVehicle, UUID> {
     List<ResidentVehicle> findAllByUserIdOrderByCreatedAtDesc(UUID userId);
     List<ResidentVehicle> findAllByOrderByCreatedAtDesc();
     boolean existsByLicensePlate(String licensePlate);
-}
-
-interface ResidentVisitorRepository extends JpaRepository<ResidentVisitor, UUID> {
-    List<ResidentVisitor> findAllByApartmentCodeOrderByVisitDateDescCreatedAtDesc(String apartmentCode);
-    List<ResidentVisitor> findAllByOrderByVisitDateDescCreatedAtDesc();
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    Optional<ResidentVisitor> findByAccessCode(String accessCode);
-    long countByStatus(String status);
 }
 
 interface ResidentServiceRequestRepository extends JpaRepository<ResidentServiceRequest, UUID> {

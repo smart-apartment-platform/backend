@@ -25,18 +25,6 @@ public final class AccessDto {
                                 String color, String ownerName, String apartmentCode,
                                 String status, Instant createdAt, String licensePlateColor) { }
 
-    public record VisitorLookup(UUID id, String visitorName, String phone, String apartmentCode,
-                                String visitDate, String purpose, String accessCode,
-                                String orderCode, String status, Instant createdAt) { }
-
-    public record CreateDeliveryRequest(@NotBlank @Size(max = 50) String apartmentCode,
-                                         @NotBlank @Size(max = 150) String shipperName,
-                                         @NotBlank @Size(max = 30) String shipperPhone,
-                                         @Size(max = 120) String orderCode) { }
-
-    public record DeliveryActionRequest(@NotBlank @Size(max = 30) String action,
-                                        @Size(max = 30) String recipientIdCard) { }
-
     public record VerifyRequest(
             @NotBlank @Size(max = 30) String subjectType,
             @Size(max = 150) String subjectName,

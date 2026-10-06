@@ -81,7 +81,7 @@ class AccessSecurityServiceTest {
 
     // --- accessMethod do client gui khong duoc gia mao phuong thuc do may ghi ---
 
-    /** Dung cho cac ca khong can goi mang xac minh (khong phai RESIDENT/VEHICLE/SHIPPER). */
+    /** Dung cho cac ca khong can goi mang xac minh (khong phai RESIDENT/VEHICLE). */
     private static AccessDto.VerifyRequest yeuCau(String accessMethod) {
         return new AccessDto.VerifyRequest("OTHER", "Nguyen Van A", "ID-1", "A-101",
                 accessMethod, "IN", "ALLOWED", null);
@@ -121,6 +121,21 @@ class AccessSecurityServiceTest {
         assertThatThrownBy(() -> service.verify(yeuCau, UUID.randomUUID()))
                 .isInstanceOf(AccessApiException.class)
                 .hasMessage("khach tham dung quet ma tai tab Khach tham")
+                .satisfies(loi -> assertThat(((AccessApiException) loi).getStatus())
+                        .isEqualTo(HttpStatus.BAD_REQUEST));
+        verify(events, never()).save(any(AccessEvent.class));
+    }
+
+    @Test
+    @DisplayName("shipper khong con xac minh ma tay: hang ghi nhan o tab Giao hang (lat 3)")
+    void xacMinhTayShipperBiTuChoiTruocMoiKiemTraKhac() {
+        // decision/direction sai co chu dich: SHIPPER phai bi chan truoc ca cac kiem tra do
+        AccessDto.VerifyRequest yeuCau = new AccessDto.VerifyRequest(" shipper ", "Shopee Express", "DLV-ABCD1234",
+                "A-101", "MANUAL", "SIDEWAYS", "MAYBE", null);
+
+        assertThatThrownBy(() -> service.verify(yeuCau, UUID.randomUUID()))
+                .isInstanceOf(AccessApiException.class)
+                .hasMessage("hang shipper ghi nhan o tab Giao hang")
                 .satisfies(loi -> assertThat(((AccessApiException) loi).getStatus())
                         .isEqualTo(HttpStatus.BAD_REQUEST));
         verify(events, never()).save(any(AccessEvent.class));
