@@ -17,6 +17,8 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyIterable;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -45,6 +47,39 @@ class ResidentPortalServiceTest {
         owner = new Resident("Nguyen Thi Hoa", "A1", "A1-101", "0901111111", "hoa@srp.local",
                 "001234567890", "FEMALE", "ACTIVE", LocalDate.of(2022, 3, 15), null);
         owner.setUserId(userId);
+    }
+
+    @Test
+    void docTatCaChiGhiThongBaoChuaDoc() {
+        ResidentNotification daDoc = new ResidentNotification("GENERAL", null, null, "Cu", "Da doc roi", "ANNOUNCEMENT");
+        ResidentNotification chuaDoc1 = new ResidentNotification("PERSONAL", userId, null, "Moi 1", "a", "VISITOR_DECISION");
+        ResidentNotification chuaDoc2 = new ResidentNotification("PERSONAL", null, "A1-101", "Moi 2", "b", "VISITOR_CONFIRMATION");
+        when(residents.findByUserId(userId)).thenReturn(Optional.of(owner));
+        when(notifications.findVisible(userId, "A1-101")).thenReturn(List.of(daDoc, chuaDoc1, chuaDoc2));
+        when(notificationReads.existsById(new NotificationRead.Key(daDoc.getId(), userId))).thenReturn(true);
+        when(notificationReads.existsById(new NotificationRead.Key(chuaDoc1.getId(), userId))).thenReturn(false);
+        when(notificationReads.existsById(new NotificationRead.Key(chuaDoc2.getId(), userId))).thenReturn(false);
+
+        int marked = service.markAllNotificationsRead(userId);
+
+        // Chi ghi dong chua co: ghi lai dong da doc la thua va co the dung khoa chinh.
+        assertThat(marked).isEqualTo(2);
+        verify(notificationReads).saveAll(argThat((Iterable<NotificationRead> rows) -> {
+            List<UUID> ids = new java.util.ArrayList<>();
+            rows.forEach(r -> { if (userId.equals(r.getUserId())) ids.add(r.getNotificationId()); });
+            return ids.size() == 2 && ids.containsAll(List.of(chuaDoc1.getId(), chuaDoc2.getId()));
+        }));
+    }
+
+    @Test
+    void docTatCaKhiKhongConGiChuaDocThiKhongGhi() {
+        ResidentNotification daDoc = new ResidentNotification("GENERAL", null, null, "Cu", "Da doc roi", "ANNOUNCEMENT");
+        when(residents.findByUserId(userId)).thenReturn(Optional.of(owner));
+        when(notifications.findVisible(userId, "A1-101")).thenReturn(List.of(daDoc));
+        when(notificationReads.existsById(new NotificationRead.Key(daDoc.getId(), userId))).thenReturn(true);
+
+        assertThat(service.markAllNotificationsRead(userId)).isZero();
+        verify(notificationReads, never()).saveAll(anyIterable());
     }
 
     @Test
