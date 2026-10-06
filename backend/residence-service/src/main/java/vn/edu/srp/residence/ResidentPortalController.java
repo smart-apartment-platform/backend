@@ -71,16 +71,6 @@ public class ResidentPortalController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void deleteAdminVehicle(@PathVariable UUID id) { service.deleteAdminVehicle(id); }
 
-    // Chi con phieu shipper; khach tham nam o he B (/visitors, VisitorController).
-    @GetMapping("/visitors")
-    List<ResidentPortalDto.Visitor> visitors(@RequestHeader("X-User-Id") UUID userId) { return service.visitors(userId); }
-
-    @PatchMapping("/visitors/{id}/decision")
-    ResidentPortalDto.Visitor decideVisitor(@RequestHeader("X-User-Id") UUID userId, @PathVariable UUID id,
-                                             @Valid @RequestBody ResidentPortalDto.DeliveryDecisionRequest request) {
-        return service.decideDelivery(userId, id, request);
-    }
-
     @GetMapping("/requests")
     List<ResidentPortalDto.ServiceRequest> requests(@RequestHeader("X-User-Id") UUID userId) { return service.requests(userId); }
 
@@ -158,33 +148,6 @@ public class ResidentPortalController {
     @GetMapping("/internal/security/vehicles")
     List<ResidentPortalDto.SecurityVehicle> securityVehicles(@RequestParam(defaultValue = "") String query) {
         return service.securityVehicles(query);
-    }
-
-    @GetMapping("/internal/security/visitors")
-    List<ResidentPortalDto.SecurityVisitor> securityVisitors(@RequestParam(defaultValue = "") String query,
-                                                              @RequestParam(defaultValue = "ALL") String kind) {
-        return service.securityVisitors(query, kind);
-    }
-
-    @PostMapping("/internal/security/deliveries")
-    @ResponseStatus(HttpStatus.CREATED)
-    ResidentPortalDto.SecurityVisitor createSecurityDelivery(@Valid @RequestBody ResidentPortalDto.CreateSecurityDeliveryRequest request) {
-        return service.createSecurityDelivery(request);
-    }
-
-    @GetMapping("/internal/security/deliveries")
-    List<ResidentPortalDto.SecurityVisitor> securityDeliveries() { return service.securityDeliveries(); }
-
-    @PatchMapping("/internal/security/deliveries/{id}")
-    ResidentPortalDto.SecurityVisitor updateSecurityDelivery(@PathVariable UUID id,
-                                                               @Valid @RequestBody ResidentPortalDto.SecurityDeliveryActionRequest request) {
-        return service.updateSecurityDelivery(id, request);
-    }
-
-    @GetMapping("/internal/shippers/verify")
-    ResidentPortalDto.AccessVerification verifyShipperAccess(@RequestParam String accessCode,
-                                                              @RequestParam String direction) {
-        return service.verifyShipperAccess(accessCode, direction);
     }
 
     // Các endpoint dưới đây là nguồn tạo dữ liệu cho portal, chỉ gateway ADMIN/MANAGER được gọi.

@@ -72,17 +72,6 @@ final class ResidentPortalDto {
                     createdAt, licensePlate == null ? null : "WHITE");
         }
     }
-    record SecurityVisitor(UUID id, String visitorName, String phone, String apartmentCode,
-                           LocalDate visitDate, String purpose, String accessCode,
-                           String orderCode, String status, Instant createdAt) {}
-
-    record Visitor(UUID id, String name, String phone, LocalDate date, String purpose,
-                   String status, String code, String orderCode, Instant createdAt) {}
-    record CreateSecurityDeliveryRequest(@NotBlank String apartmentCode, @NotBlank String shipperName,
-                                         @NotBlank String shipperPhone, String orderCode) {}
-    record DeliveryDecisionRequest(@NotBlank String status) {}
-    record SecurityDeliveryActionRequest(@NotBlank String action, String recipientIdCard) {}
-
     record ServiceRequest(UUID id, String title, String category, String detail,
                           Instant createdAt, String status) {}
     record CreateServiceRequest(@NotBlank String title, @NotBlank String category, String detail) {}
@@ -117,5 +106,4 @@ final class ResidentPortalDto {
 
     record AssistantRequest(@NotBlank String question) {}
     record AssistantResponse(String answer) {}
-    record AccessVerification(boolean allowed, String subjectName, String apartmentCode, String reason) {}
 }
