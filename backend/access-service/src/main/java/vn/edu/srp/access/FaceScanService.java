@@ -119,9 +119,13 @@ public class FaceScanService {
     @Value("${residence.lookup-cache-ttl-seconds:60}")
     private long ttlDemHoSoGiay;
 
+    private final AlertService alerts;
+
     FaceScanService(AccessEventRepository events,
-                    @Value("${residence.lookup-timeout-ms:2000}") int residenceTimeoutMs) {
+                    @Value("${residence.lookup-timeout-ms:2000}") int residenceTimeoutMs,
+                    AlertService alerts) {
         this.events = events;
+        this.alerts = alerts;
         // KHONG dung RestClient.create() tran (khong timeout): residence-service treo
         // la giu vo thoi han mot luot quet co nguoi dang dung cho truoc cong. 2s vi day
         // chi la mot truy van theo khoa chinh — lau hon the thi thieu ten con hon treo.
@@ -250,11 +254,12 @@ public class FaceScanService {
         if (!quyet.duocGhi()) {
             return;
         }
+        AccessEvent saved;
         try {
             // hoSo den tu bo dem nen dong ALLOWED/DENIED tu dong cung co ten that. Van co
             // the null (khong nhan ra ai, hoac residence-service dang chet) — luc do
             // AccessEvent.faceScan tu dat SUBJECT_NAME_UNKNOWN.
-            events.saveAndFlush(AccessEvent.faceScan(ma,
+            saved = events.saveAndFlush(AccessEvent.faceScan(ma,
                     hoSo == null ? null : hoSo.fullName(),
                     hoSo == null ? null : hoSo.apartmentCode(),
                     direction, decision, lyDo, diem, gate, operatorId));
@@ -262,6 +267,8 @@ public class FaceScanService {
             khoiPhucDanhDau(ma, gate, direction, quyet.trangThaiCu());
             throw e;   // FAIL-CLOSED: kiosk phai thay loi, khong duoc nuot
         }
+        // Sau khoi try: canh bao hong KHONG duoc coi la ghi nhat ky hong (tuEventAnToan khong nem).
+        alerts.tuEventAnToan(saved);
     }
 
     /**

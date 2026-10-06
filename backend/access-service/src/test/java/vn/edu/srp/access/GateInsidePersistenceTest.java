@@ -41,6 +41,7 @@ class GateInsidePersistenceTest {
         registry.add("spring.datasource.hikari.minimum-idle", () -> "1");
     }
 
+    @org.springframework.test.context.bean.override.mockito.MockitoBean AlertService alerts;
     @Autowired ScanService scanService;
     @Autowired VisitorReadRepository visitorReads;
     @Autowired AccessEventRepository accessEvents;
