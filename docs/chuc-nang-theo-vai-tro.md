@@ -223,4 +223,25 @@ Khách thăm giờ **chỉ còn một hệ thống**: bảng `residence.visitor`
 - `GET /resident/internal/visitors/verify` và nhánh `VISITOR` của `POST /access/security/access-events/verify`: gõ tay mã khách giờ trả `400` "khach tham dung quet ma tai tab Khach tham".
 - Migration `V28__xoa_khach_tham_cu.sql` xóa các dòng khách thăm cũ trong `resident_visitor`, không chuyển đổi sang bảng mới.
 
-Giữ nguyên cho shipper: `GET /resident/visitors` (nay chỉ trả phiếu giao hàng), `PATCH /resident/visitors/{id}/decision`, `/resident/internal/security/deliveries*`, `/resident/internal/shippers/verify`. Tra cứu `GET /security/visitors?kind=...` vẫn còn nhưng chỉ trả shipper (`kind=VISITOR` luôn rỗng).
+Giữ nguyên cho shipper: `GET /resident/visitors` (nay chỉ trả phiếu giao hàng), `PATCH /resident/visitors/{id}/decision`, `/resident/internal/security/deliveries*`, `/resident/internal/shippers/verify`. Tra cứu `GET /security/visitors?kind=...` vẫn còn nhưng chỉ trả shipper (`kind=VISITOR` luôn rỗng). *(Toàn bộ phần shipper này đã gỡ ở lát 3 đơn hàng — xem mục 13.)*
+
+---
+
+## 13. Đơn hàng (cập nhật 2026-10-06)
+
+Mục này ghi lại thay đổi theo spec [`2026-10-04-don-hang-ship-design.md`](superpowers/specs/2026-10-04-don-hang-ship-design.md) (lát 3 — gỡ luồng giao hàng cũ). Shipper **luôn để hàng ở chốt bảo vệ**; đơn nằm ở bảng `residence.parcel`, API `/api/v1/residence/parcels/**` (`ParcelController`).
+
+| Vai trò | Làm được gì |
+|---|---|
+| `SECURITY` | Tab **Giao hàng**: tìm cư dân theo SĐT / tên / mã căn → chọn người nhận → nhập số kiện (và ghi chú) → Lưu. Thấy đơn cư dân đang chờ lấy, giao hàng rồi bấm **Đã giao**. |
+| `RESIDENT` | Mục **Đơn hàng**: thấy đơn của chính mình, bấm **Xác nhận lấy hàng**; nhận thông báo khi hàng đến và khi đã giao. |
+| `MANAGER` / `ADMIN` | Trang **Đơn hàng**: chỉ xem. |
+
+Đã gỡ luồng cũ trên `resident_visitor` (cư dân duyệt shipper lên tận cửa, tra cứu / xác minh shipper bằng mã):
+
+- `GET /resident/visitors`, `PATCH /resident/visitors/{id}/decision` — cư dân xem / duyệt phiếu shipper.
+- `/resident/internal/security/deliveries*`, `/resident/internal/shippers/verify`, `/resident/internal/security/visitors` — gọi nội bộ từ access-service.
+- `POST|GET /security/deliveries`, `PATCH /security/deliveries/{id}`, `GET /security/visitors` ở access-service.
+- Nhánh `SHIPPER` của `POST /access/security/access-events/verify` giờ trả `400` "hang shipper ghi nhan o tab Giao hang".
+
+Bảng `resident_visitor` và các dòng shipper cũ **để nguyên**, không migrate; không còn mã Java nào đọc / ghi bảng này.
