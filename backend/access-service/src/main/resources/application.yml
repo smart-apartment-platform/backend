@@ -73,6 +73,9 @@ spring:
     redis:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
+      # Broadcast canh bao chay tren luong request: Redis chet thi chi duoc cham toi da 2s, khong treo kiosk
+      timeout: 2s
+      connect-timeout: 1s
 
   # module notify gửi cảnh báo an ninh qua email (ADR-0010); dev dùng MailHog cổng 1025
   mail:

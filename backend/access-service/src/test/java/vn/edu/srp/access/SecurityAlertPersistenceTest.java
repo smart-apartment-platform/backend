@@ -116,6 +116,23 @@ class SecurityAlertPersistenceTest {
     }
 
     @Test
+    void tangLapLaiChiKhiConMoi() {
+        Instant now = Instant.now();
+        SecurityAlert a = alerts.saveAndFlush(new SecurityAlert("NGUOI_LA", "CAO", matLa("G"), now));
+
+        assertThat(alerts.tangLapLai(a.getId(), now.plusSeconds(5))).isEqualTo(1);
+        assertThat(alerts.findById(a.getId()).orElseThrow().getSoLan()).isEqualTo(2);
+
+        alerts.chotTuMoi(a.getId(), SecurityAlert.DA_XU_LY, UUID.randomUUID(), now, "da kiem", null);
+        assertThat(alerts.tangLapLai(a.getId(), now.plusSeconds(10))).isEqualTo(0);
+
+        SecurityAlert doc = alerts.findById(a.getId()).orElseThrow();
+        assertThat(doc.getTrangThai()).isEqualTo(SecurityAlert.DA_XU_LY);
+        assertThat(doc.getGhiChu()).isEqualTo("da kiem");
+        assertThat(doc.getSoLan()).isEqualTo(2);
+    }
+
+    @Test
     void danhSachVaDemTheoTrangThai() {
         Instant now = Instant.now();
         alerts.saveAndFlush(new SecurityAlert("NGUOI_LA", "CAO", matLa("A"), now.minusSeconds(10)));

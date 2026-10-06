@@ -42,6 +42,11 @@ interface SecurityAlertRepository extends JpaRepository<SecurityAlert, UUID> {
                   @Param("nguoi") UUID nguoi, @Param("luc") Instant luc,
                   @Param("ghiChu") String ghiChu, @Param("incidentId") UUID incidentId);
 
+    /** Gop lan lap: tang dem nguyen tu, CHI KHI con MOI — khong ghi de trang thai bao ve vua chot. */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("update SecurityAlert a set a.soLan = a.soLan + 1, a.lanCuoi = :now where a.id = :id and a.trangThai = 'MOI'")
+    int tangLapLai(@Param("id") UUID id, @Param("now") Instant now);
+
     @Modifying
     @Query("delete from SecurityAlert a where a.lanCuoi < :moc")
     int xoaCuHon(@Param("moc") Instant moc);

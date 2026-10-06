@@ -112,6 +112,20 @@ class AlertServiceTest {
     }
 
     @Test
+    void lapLaiSauKhiDaXuLyTaoCanhBaoMoiKhongGhiDe() {
+        AlertResponse dau = service.tuEvent(matLa("G")).orElseThrow();
+        service.xuLy(dau.id(), "da kiem", BAO_VE);
+
+        AlertResponse sau = service.tuEvent(matLa("G")).orElseThrow();
+
+        assertThat(sau.id()).isNotEqualTo(dau.id());
+        assertThat(sau.soLan()).isEqualTo(1);
+        SecurityAlert cu = alerts.findById(dau.id()).orElseThrow();
+        assertThat(cu.getTrangThai()).isEqualTo(SecurityAlert.DA_XU_LY);
+        assertThat(cu.getGhiChu()).isEqualTo("da kiem");
+    }
+
+    @Test
     void khacCongThiKhongGop() {
         service.tuEvent(matLa("G1"));
         service.tuEvent(matLa("G2"));

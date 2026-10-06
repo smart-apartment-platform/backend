@@ -13,7 +13,7 @@ import java.util.UUID;
  *
  * <p>Khac {@link SecurityIncident}: su co do bao ve tu ghi va dieu tra; canh bao thi nhieu,
  * lap lai va chi can "da xu ly" hoac "chuyen thanh su co". Lap lai trong 60 giay duoc gop
- * vao mot dong bang {@link #lapLai} thay vi tao dong moi.
+ * vao mot dong (SecurityAlertRepository#tangLapLai) thay vi tao dong moi.
  */
 @Entity
 @Table(name = "security_alert")
@@ -59,12 +59,6 @@ public class SecurityAlert {
         this.lanDau = now;
         this.lanCuoi = now;
         this.trangThai = MOI;
-    }
-
-    /** Cung doi tuong, cung cong, con MOI va trong 60 giay: tang dem thay vi tao dong moi. */
-    public void lapLai(Instant now) {
-        this.soLan += 1;
-        this.lanCuoi = now;
     }
 
     public UUID getId() { return id; }

@@ -34,9 +34,9 @@ public class AlertService {
     private static final Set<String> TRANG_THAI = Set.of(SecurityAlert.MOI, SecurityAlert.DA_XU_LY,
             SecurityAlert.DA_CHUYEN_SU_CO);
     private static final Map<String, String> TIEU_DE = Map.of(
-            "NGUOI_LA", "Nguoi la tai cong",
-            "XE_CHUA_DANG_KY", "Xe chua dang ky",
-            "KHONG_DU_QUYEN", "Khong du quyen truy cap");
+            "NGUOI_LA", "Người lạ tại cổng",
+            "XE_CHUA_DANG_KY", "Xe chưa đăng ký",
+            "KHONG_DU_QUYEN", "Không đủ quyền truy cập");
 
     private final SecurityAlertRepository alerts;
     private final SecurityIncidentRepository incidents;
@@ -72,15 +72,14 @@ public class AlertService {
                 now.minusSeconds(CUA_SO_GOP_GIAY)).stream().findFirst();
         SecurityAlert a;
         String eventType;
-        if (cu.isPresent()) {
-            a = cu.get();
-            a.lapLai(now);
+        // UPDATE nguyen tu co dieu kien MOI: neu bao ve vua chot thi 0 dong -> tao canh bao moi.
+        if (cu.isPresent() && alerts.tangLapLai(cu.get().getId(), now) == 1) {
+            a = alerts.findById(cu.get().getId()).orElseThrow();
             eventType = SecurityAlertEvent.REPEATED;
         } else {
-            a = new SecurityAlert(pl.get().loai(), pl.get().mucDo(), e, now);
+            a = alerts.saveAndFlush(new SecurityAlert(pl.get().loai(), pl.get().mucDo(), e, now));
             eventType = SecurityAlertEvent.RAISED;
         }
-        alerts.saveAndFlush(a);
         outbox.record(SecurityAlertEvent.of(a, eventType));
         AlertResponse dto = AlertResponse.from(a);
         publisher.publishEvent(new AlertChanged(AlertChanged.MOI, dto));
@@ -130,11 +129,13 @@ public class AlertService {
             throw new AccessApiException(HttpStatus.CONFLICT, "canh bao da duoc xu ly");
         }
         String gc = sach(ghiChu);
-        String moTa = a.getMoTa() + " · dinh danh " + a.getDinhDanh() + " · lap " + a.getSoLan() + " lan"
+        String moTa = a.getMoTa()
+                + ("UNKNOWN".equals(a.getDinhDanh()) ? "" : " · định danh " + a.getDinhDanh())
+                + " · lặp " + a.getSoLan() + " lần"
                 + (gc == null ? "" : " · " + gc);
         SecurityIncident inc = incidents.save(new SecurityIncident(TIEU_DE.get(a.getLoai()), a.getLoai(),
                 "CAO".equals(a.getMucDo()) ? "HIGH" : "MEDIUM",
-                a.getCong() == null ? "Khong ro" : a.getCong(), moTa, nguoi));
+                a.getCong() == null ? "Không rõ" : a.getCong(), moTa, nguoi));
         // Thua cuoc dua voi nguoi bam "da xu ly" cung luc: nem 409, transaction rollback ca incident.
         if (alerts.chotTuMoi(id, SecurityAlert.DA_CHUYEN_SU_CO, nguoi, Instant.now(), gc, inc.getId()) == 0) {
             throw new AccessApiException(HttpStatus.CONFLICT, "canh bao da duoc xu ly");
