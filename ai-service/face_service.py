@@ -54,18 +54,21 @@ class DetectedFace:
 
 
 class FaceService:
-    def __init__(self) -> None:
+    def __init__(self, model_name: str = "buffalo_l") -> None:
+        # model_name chi doi o bo danh gia (eval/danh_gia_nguong.py --so-sanh); production
+        # luon dung mac dinh buffalo_l. Vector cua model khac KHONG so duoc voi vector da
+        # luu trong face_embedding, nen doi model o production = phai dang ky lai tat ca.
         # ctx_id=-1 nghia la CPU. det_size co dinh de ket qua on dinh giua cac lan chay.
         # allowed_modules gioi han chi nap detection + recognition — buffalo_l con co
         # 1k3d68, 2d106det, genderage nhung detect() khong dung ket qua cua chung,
         # nap thua vua ton RAM vua ton thoi gian tren moi khung hinh (kiosk gui 2 khung/giay tren CPU).
         self._app = FaceAnalysis(
-            name="buffalo_l",
+            name=model_name,
             providers=["CPUExecutionProvider"],
             allowed_modules=["detection", "recognition"],
         )
         self._app.prepare(ctx_id=-1, det_size=(640, 640))
-        logger.info("Da nap model nhan dien khuon mat buffalo_l")
+        logger.info("Da nap model nhan dien khuon mat %s", model_name)
         self._chong_gia = AntiSpoof()
 
     def detect(self, image_bytes: bytes) -> list[DetectedFace]:
