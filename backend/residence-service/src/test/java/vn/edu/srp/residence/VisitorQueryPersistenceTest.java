@@ -119,4 +119,34 @@ class VisitorQueryPersistenceTest {
         assertThat(found).containsExactlyInAnyOrder(own.getId(), walkIn.getId())
                 .doesNotContain(other.getId(), otherApt.getId());
     }
+
+    @Test
+    @DisplayName("countVisibleInRange: cung pham vi findMine, chi dem trang thai cho truoc va giao voi khoang")
+    void countVisibleInRangeScopesStatusAndOverlap() {
+        String apt = apt();
+        UUID me = UUID.randomUUID();
+        Instant from = Instant.parse("2026-10-03T00:00:00Z");
+        Instant to = Instant.parse("2026-10-04T00:00:00Z");
+        save(apt, me, "CU_DAN", "CHO_DUYET", D1, D5);
+        save(apt, null, "BAO_VE", "CHO_DUYET", D1, D5);
+        save(apt, me, "CU_DAN", "DA_HUY", D1, D5);
+        save(apt, me, "CU_DAN", "CHO_DUYET", D5, D10);
+        save(apt, UUID.randomUUID(), "CU_DAN", "CHO_DUYET", D1, D5);
+        save(apt() + "X", null, "BAO_VE", "CHO_DUYET", D1, D5);
+
+        assertThat(visitors.countVisibleInRange(me, apt, from, to, List.of("CHO_DUYET", "HIEU_LUC"))).isEqualTo(2);
+        assertThat(visitors.countVisible(me, apt, List.of("CHO_DUYET", "HIEU_LUC"))).isEqualTo(3);
+    }
+
+    @Test
+    @DisplayName("countByCreatedByAndStatus chi dem luot cu dan dang ky dang cho duyet")
+    void countPendingResidentInvites() {
+        long before = visitors.countByCreatedByAndStatus("CU_DAN", "CHO_DUYET");
+        String apt = apt();
+        save(apt, UUID.randomUUID(), "CU_DAN", "CHO_DUYET", D1, D5);
+        save(apt, null, "BAO_VE", "CHO_DUYET", D1, D5);
+        save(apt, UUID.randomUUID(), "CU_DAN", "TU_CHOI", D1, D5);
+
+        assertThat(visitors.countByCreatedByAndStatus("CU_DAN", "CHO_DUYET")).isEqualTo(before + 1);
+    }
 }

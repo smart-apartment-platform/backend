@@ -8,6 +8,8 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
@@ -19,6 +21,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyIterable;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -36,6 +39,7 @@ class ResidentPortalServiceTest {
     @Mock NotificationReadRepository notificationReads;
     @Mock FacilityRepository facilities;
     @Mock FacilityBookingRepository bookings;
+    @Mock VisitorRepository visits;
 
     @InjectMocks ResidentPortalService service;
 
@@ -326,35 +330,6 @@ class ResidentPortalServiceTest {
     }
 
     @Test
-    void banQuanLyChiNhanKhachThamKhongNhanShipper() {
-        ResidentVisitor visitor = new ResidentVisitor(userId, owner.getApartmentCode(),
-                "Nguyen Van A", "0902222222", LocalDate.now(), "Thăm gia đình", "VISITOR-1");
-        ResidentVisitor delivery = new ResidentVisitor(userId, owner.getApartmentCode(),
-                "Shopee Express", "0903333333", null, "Giao hàng", "DELIVERY-1");
-        visitor.setStatus("PENDING");
-        delivery.setStatus("PENDING");
-        when(visitors.findAllByOrderByVisitDateDescCreatedAtDesc()).thenReturn(List.of(visitor, delivery));
-
-        assertThat(service.adminVisitors()).singleElement().satisfies(item -> {
-            assertThat(item.name()).isEqualTo("Nguyen Van A");
-            assertThat(item.purpose()).isEqualTo("Thăm gia đình");
-        });
-    }
-
-    @Test
-    void tongQuanKhongTinhShipperVaoKhachChoDuyet() {
-        ResidentVisitor visitor = new ResidentVisitor(userId, owner.getApartmentCode(),
-                "Nguyen Van A", "0902222222", LocalDate.now(), "Thăm gia đình", "VISITOR-2");
-        ResidentVisitor delivery = new ResidentVisitor(userId, owner.getApartmentCode(),
-                "Shopee Express", "0903333333", null, "Giao hàng", "DELIVERY-2");
-        visitor.setStatus("PENDING");
-        delivery.setStatus("PENDING");
-        when(visitors.findAllByOrderByVisitDateDescCreatedAtDesc()).thenReturn(List.of(visitor, delivery));
-
-        assertThat(service.adminOverview().pendingVisitors()).isEqualTo(1);
-    }
-
-    @Test
     void thongBaoCaNhanCoTheGuiTheoMaCanHo() {
         when(notifications.save(any(ResidentNotification.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -499,28 +474,6 @@ class ResidentPortalServiceTest {
     }
 
     @Test
-    void cuDanKhongDuocTuDangKyShipper() {
-        when(residents.findByUserId(userId)).thenReturn(Optional.of(owner));
-
-        assertThatThrownBy(() -> service.createVisitor(userId,
-                new ResidentPortalDto.CreateVisitorRequest("Shopee Express", "0902222222", null, "Giao hàng")))
-                .isInstanceOf(ApiException.class)
-                .hasMessage("cu dan chi dang ky khach tham; shipper do bao ve lap phieu tai chot");
-        verify(visitors, never()).save(any());
-    }
-
-    @Test
-    void khachThuongBatBuocPhaiCoNgayDen() {
-        when(residents.findByUserId(userId)).thenReturn(Optional.of(owner));
-
-        assertThatThrownBy(() -> service.createVisitor(userId,
-                new ResidentPortalDto.CreateVisitorRequest("Nguyen Van A", "0902222222", null, "Thăm gia đình")))
-                .isInstanceOf(ApiException.class)
-                .hasMessage("khach tham phai co ngay den");
-        verify(visitors, never()).save(any());
-    }
-
-    @Test
     void shipperMaLinhHoatDuocPhepVaoKhongCanBietTruocNgayGiao() {
         ResidentVisitor delivery = new ResidentVisitor(userId, owner.getApartmentCode(),
                 "Shopee Express", "0902222222", null, "Giao hàng", "SRP-FLEX1234");
@@ -531,5 +484,83 @@ class ResidentPortalServiceTest {
 
         assertThat(result.allowed()).isTrue();
         assertThat(delivery.getStatus()).isEqualTo("USED");
+    }
+
+    // --- Lat 4: khach tham chi con o he B, bang resident_visitor chi con shipper ---
+
+    @Test
+    void tongQuanCuDanDemKhachHomNayTuHeB() {
+        when(residents.findByUserId(userId)).thenReturn(Optional.of(owner));
+        when(visits.countVisibleInRange(eq(owner.getId()), eq("A1-101"), any(Instant.class), any(Instant.class),
+                eq(List.of(Visitor.CHO_DUYET, Visitor.HIEU_LUC)))).thenReturn(3L);
+
+        assertThat(service.overview(userId).visitorsToday()).isEqualTo(3);
+
+        // Khoang dem la tron mot ngay theo gio Viet Nam, chua thoi diem hien tai
+        ArgumentCaptor<Instant> from = ArgumentCaptor.forClass(Instant.class);
+        ArgumentCaptor<Instant> to = ArgumentCaptor.forClass(Instant.class);
+        verify(visits).countVisibleInRange(eq(owner.getId()), eq("A1-101"), from.capture(), to.capture(), any());
+        assertThat(Duration.between(from.getValue(), to.getValue())).isEqualTo(Duration.ofDays(1));
+        assertThat(Instant.now()).isBetween(from.getValue(), to.getValue());
+        verify(visitors, never()).findAllByOrderByVisitDateDescCreatedAtDesc();
+    }
+
+    @Test
+    void tongQuanQuanLyDemKhachChoDuyetTuHeB() {
+        when(visits.countByCreatedByAndStatus(Visitor.CU_DAN, Visitor.CHO_DUYET)).thenReturn(2L);
+
+        assertThat(service.adminOverview().pendingVisitors()).isEqualTo(2);
+        verify(visitors, never()).findAllByOrderByVisitDateDescCreatedAtDesc();
+    }
+
+    @Test
+    void troLyQuanLyHoiKhachDungSoLieuHeB() {
+        when(visits.count()).thenReturn(5L);
+        when(visits.countByStatus(Visitor.CHO_DUYET)).thenReturn(2L);
+        when(visits.countByStatus(Visitor.HIEU_LUC)).thenReturn(1L);
+
+        String answer = service.adminAnswer(new ResidentPortalDto.AssistantRequest("Có bao nhiêu khách?")).answer();
+
+        assertThat(answer).contains("5 lượt", "2 lượt chờ duyệt", "1 lượt đã duyệt");
+    }
+
+    @Test
+    void danhSachCuDanChiConPhieuShipper() {
+        ResidentVisitor khachCu = new ResidentVisitor(userId, owner.getApartmentCode(),
+                "Nguyen Van A", "0902222222", LocalDate.now(), "Thăm gia đình", "VISITOR-1");
+        ResidentVisitor shipper = new ResidentVisitor(userId, owner.getApartmentCode(),
+                "Shopee Express", "0903333333", null, "Giao hàng", "DLV-1");
+        when(residents.findByUserId(userId)).thenReturn(Optional.of(owner));
+        when(visitors.findAllByApartmentCodeOrderByVisitDateDescCreatedAtDesc("A1-101"))
+                .thenReturn(List.of(khachCu, shipper));
+
+        assertThat(service.visitors(userId)).singleElement()
+                .satisfies(item -> assertThat(item.purpose()).isEqualTo("Giao hàng"));
+    }
+
+    @Test
+    void traCuuBaoVeLoaiKhachThamLuonRongConAllChiTraShipper() {
+        ResidentVisitor khachCu = new ResidentVisitor(userId, owner.getApartmentCode(),
+                "Nguyen Van A", "0902222222", LocalDate.now(), "Thăm gia đình", "VISITOR-2");
+        ResidentVisitor shipper = new ResidentVisitor(userId, owner.getApartmentCode(),
+                "Shopee Express", "0903333333", null, "Giao hàng", "DLV-2");
+        when(visitors.findAllByOrderByVisitDateDescCreatedAtDesc()).thenReturn(List.of(khachCu, shipper));
+
+        assertThat(service.securityVisitors("", "VISITOR")).isEmpty();
+        assertThat(service.securityVisitors("", "ALL")).singleElement()
+                .satisfies(item -> assertThat(item.accessCode()).isEqualTo("DLV-2"));
+    }
+
+    @Test
+    void xacMinhShipperTuChoiMaKhongPhaiGiaoHang() {
+        ResidentVisitor khachCu = new ResidentVisitor(userId, owner.getApartmentCode(),
+                "Nguyen Van A", "0902222222", LocalDate.now(), "Thăm gia đình", "SRP-OLD12345");
+        khachCu.setStatus("APPROVED");
+        when(visitors.findByAccessCode("SRP-OLD12345")).thenReturn(Optional.of(khachCu));
+
+        ResidentPortalDto.AccessVerification result = service.verifyShipperAccess("SRP-OLD12345", "IN");
+
+        assertThat(result.allowed()).isFalse();
+        assertThat(khachCu.getStatus()).isEqualTo("APPROVED");
     }
 }

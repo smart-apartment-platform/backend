@@ -19,7 +19,6 @@ interface ResidentVehicleRepository extends JpaRepository<ResidentVehicle, UUID>
 }
 
 interface ResidentVisitorRepository extends JpaRepository<ResidentVisitor, UUID> {
-    List<ResidentVisitor> findAllByUserIdOrderByVisitDateDescCreatedAtDesc(UUID userId);
     List<ResidentVisitor> findAllByApartmentCodeOrderByVisitDateDescCreatedAtDesc(String apartmentCode);
     List<ResidentVisitor> findAllByOrderByVisitDateDescCreatedAtDesc();
     @Lock(LockModeType.PESSIMISTIC_WRITE)

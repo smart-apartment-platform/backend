@@ -78,11 +78,6 @@ final class ResidentPortalDto {
 
     record Visitor(UUID id, String name, String phone, LocalDate date, String purpose,
                    String status, String code, String orderCode, Instant createdAt) {}
-    record CreateVisitorRequest(@NotBlank String name, @NotBlank String phone,
-                                @FutureOrPresent LocalDate date, @NotBlank String purpose) {}
-    record AdminVisitor(UUID id, String name, String phone, String apartmentCode, LocalDate date,
-                        String purpose, String status, String code, String orderCode, Instant createdAt) {}
-    record UpdateVisitorStatusRequest(@NotBlank String status) {}
     record CreateSecurityDeliveryRequest(@NotBlank String apartmentCode, @NotBlank String shipperName,
                                          @NotBlank String shipperPhone, String orderCode) {}
     record DeliveryDecisionRequest(@NotBlank String status) {}

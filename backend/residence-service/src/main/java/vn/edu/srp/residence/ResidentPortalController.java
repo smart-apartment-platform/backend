@@ -71,17 +71,9 @@ public class ResidentPortalController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void deleteAdminVehicle(@PathVariable UUID id) { service.deleteAdminVehicle(id); }
 
+    // Chi con phieu shipper; khach tham nam o he B (/visitors, VisitorController).
     @GetMapping("/visitors")
     List<ResidentPortalDto.Visitor> visitors(@RequestHeader("X-User-Id") UUID userId) { return service.visitors(userId); }
-
-    @PostMapping("/visitors")
-    @ResponseStatus(HttpStatus.CREATED)
-    ResidentPortalDto.Visitor createVisitor(@RequestHeader("X-User-Id") UUID userId,
-                                             @Valid @RequestBody ResidentPortalDto.CreateVisitorRequest req) { return service.createVisitor(userId, req); }
-
-    @DeleteMapping("/visitors/{id}")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    void cancelVisitor(@RequestHeader("X-User-Id") UUID userId, @PathVariable UUID id) { service.cancelVisitor(userId, id); }
 
     @PatchMapping("/visitors/{id}/decision")
     ResidentPortalDto.Visitor decideVisitor(@RequestHeader("X-User-Id") UUID userId, @PathVariable UUID id,
@@ -142,13 +134,6 @@ public class ResidentPortalController {
     @PostMapping("/assistant")
     ResidentPortalDto.AssistantResponse assistant(@RequestHeader("X-User-Id") UUID userId,
                                                    @Valid @RequestBody ResidentPortalDto.AssistantRequest req) { return service.answer(userId, req); }
-
-    // Chỉ access-service gọi qua mạng Docker; gateway không expose đường dẫn nội bộ này.
-    @GetMapping("/internal/visitors/verify")
-    ResidentPortalDto.AccessVerification verifyVisitorAccess(@RequestParam String accessCode,
-                                                              @RequestParam String direction) {
-        return service.verifyVisitorAccess(accessCode, direction);
-    }
 
     /**
      * Read model tối thiểu cho access-service tra cứu tại chốt.
@@ -216,15 +201,6 @@ public class ResidentPortalController {
     @PostMapping("/admin/assistant")
     ResidentPortalDto.AssistantResponse adminAssistant(@Valid @RequestBody ResidentPortalDto.AssistantRequest req) {
         return service.adminAnswer(req);
-    }
-
-    @GetMapping("/admin/visitors")
-    List<ResidentPortalDto.AdminVisitor> adminVisitors() { return service.adminVisitors(); }
-
-    @PatchMapping("/admin/visitors/{id}")
-    ResidentPortalDto.AdminVisitor updateVisitorStatus(@PathVariable UUID id,
-                                                        @Valid @RequestBody ResidentPortalDto.UpdateVisitorStatusRequest req) {
-        return service.updateVisitorStatus(id, req);
     }
 
     @GetMapping("/admin/requests")
