@@ -108,6 +108,10 @@ public class ResidentPortalController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void readNotification(@RequestHeader("X-User-Id") UUID userId, @PathVariable UUID id) { service.markNotificationRead(userId, id); }
 
+    @PostMapping("/notifications/read-all")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void readAllNotifications(@RequestHeader("X-User-Id") UUID userId) { service.markAllNotificationsRead(userId); }
+
     @GetMapping("/facilities")
     List<ResidentPortalDto.Facility> facilities() { return service.facilities(); }
 

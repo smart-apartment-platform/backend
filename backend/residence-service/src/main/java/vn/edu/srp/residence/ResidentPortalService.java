@@ -700,6 +700,21 @@ public class ResidentPortalService {
         notificationReads.save(new NotificationRead(notificationId, userId));
     }
 
+    /**
+     * Danh dau da doc moi thong bao cu dan nay dang thay. Chi ghi dong chua co de khong
+     * dung khoa chinh (notification_id, user_id). Tra so thong bao vua danh dau.
+     */
+    @Transactional
+    public int markAllNotificationsRead(UUID userId) {
+        Resident resident = residentOf(userId);
+        List<NotificationRead> unread = notifications.findVisible(userId, resident.getApartmentCode()).stream()
+                .filter(n -> !isRead(n.getId(), userId))
+                .map(n -> new NotificationRead(n.getId(), userId))
+                .toList();
+        if (!unread.isEmpty()) notificationReads.saveAll(unread);
+        return unread.size();
+    }
+
     @Transactional(readOnly = true)
     public List<ResidentPortalDto.Facility> facilities() {
         return facilities.findAllByActiveTrueOrderByNameAsc().stream().map(this::facilityDto).toList();
