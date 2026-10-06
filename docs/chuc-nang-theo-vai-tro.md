@@ -245,3 +245,21 @@ Mục này ghi lại thay đổi theo spec [`2026-10-04-don-hang-ship-design.md`
 - Nhánh `SHIPPER` của `POST /access/security/access-events/verify` giờ trả `400` "hang shipper ghi nhan o tab Giao hang".
 
 Bảng `resident_visitor` và các dòng shipper cũ **để nguyên**, không migrate; không còn mã Java nào đọc / ghi bảng này.
+---
+
+## 14. Cảnh báo tự động (cập nhật 2026-10-06)
+
+Theo spec [`2026-10-06-canh-bao-tu-dong-design.md`](superpowers/specs/2026-10-06-canh-bao-tu-dong-design.md). Mọi lượt bị **hệ thống** từ chối ở cổng sinh một cảnh báo; lặp lại cùng đối tượng, cùng cổng trong 60 giây được gộp (`so_lan`).
+
+| Nguồn | Loại |
+|---|---|
+| Quét mặt không nhận ra | `NGUOI_LA` (mức cao) |
+| Quét mặt cư dân bị từ chối, quét mã khách bị từ chối, xác minh CCCD tay bị từ chối | `KHONG_DU_QUYEN` |
+| Xác minh biển số tay bị từ chối | `XE_CHUA_DANG_KY` |
+
+| Vai trò | Làm được gì |
+|---|---|
+| `SECURITY` | Tab **Cảnh báo** (`/security/canh-bao`): danh sách cảnh báo mới cập nhật realtime, **Đã xử lý** hoặc **Chuyển thành sự cố**; huy hiệu menu; toast. |
+| `MANAGER` / `ADMIN` | Nhận toast realtime. Chưa có màn xem lịch sử cảnh báo (phần A). |
+
+Realtime: WebSocket `/ws/realtime` qua gateway (`?access_token`), access-service phát tán qua Redis `ws:broadcast`. Cảnh báo cũng ghi outbox lên Kafka `security.alerts` (chưa có consumer ngoài). Giữ 90 ngày.

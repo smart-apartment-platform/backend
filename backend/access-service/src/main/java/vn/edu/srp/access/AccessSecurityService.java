@@ -45,8 +45,11 @@ public class AccessSecurityService {
     @Value("${services.residence-uri:http://localhost:8082}")
     private String residenceServiceUri;
 
+    private final AlertService alerts;
+
     AccessSecurityService(AccessEventRepository events, SecurityIncidentRepository incidents,
-                          SecurityCameraRepository cameras) {
+                          SecurityCameraRepository cameras, AlertService alerts) {
+        this.alerts = alerts;
         this.events = events;
         this.incidents = incidents;
         this.cameras = cameras;
@@ -155,6 +158,8 @@ public class AccessSecurityService {
         AccessEvent saved = events.save(new AccessEvent(subjectType, subjectName,
                 request.identifier().trim(), apartmentCode, accessMethod, direction,
                 decision, note, operatorId));
+        // Cung transaction voi event (verify la @Transactional): loi canh bao rollback ca hai.
+        alerts.tuEvent(saved);
         return eventDto(saved);
     }
 

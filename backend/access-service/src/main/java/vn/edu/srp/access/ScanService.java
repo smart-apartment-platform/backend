@@ -27,10 +27,12 @@ public class ScanService {
 
     private final VisitorReadRepository visitors;
     private final AccessEventRepository events;
+    private final AlertService alerts;
 
-    ScanService(VisitorReadRepository visitors, AccessEventRepository events) {
+    ScanService(VisitorReadRepository visitors, AccessEventRepository events, AlertService alerts) {
         this.visitors = visitors;
         this.events = events;
+        this.alerts = alerts;
     }
 
     /** GET /security/gate/inside — overdue suy ra luc doc, khong luu. */
@@ -114,7 +116,8 @@ public class ScanService {
                                        UUID guardId, String reason) {
         String fullName = visitor == null ? null : visitor.getFullName();
         String apartmentCode = visitor == null ? null : visitor.getApartmentCode();
-        events.saveAndFlush(AccessEvent.refuse(code, fullName, apartmentCode, direction, gate, guardId, reason));
+        AccessEvent saved = events.saveAndFlush(AccessEvent.refuse(code, fullName, apartmentCode, direction, gate, guardId, reason));
+        alerts.tuEventAnToan(saved);
         return ScanResult.refuse(reason, fullName, apartmentCode);
     }
 

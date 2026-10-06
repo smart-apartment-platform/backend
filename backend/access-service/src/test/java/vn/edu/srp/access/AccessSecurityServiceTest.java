@@ -16,6 +16,9 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -25,6 +28,7 @@ class AccessSecurityServiceTest {
     @Mock AccessEventRepository events;
     @Mock SecurityIncidentRepository incidents;
     @Mock SecurityCameraRepository cameras;
+    @Mock AlertService alerts;
     @InjectMocks AccessSecurityService service;
 
     @Test
@@ -162,5 +166,17 @@ class AccessSecurityServiceTest {
                 new AccessDto.AssistantRequest("Có bao nhiêu lượt bị từ chối?"));
 
         assertThat(result.answer()).contains("có 1 lượt bị từ chối");
+    }
+
+    @Test
+    void verifyBienSoTuChoiGoiCanhBaoTrongCungTransaction() {
+        AccessSecurityService spyService = spy(service);
+        doReturn(List.of()).when(spyService).vehicleLookup("51H-99999");
+        when(events.save(any(AccessEvent.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        spyService.verify(new AccessDto.VerifyRequest("VEHICLE", "", "51H-99999", "", "MANUAL", "IN",
+                "ALLOWED", ""), UUID.randomUUID());
+
+        verify(alerts).tuEvent(argThat(e -> "DENIED".equals(e.getDecision()) && "VEHICLE".equals(e.getSubjectType())));
     }
 }
