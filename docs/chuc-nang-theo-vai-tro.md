@@ -67,7 +67,7 @@ Hai điểm cần biết:
 
 ### Còn thiếu ❌
 
-Khách thăm · kiểm soát ra vào · nhận diện khuôn mặt/biển số · cảnh báo an ninh · AI Agent · dashboard vận hành. Ba mục trong menu (`hộ gia đình`, `phương tiện`, `camera`) mở ra được nhưng là dữ liệu giả.
+Kiểm soát ra vào · nhận diện khuôn mặt/biển số · cảnh báo an ninh · AI Agent · dashboard vận hành. Ba mục trong menu (`hộ gia đình`, `phương tiện`, `camera`) mở ra được nhưng là dữ liệu giả. Khách thăm nay đã có — xem [mục 12](#12-khách-thăm-cập-nhật-2026-10-06).
 
 ---
 
@@ -101,7 +101,7 @@ Doanh thu — nằm trong quyền của vai trò này — **chưa có backend**.
 
 - **Hóa đơn của chính mình** — `billing-service` giờ có backend thật, nhưng chỉ cho `ADMIN`/`MANAGER` xem (`InvoiceService.DUOC_XEM`). Sau khi đăng nhập, `RESIDENT` bị đưa vào `/billing`, màn hình gọi `GET /api/v1/billing/invoices` thật nhưng nhận `403` — chưa có luồng "xem hóa đơn của chính mình" (self-pay, ngoài phạm vi đề tài).
 - **Lọc theo phạm vi bản ghi.** Đây là khoảng trống lớn nhất của vai trò này: gateway chỉ chặn theo đường dẫn và phương thức, chưa dịch vụ nào biết "bản ghi này thuộc về ai". Nguyên tắc "chỉ dữ liệu của chính mình" hiện chưa được thực thi ở đâu cả.
-- Đăng ký khách thăm · xem lịch sử ra vào của căn hộ mình · phương tiện của mình.
+- Xem lịch sử ra vào của căn hộ mình · phương tiện của mình. (Đăng ký khách thăm nay đã có — xem [mục 12](#12-khách-thăm-cập-nhật-2026-10-06).)
 
 ---
 
@@ -201,3 +201,26 @@ Bốn tài khoản thử nghiệm (`test.admin`, `test.manager`, `test.resident`
 ## 11. Một dòng sai trong tài liệu cũ
 
 [`chuc-nang-hien-co.md`](chuc-nang-hien-co.md) mục "Ma trận đã kiểm chứng" ghi `RESIDENT` `GET residents` = "qua", và khẳng định "`RESIDENT` hiện `GET` được dữ liệu của **mọi** cư dân". Đo lại ngày 2026-09-03 cho kết quả `403`: `ResidentService` chỉ cho `ADMIN` và `MANAGER` xem danh bạ. Mã đã siết, dòng tài liệu đó chưa cập nhật theo.
+
+---
+
+## 12. Khách thăm (cập nhật 2026-10-06)
+
+Mục này **không phải kết quả đo lại** như các mục trên; nó ghi lại thay đổi theo spec [`2026-10-02-khach-tham-hop-nhat-design.md`](superpowers/specs/2026-10-02-khach-tham-hop-nhat-design.md) (lát 4 — dọn hệ thống cũ).
+
+Khách thăm giờ **chỉ còn một hệ thống**: bảng `residence.visitor`, API `/api/v1/residence/visitors/**` (`VisitorController`) và cổng quét `POST /api/v1/access/security/gate/scan`. Hệ thống cũ `resident_visitor` chỉ còn giữ **phiếu shipper**.
+
+| Vai trò | Làm được gì |
+|---|---|
+| `RESIDENT` | Đăng ký khách trước (khoảng giờ hiệu lực) → chờ ban quản lý duyệt → nhận mã QR gửi khách. Xác nhận hoặc từ chối khách vãng lai bảo vệ báo lên cho căn mình. Xem lượt khách của mình tại `GET /visitors/toi`. |
+| `MANAGER` / `ADMIN` | Duyệt hoặc từ chối lượt cư dân đăng ký trước; xem toàn bộ lượt khách. Ô "khách chờ duyệt" ở tổng quan quản lý đếm lượt `CU_DAN` đang `CHO_DUYET`. |
+| `SECURITY` | Tạo lượt khách vãng lai tại quầy (chờ cư dân xác nhận; được ghi đè sau khi gọi điện, bắt buộc ghi chú). Quét QR vào/ra ở tab **Khách thăm**; xem danh sách khách đang trong tòa. |
+
+Đã gỡ cùng hệ thống cũ:
+
+- `POST /resident/visitors`, `DELETE /resident/visitors/{id}` — cư dân đăng ký/hủy khách kiểu cũ (theo ngày).
+- `GET /resident/admin/visitors`, `PATCH /resident/admin/visitors/{id}` — hàng đợi duyệt khách kiểu cũ.
+- `GET /resident/internal/visitors/verify` và nhánh `VISITOR` của `POST /access/security/access-events/verify`: gõ tay mã khách giờ trả `400` "khach tham dung quet ma tai tab Khach tham".
+- Migration `V28__xoa_khach_tham_cu.sql` xóa các dòng khách thăm cũ trong `resident_visitor`, không chuyển đổi sang bảng mới.
+
+Giữ nguyên cho shipper: `GET /resident/visitors` (nay chỉ trả phiếu giao hàng), `PATCH /resident/visitors/{id}/decision`, `/resident/internal/security/deliveries*`, `/resident/internal/shippers/verify`. Tra cứu `GET /security/visitors?kind=...` vẫn còn nhưng chỉ trả shipper (`kind=VISITOR` luôn rỗng).

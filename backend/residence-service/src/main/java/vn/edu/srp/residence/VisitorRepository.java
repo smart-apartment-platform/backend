@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.UUID;
 
 public interface VisitorRepository extends JpaRepository<Visitor, UUID> {
@@ -27,6 +28,42 @@ public interface VisitorRepository extends JpaRepository<Visitor, UUID> {
     Page<Visitor> findMine(@Param("inviterId") UUID inviterId,
                            @Param("apartmentCode") String apartmentCode,
                            Pageable pageable);
+
+    /**
+     * So luot cu dan thay duoc (cung dieu kien findMine) dang o mot trong cac trang thai cho
+     * truoc — cho tro ly cu dan. inviterId la resident.id, khong phai user id.
+     */
+    @Query("""
+            SELECT COUNT(v) FROM Visitor v
+            WHERE (v.inviterId = :inviterId
+                   OR (v.createdBy = 'BAO_VE' AND v.apartmentCode = :apartmentCode))
+              AND v.status IN :statuses
+            """)
+    long countVisible(@Param("inviterId") UUID inviterId,
+                      @Param("apartmentCode") String apartmentCode,
+                      @Param("statuses") Collection<String> statuses);
+
+    /**
+     * Nhu countVisible nhung chi tinh luot co khoang hieu luc GIAO voi [from, to) — dung cho o
+     * "khach hom nay" o tong quan cu dan.
+     */
+    @Query("""
+            SELECT COUNT(v) FROM Visitor v
+            WHERE (v.inviterId = :inviterId
+                   OR (v.createdBy = 'BAO_VE' AND v.apartmentCode = :apartmentCode))
+              AND v.status IN :statuses
+              AND v.validFrom < :to
+              AND v.validTo > :from
+            """)
+    long countVisibleInRange(@Param("inviterId") UUID inviterId,
+                             @Param("apartmentCode") String apartmentCode,
+                             @Param("from") Instant from,
+                             @Param("to") Instant to,
+                             @Param("statuses") Collection<String> statuses);
+
+    long countByCreatedByAndStatus(String createdBy, String status);
+
+    long countByStatus(String status);
 
     /**
      * GET /visitors cho MANAGER/SECURITY. Khoang [from, to] loc theo nghia GIAO NHAU voi khoang

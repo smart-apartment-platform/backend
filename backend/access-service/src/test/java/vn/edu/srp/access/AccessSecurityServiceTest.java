@@ -7,6 +7,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
 
 import java.util.Optional;
 import java.util.List;
@@ -80,7 +81,7 @@ class AccessSecurityServiceTest {
 
     // --- accessMethod do client gui khong duoc gia mao phuong thuc do may ghi ---
 
-    /** Dung cho cac ca khong can goi mang xac minh (khong phai VISITOR/RESIDENT/VEHICLE/SHIPPER). */
+    /** Dung cho cac ca khong can goi mang xac minh (khong phai RESIDENT/VEHICLE/SHIPPER). */
     private static AccessDto.VerifyRequest yeuCau(String accessMethod) {
         return new AccessDto.VerifyRequest("OTHER", "Nguyen Van A", "ID-1", "A-101",
                 accessMethod, "IN", "ALLOWED", null);
@@ -108,6 +109,20 @@ class AccessSecurityServiceTest {
     void gateScanDoClientGuiBiTuChoi() {
         assertThatThrownBy(() -> service.verify(yeuCau("GATE_SCAN"), UUID.randomUUID()))
                 .isInstanceOf(AccessApiException.class);
+        verify(events, never()).save(any(AccessEvent.class));
+    }
+
+    @Test
+    @DisplayName("khach tham khong con xac minh go tay: phai quet ma o tab Khach tham (lat 4)")
+    void xacMinhTayKhachThamBiTuChoi() {
+        AccessDto.VerifyRequest yeuCau = new AccessDto.VerifyRequest(" visitor ", "Nguyen Van A", "SRP-ABCD1234",
+                "A-101", "MANUAL", "IN", "ALLOWED", null);
+
+        assertThatThrownBy(() -> service.verify(yeuCau, UUID.randomUUID()))
+                .isInstanceOf(AccessApiException.class)
+                .hasMessage("khach tham dung quet ma tai tab Khach tham")
+                .satisfies(loi -> assertThat(((AccessApiException) loi).getStatus())
+                        .isEqualTo(HttpStatus.BAD_REQUEST));
         verify(events, never()).save(any(AccessEvent.class));
     }
 

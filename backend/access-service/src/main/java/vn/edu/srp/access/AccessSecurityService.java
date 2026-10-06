@@ -176,19 +176,18 @@ public class AccessSecurityService {
         String decision = upper(request.decision());
         String direction = upper(request.direction());
         String accessMethod = upper(request.accessMethod());
+        // Khach tham chi con o he B (bang visitor): xac minh bang quet QR qua /security/gate/scan,
+        // khong con go ma tay qua residence (spec 2026-10-02 muc 9, lat 4).
+        if ("VISITOR".equals(subjectType)) {
+            throw new AccessApiException(HttpStatus.BAD_REQUEST, "khach tham dung quet ma tai tab Khach tham");
+        }
         if (!DECISIONS.contains(decision)) throw new AccessApiException(HttpStatus.BAD_REQUEST, "quyết định truy cập không hợp lệ");
         if (!DIRECTIONS.contains(direction)) throw new AccessApiException(HttpStatus.BAD_REQUEST, "chiều ra vào không hợp lệ");
         if (PHUONG_THUC_MAY_GHI.contains(accessMethod)) throw new AccessApiException(HttpStatus.BAD_REQUEST, "phương thức ra vào này chỉ hệ thống được ghi");
         String subjectName = clean(request.subjectName());
         String apartmentCode = clean(request.apartmentCode());
         String note = clean(request.note());
-        if ("VISITOR".equals(subjectType)) {
-            VisitorVerification verification = verifyVisitor(request.identifier(), direction);
-            decision = verification.allowed() ? "ALLOWED" : "DENIED";
-            subjectName = verification.subjectName() == null ? "Khách chưa xác minh" : verification.subjectName();
-            apartmentCode = verification.apartmentCode() == null ? apartmentCode : verification.apartmentCode();
-            note = appendNote(note, verification.reason());
-        } else if ("RESIDENT".equals(subjectType)) {
+        if ("RESIDENT".equals(subjectType)) {
             SubjectVerification verification = verifyResident(request.identifier());
             decision = verification.allowed() ? "ALLOWED" : "DENIED";
             subjectName = verification.subjectName() == null ? "Cư dân chưa xác minh" : verification.subjectName();
@@ -213,17 +212,6 @@ public class AccessSecurityService {
                 request.identifier().trim(), apartmentCode, accessMethod, direction,
                 decision, note, operatorId));
         return eventDto(saved);
-    }
-
-    private VisitorVerification verifyVisitor(String accessCode, String direction) {
-        try {
-            VisitorVerification result = residenceClient.get()
-                .uri(residenceServiceUri + "/resident/internal/visitors/verify?accessCode={accessCode}&direction={direction}", accessCode, direction)
-                    .retrieve().body(VisitorVerification.class);
-            return result == null ? VisitorVerification.denied("Không nhận được kết quả xác minh mã ra vào.") : result;
-        } catch (RestClientException error) {
-            return VisitorVerification.denied("Không thể kết nối dịch vụ cư dân để xác minh mã ra vào.");
-        }
     }
 
     private VisitorVerification verifyShipper(String accessCode, String direction) {
