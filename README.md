@@ -252,6 +252,14 @@ Tài liệu API: **`/api/v1/identity/swagger-ui/index.html`** (springdoc). Đang
 
 Khóa tính theo **user id** nếu đã đăng nhập, theo **địa chỉ IP** nếu chưa — nhánh IP là thứ chặn dò mật khẩu ở `/auth/login`. Vì trạng thái nằm trên Redis nên nhiều instance gateway dùng chung một hạn mức.
 
+IP lấy từ phần tử **cuối** của `X-Forwarded-For` (do nginx tự nối vào nên client không giả được), không phải IP của nginx — nếu không mọi khách chưa đăng nhập sẽ dùng chung một bình.
+
+Ngoài hạn mức theo từng client, mỗi dịch vụ còn có **trần tổng** (cộng mọi người dùng) để không bị sập vì quá tải. Vượt trần → `503` kèm `Retry-After: 1`, request không tới dịch vụ.
+
+| Biến | Mặc định | Ý nghĩa |
+|---|---|---|
+| `SERVICE_RATE_LIMIT_RPS` | 100 | số request/giây tối đa vào mỗi dịch vụ, đếm trong bộ nhớ của từng instance gateway |
+
 ---
 
 ## Cơ sở dữ liệu

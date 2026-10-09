@@ -224,7 +224,7 @@ CI dùng path filter nên chỉ build lại dịch vụ bạn đụng vào.
 | Phát sự kiện Kafka | `common-lib` → `OutboxRecorder` (ghi cùng transaction, mục 5.5) |
 | Thêm route qua gateway | `api-gateway/src/main/resources/application.yml` |
 | Đổi phân quyền theo đường dẫn | `api-gateway/.../config/SecurityConfig.java` |
-| Đổi hạn mức rate limit | Biến `RATE_LIMIT_RPS`, `RATE_LIMIT_BURST` |
+| Đổi hạn mức rate limit | Biến `RATE_LIMIT_RPS`, `RATE_LIMIT_BURST` (theo client), `SERVICE_RATE_LIMIT_RPS` (trần mỗi dịch vụ) |
 
 **Đừng gọi HTTP trực tiếp giữa các dịch vụ.** Đường đi của cổng phải đọc dữ liệu cục bộ; lý do và số liệu ở [mục 5.2](docs/kien-truc-he-thong.md#52-mẫu-local-read-model-cqrs-lite). Đây là quyết định kiến trúc quan trọng nhất của hệ thống và là câu hội đồng chắc chắn hỏi.
 
