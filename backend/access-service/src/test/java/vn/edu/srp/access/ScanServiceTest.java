@@ -45,6 +45,7 @@ class ScanServiceTest {
         registry.add("spring.datasource.hikari.minimum-idle", () -> "1");
     }
 
+    @org.springframework.test.context.bean.override.mockito.MockitoBean AlertService alerts;
     @Autowired ScanService scanService;
     @Autowired VisitorReadRepository visitorReads;
     @Autowired AccessEventRepository accessEvents;
@@ -299,5 +300,12 @@ class ScanServiceTest {
 
         assertThat(r.fullName()).isEqualTo("Nguyen Van Khach");
         assertThat(r.apartmentCode()).isEqualTo("A1-101");
+    }
+
+    @Test
+    void tuChoiGoiCanhBaoVoiEventDaLuu() {
+        scanService.scan("KHONGCOMA", "IN", "CONG_CHINH", GUARD_ID);
+        org.mockito.Mockito.verify(alerts).tuEventAnToan(org.mockito.ArgumentMatchers.argThat(e ->
+                "DENIED".equals(e.getDecision()) && accessEvents.existsById(e.getId())));
     }
 }

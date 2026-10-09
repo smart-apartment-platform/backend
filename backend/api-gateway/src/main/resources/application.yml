@@ -33,6 +33,11 @@ spring:
                 redis-rate-limiter.burstCapacity: ${RATE_LIMIT_BURST:20}
                 redis-rate-limiter.requestedTokens: 1
                 key-resolver: "#{@userOrIpKeyResolver}"
+            # Tran tong moi dich vu (cong ca moi nguoi dung): vuot -> 503, request khong toi
+            # dich vu. Dat SAU RequestRateLimiter de client spam bi chan o han muc rieng truoc.
+            - name: ServiceRateLimit
+              args:
+                limit: ${SERVICE_RATE_LIMIT_RPS:100}
             # Ngat mach khi dich vu phia sau hong. Khong co no thi mot dich vu treo se giu
             # luong cua gateway den vo han va keo sap ca cong vao — moi request toi bat ky
             # dich vu nao cung cho theo.

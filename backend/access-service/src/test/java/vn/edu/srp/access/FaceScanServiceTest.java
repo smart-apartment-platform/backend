@@ -24,6 +24,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doReturn;
@@ -38,6 +39,7 @@ import static org.mockito.Mockito.when;
 class FaceScanServiceTest {
 
     @Mock AccessEventRepository events;
+    @Mock AlertService alerts;
     // FaceScanService khong con constructor mot tham so (can them timeoutMs de dung
     // RestClient co timeout cho residence-service) nen @Spy @InjectMocks tren field
     // khong dung duoc — cung ly do va cung cach xu ly nhu FaceEnrollServiceTest.
@@ -49,7 +51,7 @@ class FaceScanServiceTest {
 
     @BeforeEach
     void datNguong() {
-        service = spy(new FaceScanService(events, 2000));
+        service = spy(new FaceScanService(events, 2000, alerts));
         // @Value khong chay trong test thuan Mockito nen phai dat tay.
         ReflectionTestUtils.setField(service, "nguongChoPhep", 0.55);
         ReflectionTestUtils.setField(service, "nguongHoiBaoVe", 0.40);
@@ -997,5 +999,28 @@ class FaceScanServiceTest {
         assertThat(kq.similarity()).isEqualTo(0.47);
         assertThat(kq.liveness()).isEqualTo(0.99);
         assertThat(daGhi().getMatchScore()).isEqualTo(0.47f);
+    }
+
+    @Test
+    void denied_tu_dong_goi_canh_bao_voi_dung_event_da_ghi() {
+        when(events.saveAndFlush(any())).thenAnswer(inv -> inv.getArgument(0));
+        aiTraVe(mat(null, 0.0, 0.99));
+
+        service.nhanDang(ANH, "khung.jpg", "CONG_CHINH", "IN");
+
+        verify(alerts).tuEventAnToan(argThat(e -> "DENIED".equals(e.getDecision())
+                && AccessEvent.IDENTIFIER_UNKNOWN.equals(e.getIdentifier())));
+    }
+
+    @Test
+    void bao_ve_tu_choi_van_qua_canh_bao_classifier_tu_bo_qua() {
+        when(events.saveAndFlush(any())).thenAnswer(inv -> inv.getArgument(0));
+        aiTraVe(mat(MA_CU_DAN, 0.47, 0.99));
+        String pendingId = service.nhanDang(ANH, "khung.jpg", "CONG_CHINH", "IN").get(0).pendingId();
+
+        service.xacNhan(UUID.fromString(pendingId), false, UUID.randomUUID());
+
+        // Moi dong ghi deu qua tuEventAnToan; AlertClassifier moi la noi bo qua quyet dinh cua bao ve.
+        verify(alerts).tuEventAnToan(argThat(e -> e.getOperatorId() != null && "DENIED".equals(e.getDecision())));
     }
 }
