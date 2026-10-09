@@ -27,6 +27,10 @@ public class AccessSecurityController {
     @GetMapping("/dashboard")
     AccessDto.Dashboard dashboard() { return service.dashboard(); }
 
+    /** Ban quan ly cung doc duoc — gateway mo rieng duong nay cho ADMIN/MANAGER. */
+    @GetMapping("/today")
+    AccessDto.TodayOverview today() { return service.today(); }
+
     @PostMapping("/assistant")
     AccessDto.AssistantResponse assistant(@Valid @RequestBody AccessDto.AssistantRequest request) {
         return service.assistant(request);

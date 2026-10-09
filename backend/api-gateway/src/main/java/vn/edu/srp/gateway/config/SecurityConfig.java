@@ -87,6 +87,10 @@ public class SecurityConfig {
 
                         // Kiem soat ra vao, canh bao, dashboard van hanh: cu dan khong co
                         // nghiep vu nay trong bang chuc nang.
+                        // Ngoai le: so lieu ra/vao hom nay cho bang dieu khien cua ban quan ly.
+                        // Chi DOC, chi dung duong nay — phai dat TRUOC luat /access/** ben duoi.
+                        .pathMatchers(HttpMethod.GET, "/api/v1/access/security/today")
+                                .hasAnyRole("ADMIN", "MANAGER", "SECURITY")
                         .pathMatchers("/api/v1/access/**").hasRole("SECURITY")
                         .pathMatchers("/ws/**").hasAnyRole("ADMIN", "MANAGER", "SECURITY")
 
