@@ -13,6 +13,9 @@ public final class AccessDto {
     public record Dashboard(long totalEvents, long allowedEvents, long deniedEvents,
                             long openIncidents, long activePeople) { }
 
+    /** Bang dieu khien cua ban quan ly: luot ra/vao duoc cho phep hom nay, khach dang trong toa. */
+    public record TodayOverview(long entriesToday, long exitsToday, long visitorsInside) { }
+
     public record AccessEventResponse(UUID id, String subjectType, String subjectName, String identifier,
                                       String apartmentCode, String accessMethod, String direction,
                                       String decision, String note, Instant occurredAt) { }

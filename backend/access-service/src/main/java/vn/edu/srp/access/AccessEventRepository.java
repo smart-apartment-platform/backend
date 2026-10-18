@@ -27,6 +27,9 @@ public interface AccessEventRepository extends JpaRepository<AccessEvent, UUID> 
     /** Dung de tra vet: mot ma bi tu choi nhieu lan van phai xem lai duoc lich su. */
     List<AccessEvent> findByIdentifier(String identifier);
 
+    /** Dem luot ra/vao theo chieu va quyet dinh, tu moc thoi gian (dau ngay) tro di. */
+    long countByDirectionAndDecisionAndOccurredAtGreaterThanEqual(String direction, String decision, Instant from);
+
     /** Bang dieu khien va danh sach su kien cua AccessSecurityService. */
     List<AccessEvent> findTop100ByOrderByOccurredAtDesc();
 

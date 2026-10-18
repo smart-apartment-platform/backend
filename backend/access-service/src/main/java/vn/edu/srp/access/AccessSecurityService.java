@@ -9,6 +9,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.text.Normalizer;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -16,6 +19,7 @@ import java.util.UUID;
 
 @Service
 public class AccessSecurityService {
+    private static final ZoneId VN = ZoneId.of("Asia/Ho_Chi_Minh");
     private static final Set<String> DECISIONS = Set.of("ALLOWED", "DENIED");
     private static final Set<String> DIRECTIONS = Set.of("IN", "OUT");
 
@@ -64,6 +68,20 @@ public class AccessSecurityService {
                 - recent.stream().filter(e -> "ALLOWED".equals(e.getDecision()) && "OUT".equals(e.getDirection())).count();
         return new AccessDto.Dashboard(recent.size(), allowed, denied,
                 incidents.countByStatusIn(List.of("OPEN", "INVESTIGATING")), Math.max(activePeople, 0));
+    }
+
+    /**
+     * Số liệu "hôm nay" cho bảng điều khiển của ban quản lý. Chỉ đếm lượt ĐƯỢC CHO PHÉP —
+     * lượt bị từ chối không phải một lượt vào. Mốc đầu ngày theo giờ Việt Nam, không theo
+     * UTC: 0h-7h sáng giờ VN vẫn thuộc "hôm qua" của UTC.
+     */
+    @Transactional(readOnly = true)
+    public AccessDto.TodayOverview today() {
+        Instant startOfDay = LocalDate.now(VN).atStartOfDay(VN).toInstant();
+        return new AccessDto.TodayOverview(
+                events.countByDirectionAndDecisionAndOccurredAtGreaterThanEqual("IN", AccessEvent.DECISION_ALLOWED, startOfDay),
+                events.countByDirectionAndDecisionAndOccurredAtGreaterThanEqual("OUT", AccessEvent.DECISION_ALLOWED, startOfDay),
+                events.findInside().size());
     }
 
     /** Trợ lý nghiệp vụ cho bảo vệ, chỉ tổng hợp nhật ký/sự cố đã lưu trong access-service. */

@@ -359,4 +359,29 @@ class GatewayErrorTest {
                 .expectStatus().value(status -> org.assertj.core.api.Assertions
                         .assertThat(status).isNotIn(401, 403));
     }
+
+    @Test
+    @DisplayName("quan ly doc so lieu ra/vao hom nay -> qua tang phan quyen")
+    void managerReadsTodayAccessStats() {
+        for (String token : List.of("hop-le-quanly", "hop-le-admin", "hop-le-baove")) {
+            client.get().uri("/api/v1/access/security/today")
+                    .header("Authorization", "Bearer " + token)
+                    .exchange()
+                    .expectStatus().value(status -> org.assertj.core.api.Assertions
+                            .assertThat(status).isNotIn(401, 403));
+        }
+    }
+
+    @Test
+    @DisplayName("mo /security/today KHONG mo phan con lai cua access cho quan ly, va cu dan van bi chan")
+    void todayExceptionStaysNarrow() {
+        client.get().uri("/api/v1/access/security/access-events")
+                .header("Authorization", "Bearer hop-le-quanly")
+                .exchange()
+                .expectStatus().isForbidden();
+        client.get().uri("/api/v1/access/security/today")
+                .header("Authorization", "Bearer hop-le-cudan")
+                .exchange()
+                .expectStatus().isForbidden();
+    }
 }
