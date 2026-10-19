@@ -122,6 +122,8 @@ services:
       REDIS_PORT: 6379
       RESIDENCE_SERVICE_URI: http://residence-service:8082
       AI_SERVICE_URI: http://ai-service:8000
+      # Dat IP ESP32 qua bien moi truong khi chay that, vi du http://172.20.10.2
+      ESP32_DOOR_URL: ${ESP32_DOOR_URL:-}
     depends_on:
       postgres:
         condition: service_healthy
