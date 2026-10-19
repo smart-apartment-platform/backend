@@ -143,6 +143,33 @@ services:
       retries: 5
     networks: [srp-net]
 
+  # --- go2rtc: xem camera RTSP tren giao dien bao ve (cua tu dong, C7) --------
+  # Ten luong = cameraId, do ai-service dang ky qua API — khong sua file cau hinh
+  # khi them camera. Giao dien lay anh qua /go2rtc/api/frame.jpeg?src=<cameraId>.
+  go2rtc:
+    image: alexxit/go2rtc:1.9.4
+    container_name: srp-go2rtc
+    # go2rtc ghi luong vua dang ky qua API vao chinh file cau hinh; file chi doc thi
+    # PUT/DELETE /api/streams tra 400 (luong van duoc tao). Nen chep ban mau trong repo
+    # vao /config (volume cua image) luc khoi dong, de go2rtc ghi vao ban chep — khong
+    # dong vao file trong git.
+    command: ["sh", "-c", "cp -n /mau/go2rtc.yaml /config/go2rtc.yaml; exec go2rtc -config /config/go2rtc.yaml"]
+    volumes:
+      - ./infra/go2rtc/go2rtc.yaml:/mau/go2rtc.yaml:ro
+    ports:
+      - "${GO2RTC_HOST_PORT:-1984}:1984"
+    networks: [srp-net]
+
+  # --- MediaMTX: may chu RTSP cho camera gia (tools/camera-gia) --------------
+  # Chi bat khi can: docker compose -f docker-compose.infra.yml --profile camera-gia up -d
+  mediamtx:
+    image: bluenviron/mediamtx:1.9.3
+    container_name: srp-mediamtx
+    profiles: ["camera-gia"]
+    ports:
+      - "${MEDIAMTX_HOST_PORT:-8554}:8554"
+    networks: [srp-net]
+
 volumes:
   postgres-data:
   mongo-data:

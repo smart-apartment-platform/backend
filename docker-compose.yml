@@ -177,6 +177,11 @@ services:
       DB_PASSWORD: ai_dev          # DEV ONLY
       # Nap san model khuon mat luc khoi dong (main.py, lifespan), khong doi request dau.
       FACE_PRELOAD: "1"
+      # Doc camera RTSP (camera_worker.py). Mac dinh tat; bat bang CAMERA_WORKERS=1 trong .env.
+      CAMERA_WORKERS: ${CAMERA_WORKERS:-0}
+      ACCESS_INTERNAL_URL: http://access-service:8083
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      GO2RTC_URL: http://go2rtc:1984
     depends_on:
       postgres:
         condition: service_healthy

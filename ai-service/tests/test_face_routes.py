@@ -882,3 +882,41 @@ def test_check_anh_nghieng_trai_co_yaw_lon_hon_anh_nhin_thang(client, engine_tha
                            ).json()["yaw"]
 
     assert do_yaw("nguoi_a_2.jpg") > do_yaw("nguoi_a_1.jpg")
+
+
+# --- nhan_dang_anh: ham nhan dang dung chung cho /identify va CameraWorker ---
+
+def test_nhan_dang_anh_tra_dung_hinh_dang_cua_identify():
+    import face_routes
+    ma = str(uuid.uuid4())
+    kho.save(ma, [(vector(0), 0.9)])
+
+    faces = face_routes.nhan_dang_anh(EngineGia([mat(0), mat(7)]), b"x")
+
+    assert faces[0] == {"bbox": [10, 20, 100, 100], "resident_id": ma, "similarity": 1.0,
+                        "liveness": 0.95, "quality": 0.9}
+    assert faces[1]["resident_id"] is None       # duoi NGUONG_SAN
+
+
+def test_nhan_dang_anh_di_qua_khoa_suy_luan_dung_chung():
+    """CameraWorker goi ham nay tu luong rieng: no PHAI cho chung khoa voi route HTTP,
+    vi engine InsightFace khong an toan da luong."""
+    import face_routes
+    xong = threading.Event()
+
+    def chay():
+        face_routes.nhan_dang_anh(EngineGia([]), b"x")
+        xong.set()
+
+    with face_routes._khoa_suy_luan:
+        threading.Thread(target=chay, daemon=True).start()
+        assert not xong.wait(timeout=0.3), "nhan_dang_anh chay khi khoa dang bi giu"
+    assert xong.wait(timeout=2)
+
+
+def test_nhan_dang_anh_anh_hong_nem_anh_khong_doc_duoc():
+    import face_routes
+    from face_service import AnhKhongDocDuoc
+
+    with pytest.raises(AnhKhongDocDuoc):
+        face_routes.nhan_dang_anh(object.__new__(FaceService), b"")
