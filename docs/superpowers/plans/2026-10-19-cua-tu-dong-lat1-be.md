@@ -1186,6 +1186,36 @@ Log có `Da ket noi MQTT tcp://localhost:1883`.
 
 ---
 
-## Kết quả
+## Kết quả (2026-10-19)
 
-(điền sau Task 10)
+**Test:** access-service 215/215 PASS (171 cũ + 44 mới), chạy trên Postgres nháp cổng 55432.
+
+**Đầu cuối** — access-service thật (`DOOR_DRIVER=mqtt`, `REDIS_PORT=56379` theo `.env`) + Mosquitto + cửa giả
+`ESP32-E2E001`. Bước 6 không dùng test tích hợp như dự kiến mà chạy **luồng thật**: ai-service giả ở cổng 8000
+trả điểm cố định, gọi `POST /security/face/identify` như kiosk.
+
+| Kịch bản | Kết quả |
+|---|---|
+| Cửa giả kết nối → `GET /security/doors` có cửa `CHO_DUYET`, `trucTuyen: true` | ✅ |
+| Mở thử cửa chưa duyệt → cửa giả MỞ 3 s rồi KHÓA; `access_event` có `MANUAL_OPEN` + lý do + người bấm | ✅ |
+| Duyệt không tên → 400 | ✅ |
+| Camera RTSP: response che `***`, DB giữ mật khẩu | ✅ |
+| Quét cư dân 0.91 liên tiếp 8 khung ở `SANH_A/IN` → mở **1 lần** | ✅ |
+| Lối đi chưa ghép `SANH_B` → không mở | ✅ |
+| Điểm 0.45 → PENDING; bảo vệ `/face/confirm allow` → mở | ✅ |
+| `kill -9` cửa giả → ~1 s sau `trucTuyen: false`, `security_alert` `CUA_MAT_KET_NOI` | ✅ |
+| Mở tay khi offline → 409, không ghi nhật ký | ✅ |
+| Cư dân được vào khi cửa offline → nhật ký vẫn ghi, cảnh báo gộp `so_lan = 2` | ✅ |
+| `door.state` xuất hiện trên Redis `ws:broadcast` | ✅ |
+
+**Lệch so với plan:**
+- `LuotDuocVao` chỉ còn `(gate, direction)` — `accessEventId` không ai dùng, và mock `saveAndFlush` trả null
+  trong test cũ làm `saved.getId()` ném NPE.
+- Mosquitto: ACL chép ra `/tmp/acl` quyền 0700 trong `khoi-dong.sh` (mount `:ro` bị cảnh báo "world readable").
+- Firmware: `pinMode` trước `digitalWrite` (core 3.x bỏ qua thứ tự ngược); không thử kết nối MQTT khi relay
+  đang mở (connect chặn vài giây làm khóa lại trễ); portal tự đóng sau 5 phút. **Chưa biên dịch bằng toolchain
+  ESP32** (máy không có `arduino-cli`) — chỉ kiểm cú pháp bằng clang với header giả.
+- 3 khung đầu bị 503 là do ai-service **giả** đọc thiếu body chunked; sửa server giả xong thì 200 hết.
+
+**Chưa làm (Lát 2, 3):** ai-service đọc RTSP + consumer `ai.recognition` + `/internal/cameras` + chặn gateway;
+giao diện trang Cửa tự động, form camera, thẻ chờ xác nhận, go2rtc.
