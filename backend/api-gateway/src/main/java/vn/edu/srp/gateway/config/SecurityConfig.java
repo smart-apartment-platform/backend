@@ -87,6 +87,10 @@ public class SecurityConfig {
 
                         // Kiem soat ra vao, canh bao, dashboard van hanh: cu dan khong co
                         // nghiep vu nay trong bang chuc nang.
+                        // Endpoint noi bo ai-service <-> access-service (tra URL RTSP day du, co
+                        // mat khau camera): ai-service goi thang access-service:8083, khong qua
+                        // gateway. Phai dat TRUOC luat /access/** ben duoi.
+                        .pathMatchers("/api/v1/access/internal/**").denyAll()
                         // Ngoai le: so lieu ra/vao hom nay cho bang dieu khien cua ban quan ly.
                         // Chi DOC, chi dung duong nay — phai dat TRUOC luat /access/** ben duoi.
                         .pathMatchers(HttpMethod.GET, "/api/v1/access/security/today")

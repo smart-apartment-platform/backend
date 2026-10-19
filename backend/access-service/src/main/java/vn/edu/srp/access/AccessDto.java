@@ -81,6 +81,22 @@ public final class AccessDto {
      */
     public record FaceConfirmRequest(@NotNull UUID pendingId, @NotNull Boolean allow) { }
 
+    /**
+     * Mot luot quet vung giua tu camera RTSP dang cho bao ve chot — body cua WS face.pending
+     * va phan tu cua GET /security/face/pending (contract C5/C6). cameraName null neu camera
+     * da bi xoa trong luc luot con cho.
+     */
+    public record FacePendingResponse(String pendingId, UUID cameraId, String cameraName,
+                                      String gate, String direction, String subjectName,
+                                      String apartmentCode, String residentStatus,
+                                      double similarity, double liveness, Instant taoLuc) { }
+
+    /** GET /internal/cameras (contract C1): URL RTSP DAY DU — chi ai-service goi, gateway chan. */
+    public record InternalCamera(UUID id, String rtspUrl, String gate, String direction) { }
+
+    /** PATCH /internal/cameras/{id}/ket-noi (contract C2). lastFrameAt co the null. */
+    public record CameraKetNoiRequest(@NotNull Boolean online, Instant lastFrameAt) { }
+
     /** rtspUrl LUON da che mat khau (RtspUrls.che) — chi endpoint noi bo moi tra URL day du. */
     public record CameraResponse(UUID id, String name, String location, String status,
                                  String ipAddress, String resolution, String brand,

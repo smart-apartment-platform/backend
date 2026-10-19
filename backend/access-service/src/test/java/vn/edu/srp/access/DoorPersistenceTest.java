@@ -103,6 +103,35 @@ class DoorPersistenceTest {
     }
 
     @Test
+    void danhSachNoiBoChiLayRtspKhongBaoTri() {
+        SecurityCamera chay = new SecurityCamera("Cam R1", "Sảnh", "ONLINE", "10.0.0.11", "1080P", "Tapo");
+        chay.datLoiDi(SecurityCamera.TYPE_RTSP, "rtsp://u:p@10.0.0.11:554/stream2", "SANH_A", "IN", null);
+        SecurityCamera baoTri = new SecurityCamera("Cam R2", "Sảnh", "MAINTENANCE", "10.0.0.12", "1080P", "Tapo");
+        baoTri.datLoiDi(SecurityCamera.TYPE_RTSP, "rtsp://u:p@10.0.0.12:554/stream2", "SANH_A", "IN", null);
+        SecurityCamera kiosk = new SecurityCamera("Cam K", "Sảnh", "ONLINE", "10.0.0.13", "1080P", "Tapo");
+        cameras.saveAndFlush(chay);
+        cameras.saveAndFlush(baoTri);
+        cameras.saveAndFlush(kiosk);
+
+        assertThat(cameras.findByTypeAndStatusNot(SecurityCamera.TYPE_RTSP, "MAINTENANCE"))
+                .extracting(SecurityCamera::getId).containsExactly(chay.getId());
+    }
+
+    @Test
+    void ghiKetNoiLuuTrucTuyenVaKhungCuoi() {
+        SecurityCamera c = cameras.saveAndFlush(new SecurityCamera("Cam E", "Sảnh", "ONLINE", "10.0.0.14", "720P", "Ezviz"));
+        Instant luc = Instant.parse("2026-10-19T09:12:03Z");
+        c.ghiKetNoi(true, luc);
+        cameras.saveAndFlush(c);
+        Integer tt = jdbc.queryForObject(
+                "SELECT CASE WHEN truc_tuyen THEN 1 ELSE 0 END FROM security_camera WHERE id = ?", Integer.class, c.getId());
+        java.sql.Timestamp khung = jdbc.queryForObject(
+                "SELECT khung_cuoi_luc FROM security_camera WHERE id = ?", java.sql.Timestamp.class, c.getId());
+        assertThat(tt).isEqualTo(1);
+        assertThat(khung.toInstant()).isEqualTo(luc);
+    }
+
+    @Test
     void canhBaoCuaKhongCanAccessEvent() {
         SecurityAlert a = alerts.saveAndFlush(SecurityAlert.cuaMatKetNoi("ESP32-DDDDDD", "Cửa sảnh A",
                 "Cửa mất kết nối", Instant.now()));

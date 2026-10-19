@@ -62,6 +62,17 @@ public class SecurityCamera {
         this.updatedAt = Instant.now();
     }
 
+    /**
+     * ai-service bao trang thai luong RTSP (contract C2). lastFrameAt null = giu moc cu. KHONG
+     * doi updatedAt: day la nhip tim ~60 giay/lan, khong phai mot lan sua cau hinh.
+     */
+    public void ghiKetNoi(boolean online, Instant lastFrameAt) {
+        this.trucTuyen = online;
+        if (lastFrameAt != null) {
+            this.khungCuoiLuc = lastFrameAt;
+        }
+    }
+
     public void update(String name, String location, String status, String ipAddress,
                        String resolution, String brand) {
         this.name = name;

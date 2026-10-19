@@ -384,4 +384,29 @@ class GatewayErrorTest {
                 .exchange()
                 .expectStatus().isForbidden();
     }
+
+    // --- /api/v1/access/internal/**: ai-service goi thang access-service:8083 -----------
+    // Endpoint noi bo tra URL RTSP DAY DU (co mat khau camera) — bao ve cung khong duoc lay
+    // qua gateway. Luat phai dat TRUOC /api/v1/access/** (cho SECURITY).
+
+    @Test
+    @DisplayName("bao ve goi /api/v1/access/internal/cameras -> 403")
+    void accessInternalBlockedForGuard() {
+        client.get().uri("/api/v1/access/internal/cameras")
+                .header("Authorization", "Bearer hop-le-baove")
+                .exchange()
+                .expectStatus().isForbidden()
+                .expectBody().jsonPath("$.status").isEqualTo(403);
+    }
+
+    @Test
+    @DisplayName("ke ca ADMIN cung khong bao ket noi camera qua gateway -> 403")
+    void accessInternalBlockedForAdmin() {
+        client.patch().uri("/api/v1/access/internal/cameras/" + java.util.UUID.randomUUID() + "/ket-noi")
+                .header("Authorization", "Bearer hop-le-admin")
+                .header("Content-Type", "application/json")
+                .bodyValue("{\"online\":true}")
+                .exchange()
+                .expectStatus().isForbidden();
+    }
 }
