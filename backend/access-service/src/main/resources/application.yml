@@ -5,6 +5,11 @@ services:
   residence-uri: ${RESIDENCE_SERVICE_URI:http://localhost:8082}
   ai-uri: ${AI_SERVICE_URI:http://localhost:8000}
 
+# Dia chi ESP32 dieu khien relay. De trong thi chi ghi nhat ky, khong tac dong thiet bi.
+# Khi chay that: ESP32_DOOR_URL=http://172.20.10.2
+door:
+  esp32-url: ${ESP32_DOOR_URL:}
+
 # Moi nguong quyet dinh cua luong quet mat nam o day, khong hard-code trong ma.
 # Chuong thuc nghiem cua khoa luan hieu chinh nguong chi phai sua dung file nay.
 face:

@@ -78,6 +78,7 @@ public class FaceScanService {
 
     private final AccessEventRepository events;
     private final RestClient aiClient = RestClient.create();
+    private final RestClient doorClient;
     private final RestClient residenceClient;
     private final Map<UUID, ChoXacNhan> dangCho = new ConcurrentHashMap<>();
     /**
@@ -106,6 +107,9 @@ public class FaceScanService {
     private String aiUri;
     @Value("${services.residence-uri:http://localhost:8082}")
     private String residenceUri;
+    /** Dia chi ESP32 dieu khien relay, de trong thi khong gui lenh mo cua. */
+    @Value("${door.esp32-url:}")
+    private String esp32DoorUrl;
     @Value("${face.threshold.auto-allow:0.55}")
     private double nguongChoPhep;
     @Value("${face.threshold.ask-guard:0.40}")
@@ -133,6 +137,12 @@ public class FaceScanService {
         rf.setConnectTimeout(residenceTimeoutMs);
         rf.setReadTimeout(residenceTimeoutMs);
         this.residenceClient = RestClient.builder().requestFactory(rf).build();
+
+        // ESP32 mat ket noi khong duoc lam treo luong quet mat qua lau.
+        SimpleClientHttpRequestFactory doorRf = new SimpleClientHttpRequestFactory();
+        doorRf.setConnectTimeout(1000);
+        doorRf.setReadTimeout(1000);
+        this.doorClient = RestClient.builder().requestFactory(doorRf).build();
     }
 
     // --- nhan dang --------------------------------------------------------
@@ -192,8 +202,11 @@ public class FaceScanService {
                 }
             } else {
                 decision = kl.ketQua() == FaceDecision.KetQua.CHO_PHEP ? "ALLOWED" : "DENIED";
-                ghiNeuChuaTrung(m.residentId(), gate, direction, decision, lyDo,
+                boolean moiGhi = ghiNeuChuaTrung(m.residentId(), gate, direction, decision, lyDo,
                         (float) m.similarity(), null, hoSo);
+                if (moiGhi && "ALLOWED".equals(decision)) {
+                    moCuaEsp32(gate, direction);
+                }
             }
 
             ra.add(new AccessDto.FaceResult(m.bbox(), m.residentId(),
@@ -218,8 +231,11 @@ public class FaceScanService {
         String decision = choPhep ? "ALLOWED" : "DENIED";
         String lyDo = choPhep ? null : "bao ve tu choi sau khi doi chieu";
         // Diem lay tu trang thai DA LUU phia may chu, khong phai tu kiosk gui len.
-        ghiNeuChuaTrung(cho.residentId(), cho.gate(), cho.direction(), decision, lyDo,
+        boolean moiGhi = ghiNeuChuaTrung(cho.residentId(), cho.gate(), cho.direction(), decision, lyDo,
                 (float) cho.similarity(), operatorId, cho.hoSo());
+        if (moiGhi && choPhep) {
+            moCuaEsp32(cho.gate(), cho.direction());
+        }
 
         AccessDto.ResidentLookup hoSo = cho.hoSo();
         return new AccessDto.FaceResult(null, cho.residentId(),
@@ -246,13 +262,13 @@ public class FaceScanService {
      * ghi van dat trong compute() de giu tinh nguyen tu, nhung neu ghi hong thi KHOI PHUC
      * dung trang thai truoc do roi nem tiep — khung sau se thu ghi lai.
      */
-    private void ghiNeuChuaTrung(String residentId, String gate, String direction,
-                                 String decision, String lyDo, Float diem, UUID operatorId,
-                                 AccessDto.ResidentLookup hoSo) {
+    private boolean ghiNeuChuaTrung(String residentId, String gate, String direction,
+                                    String decision, String lyDo, Float diem, UUID operatorId,
+                                    AccessDto.ResidentLookup hoSo) {
         String ma = residentId == null ? AccessEvent.IDENTIFIER_UNKNOWN : residentId;
         QuyetDinhGhi quyet = duocGhi(ma, gate, direction, decision, operatorId);
         if (!quyet.duocGhi()) {
-            return;
+            return false;
         }
         AccessEvent saved;
         try {
@@ -269,6 +285,26 @@ public class FaceScanService {
         }
         // Sau khoi try: canh bao hong KHONG duoc coi la ghi nhat ky hong (tuEventAnToan khong nem).
         alerts.tuEventAnToan(saved);
+        return true;
+    }
+
+    /** Gui lenh mo relay ESP32 sau khi ALLOWED da duoc ghi nhat ky thanh cong. */
+    private void moCuaEsp32(String gate, String direction) {
+        String baseUrl = esp32DoorUrl == null ? "" : esp32DoorUrl.trim().replaceAll("/+$", "");
+        if (baseUrl.isBlank()) {
+            log.debug("Bo qua lenh mo cua ESP32: chua cau hinh door.esp32-url");
+            return;
+        }
+        try {
+            String phanHoi = doorClient.get()
+                    .uri(baseUrl + "/open")
+                    .retrieve()
+                    .body(String.class);
+            log.info("Da gui lenh mo cua toi ESP32 tai cong {} ({}) — {}", gate, direction, phanHoi);
+        } catch (RestClientException e) {
+            // Nhan dang va access_event van giu nguyen; chi thiet bi cua khong phan hoi.
+            log.warn("Khong the gui lenh mo cua toi ESP32 tai cong {}: {}", gate, e.getMessage());
+        }
     }
 
     /**
