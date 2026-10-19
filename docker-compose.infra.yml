@@ -121,6 +121,55 @@ services:
     restart: "no"
     networks: [srp-net]
 
+  # --- Mosquitto: lenh mo cua toi ESP32 (ADR-0013) ----------------------------
+  mosquitto:
+    image: eclipse-mosquitto:2.0.18
+    container_name: srp-mosquitto
+    entrypoint: ["/bin/sh", "/mosquitto/khoi-dong.sh"]
+    environment:
+      MQTT_ACCESS_PASSWORD: ${MQTT_ACCESS_PASSWORD:-srp_access_dev}   # DEV ONLY
+      MQTT_DOOR_PASSWORD: ${MQTT_DOOR_PASSWORD:-srp_door_dev}         # DEV ONLY
+    volumes:
+      - ./infra/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./infra/mosquitto/acl:/mosquitto/config/acl:ro
+      - ./infra/mosquitto/khoi-dong.sh:/mosquitto/khoi-dong.sh:ro
+    ports:
+      # ESP32 trong LAN ket noi vao day — publish ra host la co chu y.
+      - "${MQTT_HOST_PORT:-1883}:1883"
+    healthcheck:
+      test: ["CMD-SHELL", "mosquitto_sub -h localhost -u srp-access -P \"$$MQTT_ACCESS_PASSWORD\" -t '$$SYS/broker/uptime' -C 1 -W 3"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks: [srp-net]
+
+  # --- go2rtc: xem camera RTSP tren giao dien bao ve (cua tu dong, C7) --------
+  # Ten luong = cameraId, do ai-service dang ky qua API — khong sua file cau hinh
+  # khi them camera. Giao dien lay anh qua /go2rtc/api/frame.jpeg?src=<cameraId>.
+  go2rtc:
+    image: alexxit/go2rtc:1.9.4
+    container_name: srp-go2rtc
+    # go2rtc ghi luong vua dang ky qua API vao chinh file cau hinh; file chi doc thi
+    # PUT/DELETE /api/streams tra 400 (luong van duoc tao). Nen chep ban mau trong repo
+    # vao /config (volume cua image) luc khoi dong, de go2rtc ghi vao ban chep — khong
+    # dong vao file trong git.
+    command: ["sh", "-c", "cp -n /mau/go2rtc.yaml /config/go2rtc.yaml; exec go2rtc -config /config/go2rtc.yaml"]
+    volumes:
+      - ./infra/go2rtc/go2rtc.yaml:/mau/go2rtc.yaml:ro
+    ports:
+      - "${GO2RTC_HOST_PORT:-1984}:1984"
+    networks: [srp-net]
+
+  # --- MediaMTX: may chu RTSP cho camera gia (tools/camera-gia) --------------
+  # Chi bat khi can: docker compose -f docker-compose.infra.yml --profile camera-gia up -d
+  mediamtx:
+    image: bluenviron/mediamtx:1.9.3
+    container_name: srp-mediamtx
+    profiles: ["camera-gia"]
+    ports:
+      - "${MEDIAMTX_HOST_PORT:-8554}:8554"
+    networks: [srp-net]
+
 volumes:
   postgres-data:
   mongo-data:

@@ -51,9 +51,10 @@ Tapo C200 ──RTSP──► ai-service CameraWorker (1–2 fps, lọc chuyển
                     ESP32 ──srp/door/{deviceId}/state (retained)──► DoorStateListener → WS door.state
 ```
 
-Kiosk vẫn chạy như cũ. Kiosk được phép gửi thêm `cameraId` (camera loại `KIOSK`); khi có, `gate`,
-`direction` và cửa lấy từ cấu hình camera thay cho tham số. Không gửi `cameraId` → hành vi hiện tại,
-không mở cửa.
+**Cửa tra theo lối đi (gate, direction)**, không theo `cameraId`: camera ghép với cửa chính là khai
+báo "lối đi này mở cửa kia", và một lối đi chỉ được ghép với **một** cửa (API camera chặn ghép trùng).
+Kiosk không phải gửi thêm gì: kiosk ở `CONG_CHINH`/`IN` mở đúng cửa đã ghép với camera cùng cổng/chiều.
+Nhờ vậy không phải luồn `cameraId` qua luồng chờ bảo vệ chốt.
 
 **Chỉ mở khi có dòng nhật ký mới.** `ghiNeuChuaTrung` đã quyết định khung nào được ghi (cửa sổ chống
 lặp 30 giây). Lệnh mở bám theo đúng quyết định đó: người đứng 10 giây trước camera (~20 khung) → một
@@ -85,7 +86,7 @@ cửa `CHO_DUYET` (do người bấm, có ghi nhật ký). `VO_HIEU` = gỡ thi�
 
 | Cột | Kiểu | Ghi chú |
 |---|---|---|
-| `type` | varchar(10) not null default `'RTSP'` | CHECK `RTSP`, `KIOSK` |
+| `type` | varchar(10) not null default `'KIOSK'` | CHECK `RTSP`, `KIOSK`. Dòng cũ thành KIOSK |
 | `rtsp_url` | varchar(300) | Bắt buộc khi `type = RTSP` (CHECK) |
 | `gate` | varchar(50) not null default `'CONG_CHINH'` | Ghi vào `access_event.gate` |
 | `direction` | varchar(3) not null default `'IN'` | CHECK `IN`, `OUT` — chiều không suy ra được từ hình (spec khuôn mặt 8.2) |
@@ -93,7 +94,7 @@ cửa `CHO_DUYET` (do người bấm, có ghi nhật ký). `VO_HIEU` = gỡ thi�
 | `truc_tuyen` | boolean not null default false | ai-service báo |
 | `khung_cuoi_luc` | timestamptz | ai-service báo |
 
-`ip_address` giữ nguyên, bỏ ràng buộc NOT NULL cho camera KIOSK (không có IP).
+`ip_address` giữ nguyên NOT NULL (form camera hiện có vẫn bắt buộc).
 
 **Mật khẩu trong `rtsp_url`:** API công khai trả URL đã che (`rtsp://user:***@host/...`). Chỉ endpoint
 nội bộ trả URL đầy đủ. Khi sửa camera, gửi URL có `***` nghĩa là giữ mật khẩu cũ.
@@ -127,7 +128,7 @@ gộp 60 giây như các cảnh báo khác.
 
 | Topic | Chiều | Payload | QoS / retain |
 |---|---|---|---|
-| `srp/door/{deviceId}/cmd` | access → ESP32 | `{"cmdId":"uuid","holdMs":3000,"expiresAt":"ISO-8601"}` | 1 / không |
+| `srp/door/{deviceId}/cmd` | access → ESP32 | `{"cmdId":"uuid","holdMs":3000,"expiresAt":1792375970}` (epoch giây) | 1 / không |
 | `srp/door/{deviceId}/state` | ESP32 → access | `{"online":true,"locked":true,"doorOpen":false,"fw":"1.0.0","ip":"…"}` | 1 / **có** |
 | (LWT trên `…/state`) | broker → access | `{"online":false}` | 1 / có |
 
@@ -153,9 +154,8 @@ gộp 60 giây như các cảnh báo khác.
 | `PATCH /internal/cameras/{id}/ket-noi` | ai-service | `{online, lastFrameAt}` — chỉ gửi khi đổi trạng thái hoặc 60 giây một lần |
 | `GET /security/doors` | SECURITY | Danh sách cửa + trạng thái |
 | `PATCH /security/doors/{id}` | SECURITY | `{ten, trangThai}` — duyệt / vô hiệu |
-| `POST /security/doors/{id}/open` | SECURITY | Mở thủ công; ghi `access_event` `access_method = MANUAL_OPEN`, `operator_id` = người bấm |
+| `POST /security/doors/{id}/open` | SECURITY | Mở từ xa; body `{lyDo}` (tùy chọn, ≤ 200 ký tự). Ghi `access_event` `access_method = MANUAL_OPEN`, `operator_id` = người bấm, `note` = lý do. Cửa offline → 409 kèm lý do, không ghi nhật ký mở |
 | `POST/PATCH /security/cameras` | SECURITY | Thêm `type, rtspUrl, gate, direction, doorId` vào `CameraRequest` |
-| `POST /security/face/identify` | kiosk | Thêm tham số tùy chọn `cameraId` (mục 3) |
 
 Gateway: thêm `/api/v1/access/internal/**` → `denyAll()`, cùng cách đang chặn
 `/api/v1/residence/resident/internal/**`. ai-service gọi thẳng `access-service:8083`, không qua gateway.
@@ -230,9 +230,14 @@ Kèm `firmware/door-esp32/README.md`: sơ đồ đấu dây, cách nạp, cách 
 - **Trang mới "Cửa tự động"** (SECURITY): bảng cửa với trực tuyến / khóa / cửa mở, camera đang ghép;
   khu "Cửa chờ duyệt" (đặt tên + duyệt + nút **"Mở thử"** để chắc đúng cửa vừa lắp trước khi duyệt);
   nút "Mở thủ công" có hộp xác nhận. Cập nhật qua `door.state`.
+- **Mở cửa từ xa:** mỗi cửa có thẻ gồm video trực tiếp của camera ghép cặp (go2rtc), trạng thái và nút
+  "Mở cửa". Bấm → hộp xác nhận (tên cửa + ô lý do) → gọi `/security/doors/{id}/open` → thẻ chuyển
+  "Đang mở" khi nhận `door.state`, không đổi theo response HTTP (response chỉ nghĩa là lệnh đã gửi). Bố
+  cục dùng được trên điện thoại. "Từ xa" = bất cứ đâu vào được web: cùng LAN khi demo, qua internet khi
+  triển khai lên máy chủ công khai. MQTT vẫn chỉ chạy trong LAN — lệnh đi web → gateway → access-service
+  → Mosquitto.
 - **Màn bảo vệ:** thẻ chờ xác nhận từ `face.pending` kèm video trực tiếp của camera đó (go2rtc, phát
   bằng `<video>`, không chụp khung nên không vướng CORS canvas); bấm Cho vào / Chặn gọi `/face/confirm`.
-- **Kiosk:** ô chọn camera KIOSK (tùy chọn) → gửi `cameraId`.
 
 go2rtc chạy trong compose, đọc cùng danh sách camera qua file cấu hình sinh từ `/internal/cameras`
 — hoặc nếu tốn công, khai báo tay trong `infra/go2rtc/go2rtc.yaml` cho bản demo (quyết trong plan).

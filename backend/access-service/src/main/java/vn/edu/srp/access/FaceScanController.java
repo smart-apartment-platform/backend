@@ -3,6 +3,7 @@ package vn.edu.srp.access;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -13,7 +14,9 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * Hai endpoint quet mat cho kiosk o sanh. Gateway da khoa /api/v1/access/**
@@ -24,8 +27,12 @@ import java.util.UUID;
 public class FaceScanController {
 
     private final FaceScanService service;
+    private final SecurityCameraRepository cameras;
 
-    FaceScanController(FaceScanService service) { this.service = service; }
+    FaceScanController(FaceScanService service, SecurityCameraRepository cameras) {
+        this.service = service;
+        this.cameras = cameras;
+    }
 
     /** Kiosk ban ~2 khung/giay len day va ve lai bbox + quyet dinh cho tung mat. */
     @PostMapping(value = "/identify", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -52,5 +59,19 @@ public class FaceScanController {
     AccessDto.FaceResult confirm(@RequestHeader("X-User-Id") UUID operatorId,
                                  @Valid @RequestBody AccessDto.FaceConfirmRequest request) {
         return service.xacNhan(request.pendingId(), request.allow(), operatorId);
+    }
+
+    /**
+     * Cac luot cho tu camera RTSP con han (cung dang WS face.pending) — man hinh bao ve mo
+     * sau van thay luot dang cho. Luot cua kiosk khong co o day.
+     */
+    @GetMapping("/pending")
+    List<AccessDto.FacePendingResponse> pending() {
+        List<FaceScanService.LuotChoCamera> ds = service.dangChoTuCamera();
+        if (ds.isEmpty()) return List.of();
+        Map<UUID, String> ten = cameras.findAllById(ds.stream().map(FaceScanService.LuotChoCamera::cameraId)
+                        .collect(Collectors.toSet())).stream()
+                .collect(Collectors.toMap(SecurityCamera::getId, SecurityCamera::getName));
+        return ds.stream().map(l -> l.voiTenCamera(ten.get(l.cameraId()))).toList();
     }
 }

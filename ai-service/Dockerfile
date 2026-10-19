@@ -45,7 +45,7 @@ RUN mkdir -p models \
     && echo "b32929adc2d9c34b9486f8c4c7bc97c1b69bc0ea9befefc380e4faae4e463907  models/anti_spoof.onnx" | sha256sum -c -
 
 COPY main.py ocr_service.py vietnamese_reader.py ./
-COPY db.py schema.sql face_service.py face_repository.py face_routes.py anti_spoof.py ./
+COPY db.py schema.sql face_service.py face_repository.py face_routes.py anti_spoof.py camera_worker.py ./
 
 EXPOSE 8000
 

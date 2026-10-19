@@ -31,7 +31,8 @@ public class SecurityAlert {
     @Column(name = "can_ho") private String canHo;
     @Column(name = "cong") private String cong;
     @Column(name = "mo_ta", nullable = false, columnDefinition = "TEXT") private String moTa;
-    @Column(name = "access_event_id", nullable = false) private UUID accessEventId;
+    /** null voi canh bao thiet bi (CUA_MAT_KET_NOI) — khong co luot ra vao nao sinh ra no. */
+    @Column(name = "access_event_id") private UUID accessEventId;
     @Column(name = "so_lan", nullable = false) private int soLan;
     @Column(name = "lan_dau", nullable = false) private Instant lanDau;
     @Column(name = "lan_cuoi", nullable = false) private Instant lanCuoi;
@@ -59,6 +60,24 @@ public class SecurityAlert {
         this.lanDau = now;
         this.lanCuoi = now;
         this.trangThai = MOI;
+    }
+
+    private SecurityAlert(String deviceId, String tenCua, String moTa, Instant now) {
+        this.id = UUID.randomUUID();
+        this.loai = "CUA_MAT_KET_NOI";
+        this.mucDo = "CAO";
+        this.dinhDanh = deviceId;
+        this.tenDoiTuong = tenCua;
+        this.moTa = moTa;
+        this.soLan = 1;
+        this.lanDau = now;
+        this.lanCuoi = now;
+        this.trangThai = MOI;
+    }
+
+    /** Cua tu dong mat ket noi (V9) — dinh danh la deviceId, khong gan access_event, khong co cong. */
+    public static SecurityAlert cuaMatKetNoi(String deviceId, String tenCua, String moTa, Instant now) {
+        return new SecurityAlert(deviceId, tenCua, moTa, now);
     }
 
     public UUID getId() { return id; }

@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException
 from ocr_service import OcrService
 
+import camera_worker
 import db
 import face_routes
 
@@ -27,7 +28,16 @@ async def lifespan(app: FastAPI):
             # Cung ly do voi apply_schema ben duoi: loi phan khuon mat khong duoc keo
             # chet OCR. get_engine() se thu nap lai o request /face dau tien.
             logger.error("Nap san model khuon mat that bai, se thu lai o request dau tien: %s", e)
+
+    # Doc camera RTSP (camera_worker.py). Mac dinh TAT, cung ly do FACE_PRELOAD: test
+    # route chay lifespan, khong duoc mo RTSP that hay ket noi Kafka.
+    quan_ly_camera = None
+    if os.getenv("CAMERA_WORKERS") == "1":
+        quan_ly_camera = camera_worker.tao_quan_ly_tu_env()
+        quan_ly_camera.start()
     yield
+    if quan_ly_camera is not None:
+        quan_ly_camera.stop()
 
 
 app = FastAPI(title="AI Service for SRP", version="1.0", lifespan=lifespan)

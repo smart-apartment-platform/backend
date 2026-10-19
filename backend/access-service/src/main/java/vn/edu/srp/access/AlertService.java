@@ -21,6 +21,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 /**
  * Canh bao tu dong (spec 2026-10-06). Moi nguon ghi access_event goi {@link #tuEvent} ngay
@@ -36,7 +37,8 @@ public class AlertService {
     private static final Map<String, String> TIEU_DE = Map.of(
             "NGUOI_LA", "Người lạ tại cổng",
             "XE_CHUA_DANG_KY", "Xe chưa đăng ký",
-            "KHONG_DU_QUYEN", "Không đủ quyền truy cập");
+            "KHONG_DU_QUYEN", "Không đủ quyền truy cập",
+            "CUA_MAT_KET_NOI", "Cửa tự động mất kết nối");
 
     private final SecurityAlertRepository alerts;
     private final SecurityIncidentRepository incidents;
@@ -66,10 +68,30 @@ public class AlertService {
     public Optional<AlertResponse> tuEvent(AccessEvent e) {
         Optional<AlertClassifier.PhanLoai> pl = classifier.phanLoai(e);
         if (pl.isEmpty()) return Optional.empty();
+        return Optional.of(gopHoacTao(pl.get().loai(), e.getIdentifier(), e.getGate(),
+                () -> new SecurityAlert(pl.get().loai(), pl.get().mucDo(), e, Instant.now())));
+    }
 
+    /** Cua tu dong mat ket noi (spec 2026-10-18 muc 4.3). Gop 60 giay theo deviceId nhu moi canh bao khac. */
+    @Transactional
+    public Optional<AlertResponse> cuaMatKetNoi(String deviceId, String tenCua, String moTa) {
+        return Optional.of(gopHoacTao("CUA_MAT_KET_NOI", deviceId, null,
+                () -> SecurityAlert.cuaMatKetNoi(deviceId, tenCua, moTa, Instant.now())));
+    }
+
+    /** Goi tu luong MQTT / sau commit: canh bao hong chi log, khong lam hong luong goi. */
+    public void cuaMatKetNoiAnToan(String deviceId, String tenCua, String moTa) {
+        try {
+            tx.executeWithoutResult(s -> cuaMatKetNoi(deviceId, tenCua, moTa));
+        } catch (RuntimeException ex) {
+            log.error("Khong ghi duoc canh bao cua {}: {}", deviceId, ex.toString());
+        }
+    }
+
+    private AlertResponse gopHoacTao(String loai, String dinhDanh, String cong, Supplier<SecurityAlert> taoMoi) {
         Instant now = Instant.now();
-        Optional<SecurityAlert> cu = alerts.timDeGop(pl.get().loai(), e.getIdentifier(), e.getGate(),
-                now.minusSeconds(CUA_SO_GOP_GIAY)).stream().findFirst();
+        Optional<SecurityAlert> cu = alerts.timDeGop(loai, dinhDanh, cong, now.minusSeconds(CUA_SO_GOP_GIAY))
+                .stream().findFirst();
         SecurityAlert a;
         String eventType;
         // UPDATE nguyen tu co dieu kien MOI: neu bao ve vua chot thi 0 dong -> tao canh bao moi.
@@ -77,13 +99,13 @@ public class AlertService {
             a = alerts.findById(cu.get().getId()).orElseThrow();
             eventType = SecurityAlertEvent.REPEATED;
         } else {
-            a = alerts.saveAndFlush(new SecurityAlert(pl.get().loai(), pl.get().mucDo(), e, now));
+            a = alerts.saveAndFlush(taoMoi.get());
             eventType = SecurityAlertEvent.RAISED;
         }
         outbox.record(SecurityAlertEvent.of(a, eventType));
         AlertResponse dto = AlertResponse.from(a);
         publisher.publishEvent(new AlertChanged(AlertChanged.MOI, dto));
-        return Optional.of(dto);
+        return dto;
     }
 
     /**
