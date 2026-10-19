@@ -1,0 +1,37 @@
+package vn.edu.srp.access;
+
+import org.junit.jupiter.api.Test;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+class RtspUrlsTest {
+
+    @Test
+    void cheMatKhau() {
+        assertThat(RtspUrls.che("rtsp://admin1:abc123@192.168.1.50:554/stream2"))
+                .isEqualTo("rtsp://admin1:***@192.168.1.50:554/stream2");
+    }
+
+    @Test
+    void matKhauCoACongVanCheDu() {
+        assertThat(RtspUrls.che("rtsp://u:p@ss@10.0.0.5/stream1")).isEqualTo("rtsp://u:***@10.0.0.5/stream1");
+    }
+
+    @Test
+    void khongCoMatKhauGiuNguyen() {
+        assertThat(RtspUrls.che("rtsp://10.0.0.5/live")).isEqualTo("rtsp://10.0.0.5/live");
+        assertThat(RtspUrls.che(null)).isNull();
+    }
+
+    @Test
+    void guiLaiDauSaoThiGiuMatKhauCu() {
+        assertThat(RtspUrls.giuMatKhau("rtsp://admin1:***@192.168.1.51:554/stream2",
+                "rtsp://admin1:abc123@192.168.1.50:554/stream2"))
+                .isEqualTo("rtsp://admin1:abc123@192.168.1.51:554/stream2");
+    }
+
+    @Test
+    void guiMatKhauMoiThiDungMatKhauMoi() {
+        assertThat(RtspUrls.giuMatKhau("rtsp://admin1:moi@h/s", "rtsp://admin1:cu@h/s")).isEqualTo("rtsp://admin1:moi@h/s");
+    }
+}
