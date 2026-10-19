@@ -35,7 +35,7 @@ Body `{"online":true,"lastFrameAt":"2026-10-19T09:12:03Z"}` (`lastFrameAt` có t
 ### C3. Kafka `ai.recognition` (ai-service → access-service), key = `cameraId`, value JSON:
 ```json
 {"cameraId":"<uuid>","frameTs":"2026-10-19T09:12:03.120Z",
- "faces":[{"bbox":[x1,y1,x2,y2],"residentId":"<uuid>|null","similarity":0.82,"liveness":0.91}]}
+ "faces":[{"bbox":[x,y,rong,cao],"residentId":"<uuid>|null","similarity":0.82,"liveness":0.91}]}
 ```
 Chỉ publish khi `faces` khác rỗng. access-service bỏ tin có `now - frameTs > face.rtsp.max-age-ms` (mặc định 3000).
 
@@ -129,6 +129,31 @@ Chỉ publish khi `faces` khác rỗng. access-service bỏ tin có `now - frame
 
 1. Commit từng nhánh. 2. E2E: Postgres nháp + Kafka + Redis + Mosquitto + go2rtc + MediaMTX; ai-service venv (`CAMERA_WORKERS=1`, DB nháp có schema ai) — đăng ký khuôn mặt từ ảnh fixture cho một cư dân, phát chính ảnh đó qua RTSP, tạo camera RTSP ghép cửa giả → cửa giả MỞ; ảnh người lạ → không mở + cảnh báo; thêm camera thứ hai không khởi động lại. 3. Build FE, mở trang, chụp màn hình. 4. Ghi kết quả vào cuối file này.
 
-## Kết quả
+## Kết quả (2026-10-19)
 
-(điền sau tích hợp)
+**Test:** access-service 245/245, api-gateway 37/37, ai-service pytest 119 pass / 4 skip, frontend `build` + `lint` sạch.
+
+**Tích hợp thật** — access-service (`DOOR_DRIVER=mqtt`) + ai-service venv (`CAMERA_WORKERS=1`, model buffalo_l thật)
++ Kafka + Mosquitto + go2rtc + MediaMTX + cửa giả `ESP32-INT001`. Đăng ký khuôn mặt từ `nguoi_a_2.jpg`, phát
+`nguoi_a_1.jpg` thành `rtsp://<IP-LAN>:8554/cam1` (camera RTSP ghép cửa, `SANH_A/IN`).
+
+| Kịch bản | Kết quả |
+|---|---|
+| Camera RTSP → ai-service → Kafka → access-service → MQTT → cửa giả MỞ | ✅ 14 s sau khi bật ai-service (gồm nạp model) |
+| Nhật ký `FACE_SCAN ALLOWED`, điểm 0.819, đúng cổng/chiều của camera | ✅ |
+| Camera phát liên tục gần 1 phút → chiều IN vẫn chỉ 1 lượt, 1 lần mở | ✅ |
+| `security_camera.truc_tuyen = true`, `khung_cuoi_luc` cập nhật (C2) | ✅ |
+| `frame.jpeg` qua go2rtc theo `cameraId` → 200 image/jpeg | ✅ |
+| Thêm camera thứ 2 (`SANH_A/OUT`, cùng cửa) khi đang chạy → 17 s sau cửa mở, không khởi động lại gì | ✅ |
+| Xóa khuôn mặt (người lạ) → `DENIED UNKNOWN` cả 2 camera, cảnh báo `NGUOI_LA` gộp, cửa KHÔNG mở | ✅ |
+| Giao diện: tab Cửa tự động, form camera RTSP — kiểm bằng Playwright với API giả (400px, 1280px, lỗi 500, 409) | ✅ |
+
+**Lệch so với plan / cần biết:**
+- bbox trong `ai.recognition` là `[x, y, rộng, cao]` như `/identify` (access chỉ chuyển tiếp) — đã sửa contract C3.
+- Tên DTO: `AccessDto.FacePendingResponse` (event Spring là `FacePending`); tên camera tra ở controller/listener.
+- nginx chỉ mở `GET /go2rtc/api/frame.jpeg` — mở cả `/go2rtc/` sẽ lộ URL RTSP kèm mật khẩu qua `/api/streams`.
+  Ảnh vẫn xem được không cần đăng nhập nếu biết UUID camera — giới hạn đã biết, cần xác thực ở nginx/gateway sau.
+- go2rtc cần thư mục config ghi được (PUT/DELETE trả 400 nếu read-only): compose chép mẫu sang volume lúc khởi động.
+- ai-service chạy ngoài Docker còn MediaMTX/go2rtc trong Docker: URL camera phải dùng IP LAN, không dùng `localhost`.
+- frontend là repo git riêng: commit ở nhánh `feat/fe-cua-tu-dong` của repo `frontend/`.
+- **Chưa kiểm**: giao diện chạy với backend + WebSocket thật qua gateway; firmware biên dịch bằng toolchain ESP32.
