@@ -166,6 +166,8 @@ services:
       context: ./ai-service
       dockerfile: Dockerfile
     container_name: srp-ai-service
+    ports:
+      - "127.0.0.1:8000:8000"
     environment:
       DB_URL: postgresql://postgres:5432/srp
       DB_USER: ai_user
