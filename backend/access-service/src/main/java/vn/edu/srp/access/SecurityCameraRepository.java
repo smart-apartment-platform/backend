@@ -9,4 +9,7 @@ interface SecurityCameraRepository extends JpaRepository<SecurityCamera, UUID> {
     List<SecurityCamera> findAllByOrderByCreatedAtDesc();
     boolean existsByIpAddress(String ipAddress);
     boolean existsByNameIgnoreCase(String name);
+    /** Camera da ghep cua cua mot loi di — DoorService tra cua can mo tu day. */
+    List<SecurityCamera> findByGateAndDirectionAndDoorIdIsNotNull(String gate, String direction);
+    List<SecurityCamera> findByDoorId(UUID doorId);
 }
