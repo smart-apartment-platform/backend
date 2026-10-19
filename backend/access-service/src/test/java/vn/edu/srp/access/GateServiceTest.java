@@ -4,6 +4,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
@@ -12,8 +13,6 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -23,6 +22,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -60,30 +60,44 @@ class GateServiceTest {
         return d;
     }
 
-    @SuppressWarnings("unchecked")
-    private List<GateCamera> camDaLuu() {
-        ArgumentCaptor<Collection<GateCamera>> bat = ArgumentCaptor.forClass(Collection.class);
-        verify(cameras).saveAll(bat.capture());
-        return new ArrayList<>(bat.getValue());
+    private GateCamera camDaLuu() {
+        ArgumentCaptor<GateCamera> bat = ArgumentCaptor.forClass(GateCamera.class);
+        verify(cameras).save(bat.capture());
+        return bat.getValue();
     }
 
     // --- tao ------------------------------------------------------------
 
     @Test
     void taoSinhMaTuTenVaCheMatKhau() {
-        AccessDto.GateResponse r = service.tao(new AccessDto.GateRequest(" Cổng chính ", null, List.of(
-                kiosk("Kiosk sảnh", "in"),
-                rtsp(null, "Tapo cổng", "rtsp://admin:bi@mat@10.0.0.5:554/stream2"))));
+        AccessDto.GateResponse r = service.tao(new AccessDto.GateRequest(" Cổng chính ", null,
+                rtsp(null, "Tapo cổng", "rtsp://admin:bi@mat@10.0.0.5:554/stream2")));
 
         assertThat(r.ten()).isEqualTo("Cổng chính");
         assertThat(r.ma()).isEqualTo("CONG_CHINH");
         assertThat(r.door()).isNull();
-        assertThat(r.cameras()).extracting(AccessDto.GateCameraResponse::loai).containsExactly("KIOSK", "RTSP");
-        assertThat(r.cameras().get(0).direction()).isEqualTo("IN");
-        assertThat(r.cameras().get(0).rtspUrl()).isNull();
-        assertThat(r.cameras().get(1).rtspUrl()).isEqualTo("rtsp://admin:***@10.0.0.5:554/stream2");
+        assertThat(r.camera().loai()).isEqualTo("RTSP");
+        assertThat(r.camera().direction()).isEqualTo("IN");
+        assertThat(r.camera().rtspUrl()).isEqualTo("rtsp://admin:***@10.0.0.5:554/stream2");
         // DB van luu URL day du cho ai-service.
-        assertThat(camDaLuu().get(1).getRtspUrl()).isEqualTo("rtsp://admin:bi@mat@10.0.0.5:554/stream2");
+        assertThat(camDaLuu().getRtspUrl()).isEqualTo("rtsp://admin:bi@mat@10.0.0.5:554/stream2");
+    }
+
+    @Test
+    void taoKioskChuanHoaChieuVaKhongCoUrl() {
+        AccessDto.GateResponse r = service.tao(new AccessDto.GateRequest("Cổng A", null,
+                new AccessDto.GateCameraRequest(null, "Kiosk", "kiosk", "rtsp://thua", "in")));
+        assertThat(r.camera().loai()).isEqualTo("KIOSK");
+        assertThat(r.camera().direction()).isEqualTo("IN");
+        assertThat(r.camera().rtspUrl()).isNull();
+        assertThat(camDaLuu().getRtspUrl()).isNull();
+    }
+
+    @Test
+    void taoKhongCameraThiCameraNull() {
+        AccessDto.GateResponse r = service.tao(new AccessDto.GateRequest("Cổng A", null, null));
+        assertThat(r.camera()).isNull();
+        verify(cameras, never()).save(any());
     }
 
     @Test
@@ -132,26 +146,26 @@ class GateServiceTest {
 
     @Test
     void rtspThieuHoacSaiUrlBao400() {
-        assertThatThrownBy(() -> service.tao(new AccessDto.GateRequest("Cổng A", null, List.of(rtsp(null, "Tapo", null)))))
+        assertThatThrownBy(() -> service.tao(new AccessDto.GateRequest("Cổng A", null, rtsp(null, "Tapo", null))))
                 .isInstanceOf(AccessApiException.class).hasMessageContaining("rtsp://");
         assertThatThrownBy(() -> service.tao(new AccessDto.GateRequest("Cổng A", null,
-                List.of(rtsp(null, "Tapo", "http://10.0.0.5/stream")))))
+                rtsp(null, "Tapo", "http://10.0.0.5/stream"))))
                 .isInstanceOf(AccessApiException.class).hasMessageContaining("rtsp://");
         verify(gates, never()).save(any());
     }
 
     @Test
     void tenCameraTrongBao400() {
-        assertThatThrownBy(() -> service.tao(new AccessDto.GateRequest("Cổng A", null, List.of(kiosk("  ", "IN")))))
+        assertThatThrownBy(() -> service.tao(new AccessDto.GateRequest("Cổng A", null, kiosk("  ", "IN"))))
                 .isInstanceOf(AccessApiException.class).hasMessage("tên camera không được để trống");
     }
 
     @Test
     void loaiVaChieuCameraSaiBao400() {
         assertThatThrownBy(() -> service.tao(new AccessDto.GateRequest("Cổng A", null,
-                List.of(new AccessDto.GateCameraRequest(null, "Cam", "USB", null, "IN")))))
+                new AccessDto.GateCameraRequest(null, "Cam", "USB", null, "IN"))))
                 .isInstanceOf(AccessApiException.class).hasMessage("loại camera không hợp lệ");
-        assertThatThrownBy(() -> service.tao(new AccessDto.GateRequest("Cổng A", null, List.of(kiosk("Cam", "LEN")))))
+        assertThatThrownBy(() -> service.tao(new AccessDto.GateRequest("Cổng A", null, kiosk("Cam", "LEN"))))
                 .isInstanceOf(AccessApiException.class).hasMessageContaining("chiều");
     }
 
@@ -161,7 +175,7 @@ class GateServiceTest {
         when(doors.findById(d.getId())).thenReturn(Optional.of(d));
 
         AccessDto.GateResponse r = service.tao(new AccessDto.GateRequest("Cổng chính", d.getId(),
-                List.of(kiosk("Kiosk sảnh", "IN"))));
+                kiosk("Kiosk sảnh", "IN")));
 
         assertThat(d.getTrangThai()).isEqualTo(DoorDevice.HOAT_DONG);
         assertThat(d.getTen()).isEqualTo("Cổng chính");
@@ -175,41 +189,59 @@ class GateServiceTest {
     // --- sua -------------------------------------------------------------
 
     @Test
-    void suaThayToanBoCameraVaGiuMatKhauCuaChinhCameraDo() {
+    void suaCameraCungIdGiuMatKhauCu() {
         Gate g = new Gate("Cổng chính", "CONG_CHINH", null, Instant.now());
-        GateCamera giu = new GateCamera(g.getId(), "Tapo 1", "RTSP", "rtsp://admin:mk1@10.0.0.5:554/stream2", "IN", Instant.now());
-        GateCamera khac = new GateCamera(g.getId(), "Tapo 2", "RTSP", "rtsp://admin:mk2@10.0.0.6:554/stream2", "IN", Instant.now());
-        GateCamera bo = new GateCamera(g.getId(), "Kiosk cũ", "KIOSK", null, "IN", Instant.now());
+        GateCamera cu = new GateCamera(g.getId(), "Tapo 1", "RTSP", "rtsp://admin:mk1@10.0.0.5:554/stream2", "IN", Instant.now());
         when(gates.findById(g.getId())).thenReturn(Optional.of(g));
-        when(cameras.findByGateIdOrderByTaoLucAsc(g.getId())).thenReturn(List.of(giu, khac, bo));
+        when(cameras.findByGateId(g.getId())).thenReturn(Optional.of(cu));
 
-        AccessDto.GateResponse r = service.capNhat(g.getId(), new AccessDto.GateRequest("Cổng chính mới", null, List.of(
-                rtsp(giu.getId(), "Tapo 1 sửa", "rtsp://admin:***@10.0.0.5:554/stream1"),
-                rtsp(khac.getId(), "Tapo 2", "rtsp://admin:***@10.0.0.6:554/stream2"),
-                kiosk("Kiosk mới", "OUT"))));
+        AccessDto.GateResponse r = service.capNhat(g.getId(), new AccessDto.GateRequest("Cổng chính mới", null,
+                rtsp(cu.getId(), "Tapo 1 sửa", "rtsp://admin:***@10.0.0.5:554/stream1")));
 
-        assertThat(giu.getTen()).isEqualTo("Tapo 1 sửa");
-        assertThat(giu.getRtspUrl()).isEqualTo("rtsp://admin:mk1@10.0.0.5:554/stream1");
-        assertThat(khac.getRtspUrl()).isEqualTo("rtsp://admin:mk2@10.0.0.6:554/stream2");
-        verify(cameras).deleteAll(argThat((Iterable<GateCamera> it) -> {
-            List<GateCamera> l = new ArrayList<>();
-            it.forEach(l::add);
-            return l.size() == 1 && l.get(0) == bo;
-        }));
-        List<GateCamera> luu = camDaLuu();
-        assertThat(luu).hasSize(3);
-        assertThat(luu.get(2).getTen()).isEqualTo("Kiosk mới");
-        assertThat(luu.get(2).getGateId()).isEqualTo(g.getId());
+        assertThat(cu.getTen()).isEqualTo("Tapo 1 sửa");
+        assertThat(cu.getRtspUrl()).isEqualTo("rtsp://admin:mk1@10.0.0.5:554/stream1");
+        verify(cameras, never()).delete(any());
+        assertThat(r.camera().id()).isEqualTo(cu.getId());
         assertThat(r.ten()).isEqualTo("Cổng chính mới");
         assertThat(r.ma()).isEqualTo("CONG_CHINH");   // ma khong doi theo ten
-        assertThat(r.cameras()).extracting(AccessDto.GateCameraResponse::id)
-                .startsWith(giu.getId(), khac.getId());
+    }
+
+    @Test
+    void cameraKhongIdThayCameraCuVaXoaTruocKhiThem() {
+        Gate g = new Gate("Cổng A", "CONG_A", null, Instant.now());
+        GateCamera cu = new GateCamera(g.getId(), "Kiosk cũ", "KIOSK", null, "IN", Instant.now());
+        when(gates.findById(g.getId())).thenReturn(Optional.of(g));
+        when(cameras.findByGateId(g.getId())).thenReturn(Optional.of(cu));
+
+        AccessDto.GateResponse r = service.capNhat(g.getId(), new AccessDto.GateRequest("Cổng A", null,
+                kiosk("Kiosk mới", "OUT")));
+
+        InOrder thuTu = inOrder(cameras);
+        thuTu.verify(cameras).delete(cu);
+        thuTu.verify(cameras).flush();
+        thuTu.verify(cameras).save(argThat((GateCamera c) -> "Kiosk mới".equals(c.getTen()) && g.getId().equals(c.getGateId())));
+        assertThat(r.camera().ten()).isEqualTo("Kiosk mới");
+        assertThat(r.camera().id()).isNotEqualTo(cu.getId());
+    }
+
+    @Test
+    void cameraNullThiXoaCameraCuaCong() {
+        Gate g = new Gate("Cổng A", "CONG_A", null, Instant.now());
+        GateCamera cu = new GateCamera(g.getId(), "Kiosk", "KIOSK", null, "IN", Instant.now());
+        when(gates.findById(g.getId())).thenReturn(Optional.of(g));
+        when(cameras.findByGateId(g.getId())).thenReturn(Optional.of(cu));
+
+        AccessDto.GateResponse r = service.capNhat(g.getId(), new AccessDto.GateRequest("Cổng A", null, null));
+
+        verify(cameras).delete(cu);
+        verify(cameras, never()).save(any());
+        assertThat(r.camera()).isNull();
     }
 
     @Test
     void cameraMoiGuiUrlCheMaKhongCoMatKhauCuBao400() {
         assertThatThrownBy(() -> service.tao(new AccessDto.GateRequest("Cổng A", null,
-                List.of(rtsp(null, "Tapo", "rtsp://admin:***@10.0.0.5:554/stream2")))))
+                rtsp(null, "Tapo", "rtsp://admin:***@10.0.0.5:554/stream2"))))
                 .isInstanceOf(AccessApiException.class).hasMessageContaining("mật khẩu");
     }
 
@@ -217,13 +249,13 @@ class GateServiceTest {
     void idCameraCuaCongKhacThiTaoMoiKhongDungVao() {
         Gate g = new Gate("Cổng A", "CONG_A", null, Instant.now());
         when(gates.findById(g.getId())).thenReturn(Optional.of(g));
-        when(cameras.findByGateIdOrderByTaoLucAsc(g.getId())).thenReturn(List.of());
+        when(cameras.findByGateId(g.getId())).thenReturn(Optional.empty());
         UUID cuaCongKhac = UUID.randomUUID();
 
         service.capNhat(g.getId(), new AccessDto.GateRequest("Cổng A", null,
-                List.of(new AccessDto.GateCameraRequest(cuaCongKhac, "Cam", "KIOSK", null, "IN"))));
+                new AccessDto.GateCameraRequest(cuaCongKhac, "Cam", "KIOSK", null, "IN")));
 
-        GateCamera moi = camDaLuu().get(0);
+        GateCamera moi = camDaLuu();
         assertThat(moi.getId()).isNotEqualTo(cuaCongKhac);
         assertThat(moi.getGateId()).isEqualTo(g.getId());
     }
@@ -289,12 +321,12 @@ class GateServiceTest {
         Gate g = new Gate("Cổng A", "CONG_A", d.getId(), Instant.now());
         GateCamera c = new GateCamera(g.getId(), "Kiosk", "KIOSK", null, "IN", Instant.now());
         when(gates.findById(g.getId())).thenReturn(Optional.of(g));
-        when(cameras.findByGateIdOrderByTaoLucAsc(g.getId())).thenReturn(List.of(c));
+        when(cameras.findByGateId(g.getId())).thenReturn(Optional.of(c));
         when(doors.findById(d.getId())).thenReturn(Optional.of(d));
 
         service.xoa(g.getId());
 
-        verify(cameras).deleteAll(List.of(c));
+        verify(cameras).delete(c);
         verify(gates).delete(g);
         assertThat(d.getTrangThai()).isEqualTo(DoorDevice.HOAT_DONG);
         verify(doors, never()).delete(any());
@@ -315,8 +347,8 @@ class GateServiceTest {
         assertThat(ds).extracting(AccessDto.GateResponse::ma).containsExactly("CONG_A", "CONG_B");
         assertThat(ds.get(0).door().id()).isEqualTo(d.getId());
         assertThat(ds.get(0).door().cameras()).containsExactly("Kiosk A");
-        assertThat(ds.get(0).cameras()).hasSize(1);
+        assertThat(ds.get(0).camera().id()).isEqualTo(ca.getId());
         assertThat(ds.get(1).door()).isNull();
-        assertThat(ds.get(1).cameras()).isEmpty();
+        assertThat(ds.get(1).camera()).isNull();
     }
 }

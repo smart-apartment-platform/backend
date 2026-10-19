@@ -40,8 +40,8 @@ class GateConfigControllerTest {
         return new AccessDto.GateResponse(UUID.randomUUID(), "Cổng chính", "CONG_CHINH",
                 new AccessDto.DoorResponse(UUID.randomUUID(), "ESP32-AAAAAA", "Cổng chính", "HOAT_DONG", true,
                         true, false, "1.0.0", "10.0.0.60", null, List.of("Tapo")),
-                List.of(new AccessDto.GateCameraResponse(camId, "Tapo", "RTSP", "rtsp://a:***@10.0.0.5:554/stream2",
-                        "IN", true, Instant.parse("2026-10-19T09:12:03Z"))));
+                new AccessDto.GateCameraResponse(camId, "Tapo", "RTSP", "rtsp://a:***@10.0.0.5:554/stream2",
+                        "IN", true, Instant.parse("2026-10-19T09:12:03Z")));
     }
 
     @Test
@@ -54,12 +54,13 @@ class GateConfigControllerTest {
                 .andExpect(jsonPath("$[0].ma").value("CONG_CHINH"))
                 .andExpect(jsonPath("$[0].door.deviceId").value("ESP32-AAAAAA"))
                 .andExpect(jsonPath("$[0].door.cameras[0]").value("Tapo"))
-                .andExpect(jsonPath("$[0].cameras[0].ten").value("Tapo"))
-                .andExpect(jsonPath("$[0].cameras[0].loai").value("RTSP"))
-                .andExpect(jsonPath("$[0].cameras[0].rtspUrl").value("rtsp://a:***@10.0.0.5:554/stream2"))
-                .andExpect(jsonPath("$[0].cameras[0].direction").value("IN"))
-                .andExpect(jsonPath("$[0].cameras[0].trucTuyen").value(true))
-                .andExpect(jsonPath("$[0].cameras[0].khungCuoiLuc").exists());
+                .andExpect(jsonPath("$[0].camera.ten").value("Tapo"))
+                .andExpect(jsonPath("$[0].camera.loai").value("RTSP"))
+                .andExpect(jsonPath("$[0].camera.rtspUrl").value("rtsp://a:***@10.0.0.5:554/stream2"))
+                .andExpect(jsonPath("$[0].camera.direction").value("IN"))
+                .andExpect(jsonPath("$[0].camera.trucTuyen").value(true))
+                .andExpect(jsonPath("$[0].camera.khungCuoiLuc").exists())
+                .andExpect(jsonPath("$[0].cameras").doesNotExist());
     }
 
     @Test
@@ -68,11 +69,11 @@ class GateConfigControllerTest {
         when(service.tao(any())).thenReturn(mau());
         mvc.perform(post("/security/gates").contentType(MediaType.APPLICATION_JSON).content("""
                         {"ten":"Cổng chính","doorId":"%s",
-                         "cameras":[{"ten":"Tapo","loai":"RTSP","rtspUrl":"rtsp://a:b@10.0.0.5:554/stream2","direction":"IN"}]}
+                         "camera":{"ten":"Tapo","loai":"RTSP","rtspUrl":"rtsp://a:b@10.0.0.5:554/stream2","direction":"IN"}}
                         """.formatted(door)))
                 .andExpect(status().isCreated());
         verify(service).tao(org.mockito.ArgumentMatchers.argThat(r -> "Cổng chính".equals(r.ten())
-                && door.equals(r.doorId()) && r.cameras().size() == 1 && "RTSP".equals(r.cameras().get(0).loai())));
+                && door.equals(r.doorId()) && r.camera() != null && "RTSP".equals(r.camera().loai())));
     }
 
     @Test
@@ -86,7 +87,7 @@ class GateConfigControllerTest {
         UUID id = UUID.randomUUID();
         when(service.capNhat(eq(id), any())).thenReturn(mau());
         mvc.perform(put("/security/gates/{id}", id).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"ten\":\"Cổng chính\",\"doorId\":null,\"cameras\":[]}"))
+                        .content("{\"ten\":\"Cổng chính\",\"doorId\":null,\"camera\":null}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.ma").value("CONG_CHINH"));
     }
 

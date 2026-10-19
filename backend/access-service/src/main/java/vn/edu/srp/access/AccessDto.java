@@ -110,18 +110,18 @@ public final class AccessDto {
             @NotBlank @Size(max = 20) String resolution,
             @NotBlank @Size(max = 80) String brand) { }
 
-    /** Mot cong ra vao (V10). door null = chua co bo cua. */
-    public record GateResponse(UUID id, String ten, String ma, DoorResponse door, List<GateCameraResponse> cameras) { }
+    /** Mot cong ra vao: toi da mot bo cua va mot camera quet mat (V11). null = chua co. */
+    public record GateResponse(UUID id, String ten, String ma, DoorResponse door, GateCameraResponse camera) { }
 
     /** rtspUrl LUON da che mat khau (RtspUrls.che), null voi KIOSK. */
     public record GateCameraResponse(UUID id, String ten, String loai, String rtspUrl, String direction,
                                      boolean trucTuyen, Instant khungCuoiLuc) { }
 
-    /** PUT thay TOAN BO danh sach camera cua cong. cameras null = khong camera nao. */
+    /** PUT: camera null = xoa camera cua cong. */
     public record GateRequest(@NotBlank @Size(max = 120) String ten, UUID doorId,
-                              @Valid List<GateCameraRequest> cameras) { }
+                              @Valid GateCameraRequest camera) { }
 
-    /** id co = sua camera do cua cong; khong co = tao moi. rtspUrl co *** = giu mat khau cu. */
+    /** id trung camera hien tai = sua; khong co = thay bang camera moi. rtspUrl co *** = giu mat khau cu. */
     public record GateCameraRequest(UUID id, @Size(max = 120) String ten, @Size(max = 10) String loai,
                                     @Size(max = 300) String rtspUrl, @Size(max = 3) String direction) { }
 

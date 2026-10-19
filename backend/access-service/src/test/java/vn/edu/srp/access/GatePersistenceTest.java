@@ -18,7 +18,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Chot V10: bang gate + gate_camera va security_camera tro lai chi con cot giam sat.
+ * Chot V10/V11: bang gate + gate_camera (moi cong toi da mot camera) va security_camera tro lai chi con cot giam sat.
  * Chay tren Postgres that, transaction cuon lai sau moi test.
  */
 @DataJpaTest
@@ -109,6 +109,15 @@ class GatePersistenceTest {
     }
 
     @Test
+    void moiCongToiDaMotCamera() {
+        Gate g = cong("Cổng A", "CONG_A", null);
+        cameras.saveAndFlush(new GateCamera(g.getId(), "Kiosk 1", "KIOSK", null, "IN", Instant.now()));
+        assertThat(cameras.findByGateId(g.getId())).isPresent();
+        assertThatThrownBy(() -> cameras.saveAndFlush(new GateCamera(g.getId(), "Kiosk 2", "KIOSK", null, "OUT", Instant.now())))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
     void xoaCongXoaLuonCameraQuaCascade() {
         Gate g = cong("Cổng A", "CONG_A", null);
         GateCamera c = cameras.saveAndFlush(new GateCamera(g.getId(), "Kiosk", "KIOSK", null, "IN", Instant.now()));
@@ -122,6 +131,7 @@ class GatePersistenceTest {
         Gate a = cong("Cổng A", "CONG_A", null);
         Gate b = cong("Cổng B", "CONG_B", null);
         GateCamera k = cameras.saveAndFlush(new GateCamera(a.getId(), "Kiosk A", "KIOSK", null, "IN", Instant.now()));
+        assertThat(cameras.findByGateId(a.getId())).get().extracting(GateCamera::getId).isEqualTo(k.getId());
         GateCamera r = cameras.saveAndFlush(new GateCamera(b.getId(), "Tapo B", "RTSP",
                 "rtsp://u:p@10.0.0.5:554/stream2", "OUT", Instant.now()));
         assertThat(cameras.findByGateIdOrderByTaoLucAsc(a.getId())).extracting(GateCamera::getId).containsExactly(k.getId());

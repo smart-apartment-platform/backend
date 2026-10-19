@@ -6,9 +6,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -20,6 +17,7 @@ import java.util.stream.Collectors;
 
 /**
  * Cau hinh cong ra vao (plan 2026-10-19 cong-ra-vao): ten, bo cua va camera quet mat o mot cho.
+ * Moi cong toi da mot bo cua va mot camera (V11).
  *
  * <p>Gan cua vao cong = duyet cua: cua thanh HOAT_DONG va mang ten cong. Cua bi go khoi cong
  * (doi cua / xoa cong) giu nguyen trang thai, chi het gan cong.
@@ -47,14 +45,12 @@ public class GateService {
     public List<AccessDto.GateResponse> danhSach() {
         List<Gate> ds = gates.findAllByOrderByTenAsc();
         if (ds.isEmpty()) return List.of();
-        Map<UUID, List<GateCamera>> camTheoCong = cameras.findByGateIdIn(ds.stream().map(Gate::getId).toList()).stream()
-                .sorted(Comparator.comparing(GateCamera::getTaoLuc))
-                .collect(Collectors.groupingBy(GateCamera::getGateId));
+        Map<UUID, GateCamera> camTheoCong = cameras.findByGateIdIn(ds.stream().map(Gate::getId).toList()).stream()
+                .collect(Collectors.toMap(GateCamera::getGateId, Function.identity(), (a, b) -> a));
         Map<UUID, DoorDevice> cua = doors.findAllById(ds.stream().map(Gate::getDoorId).filter(Objects::nonNull).toList())
                 .stream().collect(Collectors.toMap(DoorDevice::getId, Function.identity()));
         return ds.stream()
-                .map(g -> dto(g, g.getDoorId() == null ? null : cua.get(g.getDoorId()),
-                        camTheoCong.getOrDefault(g.getId(), List.of())))
+                .map(g -> dto(g, g.getDoorId() == null ? null : cua.get(g.getDoorId()), camTheoCong.get(g.getId())))
                 .toList();
     }
 
@@ -65,20 +61,20 @@ public class GateService {
             throw new AccessApiException(HttpStatus.CONFLICT, "tên cổng đã tồn tại");
         }
         DoorDevice cua = kiemTraCua(req.doorId(), null);
-        List<CameraHopLe> ds = kiemTraCamera(req.cameras());
+        CameraHopLe c = kiemTraCamera(req.camera());
         Instant now = Instant.now();
         Gate g = gates.save(new Gate(ten, MaCong.sinh(ten, gates::existsByMa), req.doorId(), now));
-        List<GateCamera> cams = new ArrayList<>();
-        for (CameraHopLe c : ds) {
-            cams.add(new GateCamera(g.getId(), c.ten(), c.loai(), urlLuu(c, null), c.direction(), now));
+        GateCamera cam = null;
+        if (c != null) {
+            cam = new GateCamera(g.getId(), c.ten(), c.loai(), urlLuu(c, null), c.direction(), now);
+            cameras.save(cam);
         }
-        cameras.saveAll(cams);
-        return luuXong(g, cua, null, cams, now);
+        return luuXong(g, cua, null, cam, now);
     }
 
     /**
-     * Thay TOAN BO: camera co id cua cong nay thi sua, khong co id (hoac id la) thi tao, camera
-     * cu khong con trong danh sach thi xoa. ma cong khong doi.
+     * camera null = xoa camera cua cong; id trung camera hien tai = sua; con lai = thay bang
+     * camera moi. ma cong khong doi.
      */
     @Transactional
     public AccessDto.GateResponse capNhat(UUID id, AccessDto.GateRequest req) {
@@ -88,33 +84,36 @@ public class GateService {
             throw new AccessApiException(HttpStatus.CONFLICT, "tên cổng đã tồn tại");
         }
         DoorDevice cua = kiemTraCua(req.doorId(), id);
-        List<CameraHopLe> ds = kiemTraCamera(req.cameras());
+        CameraHopLe c = kiemTraCamera(req.camera());
         Instant now = Instant.now();
         UUID cuaCu = g.getDoorId();
 
-        Map<UUID, GateCamera> cu = new LinkedHashMap<>();
-        cameras.findByGateIdOrderByTaoLucAsc(id).forEach(c -> cu.put(c.getId(), c));
-        List<GateCamera> cams = new ArrayList<>();
-        for (CameraHopLe c : ds) {
-            GateCamera old = c.id() == null ? null : cu.remove(c.id());
-            if (old != null) {
-                old.capNhat(c.ten(), c.loai(), urlLuu(c, old.getRtspUrl()), c.direction());
-                cams.add(old);
-            } else {
-                cams.add(new GateCamera(id, c.ten(), c.loai(), urlLuu(c, null), c.direction(), now));
+        GateCamera cu = cameras.findByGateId(id).orElse(null);
+        GateCamera cam;
+        if (c != null && cu != null && cu.getId().equals(c.id())) {
+            cu.capNhat(c.ten(), c.loai(), urlLuu(c, cu.getRtspUrl()), c.direction());
+            cameras.save(cu);
+            cam = cu;
+        } else {
+            String url = c == null ? null : urlLuu(c, null);
+            if (cu != null) {
+                cameras.delete(cu);
+                // Hibernate xep INSERT truoc DELETE khi flush -> phai xoa truoc, khong thi
+                // camera moi dung ux_gate_camera_gate cua camera cu.
+                cameras.flush();
             }
+            cam = c == null ? null : new GateCamera(id, c.ten(), c.loai(), url, c.direction(), now);
+            if (cam != null) cameras.save(cam);
         }
-        cameras.deleteAll(cu.values());
-        cameras.saveAll(cams);
         g.capNhat(ten, req.doorId(), now);
         gates.save(g);
-        return luuXong(g, cua, cuaCu, cams, now);
+        return luuXong(g, cua, cuaCu, cam, now);
     }
 
     @Transactional
     public void xoa(UUID id) {
         Gate g = tim(id);
-        cameras.deleteAll(cameras.findByGateIdOrderByTaoLucAsc(id));
+        cameras.findByGateId(id).ifPresent(cameras::delete);
         gates.delete(g);
         if (g.getDoorId() != null) {
             doors.findById(g.getDoorId()).ifPresent(d -> publisher.publishEvent(new DoorChanged(DoorService.dto(d, List.of()))));
@@ -122,8 +121,8 @@ public class GateService {
     }
 
     /** Duyet cua vua gan + bao cua bi go ra (danh sach camera cua no vua rong). */
-    private AccessDto.GateResponse luuXong(Gate g, DoorDevice cua, UUID cuaCu, List<GateCamera> cams, Instant now) {
-        List<String> tenCam = cams.stream().map(GateCamera::getTen).toList();
+    private AccessDto.GateResponse luuXong(Gate g, DoorDevice cua, UUID cuaCu, GateCamera cam, Instant now) {
+        List<String> tenCam = cam == null ? List.of() : List.of(cam.getTen());
         if (cua != null) {
             cua.doiTenVaTrangThai(g.getTen(), DoorDevice.HOAT_DONG, now);
             doors.save(cua);
@@ -132,7 +131,7 @@ public class GateService {
         if (cuaCu != null && !cuaCu.equals(g.getDoorId())) {
             doors.findById(cuaCu).ifPresent(d -> publisher.publishEvent(new DoorChanged(DoorService.dto(d, List.of()))));
         }
-        return dto(g, cua, cams);
+        return dto(g, cua, cam);
     }
 
     private DoorDevice kiemTraCua(UUID doorId, UUID gateId) {
@@ -148,26 +147,21 @@ public class GateService {
         return d;
     }
 
-    private List<CameraHopLe> kiemTraCamera(List<AccessDto.GateCameraRequest> ds) {
-        if (ds == null) return List.of();
-        List<CameraHopLe> ra = new ArrayList<>();
-        for (AccessDto.GateCameraRequest c : ds) {
-            if (c == null) continue;
-            String ten = sach(c.ten());
-            if (ten == null) throw new AccessApiException(HttpStatus.BAD_REQUEST, "tên camera không được để trống");
-            String loai = c.loai() == null ? null : c.loai().trim().toUpperCase(Locale.ROOT);
-            if (!LOAI.contains(loai)) throw new AccessApiException(HttpStatus.BAD_REQUEST, "loại camera không hợp lệ");
-            String chieu = c.direction() == null ? null : c.direction().trim().toUpperCase(Locale.ROOT);
-            if (!CHIEU.contains(chieu)) {
-                throw new AccessApiException(HttpStatus.BAD_REQUEST, "chiều ra/vào của camera không hợp lệ");
-            }
-            String url = GateCamera.RTSP.equals(loai) ? sach(c.rtspUrl()) : null;
-            if (GateCamera.RTSP.equals(loai) && (url == null || !url.startsWith("rtsp://"))) {
-                throw new AccessApiException(HttpStatus.BAD_REQUEST, "camera IP cần URL bắt đầu bằng rtsp://");
-            }
-            ra.add(new CameraHopLe(c.id(), ten, loai, url, chieu));
+    private static CameraHopLe kiemTraCamera(AccessDto.GateCameraRequest c) {
+        if (c == null) return null;
+        String ten = sach(c.ten());
+        if (ten == null) throw new AccessApiException(HttpStatus.BAD_REQUEST, "tên camera không được để trống");
+        String loai = c.loai() == null ? null : c.loai().trim().toUpperCase(Locale.ROOT);
+        if (!LOAI.contains(loai)) throw new AccessApiException(HttpStatus.BAD_REQUEST, "loại camera không hợp lệ");
+        String chieu = c.direction() == null ? null : c.direction().trim().toUpperCase(Locale.ROOT);
+        if (!CHIEU.contains(chieu)) {
+            throw new AccessApiException(HttpStatus.BAD_REQUEST, "chiều ra/vào của camera không hợp lệ");
         }
-        return ra;
+        String url = GateCamera.RTSP.equals(loai) ? sach(c.rtspUrl()) : null;
+        if (GateCamera.RTSP.equals(loai) && (url == null || !url.startsWith("rtsp://"))) {
+            throw new AccessApiException(HttpStatus.BAD_REQUEST, "camera IP cần URL bắt đầu bằng rtsp://");
+        }
+        return new CameraHopLe(c.id(), ten, loai, url, chieu);
     }
 
     /** URL co *** thi lay lai mat khau cua CHINH camera do; khong co mat khau cu de lay thi 400. */
@@ -191,11 +185,11 @@ public class GateService {
         return t;
     }
 
-    private static AccessDto.GateResponse dto(Gate g, DoorDevice cua, List<GateCamera> cams) {
-        List<String> tenCam = cams.stream().map(GateCamera::getTen).toList();
+    private static AccessDto.GateResponse dto(Gate g, DoorDevice cua, GateCamera cam) {
+        List<String> tenCam = cam == null ? List.of() : List.of(cam.getTen());
         return new AccessDto.GateResponse(g.getId(), g.getTen(), g.getMa(),
                 cua == null ? null : DoorService.dto(cua, tenCam),
-                cams.stream().map(GateService::camDto).toList());
+                cam == null ? null : camDto(cam));
     }
 
     private static AccessDto.GateCameraResponse camDto(GateCamera c) {
