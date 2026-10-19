@@ -3,6 +3,7 @@ package vn.edu.srp.access;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -120,12 +121,14 @@ public class FaceScanService {
     private long ttlDemHoSoGiay;
 
     private final AlertService alerts;
+    private final ApplicationEventPublisher publisher;
 
     FaceScanService(AccessEventRepository events,
                     @Value("${residence.lookup-timeout-ms:2000}") int residenceTimeoutMs,
-                    AlertService alerts) {
+                    AlertService alerts, ApplicationEventPublisher publisher) {
         this.events = events;
         this.alerts = alerts;
+        this.publisher = publisher;
         // KHONG dung RestClient.create() tran (khong timeout): residence-service treo
         // la giu vo thoi han mot luot quet co nguoi dang dung cho truoc cong. 2s vi day
         // chi la mot truy van theo khoa chinh — lau hon the thi thieu ten con hon treo.
@@ -269,6 +272,11 @@ public class FaceScanService {
         }
         // Sau khoi try: canh bao hong KHONG duoc coi la ghi nhat ky hong (tuEventAnToan khong nem).
         alerts.tuEventAnToan(saved);
+        // Mo cua ghep voi loi di nay (DoorService, sau commit). Ca nhanh bao ve chot "Cho vao"
+        // cung di qua day nen cung mo cua.
+        if (AccessEvent.DECISION_ALLOWED.equals(decision)) {
+            publisher.publishEvent(new LuotDuocVao(gate, direction));
+        }
     }
 
     /**
