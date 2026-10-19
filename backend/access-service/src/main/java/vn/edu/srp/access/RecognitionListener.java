@@ -32,7 +32,8 @@ public class RecognitionListener {
 
     private static final Logger log = LoggerFactory.getLogger(RecognitionListener.class);
 
-    private final SecurityCameraRepository cameras;
+    private final GateCameraRepository cameras;
+    private final GateRepository gates;
     private final FaceScanService face;
     private final ApplicationEventPublisher publisher;
     private final ObjectMapper json;
@@ -44,11 +45,12 @@ public class RecognitionListener {
      */
     private final Map<String, Instant> daPhat = new ConcurrentHashMap<>();
 
-    RecognitionListener(SecurityCameraRepository cameras, FaceScanService face,
+    RecognitionListener(GateCameraRepository cameras, GateRepository gates, FaceScanService face,
                         ApplicationEventPublisher publisher, ObjectMapper json,
                         @Value("${face.rtsp.max-age-ms:3000}") long tuoiToiDaMs,
                         @Value("${face.pending-ttl-seconds:120}") long ttlChoGiay) {
         this.cameras = cameras;
+        this.gates = gates;
         this.face = face;
         this.publisher = publisher;
         this.json = json;
@@ -70,14 +72,16 @@ public class RecognitionListener {
             List<FaceScanService.MatNhanDuoc> mats = docMat(root.path("faces"));
             if (mats.isEmpty()) return;
 
-            Optional<SecurityCamera> tim = cameras.findById(cameraId);
-            if (tim.isEmpty()) {
+            Optional<GateCamera> tim = cameras.findById(cameraId);
+            Optional<Gate> cong = tim.flatMap(c -> gates.findById(c.getGateId()));
+            if (cong.isEmpty()) {
                 log.warn("ai.recognition tu camera khong ton tai {}, bo qua", cameraId);
                 return;
             }
-            SecurityCamera cam = tim.get();
-            List<AccessDto.FaceResult> kq = face.xuLy(mats, cam.getGate(), cam.getDirection(), cam.getId());
-            phatLuotChoMoi(cam, kq);
+            GateCamera cam = tim.get();
+            String gate = cong.get().getMa();
+            List<AccessDto.FaceResult> kq = face.xuLy(mats, gate, cam.getDirection(), cam.getId());
+            phatLuotChoMoi(cam, gate, kq);
         } catch (Exception e) {
             // Mot tin hong (hoac DB loi luc ghi) khong duoc chan ca consumer group.
             log.error("ai.recognition khong xu ly duoc, bo qua: {}", message, e);
@@ -103,14 +107,14 @@ public class RecognitionListener {
     }
 
     /** Phat face.pending cho moi pendingId MOI; khung sau cua cung luot cho thi im lang. */
-    private void phatLuotChoMoi(SecurityCamera cam, List<AccessDto.FaceResult> kq) {
+    private void phatLuotChoMoi(GateCamera cam, String gate, List<AccessDto.FaceResult> kq) {
         Instant now = Instant.now();
         daPhat.values().removeIf(luc -> luc.isBefore(now.minusSeconds(ttlChoGiay)));
         for (AccessDto.FaceResult r : kq) {
             if (!"PENDING".equals(r.decision()) || r.pendingId() == null) continue;
             if (daPhat.putIfAbsent(r.pendingId(), now) != null) continue;
             publisher.publishEvent(new FacePending(new AccessDto.FacePendingResponse(
-                    r.pendingId(), cam.getId(), cam.getName(), cam.getGate(), cam.getDirection(),
+                    r.pendingId(), cam.getId(), cam.getTen(), gate, cam.getDirection(),
                     r.subjectName(), r.apartmentCode(), r.residentStatus(),
                     r.similarity(), r.liveness(), now)));
         }

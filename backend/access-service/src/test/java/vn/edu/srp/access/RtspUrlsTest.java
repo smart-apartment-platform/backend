@@ -34,4 +34,12 @@ class RtspUrlsTest {
     void guiMatKhauMoiThiDungMatKhauMoi() {
         assertThat(RtspUrls.giuMatKhau("rtsp://admin1:moi@h/s", "rtsp://admin1:cu@h/s")).isEqualTo("rtsp://admin1:moi@h/s");
     }
+
+    @Test
+    void conCheKhiMatKhauLaDauSao() {
+        assertThat(RtspUrls.conChe("rtsp://admin1:***@h:554/s")).isTrue();
+        assertThat(RtspUrls.conChe("rtsp://admin1:abc@h:554/s")).isFalse();
+        assertThat(RtspUrls.conChe("rtsp://h:554/s")).isFalse();
+        assertThat(RtspUrls.conChe(null)).isFalse();
+    }
 }

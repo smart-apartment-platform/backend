@@ -9,7 +9,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 
-import java.time.Instant;
 import java.util.Optional;
 import java.util.List;
 import java.util.UUID;
@@ -29,7 +28,6 @@ class AccessSecurityServiceTest {
     @Mock AccessEventRepository events;
     @Mock SecurityIncidentRepository incidents;
     @Mock SecurityCameraRepository cameras;
-    @Mock DoorDeviceRepository doors;
     @Mock AlertService alerts;
     @InjectMocks AccessSecurityService service;
 
@@ -180,83 +178,5 @@ class AccessSecurityServiceTest {
                 "ALLOWED", ""), UUID.randomUUID());
 
         verify(alerts).tuEvent(argThat(e -> "DENIED".equals(e.getDecision()) && "VEHICLE".equals(e.getSubjectType())));
-    }
-
-    // --- V9: loai camera, RTSP, ghep cua -----------------------------------
-
-    @Test
-    void rtspThieuUrlBiTuChoi() {
-        assertThatThrownBy(() -> service.createCamera(new AccessDto.CameraRequest("Cam R", "Sảnh", "ONLINE",
-                "10.0.0.9", "1080P", "Tapo", "RTSP", null, "SANH_A", "IN", null)))
-                .isInstanceOf(AccessApiException.class).hasMessageContaining("URL RTSP");
-    }
-
-    @Test
-    void traVeUrlDaCheVaChuanHoaLoiDi() {
-        when(cameras.save(any(SecurityCamera.class))).thenAnswer(i -> i.getArgument(0));
-        AccessDto.CameraResponse r = service.createCamera(new AccessDto.CameraRequest("Cam R", "Sảnh", "ONLINE",
-                "10.0.0.9", "1080P", "Tapo", "rtsp", "rtsp://a:b@10.0.0.9:554/stream2", "sanh_a", "in", null));
-        assertThat(r.type()).isEqualTo("RTSP");
-        assertThat(r.rtspUrl()).isEqualTo("rtsp://a:***@10.0.0.9:554/stream2");
-        assertThat(r.gate()).isEqualTo("SANH_A");
-        assertThat(r.direction()).isEqualTo("IN");
-    }
-
-    @Test
-    void formCuKhongGuiLoaiThiLaKioskCongChinh() {
-        when(cameras.save(any(SecurityCamera.class))).thenAnswer(i -> i.getArgument(0));
-        AccessDto.CameraResponse r = service.createCamera(new AccessDto.CameraRequest("Cam K", "Sảnh", "ONLINE",
-                "10.0.0.10", "720P", "Logitech"));
-        assertThat(r.type()).isEqualTo("KIOSK");
-        assertThat(r.gate()).isEqualTo("CONG_CHINH");
-        assertThat(r.doorId()).isNull();
-    }
-
-    @Test
-    void cuaChuaDuyetKhongGhepDuoc() {
-        DoorDevice d = new DoorDevice("ESP32-AAAAAA", Instant.now());
-        when(doors.findById(d.getId())).thenReturn(Optional.of(d));
-        assertThatThrownBy(() -> service.createCamera(new AccessDto.CameraRequest("Cam R", "Sảnh", "ONLINE",
-                "10.0.0.9", "1080P", "Tapo", "KIOSK", null, "SANH_A", "IN", d.getId())))
-                .isInstanceOf(AccessApiException.class).hasMessageContaining("chưa được duyệt");
-        verify(cameras, never()).save(any(SecurityCamera.class));
-    }
-
-    @Test
-    void moiLoiDiChiMotCua() {
-        DoorDevice d1 = new DoorDevice("ESP32-AAAAAA", Instant.now());
-        d1.doiTenVaTrangThai("Cửa 1", DoorDevice.HOAT_DONG, Instant.now());
-        SecurityCamera khac = new SecurityCamera("Cam X", "Sảnh", "ONLINE", "10.0.0.1", "1080P", "Tapo");
-        khac.datLoiDi("KIOSK", null, "SANH_A", "IN", UUID.randomUUID());
-        when(doors.findById(d1.getId())).thenReturn(Optional.of(d1));
-        when(cameras.findByGateAndDirectionAndDoorIdIsNotNull("SANH_A", "IN")).thenReturn(List.of(khac));
-        assertThatThrownBy(() -> service.createCamera(new AccessDto.CameraRequest("Cam R", "Sảnh", "ONLINE",
-                "10.0.0.9", "1080P", "Tapo", "KIOSK", null, "SANH_A", "IN", d1.getId())))
-                .isInstanceOf(AccessApiException.class).hasMessageContaining("đã ghép với cửa khác");
-    }
-
-    @Test
-    void haiCameraCungLoiDiGhepCungCuaDuoc() {
-        DoorDevice d1 = new DoorDevice("ESP32-AAAAAA", Instant.now());
-        d1.doiTenVaTrangThai("Cửa 1", DoorDevice.HOAT_DONG, Instant.now());
-        SecurityCamera cungCua = new SecurityCamera("Cam X", "Sảnh", "ONLINE", "10.0.0.1", "1080P", "Tapo");
-        cungCua.datLoiDi("KIOSK", null, "SANH_A", "IN", d1.getId());
-        when(doors.findById(d1.getId())).thenReturn(Optional.of(d1));
-        when(cameras.findByGateAndDirectionAndDoorIdIsNotNull("SANH_A", "IN")).thenReturn(List.of(cungCua));
-        when(cameras.save(any(SecurityCamera.class))).thenAnswer(i -> i.getArgument(0));
-        AccessDto.CameraResponse r = service.createCamera(new AccessDto.CameraRequest("Cam R", "Sảnh", "ONLINE",
-                "10.0.0.9", "1080P", "Tapo", "KIOSK", null, "SANH_A", "IN", d1.getId()));
-        assertThat(r.doorId()).isEqualTo(d1.getId());
-    }
-
-    @Test
-    void suaGuiUrlCheThiGiuMatKhau() {
-        SecurityCamera c = new SecurityCamera("Cam R", "Sảnh", "ONLINE", "10.0.0.9", "1080P", "Tapo");
-        c.datLoiDi("RTSP", "rtsp://a:b@10.0.0.9:554/stream2", "SANH_A", "IN", null);
-        when(cameras.findById(c.getId())).thenReturn(Optional.of(c));
-        when(cameras.save(any(SecurityCamera.class))).thenAnswer(i -> i.getArgument(0));
-        service.updateCamera(c.getId(), new AccessDto.CameraRequest("Cam R", "Sảnh", "ONLINE",
-                "10.0.0.9", "1080P", "Tapo", "RTSP", "rtsp://a:***@10.0.0.9:554/stream1", "SANH_A", "IN", null));
-        assertThat(c.getRtspUrl()).isEqualTo("rtsp://a:b@10.0.0.9:554/stream1");
     }
 }

@@ -27,18 +27,21 @@ import static org.mockito.Mockito.when;
 /** Consumer ai.recognition (contract C3 plan 2026-10-19 lat 2). Cung khuon VisitorEventListenerTest. */
 class RecognitionListenerTest {
 
-    SecurityCameraRepository cameras = mock(SecurityCameraRepository.class);
+    GateCameraRepository cameras = mock(GateCameraRepository.class);
+    GateRepository gates = mock(GateRepository.class);
     FaceScanService face = mock(FaceScanService.class);
     ApplicationEventPublisher publisher = mock(ApplicationEventPublisher.class);
     RecognitionListener listener;
-    SecurityCamera cam;
+    GateCamera cam;
 
     @BeforeEach
     void dung() {
-        listener = new RecognitionListener(cameras, face, publisher, new ObjectMapper(), 3000L, 120L);
-        cam = new SecurityCamera("Cam sanh A", "Sanh A", "ONLINE", "10.0.0.5", "1080P", "Tapo");
-        cam.datLoiDi(SecurityCamera.TYPE_RTSP, "rtsp://u:p@10.0.0.5:554/stream2", "SANH_A", "OUT", null);
+        listener = new RecognitionListener(cameras, gates, face, publisher, new ObjectMapper(), 3000L, 120L);
+        Gate cong = new Gate("Sảnh A", "SANH_A", null, Instant.now());
+        cam = new GateCamera(cong.getId(), "Cam sanh A", GateCamera.RTSP, "rtsp://u:p@10.0.0.5:554/stream2", "OUT",
+                Instant.now());
         when(cameras.findById(cam.getId())).thenReturn(Optional.of(cam));
+        when(gates.findById(cong.getId())).thenReturn(Optional.of(cong));
     }
 
     private static String tin(UUID cameraId, Instant frameTs, String residentId) {

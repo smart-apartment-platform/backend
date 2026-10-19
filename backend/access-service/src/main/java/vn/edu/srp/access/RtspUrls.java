@@ -3,7 +3,7 @@ package vn.edu.srp.access;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Mat khau camera nam trong URL RTSP — API cong khai khong bao gio tra no ra. */
+/** Mat khau camera quet mat (GateCamera) nam trong URL RTSP — API cong khai khong bao gio tra no ra. */
 final class RtspUrls {
 
     static final String CHE = "***";
@@ -16,6 +16,13 @@ final class RtspUrls {
         if (url == null) return null;
         Matcher m = URL.matcher(url);
         return m.matches() ? m.group(1) + ":" + CHE + "@" + m.group(3) : url;
+    }
+
+    /** URL van con "***" o cho mat khau — khong co mat khau cu de thay vao. */
+    static boolean conChe(String url) {
+        if (url == null) return false;
+        Matcher m = URL.matcher(url);
+        return m.matches() && CHE.equals(m.group(2));
     }
 
     /** Form sua camera gui lai URL da che -> giu mat khau cu, doi phan con lai. */

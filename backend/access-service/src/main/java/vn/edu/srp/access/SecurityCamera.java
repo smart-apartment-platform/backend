@@ -8,7 +8,9 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
 
-/** Cấu hình camera an ninh được lưu bền vững trong access-service. */
+/**
+ * Camera an ninh — CHI giam sat. Camera quet mat tai cong la GateCamera (V10), khong o day.
+ */
 @Entity
 @Table(name = "security_camera")
 public class SecurityCamera {
@@ -21,19 +23,6 @@ public class SecurityCamera {
     @Column(nullable = false, length = 80) private String brand;
     @Column(name = "created_at", nullable = false) private Instant createdAt;
     @Column(name = "updated_at", nullable = false) private Instant updatedAt;
-
-    // --- V9: loi di + cua ghep cap (spec 2026-10-18 muc 4.2) ---
-    @Column(nullable = false, length = 10) private String type;
-    @Column(name = "rtsp_url", length = 300) private String rtspUrl;
-    @Column(nullable = false, length = 50) private String gate;
-    @Column(nullable = false, length = 3) private String direction;
-    /** Cua mo khi loi di (gate, direction) nay co luot duoc vao. null = chua ghep. */
-    @Column(name = "door_id") private UUID doorId;
-    @Column(name = "truc_tuyen", nullable = false) private boolean trucTuyen;
-    @Column(name = "khung_cuoi_luc") private Instant khungCuoiLuc;
-
-    public static final String TYPE_RTSP = "RTSP";
-    public static final String TYPE_KIOSK = "KIOSK";
 
     protected SecurityCamera() { }
 
@@ -48,29 +37,6 @@ public class SecurityCamera {
         this.brand = brand;
         this.createdAt = Instant.now();
         this.updatedAt = this.createdAt;
-        this.type = TYPE_KIOSK;
-        this.gate = "CONG_CHINH";
-        this.direction = "IN";
-    }
-
-    public void datLoiDi(String type, String rtspUrl, String gate, String direction, UUID doorId) {
-        this.type = type;
-        this.rtspUrl = rtspUrl;
-        this.gate = gate;
-        this.direction = direction;
-        this.doorId = doorId;
-        this.updatedAt = Instant.now();
-    }
-
-    /**
-     * ai-service bao trang thai luong RTSP (contract C2). lastFrameAt null = giu moc cu. KHONG
-     * doi updatedAt: day la nhip tim ~60 giay/lan, khong phai mot lan sua cau hinh.
-     */
-    public void ghiKetNoi(boolean online, Instant lastFrameAt) {
-        this.trucTuyen = online;
-        if (lastFrameAt != null) {
-            this.khungCuoiLuc = lastFrameAt;
-        }
     }
 
     public void update(String name, String location, String status, String ipAddress,
@@ -93,11 +59,4 @@ public class SecurityCamera {
     public String getBrand() { return brand; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
-    public String getType() { return type; }
-    public String getRtspUrl() { return rtspUrl; }
-    public String getGate() { return gate; }
-    public String getDirection() { return direction; }
-    public UUID getDoorId() { return doorId; }
-    public boolean isTrucTuyen() { return trucTuyen; }
-    public Instant getKhungCuoiLuc() { return khungCuoiLuc; }
 }

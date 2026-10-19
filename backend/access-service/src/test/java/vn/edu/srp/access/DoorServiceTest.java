@@ -35,7 +35,8 @@ import static org.mockito.Mockito.when;
 class DoorServiceTest {
 
     @Mock DoorDeviceRepository doors;
-    @Mock SecurityCameraRepository cameras;
+    @Mock GateRepository gates;
+    @Mock GateCameraRepository gateCameras;
     @Mock AccessEventRepository events;
     @Mock DoorActuator actuator;
     @Mock AlertService alerts;
@@ -46,7 +47,7 @@ class DoorServiceTest {
 
     @BeforeEach
     void tao() {
-        service = new DoorService(doors, cameras, events, actuator, alerts, publisher, new ObjectMapper(), 3000);
+        service = new DoorService(doors, gates, gateCameras, events, actuator, alerts, publisher, new ObjectMapper(), 3000);
     }
 
     private static DoorDevice cua(String trangThai, boolean online) {
@@ -56,21 +57,36 @@ class DoorServiceTest {
         return d;
     }
 
-    private void ghepVaoSanhA(DoorDevice d) {
-        SecurityCamera c = new SecurityCamera("Cam A", "Sảnh A", "ONLINE", "10.0.0.5", "1080P", "Tapo");
-        c.datLoiDi("RTSP", "rtsp://u:p@10.0.0.5/s", "SANH_A", "IN", d.getId());
-        when(cameras.findByGateAndDirectionAndDoorIdIsNotNull("SANH_A", "IN")).thenReturn(List.of(c));
+    private Gate ghepVaoSanhA(DoorDevice d) {
+        Gate g = new Gate("Sảnh A", "SANH_A", d.getId(), Instant.now());
+        when(gates.findByMa("SANH_A")).thenReturn(Optional.of(g));
         when(doors.findById(d.getId())).thenReturn(Optional.of(d));
+        return g;
     }
 
     // --- mo tu dong -------------------------------------------------------
 
     @Test
-    void luotDuocVaoMoCuaGhepVoiLoiDi() {
+    void luotDuocVaoMoCuaCuaCong() {
         DoorDevice d = cua(DoorDevice.HOAT_DONG, true);
         ghepVaoSanhA(d);
         service.khiDuocVao(new LuotDuocVao("SANH_A", "IN"));
         verify(actuator).open(d, GIU);
+    }
+
+    @Test
+    void chieuRaCungMoCuaCuaCong() {
+        DoorDevice d = cua(DoorDevice.HOAT_DONG, true);
+        ghepVaoSanhA(d);
+        service.khiDuocVao(new LuotDuocVao("SANH_A", "OUT"));
+        verify(actuator).open(d, GIU);
+    }
+
+    @Test
+    void congChuaCoCuaThiKhongLamGi() {
+        when(gates.findByMa("SANH_C")).thenReturn(Optional.of(new Gate("Sảnh C", "SANH_C", null, Instant.now())));
+        service.moTuDong("SANH_C", "IN");
+        verifyNoInteractions(actuator, alerts);
     }
 
     @Test
@@ -91,8 +107,8 @@ class DoorServiceTest {
     }
 
     @Test
-    void loiDiChuaGhepThiKhongLamGi() {
-        when(cameras.findByGateAndDirectionAndDoorIdIsNotNull("SANH_B", "IN")).thenReturn(List.of());
+    void congKhongTonTaiThiKhongLamGi() {
+        when(gates.findByMa("SANH_B")).thenReturn(Optional.empty());
         service.moTuDong("SANH_B", "IN");
         verifyNoInteractions(actuator, alerts);
     }
@@ -108,7 +124,7 @@ class DoorServiceTest {
 
     @Test
     void dbLoiCungKhongNemRaLuongQuetMat() {
-        when(cameras.findByGateAndDirectionAndDoorIdIsNotNull("SANH_A", "IN")).thenThrow(new IllegalStateException("db"));
+        when(gates.findByMa("SANH_A")).thenThrow(new IllegalStateException("db"));
         assertThatCode(() -> service.moTuDong("SANH_A", "IN")).doesNotThrowAnyException();
     }
 
@@ -128,6 +144,21 @@ class DoorServiceTest {
                 && "ALLOWED".equals(e.getDecision()) && "ESP32-AAAAAA".equals(e.getIdentifier())
                 && "Cửa sảnh A".equals(e.getSubjectName())));
         thuTu.verify(actuator).open(d, GIU);
+    }
+
+    @Test
+    void moTayGhiMaCongDangGanCua() {
+        DoorDevice d = cua(DoorDevice.HOAT_DONG, true);
+        Gate g = new Gate("Sảnh A", "SANH_A", d.getId(), Instant.now());
+        when(doors.findById(d.getId())).thenReturn(Optional.of(d));
+        when(gates.findByDoorId(d.getId())).thenReturn(Optional.of(g));
+        when(gateCameras.findByGateIdOrderByTaoLucAsc(g.getId())).thenReturn(List.of(
+                new GateCamera(g.getId(), "Kiosk sảnh A", GateCamera.KIOSK, null, "IN", Instant.now())));
+
+        AccessDto.DoorResponse r = service.moTay(d.getId(), null, UUID.randomUUID());
+
+        verify(events).saveAndFlush(argThat(e -> "SANH_A".equals(e.getGate())));
+        assertThat(r.cameras()).containsExactly("Kiosk sảnh A");
     }
 
     @Test

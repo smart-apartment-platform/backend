@@ -63,7 +63,7 @@ public class FaceScanService {
     public record LuotChoCamera(UUID pendingId, UUID cameraId, String gate, String direction,
                                 String subjectName, String apartmentCode, String residentStatus,
                                 double similarity, double liveness, Instant taoLuc) {
-        /** Ten camera nam o SecurityCamera, nguoi goi tu tra roi gan vao. */
+        /** Ten camera nam o GateCamera, nguoi goi tu tra roi gan vao. */
         public AccessDto.FacePendingResponse voiTenCamera(String cameraName) {
             return new AccessDto.FacePendingResponse(pendingId.toString(), cameraId, cameraName,
                     gate, direction, subjectName, apartmentCode, residentStatus,

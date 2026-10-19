@@ -1,5 +1,6 @@
 package vn.edu.srp.access;
 
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -97,11 +98,9 @@ public final class AccessDto {
     /** PATCH /internal/cameras/{id}/ket-noi (contract C2). lastFrameAt co the null. */
     public record CameraKetNoiRequest(@NotNull Boolean online, Instant lastFrameAt) { }
 
-    /** rtspUrl LUON da che mat khau (RtspUrls.che) — chi endpoint noi bo moi tra URL day du. */
     public record CameraResponse(UUID id, String name, String location, String status,
                                  String ipAddress, String resolution, String brand,
-                                 String type, String rtspUrl, String gate, String direction, UUID doorId,
-                                 boolean trucTuyen, Instant createdAt, Instant updatedAt) { }
+                                 Instant createdAt, Instant updatedAt) { }
 
     public record CameraRequest(
             @NotBlank @Size(max = 160) String name,
@@ -109,20 +108,24 @@ public final class AccessDto {
             @NotBlank @Size(max = 20) String status,
             @NotBlank @Size(max = 120) String ipAddress,
             @NotBlank @Size(max = 20) String resolution,
-            @NotBlank @Size(max = 80) String brand,
-            @Size(max = 10) String type,
-            @Size(max = 300) String rtspUrl,
-            @Size(max = 50) String gate,
-            @Size(max = 3) String direction,
-            UUID doorId) {
-        /** Form camera cu (truoc V9) chua gui cac truong ghep cua. */
-        public CameraRequest(String name, String location, String status, String ipAddress,
-                             String resolution, String brand) {
-            this(name, location, status, ipAddress, resolution, brand, null, null, null, null, null);
-        }
-    }
+            @NotBlank @Size(max = 80) String brand) { }
 
-    /** Mot bo cua tu dong. cameras = ten cac camera dang ghep voi cua nay. */
+    /** Mot cong ra vao (V10). door null = chua co bo cua. */
+    public record GateResponse(UUID id, String ten, String ma, DoorResponse door, List<GateCameraResponse> cameras) { }
+
+    /** rtspUrl LUON da che mat khau (RtspUrls.che), null voi KIOSK. */
+    public record GateCameraResponse(UUID id, String ten, String loai, String rtspUrl, String direction,
+                                     boolean trucTuyen, Instant khungCuoiLuc) { }
+
+    /** PUT thay TOAN BO danh sach camera cua cong. cameras null = khong camera nao. */
+    public record GateRequest(@NotBlank @Size(max = 120) String ten, UUID doorId,
+                              @Valid List<GateCameraRequest> cameras) { }
+
+    /** id co = sua camera do cua cong; khong co = tao moi. rtspUrl co *** = giu mat khau cu. */
+    public record GateCameraRequest(UUID id, @Size(max = 120) String ten, @Size(max = 10) String loai,
+                                    @Size(max = 300) String rtspUrl, @Size(max = 3) String direction) { }
+
+    /** Mot bo cua tu dong. cameras = ten cac camera quet mat cua cong dang gan cua nay. */
     public record DoorResponse(UUID id, String deviceId, String ten, String trangThai, boolean trucTuyen,
                                Boolean dangKhoa, Boolean cuaDangMo, String firmware, String ip,
                                Instant lanCuoiThay, List<String> cameras) { }
