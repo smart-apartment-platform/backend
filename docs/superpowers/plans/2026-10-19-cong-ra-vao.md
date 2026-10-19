@@ -71,5 +71,9 @@ GateRequest        {ten (bắt buộc ≤120), doorId: uuid|null, cameras: [{id?
 3. Trang **Quét mặt tại cổng**: ô **Cổng** = danh sách cổng (`gatesApi.list`) + "Cổng khác (nhập tay)"; ô **Camera** = camera **KIOSK** của cổng đó (dùng `ma` làm gate, `direction` của camera); cổng không có camera kiosk → báo "Cổng này chưa có webcam — thêm ở Cổng ra vào"; khung **Mở cửa** chỉ hiện cửa của cổng đang chọn (`BangMoCua doorId`).
 4. `npm run build` + `npm run lint` sạch; chụp màn hình nếu chạy được (backend có thể chưa có API mới — xử lý lỗi êm).
 
-## Kết quả
-(điền sau tích hợp)
+## Kết quả (2026-10-19)
+
+- **Test:** access-service 278/278, api-gateway 37/37; frontend build + lint sạch.
+- **Migration V10** kiểm trên bản sao DB nháp có dữ liệu V9 (giữ id camera, gắn đúng cửa, tên trùng thêm hậu tố, `security_camera` về 9 cột V3), rồi chạy thật trên DB dev: "Kiosk cổng chính" thành webcam của cổng `CONG_CHINH` (cửa `ESP32-DEMO01`).
+- **Chạy thử trên app local** (tài khoản `demo.baove`): tạo cổng có webcam + camera IP → `ma = CONG_PHU`, URL camera IP che `***`, `/internal/cameras` trả URL đầy đủ cho ai-service; tên trùng → 409 "tên cổng đã tồn tại"; Mở cửa cổng chính → cửa giả MỞ rồi KHÓA; chụp tab Cổng ra vào, form Thêm cổng, trang Quét mặt (chọn Cổng → Webcam, nút mở đúng cửa).
+- **Lệch:** controller tên `GateConfigController` (tên `GateController` đã dùng cho quét QR khách); thêm lỗi 400 khi camera IP gửi `***` mà không có mật khẩu cũ; `/internal/cameras` không còn lọc MAINTENANCE (gate_camera không có trạng thái).
