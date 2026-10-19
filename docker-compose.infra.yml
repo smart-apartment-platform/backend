@@ -121,6 +121,28 @@ services:
     restart: "no"
     networks: [srp-net]
 
+  # --- Mosquitto: lenh mo cua toi ESP32 (ADR-0013) ----------------------------
+  mosquitto:
+    image: eclipse-mosquitto:2.0.18
+    container_name: srp-mosquitto
+    entrypoint: ["/bin/sh", "/mosquitto/khoi-dong.sh"]
+    environment:
+      MQTT_ACCESS_PASSWORD: ${MQTT_ACCESS_PASSWORD:-srp_access_dev}   # DEV ONLY
+      MQTT_DOOR_PASSWORD: ${MQTT_DOOR_PASSWORD:-srp_door_dev}         # DEV ONLY
+    volumes:
+      - ./infra/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./infra/mosquitto/acl:/mosquitto/config/acl:ro
+      - ./infra/mosquitto/khoi-dong.sh:/mosquitto/khoi-dong.sh:ro
+    ports:
+      # ESP32 trong LAN ket noi vao day — publish ra host la co chu y.
+      - "${MQTT_HOST_PORT:-1883}:1883"
+    healthcheck:
+      test: ["CMD-SHELL", "mosquitto_sub -h localhost -u srp-access -P \"$$MQTT_ACCESS_PASSWORD\" -t '$$SYS/broker/uptime' -C 1 -W 3"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks: [srp-net]
+
 volumes:
   postgres-data:
   mongo-data:

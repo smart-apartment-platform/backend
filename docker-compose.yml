@@ -122,6 +122,9 @@ services:
       REDIS_PORT: 6379
       RESIDENCE_SERVICE_URI: http://residence-service:8082
       AI_SERVICE_URI: http://ai-service:8000
+      DOOR_DRIVER: ${DOOR_DRIVER:-simulated}
+      MQTT_URI: tcp://mosquitto:1883
+      MQTT_PASSWORD: ${MQTT_ACCESS_PASSWORD:-srp_access_dev}   # DEV ONLY
     depends_on:
       postgres:
         condition: service_healthy
@@ -131,6 +134,8 @@ services:
         condition: service_healthy
       kafka:
         condition: service_healthy
+      mosquitto:
+        condition: service_started
     networks: [srp-net]
 
   billing-service:
