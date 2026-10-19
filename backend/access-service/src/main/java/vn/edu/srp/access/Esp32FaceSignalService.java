@@ -1,0 +1,78 @@
+package vn.edu.srp.access;
+
+import jakarta.annotation.PreDestroy;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.event.EventListener;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.stereotype.Service;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
+
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/**
+ * Gửi tín hiệu cảnh báo tới ESP32 khi hệ thống nhận ra khuôn mặt lạ.
+ *
+ * <p>Luồng mở cửa hiện tại vẫn giữ nguyên ở FaceScanService. Lớp bổ sung này
+ * chỉ nghe sự kiện cảnh báo {@code NGUOI_LA} và gọi endpoint {@code /wrong}
+ * để ESP32 bật còi, hiển thị LCD rồi tự trở về trạng thái chờ.
+ */
+@Service
+class Esp32FaceSignalService {
+
+    private static final Logger log = LoggerFactory.getLogger(Esp32FaceSignalService.class);
+    private static final String CANH_BAO_NGUOI_LA = "NGUOI_LA";
+
+    private final RestClient client;
+    private final String esp32Url;
+    private final ExecutorService executor = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "esp32-face-alarm");
+        t.setDaemon(true);
+        return t;
+    });
+
+    Esp32FaceSignalService(@Value("${door.esp32-url:}") String esp32Url) {
+        this.esp32Url = esp32Url == null ? "" : esp32Url.trim();
+
+        SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
+        requestFactory.setConnectTimeout(1000);
+        requestFactory.setReadTimeout(1000);
+        this.client = RestClient.builder().requestFactory(requestFactory).build();
+    }
+
+    @EventListener
+    void khiPhatHienNguoiLa(AlertChanged event) {
+        if (!AlertChanged.MOI.equals(event.type())
+                || event.data() == null
+                || !CANH_BAO_NGUOI_LA.equals(event.data().loai())) {
+            return;
+        }
+
+        String baseUrl = esp32Url.replaceAll("/+$", "");
+        if (baseUrl.isBlank()) {
+            log.debug("Bo qua canh bao ESP32: chua cau hinh door.esp32-url");
+            return;
+        }
+
+        executor.execute(() -> {
+            try {
+                String response = client.get()
+                        .uri(baseUrl + "/wrong")
+                        .retrieve()
+                        .body(String.class);
+                log.info("Da gui canh bao khuon mat la toi ESP32 ({})", response);
+            } catch (RestClientException e) {
+                // ESP32 mat ket noi khong duoc lam hong luong ghi canh bao cua backend.
+                log.warn("Khong the gui canh bao khuon mat la toi ESP32: {}", e.getMessage());
+            }
+        });
+    }
+
+    @PreDestroy
+    void dungExecutor() {
+        executor.shutdownNow();
+    }
+}
