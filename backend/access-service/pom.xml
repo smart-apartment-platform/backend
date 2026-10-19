@@ -45,6 +45,12 @@
             <groupId>org.springframework.kafka</groupId>
             <artifactId>spring-kafka</artifactId>
         </dependency>
+        <!-- MQTT toi thiet bi cua tu dong (ADR-0013) -->
+        <dependency>
+            <groupId>org.eclipse.paho</groupId>
+            <artifactId>org.eclipse.paho.client.mqttv3</artifactId>
+            <version>1.2.5</version>
+        </dependency>
         <!-- dashboard realtime (muc 5.1) -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

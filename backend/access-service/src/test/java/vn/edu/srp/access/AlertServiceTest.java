@@ -212,4 +212,30 @@ class AlertServiceTest {
         assertThat(service.donCanhBaoQuaHan()).isEqualTo(1);
         assertThat(alerts.count()).isEqualTo(1);
     }
+
+    // --- V9: cua tu dong mat ket noi ----------------------------------------
+
+    @Test
+    void cuaMatKetNoiTaoCanhBaoCaoKhongGanEvent() {
+        AlertResponse r = service.cuaMatKetNoi("ESP32-AAAAAA", "Cửa sảnh A", "Cửa mất kết nối").orElseThrow();
+        assertThat(r.loai()).isEqualTo("CUA_MAT_KET_NOI");
+        assertThat(r.mucDo()).isEqualTo("CAO");
+        assertThat(r.dinhDanh()).isEqualTo("ESP32-AAAAAA");
+        assertThat(r.accessEventId()).isNull();
+        assertThat(soOutbox(SecurityAlertEvent.RAISED)).isEqualTo(1);
+    }
+
+    @Test
+    void cuaMatKetNoiLapLaiTrong60GiayThiGop() {
+        service.cuaMatKetNoi("ESP32-AAAAAA", "Cửa sảnh A", "Cửa mất kết nối");
+        AlertResponse lan2 = service.cuaMatKetNoi("ESP32-AAAAAA", "Cửa sảnh A", "Cửa mất kết nối").orElseThrow();
+        assertThat(alerts.count()).isEqualTo(1);
+        assertThat(lan2.soLan()).isEqualTo(2);
+    }
+
+    @Test
+    void cuaMatKetNoiAnToanKhongNem() {
+        // deviceId qua dai -> vi pham do dai cot, phai nuot loi
+        assertThatCode(() -> service.cuaMatKetNoiAnToan("X".repeat(200), "Cửa", "x")).doesNotThrowAnyException();
+    }
 }

@@ -1,0 +1,5 @@
+# go2rtc: phat lai camera RTSP thanh anh/video cho giao dien bao ve (spec cua tu dong).
+# KHONG khai bao stream cung: ai-service (CameraManager) dang ky luong qua API
+# PUT /api/streams?name=<cameraId>&src=<rtspUrl> khi them/doi camera.
+api:
+  listen: ":1984"

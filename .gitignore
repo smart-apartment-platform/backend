@@ -38,6 +38,7 @@ __pycache__/
 .venv/
 venv/
 .pytest_cache/
+tools/cua-gia/.venv/
 
 # --- Model weights (khong commit file nhi phan lon) --------------------------
 *.onnx

@@ -5,6 +5,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 public final class AccessDto {
@@ -80,9 +81,27 @@ public final class AccessDto {
      */
     public record FaceConfirmRequest(@NotNull UUID pendingId, @NotNull Boolean allow) { }
 
+    /**
+     * Mot luot quet vung giua tu camera RTSP dang cho bao ve chot — body cua WS face.pending
+     * va phan tu cua GET /security/face/pending (contract C5/C6). cameraName null neu camera
+     * da bi xoa trong luc luot con cho.
+     */
+    public record FacePendingResponse(String pendingId, UUID cameraId, String cameraName,
+                                      String gate, String direction, String subjectName,
+                                      String apartmentCode, String residentStatus,
+                                      double similarity, double liveness, Instant taoLuc) { }
+
+    /** GET /internal/cameras (contract C1): URL RTSP DAY DU — chi ai-service goi, gateway chan. */
+    public record InternalCamera(UUID id, String rtspUrl, String gate, String direction) { }
+
+    /** PATCH /internal/cameras/{id}/ket-noi (contract C2). lastFrameAt co the null. */
+    public record CameraKetNoiRequest(@NotNull Boolean online, Instant lastFrameAt) { }
+
+    /** rtspUrl LUON da che mat khau (RtspUrls.che) — chi endpoint noi bo moi tra URL day du. */
     public record CameraResponse(UUID id, String name, String location, String status,
                                  String ipAddress, String resolution, String brand,
-                                 Instant createdAt, Instant updatedAt) { }
+                                 String type, String rtspUrl, String gate, String direction, UUID doorId,
+                                 boolean trucTuyen, Instant createdAt, Instant updatedAt) { }
 
     public record CameraRequest(
             @NotBlank @Size(max = 160) String name,
@@ -90,7 +109,27 @@ public final class AccessDto {
             @NotBlank @Size(max = 20) String status,
             @NotBlank @Size(max = 120) String ipAddress,
             @NotBlank @Size(max = 20) String resolution,
-            @NotBlank @Size(max = 80) String brand) { }
+            @NotBlank @Size(max = 80) String brand,
+            @Size(max = 10) String type,
+            @Size(max = 300) String rtspUrl,
+            @Size(max = 50) String gate,
+            @Size(max = 3) String direction,
+            UUID doorId) {
+        /** Form camera cu (truoc V9) chua gui cac truong ghep cua. */
+        public CameraRequest(String name, String location, String status, String ipAddress,
+                             String resolution, String brand) {
+            this(name, location, status, ipAddress, resolution, brand, null, null, null, null, null);
+        }
+    }
+
+    /** Mot bo cua tu dong. cameras = ten cac camera dang ghep voi cua nay. */
+    public record DoorResponse(UUID id, String deviceId, String ten, String trangThai, boolean trucTuyen,
+                               Boolean dangKhoa, Boolean cuaDangMo, String firmware, String ip,
+                               Instant lanCuoiThay, List<String> cameras) { }
+
+    public record DoorUpdateRequest(@Size(max = 120) String ten, @NotBlank String trangThai) { }
+
+    public record DoorOpenRequest(@Size(max = 200) String lyDo) { }
 
     public record AssistantRequest(@NotBlank @Size(max = 500) String question) { }
 

@@ -40,6 +40,7 @@ class FaceScanServiceTest {
 
     @Mock AccessEventRepository events;
     @Mock AlertService alerts;
+    @Mock org.springframework.context.ApplicationEventPublisher publisher;
     // FaceScanService khong con constructor mot tham so (can them timeoutMs de dung
     // RestClient co timeout cho residence-service) nen @Spy @InjectMocks tren field
     // khong dung duoc — cung ly do va cung cach xu ly nhu FaceEnrollServiceTest.
@@ -51,7 +52,7 @@ class FaceScanServiceTest {
 
     @BeforeEach
     void datNguong() {
-        service = spy(new FaceScanService(events, 2000, alerts));
+        service = spy(new FaceScanService(events, 2000, alerts, publisher));
         // @Value khong chay trong test thuan Mockito nen phai dat tay.
         ReflectionTestUtils.setField(service, "nguongChoPhep", 0.55);
         ReflectionTestUtils.setField(service, "nguongHoiBaoVe", 0.40);
@@ -1022,5 +1023,39 @@ class FaceScanServiceTest {
 
         // Moi dong ghi deu qua tuEventAnToan; AlertClassifier moi la noi bo qua quyet dinh cua bao ve.
         verify(alerts).tuEventAnToan(argThat(e -> e.getOperatorId() != null && "DENIED".equals(e.getDecision())));
+    }
+
+    // --- mo cua tu dong (spec 2026-10-18) ---------------------------------
+
+    @Test
+    void allowed_ghi_dong_moi_thi_phat_LuotDuocVao_mot_lan_cho_ca_luot() {
+        aiTraVe(mat(MA_CU_DAN, 0.91, 0.99));
+
+        service.nhanDang(ANH, "khung.jpg", "SANH_A", "IN");
+        service.nhanDang(ANH, "khung.jpg", "SANH_A", "IN");
+
+        verify(publisher, times(1)).publishEvent(new LuotDuocVao("SANH_A", "IN"));
+    }
+
+    @Test
+    void denied_va_pending_khong_phat_LuotDuocVao() {
+        aiTraVe(mat(null, 0.10, 0.99), mat(MA_CU_DAN, 0.45, 0.99));
+
+        service.nhanDang(ANH, "khung.jpg", "SANH_A", "IN");
+
+        verify(publisher, never()).publishEvent(any(LuotDuocVao.class));
+    }
+
+    @Test
+    void bao_ve_cho_vao_thi_phat_LuotDuocVao_chan_thi_khong() {
+        aiTraVe(mat(MA_CU_DAN, 0.45, 0.99));
+        String choVao = quet("SANH_A", "IN");
+        service.xacNhan(UUID.fromString(choVao), true, UUID.randomUUID());
+        verify(publisher, times(1)).publishEvent(new LuotDuocVao("SANH_A", "IN"));
+
+        aiTraVe(mat(MA_CU_DAN_HAI, 0.45, 0.99));
+        String chan = quet("SANH_B", "IN");
+        service.xacNhan(UUID.fromString(chan), false, UUID.randomUUID());
+        verify(publisher, never()).publishEvent(new LuotDuocVao("SANH_B", "IN"));
     }
 }

@@ -98,6 +98,27 @@ def _detect_tuan_tu(engine: FaceService, du_lieu: bytes):
         return engine.detect(du_lieu)
 
 
+def nhan_dang_anh(engine: FaceService, du_lieu: bytes) -> list[dict]:
+    """Nhan dang MOI khuon mat trong mot anh — loi chung cua /identify va CameraWorker.
+
+    Ham DONG BO: route goi qua run_in_threadpool, CameraWorker goi tu luong rieng cua
+    no. detect() di qua _detect_tuan_tu (khoa suy luan dung chung) vi engine
+    InsightFace khong an toan da luong. Nem AnhKhongDocDuoc khi anh hong/rong."""
+    mats = _detect_tuan_tu(engine, du_lieu)
+    faces = []
+    for mat in mats:
+        khop = kho.identify(mat.embedding)   # None CHI khi chua ai dang ky
+        faces.append({
+            "bbox": list(mat.bbox),
+            "resident_id": khop.resident_id if khop and khop.similarity >= NGUONG_SAN else None,
+            # 0.0 chi xay ra khi bang rong — khong co ai de so sanh.
+            "similarity": round(khop.similarity, 4) if khop else 0.0,
+            "liveness": round(mat.liveness, 4),
+            "quality": round(mat.quality, 4),
+        })
+    return faces
+
+
 def _tinh_yaw(kps: tuple[tuple[float, float], ...] | None) -> float | None:
     """Uoc luong goc quay dau tu 5 landmark: vi tri TUONG DOI cua mui giua hai mat.
 
@@ -210,22 +231,10 @@ async def identify(image: UploadFile = File(...),
     """Tra ve MOI khuon mat trong khung hinh, ke ca nhung mat khong khop ai."""
     du_lieu = await image.read()
     try:
-        mats = await run_in_threadpool(_detect_tuan_tu, engine, du_lieu)
+        faces = await run_in_threadpool(nhan_dang_anh, engine, du_lieu)
     except AnhKhongDocDuoc:
         # Khung hinh hong la 422 de ben goi khong nham voi ai-service chet (5xx).
         raise HTTPException(422, "Khong doc duoc anh (file hong hoac rong)")
-
-    faces = []
-    for mat in mats:
-        khop = await run_in_threadpool(kho.identify, mat.embedding)   # None CHI khi chua ai dang ky
-        faces.append({
-            "bbox": list(mat.bbox),
-            "resident_id": khop.resident_id if khop and khop.similarity >= NGUONG_SAN else None,
-            # 0.0 chi xay ra khi bang rong — khong co ai de so sanh.
-            "similarity": round(khop.similarity, 4) if khop else 0.0,
-            "liveness": round(mat.liveness, 4),
-            "quality": round(mat.quality, 4),
-        })
     return {"faces": faces}
 
 

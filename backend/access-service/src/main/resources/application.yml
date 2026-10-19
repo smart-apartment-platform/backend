@@ -20,11 +20,26 @@ face:
   dedupe-window-seconds: 30
   ai-timeout-ms: 2000
   pending-ttl-seconds: 120
+  rtsp:
+    # Tin ai.recognition cu hon moc nay (tinh tu frameTs) bi bo: mo cua theo khung hinh da
+    # qua vai giay la mo cho nguoi co the da roi khoi cua.
+    max-age-ms: 3000
 
 access:
   # Han luu tru nhat ky ra vao (access_event). Tac vu don chay 3h30 sang moi ngay va XOA
   # HAN cac dong cu hon moc nay — xem AccessRetentionService.
   retention-days: 30
+
+# Cua tu dong (spec 2026-10-18). simulated = chi ghi log, khong can broker; mqtt = ESP32 that/gia.
+door:
+  driver: ${DOOR_DRIVER:simulated}
+  hold-ms: 3000
+
+mqtt:
+  uri: ${MQTT_URI:tcp://localhost:1883}
+  username: ${MQTT_USERNAME:srp-access}
+  password: ${MQTT_PASSWORD:srp_access_dev}
+  client-id: ${MQTT_CLIENT_ID:access-service}
 
 spring:
   application:
