@@ -21,6 +21,17 @@ access:
   # HAN cac dong cu hon moc nay — xem AccessRetentionService.
   retention-days: 30
 
+# Cua tu dong (spec 2026-10-18). simulated = chi ghi log, khong can broker; mqtt = ESP32 that/gia.
+door:
+  driver: ${DOOR_DRIVER:simulated}
+  hold-ms: 3000
+
+mqtt:
+  uri: ${MQTT_URI:tcp://localhost:1883}
+  username: ${MQTT_USERNAME:srp-access}
+  password: ${MQTT_PASSWORD:srp_access_dev}
+  client-id: ${MQTT_CLIENT_ID:access-service}
+
 spring:
   application:
     name: access-service

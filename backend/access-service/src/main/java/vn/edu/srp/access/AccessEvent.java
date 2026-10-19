@@ -113,6 +113,21 @@ public class AccessEvent {
         return su;
     }
 
+    /** Danh dau hang do bao ve mo cua tu xa — xem DoorService.moTay. */
+    static final String ACCESS_METHOD_MANUAL_OPEN = "MANUAL_OPEN";
+    static final String SUBJECT_TYPE_DOOR = "DOOR";
+
+    /**
+     * Bao ve mo cua tu xa. identifier = deviceId (biet chinh xac cua nao), chieu luon IN vi
+     * mo tay khong biet nguoi di vao hay di ra, note = ly do bao ve nhap.
+     */
+    public static AccessEvent moTay(String deviceId, String tenCua, String gate, String lyDo, UUID operatorId) {
+        AccessEvent e = new AccessEvent(SUBJECT_TYPE_DOOR, tenCua == null ? deviceId : tenCua, deviceId, null,
+                ACCESS_METHOD_MANUAL_OPEN, "IN", DECISION_ALLOWED, lyDo, operatorId);
+        e.gate = gate;
+        return e;
+    }
+
     public UUID getId() { return id; }
     public String getSubjectType() { return subjectType; }
     public String getSubjectName() { return subjectName; }
