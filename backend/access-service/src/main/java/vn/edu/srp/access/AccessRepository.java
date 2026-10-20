@@ -11,4 +11,5 @@ import java.util.UUID;
 interface SecurityIncidentRepository extends JpaRepository<SecurityIncident, UUID> {
     List<SecurityIncident> findTop100ByOrderByCreatedAtDesc();
     long countByStatusIn(List<String> statuses);
+    List<SecurityIncident> findByStatusInOrderByCreatedAtDesc(List<String> statuses);
 }

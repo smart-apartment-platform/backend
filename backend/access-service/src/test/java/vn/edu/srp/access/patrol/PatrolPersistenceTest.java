@@ -48,9 +48,11 @@ class PatrolPersistenceTest {
     @Autowired CaTrucRepository ca;
     @Autowired PhanCongRepository phanCong;
     @Autowired KetQuaKiemTraRepository ketQua;
+    @Autowired BanGiaoRepository banGiao;
 
     @BeforeEach
     void sach() {
+        banGiao.deleteAllInBatch();
         ketQua.deleteAllInBatch();
         phanCong.deleteAllInBatch();
         diem.deleteAllInBatch();
@@ -102,6 +104,26 @@ class PatrolPersistenceTest {
         LocalDate ngay = LocalDate.of(2026, 10, 21);
         phanCong.saveAndFlush(new PhanCong(ngay, sang.getId(), kv.getId(), baoVe, "A"));
         assertThatThrownBy(() -> phanCong.saveAndFlush(new PhanCong(ngay, sang.getId(), kv.getId(), baoVe, "A")))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void banGiaoLuuNhanVaMotBienBanMotPhanCong() {
+        KhuVuc kv = khuVuc.saveAndFlush(new KhuVuc("Ham BG", null));
+        PhanCong giao = phanCongMau(kv);
+        PhanCong nhan = phanCongMau(kv);
+        BanGiao bg = banGiao.saveAndFlush(new BanGiao(giao.getId(), kv.getId(), nhan.getNgay(), nhan.getCaTrucId(),
+                "binh cot 3 can thay", "{\"tongDiem\":1}"));
+        assertThat(banGiao.findByPhanCongGiaoId(giao.getId())).isPresent();
+        assertThat(banGiao.findByPhanCongNhanIdIsNullAndKhuVucIdIn(List.of(kv.getId()))).hasSize(1);
+
+        bg.nhan(nhan.getId(), "Bao Ve B");
+        banGiao.saveAndFlush(bg);
+        assertThat(banGiao.findById(bg.getId()).orElseThrow().daNhan()).isTrue();
+        assertThat(banGiao.findByPhanCongNhanIdIsNullAndKhuVucIdIn(List.of(kv.getId()))).isEmpty();
+        assertThat(phanCong.findByKhuVucIdAndNgayBetween(kv.getId(), giao.getNgay(), giao.getNgay())).hasSize(2);
+
+        assertThatThrownBy(() -> banGiao.saveAndFlush(new BanGiao(giao.getId(), kv.getId(), null, null, null, "{}")))
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 
