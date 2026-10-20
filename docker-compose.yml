@@ -124,6 +124,8 @@ services:
       AI_SERVICE_URI: http://ai-service:8000
       # Dat IP ESP32 qua bien moi truong khi chay that; co the ghi de khi IP thay doi.
       ESP32_DOOR_URL: ${ESP32_DOOR_URL:-http://172.20.10.2}
+      # Goc cong khai de dung link /xem-anh trong bao cao tuan tra (Excel).
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost}
     depends_on:
       postgres:
         condition: service_healthy
