@@ -11,6 +11,7 @@ import org.springframework.test.context.DynamicPropertySource;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -46,9 +47,11 @@ class PatrolPersistenceTest {
     @Autowired DiemKiemTraRepository diem;
     @Autowired CaTrucRepository ca;
     @Autowired PhanCongRepository phanCong;
+    @Autowired KetQuaKiemTraRepository ketQua;
 
     @BeforeEach
     void sach() {
+        ketQua.deleteAllInBatch();
         phanCong.deleteAllInBatch();
         diem.deleteAllInBatch();
         ca.deleteAllInBatch();
@@ -99,6 +102,50 @@ class PatrolPersistenceTest {
         LocalDate ngay = LocalDate.of(2026, 10, 21);
         phanCong.saveAndFlush(new PhanCong(ngay, sang.getId(), kv.getId(), baoVe, "A"));
         assertThatThrownBy(() -> phanCong.saveAndFlush(new PhanCong(ngay, sang.getId(), kv.getId(), baoVe, "A")))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    private PhanCong phanCongMau(KhuVuc kv) {
+        CaTruc sang = ca.saveAndFlush(new CaTruc("Sang " + UUID.randomUUID(), LocalTime.of(6, 0), LocalTime.of(14, 0)));
+        return phanCong.saveAndFlush(new PhanCong(LocalDate.of(2026, 10, 20), sang.getId(), kv.getId(),
+                UUID.randomUUID(), "Test Bao Ve"));
+    }
+
+    @Test
+    void luuKetQuaVaTimTheoPhanCong() {
+        KhuVuc kv = khuVuc.saveAndFlush(new KhuVuc("Ham B2", null));
+        DiemKiemTra d = diem.saveAndFlush(new DiemKiemTra(kv.getId(), "Cua thoat hiem", null, 0));
+        PhanCong p = phanCongMau(kv);
+        ketQua.saveAndFlush(new KetQuaKiemTra(p.getId(), d.getId(), KetQuaKiemTra.VAN_DE,
+                "cua bi chan", "/api/v1/residence/files/a.jpg"));
+
+        assertThat(ketQua.findByPhanCongIdAndDiemKiemTraId(p.getId(), d.getId())).isPresent();
+        assertThat(ketQua.existsByPhanCongId(p.getId())).isTrue();
+        assertThat(ketQua.findByPhanCongIdIn(List.of(p.getId()))).hasSize(1);
+        assertThat(phanCong.findByBaoVeIdAndNgayBetweenOrderByNgayAsc(p.getBaoVeId(),
+                LocalDate.of(2026, 10, 19), LocalDate.of(2026, 10, 21))).hasSize(1);
+        assertThat(phanCong.existsByCaTrucId(p.getCaTrucId())).isTrue();
+        assertThat(diem.findByKhuVucIdIn(List.of(kv.getId()))).hasSize(1);
+    }
+
+    @Test
+    void vanDeThieuAnhBiChanOTangDb() {
+        KhuVuc kv = khuVuc.saveAndFlush(new KhuVuc("Ham B3", null));
+        DiemKiemTra d = diem.saveAndFlush(new DiemKiemTra(kv.getId(), "Den su co", null, 0));
+        PhanCong p = phanCongMau(kv);
+        assertThatThrownBy(() -> ketQua.saveAndFlush(new KetQuaKiemTra(p.getId(), d.getId(),
+                KetQuaKiemTra.VAN_DE, "den chay", null)))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void moiDiemMotKetQuaTrongMotPhanCong() {
+        KhuVuc kv = khuVuc.saveAndFlush(new KhuVuc("Ham B4", null));
+        DiemKiemTra d = diem.saveAndFlush(new DiemKiemTra(kv.getId(), "Binh cuu hoa", null, 0));
+        PhanCong p = phanCongMau(kv);
+        ketQua.saveAndFlush(new KetQuaKiemTra(p.getId(), d.getId(), KetQuaKiemTra.OK, null, null));
+        assertThatThrownBy(() -> ketQua.saveAndFlush(new KetQuaKiemTra(p.getId(), d.getId(),
+                KetQuaKiemTra.OK, null, null)))
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 }
