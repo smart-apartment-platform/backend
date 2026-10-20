@@ -80,7 +80,7 @@ ban_giao         id, phan_cong_giao_id, phan_cong_nhan_id NULL, ghi_chu,
 
 **Q4 — Bàn giao (sprint 3).** Người giao (trong ca) tạo biên bản cho phân công của mình; hệ thống chụp lại: tiến độ tuần tra, các điểm `VAN_DE`, sự cố `OPEN`/`INVESTIGATING`. Người nhận = bảo vệ có phân công **ca kế tiếp cùng khu vực**; họ thấy biên bản chưa nhận khi vào ca và bấm "Đã nhận". Không có ai ca sau → biên bản chờ, ADMIN/MANAGER xem được.
 
-**Q5 — Ngoài ca chỉ xem (sprint 4).** Mọi API **ghi** của SECURITY (xác minh ra vào, khách, giao hàng, sự cố, cảnh báo, mở cửa, chốt quét mặt, tuần tra, bàn giao) trả `403` `"Ban khong trong ca truc"` khi người gọi không có phân công đang trong ca (Q1, bất kỳ khu vực). API đọc giữ nguyên. ADMIN/MANAGER không bị ảnh hưởng. Bật/tắt bằng `patrol.enforce-shift` (mặc định `true` ở prod, cho phép `false` khi dev/demo).
+**Q5 — Ngoài ca chỉ xem (sprint 4).** Mọi request **ghi** (không phải GET/HEAD/OPTIONS) của người CHỈ có vai trò SECURITY tới `/api/v1/access/**`, `/api/v1/residence/visitors/**`, `/api/v1/residence/parcels/**`, `/api/v1/residence/files/upload` trả `403` `"ban khong trong ca truc, chi xem duoc"` khi người gọi không có phân công đang trong ca (Q1, bất kỳ khu vực). Chặn ở **gateway** (một bộ lọc cho cả access-service lẫn residence-service — khách/giao hàng nằm ở residence), hỏi access-service qua `GET /internal/patrol/trong-ca/{userId}` (cache 30 giây). **Khẩn cấp (`/residence/emergencies/**`) được miễn** — tiếp nhận/đóng ca khẩn cấp là việc cứu người. Không hỏi được access-service → `503` (an toàn hơn cho qua). API đọc giữ nguyên. ADMIN/MANAGER không bị ảnh hưởng. Bật/tắt bằng `patrol.enforce-shift` của access-service (`PATROL_ENFORCE_SHIFT`, mặc định `true`, đặt `false` khi dev/demo). Cờ chỉ điều khiển khóa chung này; các kiểm tra gắn với một ca cụ thể (đánh dấu điểm, bàn giao, nhận bàn giao — Q2, Q4) luôn áp dụng.
 
 ## 5. API (access-service, prefix `/security/patrol`)
 
@@ -176,9 +176,9 @@ Mỗi sprint: kế hoạch riêng (`docs/superpowers/plans/`), PR backend + PR f
 
 ### Sprint 4 — Ngoài ca chỉ xem
 
-- Bộ lọc/aspect `YeuCauTrongCa` gắn vào mọi endpoint ghi của SECURITY trong access-service; cờ `patrol.enforce-shift`.
-- Rà lại toàn bộ controller access-service để không sót endpoint ghi.
-- FE: hook `useTrongCa()` vô hiệu nút ghi trên mọi tab bảo vệ.
+- access-service: `TrongCaService` + cờ `patrol.enforce-shift`, endpoint nội bộ `GET /internal/patrol/trong-ca/{userId}` và `GET /security/patrol/me/trong-ca` cho giao diện.
+- Gateway: `ShiftGuardFilter` (GlobalFilter) chặn request ghi của SECURITY ngoài ca theo Q5; miễn khẩn cấp; lỗi → 503.
+- FE: hook `useTrongCa()`; banner "Ngoài ca trực — chỉ xem" và vô hiệu nút ghi trên các tab bảo vệ, `/quet-mat`, `/cameras` (không đụng thanh khẩn cấp).
 - **Rủi ro cao nhất** (chạm mọi tính năng bảo vệ đang chạy): chạy toàn bộ test access-service + `dev.sh smoke` + kiểm tay từng tab trước khi merge. Tài khoản demo `test.security` cần có phân công phủ giờ demo, hoặc tắt cờ.
 
 ## 10. Rủi ro & quyết định mở
