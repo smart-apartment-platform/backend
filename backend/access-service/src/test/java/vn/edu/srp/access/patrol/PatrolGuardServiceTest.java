@@ -146,4 +146,26 @@ class PatrolGuardServiceTest {
                 new TuanTraDto.DanhDauRequest("VAN_DE", "ap suat thap", "https://evil.example/a.jpg")))
                 .satisfies(t -> assertThat(status(t)).isEqualTo(HttpStatus.BAD_REQUEST));
     }
+
+    @Test
+    void anhDuongDanLenTra400() {
+        assertThatThrownBy(() -> luc(10, 0).danhDau(BAO_VE, p.getId(), binh.getId(),
+                new TuanTraDto.DanhDauRequest("VAN_DE", "ap suat thap", "/api/v1/residence/files/../x.jpg")))
+                .satisfies(t -> assertThat(status(t)).isEqualTo(HttpStatus.BAD_REQUEST));
+    }
+
+    @Test
+    void anhCoQueryTra400() {
+        assertThatThrownBy(() -> luc(10, 0).danhDau(BAO_VE, p.getId(), binh.getId(),
+                new TuanTraDto.DanhDauRequest("VAN_DE", "ap suat thap", "/api/v1/residence/files/a.jpg?x=1")))
+                .satisfies(t -> assertThat(status(t)).isEqualTo(HttpStatus.BAD_REQUEST));
+    }
+
+    @Test
+    void anhUuidHopLeDuocLuu() {
+        var kq = luc(10, 0).danhDau(BAO_VE, p.getId(), binh.getId(), new TuanTraDto.DanhDauRequest("VAN_DE", "ap suat thap",
+                "/api/v1/residence/files/3f2b9c1e-1111-2222-3333-444455556666.jpg"));
+        assertThat(kq.trangThai()).isEqualTo("VAN_DE");
+        verify(ketQua).save(any(KetQuaKiemTra.class));
+    }
 }

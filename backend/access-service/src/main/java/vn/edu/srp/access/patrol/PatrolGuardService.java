@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
@@ -20,7 +21,8 @@ import java.util.stream.Collectors;
 public class PatrolGuardService {
 
     /** Chi nhan anh da tai len qua FileController cua residence-service. */
-    static final String TIEN_TO_ANH = "/api/v1/residence/files/";
+    /** FileController luu <UUID><duoi goc> va tra /api/v1/residence/files/<ten do>. */
+    static final Pattern ANH_HOP_LE = Pattern.compile("^/api/v1/residence/files/[A-Za-z0-9-]+(\\.[A-Za-z0-9]{1,10})?$");
 
     private final PhanCongRepository phanCong;
     private final KhuVucRepository khuVuc;
@@ -108,7 +110,7 @@ public class PatrolGuardService {
         if (KetQuaKiemTra.VAN_DE.equals(req.trangThai()) && (ghiChu == null || anh == null)) {
             throw new AccessApiException(HttpStatus.BAD_REQUEST, "co van de thi phai ghi chu va chup anh");
         }
-        if (anh != null && !anh.startsWith(TIEN_TO_ANH)) {
+        if (anh != null && !ANH_HOP_LE.matcher(anh).matches()) {
             throw new AccessApiException(HttpStatus.BAD_REQUEST, "anh phai duoc tai len qua he thong");
         }
         KetQuaKiemTra kq = ketQua.findByPhanCongIdAndDiemKiemTraId(p.getId(), d.getId())
