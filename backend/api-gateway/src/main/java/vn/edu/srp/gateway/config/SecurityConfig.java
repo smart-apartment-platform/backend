@@ -101,6 +101,9 @@ public class SecurityConfig {
                         .pathMatchers(HttpMethod.GET, "/api/v1/access/security/patrol/admin/**")
                                 .hasAnyRole("ADMIN", "MANAGER")
                         .pathMatchers("/api/v1/access/security/patrol/admin/**").hasRole("ADMIN")
+                        // Bao cao tuan tra: chi DOC; bao ve bi loc ve phan cong cua minh o service.
+                        .pathMatchers(HttpMethod.GET, "/api/v1/access/security/patrol/reports/**")
+                                .hasAnyRole("ADMIN", "MANAGER", "SECURITY")
                         .pathMatchers("/api/v1/access/**").hasRole("SECURITY")
                         .pathMatchers("/ws/**").hasAnyRole("ADMIN", "MANAGER", "SECURITY")
 

@@ -417,6 +417,30 @@ class GatewayErrorTest {
         }
     }
 
+    @Test
+    @DisplayName("bao cao tuan tra: admin, quan ly, bao ve doc duoc; cu dan bi chan")
+    void patrolReportsReadable() {
+        for (String token : List.of("hop-le-admin", "hop-le-quanly", "hop-le-baove")) {
+            client.get().uri("/api/v1/access/security/patrol/reports?from=2026-10-20&to=2026-10-20")
+                    .header("Authorization", "Bearer " + token)
+                    .exchange()
+                    .expectStatus().value(status -> org.assertj.core.api.Assertions.assertThat(status).isNotIn(401, 403));
+        }
+        client.get().uri("/api/v1/access/security/patrol/reports/export.xlsx?from=2026-10-20&to=2026-10-20")
+                .header("Authorization", "Bearer hop-le-cudan")
+                .exchange()
+                .expectStatus().isForbidden();
+    }
+
+    @Test
+    @DisplayName("mo bao cao KHONG mo /patrol/me cho quan ly")
+    void patrolMeStaysGuardOnly() {
+        client.get().uri("/api/v1/access/security/patrol/me/current")
+                .header("Authorization", "Bearer hop-le-quanly")
+                .exchange()
+                .expectStatus().isForbidden();
+    }
+
     // --- /api/v1/access/internal/**: ai-service goi thang access-service:8083 -----------
     // Endpoint noi bo tra URL RTSP DAY DU (co mat khau camera) — bao ve cung khong duoc lay
     // qua gateway. Luat phai dat TRUOC /api/v1/access/** (cho SECURITY).
