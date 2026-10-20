@@ -95,6 +95,12 @@ public class SecurityConfig {
                         // Chi DOC, chi dung duong nay — phai dat TRUOC luat /access/** ben duoi.
                         .pathMatchers(HttpMethod.GET, "/api/v1/access/security/today")
                                 .hasAnyRole("ADMIN", "MANAGER", "SECURITY")
+                        // Quan tri tuan tra (spec 2026-10-20): ADMIN cau hinh, MANAGER chi xem.
+                        // Bao ve KHONG vao duoc — bao ve dung /security/patrol/me/** (sprint 2).
+                        // Phai dat TRUOC luat /access/** ben duoi.
+                        .pathMatchers(HttpMethod.GET, "/api/v1/access/security/patrol/admin/**")
+                                .hasAnyRole("ADMIN", "MANAGER")
+                        .pathMatchers("/api/v1/access/security/patrol/admin/**").hasRole("ADMIN")
                         .pathMatchers("/api/v1/access/**").hasRole("SECURITY")
                         .pathMatchers("/ws/**").hasAnyRole("ADMIN", "MANAGER", "SECURITY")
 

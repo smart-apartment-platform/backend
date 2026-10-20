@@ -385,6 +385,38 @@ class GatewayErrorTest {
                 .expectStatus().isForbidden();
     }
 
+    // --- /api/v1/access/security/patrol/admin/**: ADMIN ghi, MANAGER chi doc ------------
+
+    @Test
+    @DisplayName("admin ghi va quan ly doc quan tri tuan tra -> qua tang phan quyen")
+    void patrolAdminOpenForAdminAndManagerRead() {
+        client.post().uri("/api/v1/access/security/patrol/admin/zones")
+                .header("Authorization", "Bearer hop-le-admin")
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON).bodyValue("{\"ten\":\"x\"}")
+                .exchange()
+                .expectStatus().value(status -> org.assertj.core.api.Assertions.assertThat(status).isNotIn(401, 403));
+        client.get().uri("/api/v1/access/security/patrol/admin/zones")
+                .header("Authorization", "Bearer hop-le-quanly")
+                .exchange()
+                .expectStatus().value(status -> org.assertj.core.api.Assertions.assertThat(status).isNotIn(401, 403));
+    }
+
+    @Test
+    @DisplayName("quan ly khong ghi duoc, bao ve va cu dan khong vao duoc quan tri tuan tra")
+    void patrolAdminStaysNarrow() {
+        client.post().uri("/api/v1/access/security/patrol/admin/zones")
+                .header("Authorization", "Bearer hop-le-quanly")
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON).bodyValue("{\"ten\":\"x\"}")
+                .exchange()
+                .expectStatus().isForbidden();
+        for (String token : List.of("hop-le-baove", "hop-le-cudan")) {
+            client.get().uri("/api/v1/access/security/patrol/admin/zones")
+                    .header("Authorization", "Bearer " + token)
+                    .exchange()
+                    .expectStatus().isForbidden();
+        }
+    }
+
     // --- /api/v1/access/internal/**: ai-service goi thang access-service:8083 -----------
     // Endpoint noi bo tra URL RTSP DAY DU (co mat khau camera) — bao ve cung khong duoc lay
     // qua gateway. Luat phai dat TRUOC /api/v1/access/** (cho SECURITY).
