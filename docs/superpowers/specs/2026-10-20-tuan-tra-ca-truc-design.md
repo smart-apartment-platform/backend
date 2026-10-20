@@ -48,7 +48,7 @@ Tái sử dụng:
 
 ## 3. Dữ liệu
 
-Migration mới trong `backend/access-service/src/main/resources/db/migration`. **Số phiên bản chốt lúc triển khai**: `main` đang ở V9 nhưng `feat/cong-ra-vao` đã có V10–V11 — lấy số kế tiếp sau nhánh nào merge trước, kiểm tra lại ngay trước khi mở PR.
+Migration mới trong `backend/access-service/src/main/resources/db/migration`, **bắt đầu từ V12** — nối sau `feat/cong-ra-vao` (V10 `cong_ra_vao`, V11 `mot_camera_moi_cong`). Sprint 1 = V12, các sprint sau lấy số kế tiếp. `feat/tuan-tra` phải merge SAU `feat/cong-ra-vao`; nếu `main` có thêm migration khác trước lúc mở PR thì đánh lại số.
 
 ```
 khu_vuc          id, ten (unique), mo_ta, dang_dung, tao_luc
@@ -183,7 +183,7 @@ Mỗi sprint: kế hoạch riêng (`docs/superpowers/plans/`), PR backend + PR f
 
 ## 10. Rủi ro & quyết định mở
 
-- **Trùng số migration** với `feat/cong-ra-vao` — xem mục 3.
+- **Thứ tự merge**: tuần tra dùng V12+, nên `feat/cong-ra-vao` (V10–V11) phải vào `main` trước — xem mục 3.
 - **Giờ hệ thống**: mọi so sánh ca dùng múi `Asia/Ho_Chi_Minh`, không dùng UTC.
 - **Ảnh lưu đĩa local** của residence-service: mất khi xóa thư mục `uploads`. Chấp nhận cho khóa luận.
 - **Sprint 4 khóa demo**: nếu quên phân công cho tài khoản demo thì mọi nút bảo vệ bị khóa — kịch bản demo phải tạo phân công trước, hoặc đặt `patrol.enforce-shift=false`.
