@@ -123,3 +123,8 @@ management:
     # TODO tuần 6-9: bật lại khi dựng module notify kèm MailHog.
     mail:
       enabled: false
+
+# Tuan tra (spec 2026-10-20): khoang du ban giao ca va dia chi web dung trong link anh cua file Excel.
+patrol:
+  grace-minutes: ${PATROL_GRACE_MINUTES:15}
+  public-base-url: ${PUBLIC_BASE_URL:http://localhost:5173}

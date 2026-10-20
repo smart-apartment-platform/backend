@@ -27,6 +27,15 @@ public final class CaTrucClock {
         return ngay.atTime(gioBatDau).atZone(VN);
     }
 
+    /** Ngay hien tai theo gio Viet Nam — 0h-7h sang VN van la "hom qua" cua UTC. */
+    public LocalDate homNay() {
+        return bayGio().toLocalDate();
+    }
+
+    public ZonedDateTime bayGio() {
+        return ZonedDateTime.now(clock.withZone(VN));
+    }
+
     /** Ca qua dem (ket thuc truoc bat dau) ket thuc vao ngay hom sau. */
     public ZonedDateTime ketThuc(LocalDate ngay, LocalTime gioBatDau, LocalTime gioKetThuc) {
         LocalDate ngayKetThuc = gioKetThuc.isBefore(gioBatDau) ? ngay.plusDays(1) : ngay;
@@ -34,7 +43,7 @@ public final class CaTrucClock {
     }
 
     public boolean dangTrongCa(LocalDate ngay, LocalTime gioBatDau, LocalTime gioKetThuc) {
-        ZonedDateTime now = ZonedDateTime.now(clock.withZone(VN));
+        ZonedDateTime now = bayGio();
         ZonedDateTime tu = batDau(ngay, gioBatDau).minus(du);
         ZonedDateTime den = ketThuc(ngay, gioBatDau, gioKetThuc).plus(du);
         return !now.isBefore(tu) && !now.isAfter(den);

@@ -54,4 +54,19 @@ class CaTrucClockTest {
         // ...nhung khong thuoc ca dem phan cong ngay 21 (bat dau 22:00 ngay 21).
         assertThat(luc(21, 3, 0).dangTrongCa(NGAY.plusDays(1), DEM_BD, DEM_KT)).isFalse();
     }
+
+    @Test
+    void homNayTheoGioVietNamKhongTheoUtc() {
+        // 01:30 ngay 21 gio VN = 18:30 ngay 20 UTC — homNay phai la 21.
+        CaTrucClock c = luc(21, 1, 30);
+        assertThat(c.homNay()).isEqualTo(LocalDate.of(2026, 10, 21));
+        assertThat(c.bayGio().getHour()).isEqualTo(1);
+    }
+
+    @Test
+    void caDemTinhCaToiNgayBatDau() {
+        assertThat(luc(20, 23, 0).dangTrongCa(NGAY, DEM_BD, DEM_KT)).isTrue();
+        assertThat(luc(20, 21, 44).dangTrongCa(NGAY, DEM_BD, DEM_KT)).isFalse();
+        assertThat(luc(20, 21, 45).dangTrongCa(NGAY, DEM_BD, DEM_KT)).isTrue();
+    }
 }
