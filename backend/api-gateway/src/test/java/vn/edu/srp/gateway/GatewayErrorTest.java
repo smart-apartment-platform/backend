@@ -56,6 +56,13 @@ class GatewayErrorTest {
     @TestConfiguration
     static class FakeDecoderConfig {
 
+        /** Q5 khong phai doi tuong cua bo test nay: coi moi bao ve dang trong ca. */
+        @Bean
+        @org.springframework.context.annotation.Primary
+        vn.edu.srp.gateway.filter.HoiTrongCa luonTrongCa() {
+            return id -> Mono.just(new vn.edu.srp.gateway.filter.HoiTrongCa.KetQua(true, true));
+        }
+
         @Bean
         ReactiveJwtDecoder reactiveJwtDecoder() {
             return token -> switch (token) {
