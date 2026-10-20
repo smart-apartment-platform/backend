@@ -140,7 +140,7 @@ public class PatrolGuardService {
     }
 
     /** Diem dang dung cua khu vuc, cong diem da tat nhung da co ket qua trong phan cong nay. */
-    private List<TuanTraDto.DiemChecklist> checklist(PhanCong p) {
+    List<TuanTraDto.DiemChecklist> checklist(PhanCong p) {
         Map<UUID, KetQuaKiemTra> kqTheoDiem = ketQua.findByPhanCongId(p.getId()).stream()
                 .collect(Collectors.toMap(KetQuaKiemTra::getDiemKiemTraId, Function.identity()));
         return diem.findByKhuVucIdOrderByThuTuAscTenAsc(p.getKhuVucId()).stream()
