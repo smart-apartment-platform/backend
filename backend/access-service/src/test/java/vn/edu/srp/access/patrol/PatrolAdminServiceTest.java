@@ -25,11 +25,12 @@ class PatrolAdminServiceTest {
     DiemKiemTraRepository diem = mock(DiemKiemTraRepository.class);
     CaTrucRepository ca = mock(CaTrucRepository.class);
     PhanCongRepository phanCong = mock(PhanCongRepository.class);
+    KetQuaKiemTraRepository ketQua = mock(KetQuaKiemTraRepository.class);
     PatrolAdminService service;
 
     @BeforeEach
     void dung() {
-        service = new PatrolAdminService(khuVuc, diem, ca, phanCong);
+        service = new PatrolAdminService(khuVuc, diem, ca, phanCong, ketQua);
         when(khuVuc.save(any(KhuVuc.class))).thenAnswer(i -> i.getArgument(0));
         when(diem.save(any(DiemKiemTra.class))).thenAnswer(i -> i.getArgument(0));
         when(ca.save(any(CaTruc.class))).thenAnswer(i -> i.getArgument(0));
@@ -157,5 +158,35 @@ class PatrolAdminServiceTest {
         when(phanCong.existsById(id)).thenReturn(false);
         assertThatThrownBy(() -> service.xoaPhanCong(id))
                 .satisfies(t -> assertThat(status(t)).isEqualTo(HttpStatus.NOT_FOUND));
+    }
+
+    @Test
+    void khongXoaPhanCongDaCoKetQua() {
+        UUID id = UUID.randomUUID();
+        when(phanCong.existsById(id)).thenReturn(true);
+        when(ketQua.existsByPhanCongId(id)).thenReturn(true);
+        assertThatThrownBy(() -> service.xoaPhanCong(id))
+                .satisfies(t -> assertThat(status(t)).isEqualTo(HttpStatus.CONFLICT));
+        verify(phanCong, never()).deleteById(any());
+    }
+
+    @Test
+    void khongDoiGioCaDaCoLich() {
+        CaTruc sang = new CaTruc("Sang", LocalTime.of(6, 0), LocalTime.of(14, 0));
+        when(ca.findById(sang.getId())).thenReturn(Optional.of(sang));
+        when(phanCong.existsByCaTrucId(sang.getId())).thenReturn(true);
+        assertThatThrownBy(() -> service.suaCa(sang.getId(),
+                new PatrolDto.CaTrucRequest("Sang", LocalTime.of(7, 0), LocalTime.of(15, 0), null)))
+                .satisfies(t -> assertThat(status(t)).isEqualTo(HttpStatus.CONFLICT));
+    }
+
+    @Test
+    void caDaCoLichVanDoiTenDuoc() {
+        CaTruc sang = new CaTruc("Sang", LocalTime.of(6, 0), LocalTime.of(14, 0));
+        when(ca.findById(sang.getId())).thenReturn(Optional.of(sang));
+        when(phanCong.existsByCaTrucId(sang.getId())).thenReturn(true);
+        var kq = service.suaCa(sang.getId(),
+                new PatrolDto.CaTrucRequest("Ca sang", LocalTime.of(6, 0), LocalTime.of(14, 0), null));
+        assertThat(kq.ten()).isEqualTo("Ca sang");
     }
 }

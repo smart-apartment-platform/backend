@@ -22,13 +22,15 @@ public class PatrolAdminService {
     private final DiemKiemTraRepository diem;
     private final CaTrucRepository ca;
     private final PhanCongRepository phanCong;
+    private final KetQuaKiemTraRepository ketQua;
 
     PatrolAdminService(KhuVucRepository khuVuc, DiemKiemTraRepository diem,
-                       CaTrucRepository ca, PhanCongRepository phanCong) {
+                       CaTrucRepository ca, PhanCongRepository phanCong, KetQuaKiemTraRepository ketQua) {
         this.khuVuc = khuVuc;
         this.diem = diem;
         this.ca = ca;
         this.phanCong = phanCong;
+        this.ketQua = ketQua;
     }
 
     // --- khu vuc ----------------------------------------------------------
@@ -129,6 +131,11 @@ public class PatrolAdminService {
     public PatrolDto.CaTrucResponse suaCa(UUID id, PatrolDto.CaTrucRequest req) {
         kiemGioCa(req);
         CaTruc c = timCa(id);
+        boolean doiGio = !c.getGioBatDau().equals(req.gioBatDau()) || !c.getGioKetThuc().equals(req.gioKetThuc());
+        if (doiGio && phanCong.existsByCaTrucId(id)) {
+            // Doi gio ca da co lich la viet lai lich su: bao cao/ban giao cu se sai gio.
+            throw new AccessApiException(HttpStatus.CONFLICT, "ca da co lich truc, tao ca moi thay vi doi gio");
+        }
         String ten = req.ten().trim();
         if (ca.existsByTenIgnoreCaseAndIdNot(ten, id)) {
             throw new AccessApiException(HttpStatus.CONFLICT, "ten ca truc da ton tai");
@@ -178,6 +185,9 @@ public class PatrolAdminService {
     public void xoaPhanCong(UUID id) {
         if (!phanCong.existsById(id)) {
             throw new AccessApiException(HttpStatus.NOT_FOUND, "khong tim thay phan cong");
+        }
+        if (ketQua.existsByPhanCongId(id)) {
+            throw new AccessApiException(HttpStatus.CONFLICT, "phan cong da co ket qua tuan tra, khong xoa duoc");
         }
         phanCong.deleteById(id);
     }
