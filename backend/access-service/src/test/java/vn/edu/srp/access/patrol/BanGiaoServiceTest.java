@@ -130,10 +130,27 @@ class BanGiaoServiceTest {
         when(phanCong.findByBaoVeIdAndNgayBetweenOrderByNgayAsc(BAO_VE_B, NGAY.minusDays(1), NGAY.plusDays(1)))
                 .thenReturn(List.of(nhanChieu, dangDem));
 
+        when(banGiao.nhanNeuChuaNhan(any(), any(), any(), any())).thenReturn(1);
+        BanGiao daNhan = bienBanChoChieu();
+        daNhan.nhan(nhanChieu.getId(), "Bao Ve B");
+        when(banGiao.findById(bg.getId())).thenReturn(Optional.of(bg), Optional.of(daNhan));
+
         var kq = luc(20, 13, 50).nhan(BAO_VE_B, bg.getId());   // 13:50 nam trong khoang du truoc ca chieu
 
         assertThat(kq.nguoiNhan()).isEqualTo("Bao Ve B");
-        assertThat(bg.getPhanCongNhanId()).isEqualTo(nhanChieu.getId());
+        verify(banGiao).nhanNeuChuaNhan(org.mockito.ArgumentMatchers.eq(bg.getId()),
+                org.mockito.ArgumentMatchers.eq(nhanChieu.getId()), org.mockito.ArgumentMatchers.eq("Bao Ve B"), any());
+    }
+
+    @Test
+    void nhanDongThoiNguoiSauTra409() {
+        BanGiao bg = bienBanChoChieu();
+        when(banGiao.findById(bg.getId())).thenReturn(Optional.of(bg));
+        when(phanCong.findByBaoVeIdAndNgayBetweenOrderByNgayAsc(BAO_VE_B, NGAY.minusDays(1), NGAY.plusDays(1)))
+                .thenReturn(List.of(nhanChieu, dangDem));
+        when(banGiao.nhanNeuChuaNhan(any(), any(), any(), any())).thenReturn(0);
+        assertThatThrownBy(() -> luc(20, 13, 50).nhan(BAO_VE_B, bg.getId()))
+                .satisfies(t -> assertThat(status(t)).isEqualTo(HttpStatus.CONFLICT));
     }
 
     @Test

@@ -108,6 +108,19 @@ class PatrolPersistenceTest {
     }
 
     @Test
+    void nhanNeuChuaNhanChiThanhCongMotLan() {
+        KhuVuc kv = khuVuc.saveAndFlush(new KhuVuc("Ham BG2", null));
+        PhanCong giao = phanCongMau(kv);
+        PhanCong nhan = phanCongMau(kv);
+        BanGiao bg = banGiao.saveAndFlush(new BanGiao(giao.getId(), kv.getId(), nhan.getNgay(), nhan.getCaTrucId(),
+                null, "{}"));
+        assertThat(banGiao.nhanNeuChuaNhan(bg.getId(), nhan.getId(), "Bao Ve B", java.time.Instant.now())).isEqualTo(1);
+        assertThat(banGiao.nhanNeuChuaNhan(bg.getId(), nhan.getId(), "Bao Ve C", java.time.Instant.now())).isEqualTo(0);
+        BanGiao doc = banGiao.findById(bg.getId()).orElseThrow();
+        assertThat(doc.getNguoiNhanTen()).isEqualTo("Bao Ve B");
+    }
+
+    @Test
     void banGiaoLuuNhanVaMotBienBanMotPhanCong() {
         KhuVuc kv = khuVuc.saveAndFlush(new KhuVuc("Ham BG", null));
         PhanCong giao = phanCongMau(kv);

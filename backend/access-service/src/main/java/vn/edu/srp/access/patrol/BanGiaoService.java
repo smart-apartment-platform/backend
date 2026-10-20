@@ -8,6 +8,7 @@ import org.springframework.transaction.annotation.Transactional;
 import vn.edu.srp.access.AccessApiException;
 import vn.edu.srp.access.SuCoDangMo;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZonedDateTime;
 import java.util.Comparator;
@@ -125,9 +126,11 @@ public class BanGiaoService {
         if (!clock.dangTrongCa(cuaToi.getNgay(), c.getGioBatDau(), c.getGioKetThuc())) {
             throw new AccessApiException(HttpStatus.FORBIDDEN, "ngoai gio ca truc, chi xem duoc");
         }
-        bg.nhan(cuaToi.getId(), cuaToi.getBaoVeTen());
-        BanGiao luu = banGiao.save(bg);
-        PhanCong giao = phanCong.findById(bg.getPhanCongGiaoId()).orElseThrow();
+        if (banGiao.nhanNeuChuaNhan(bg.getId(), cuaToi.getId(), cuaToi.getBaoVeTen(), Instant.now()) == 0) {
+            throw new AccessApiException(HttpStatus.CONFLICT, "bien ban da duoc nhan");
+        }
+        BanGiao luu = banGiao.findById(bg.getId()).orElseThrow();
+        PhanCong giao = phanCong.findById(bg.getPhanCongGiaoId()).orElse(null);
         return tra(luu, giao, PatrolTen.tenCa(ca), PatrolTen.tenKhuVuc(khuVuc));
     }
 
