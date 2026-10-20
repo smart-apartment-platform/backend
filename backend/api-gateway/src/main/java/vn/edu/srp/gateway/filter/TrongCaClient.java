@@ -37,6 +37,9 @@ public class TrongCaClient implements HoiTrongCa {
         if (m != null && m.hetHan().isAfter(Instant.now())) {
             return Mono.just(m.ketQua());
         }
+        if (m != null) {
+            cache.remove(userId, m);
+        }
         return web.get().uri("/internal/patrol/trong-ca/{id}", userId)
                 .retrieve()
                 .bodyToMono(KetQua.class)

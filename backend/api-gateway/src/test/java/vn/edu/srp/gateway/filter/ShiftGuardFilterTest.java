@@ -95,4 +95,39 @@ class ShiftGuardFilterTest {
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> new ShiftGuardFilter(TRONG_CA).filter(ex, hong).block())
                 .hasMessageContaining("phia sau");
     }
+
+    private static MockServerHttpRequest postRaw(String rawPath) {
+        return MockServerHttpRequest.method(org.springframework.http.HttpMethod.POST, java.net.URI.create("http://x" + rawPath))
+                .header("X-User-Id", "u1").header("X-Roles", "SECURITY").build();
+    }
+
+    @Test
+    @DisplayName("duong dan ma hoa / cham / // / dau / ; van bi chan khi ngoai ca")
+    void duongDanNgugyTrangBiChan() {
+        for (String p : new String[]{"/api/v1/residence/%76isitors", "/api/v1/%61ccess/security/incidents",
+                "/api/v1/residence/files/../visitors", "/api/v1//access/security/incidents",
+                "/api/v1/residence/files/upload/", "/api/v1/residence/parcels;x=1/abc/hand-over"}) {
+            assertThat(chay(NGOAI_CA, postRaw(p)).getResponse().getStatusCode())
+                    .as(p).isEqualTo(HttpStatus.FORBIDDEN);
+        }
+        assertThat(forwarded.get()).isZero();
+    }
+
+    @Test
+    @DisplayName("khan cap ma hoa van duoc mien")
+    void khanCapMaHoaDuocMien() {
+        chay(NGOAI_CA, postRaw("/api/v1/residence/%65mergencies/x/acknowledge"));
+        assertThat(forwarded.get()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("chuanHoa")
+    void chuanHoa() {
+        assertThat(ShiftGuardFilter.chuanHoa("/api/v1/residence/%76isitors")).isEqualTo("/api/v1/residence/visitors");
+        assertThat(ShiftGuardFilter.chuanHoa("/a//b/./c/../d/")).isEqualTo("/a/b/d");
+        assertThat(ShiftGuardFilter.chuanHoa("/a/b;x=1/c")).isEqualTo("/a/b/c");
+        assertThat(ShiftGuardFilter.chuanHoa("/")).isEqualTo("/");
+        assertThat(ShiftGuardFilter.chuanHoa("/../..")).isEqualTo("/");
+        assertThat(ShiftGuardFilter.chuanHoa("/a/%zz")).isNull();
+    }
 }

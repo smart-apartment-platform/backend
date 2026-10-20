@@ -1,6 +1,9 @@
 package vn.edu.srp.gateway.filter;
 
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayDeque;
 import java.util.Arrays;
+import java.util.Deque;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -13,6 +16,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ServerWebExchange;
+import org.springframework.web.util.UriUtils;
 
 import reactor.core.publisher.Mono;
 import vn.edu.srp.gateway.ProblemResponse;
@@ -40,7 +44,7 @@ public class ShiftGuardFilter implements GlobalFilter, Ordered {
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
         var req = exchange.getRequest();
-        String path = req.getPath().value();
+        String path = chuanHoa(req.getPath().value());
         String userId = req.getHeaders().getFirst("X-User-Id");
         if (DOC.contains(req.getMethod()) || !thuocPhamVi(path) || userId == null
                 || !chiLaBaoVe(req.getHeaders().getFirst("X-Roles"))) {
@@ -65,7 +69,33 @@ public class ShiftGuardFilter implements GlobalFilter, Ordered {
                 });
     }
 
+    /**
+     * Dua duong dan tho ve dang route/downstream thay: giai ma %xx, bo ;matrix, gop //, giai . va ..,
+     * bo dau / cuoi. Tra null neu giai ma loi (nguoi goi coi nhu thuoc pham vi: fail closed).
+     */
+    static String chuanHoa(String rawPath) {
+        String decoded;
+        try {
+            decoded = UriUtils.decode(rawPath, StandardCharsets.UTF_8);
+        } catch (RuntimeException e) {
+            return null;
+        }
+        Deque<String> stack = new ArrayDeque<>();
+        for (String seg : decoded.split("/")) {
+            int semi = seg.indexOf(';');
+            if (semi >= 0) seg = seg.substring(0, semi);
+            if (seg.isEmpty() || seg.equals(".")) continue;
+            if (seg.equals("..")) {
+                stack.pollLast();
+            } else {
+                stack.addLast(seg);
+            }
+        }
+        return "/" + String.join("/", stack);
+    }
+
     private static boolean thuocPhamVi(String path) {
+        if (path == null) return true;
         return path.equals(UPLOAD) || PHAM_VI.stream().anyMatch(path::startsWith);
     }
 
