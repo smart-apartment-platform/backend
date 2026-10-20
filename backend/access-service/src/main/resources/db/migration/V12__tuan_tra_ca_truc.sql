@@ -5,9 +5,9 @@ CREATE TABLE khu_vuc (
     ten        VARCHAR(100) NOT NULL,
     mo_ta      VARCHAR(500),
     dang_dung  BOOLEAN      NOT NULL DEFAULT TRUE,
-    tao_luc    TIMESTAMPTZ  NOT NULL,
-    CONSTRAINT khu_vuc_ten_unique UNIQUE (ten)
+    tao_luc    TIMESTAMPTZ  NOT NULL
 );
+CREATE UNIQUE INDEX ux_khu_vuc_ten ON khu_vuc (LOWER(ten));
 
 CREATE TABLE diem_kiem_tra (
     id          UUID PRIMARY KEY,
@@ -16,9 +16,9 @@ CREATE TABLE diem_kiem_tra (
     huong_dan   VARCHAR(500),
     thu_tu      INT          NOT NULL DEFAULT 0,
     dang_dung   BOOLEAN      NOT NULL DEFAULT TRUE,
-    CONSTRAINT diem_kiem_tra_ten_unique UNIQUE (khu_vuc_id, ten),
     CONSTRAINT diem_kiem_tra_thu_tu CHECK (thu_tu >= 0)
 );
+CREATE UNIQUE INDEX ux_diem_kiem_tra_ten ON diem_kiem_tra (khu_vuc_id, LOWER(ten));
 
 -- gio_ket_thuc < gio_bat_dau = ca qua dem (22:00-06:00).
 CREATE TABLE ca_truc (
@@ -27,9 +27,9 @@ CREATE TABLE ca_truc (
     gio_bat_dau   TIME        NOT NULL,
     gio_ket_thuc  TIME        NOT NULL,
     dang_dung     BOOLEAN     NOT NULL DEFAULT TRUE,
-    CONSTRAINT ca_truc_ten_unique UNIQUE (ten),
     CONSTRAINT ca_truc_khac_gio CHECK (gio_bat_dau <> gio_ket_thuc)
 );
+CREATE UNIQUE INDEX ux_ca_truc_ten ON ca_truc (LOWER(ten));
 
 -- ngay = ngay BAT DAU ca. bao_ve_ten chup lai luc phan cong: access-service khong doc identity.
 CREATE TABLE phan_cong (

@@ -74,6 +74,19 @@ class PatrolAdminServiceTest {
     }
 
     @Test
+    void khongBatLaiDiemKhiKhuVucDaTat() {
+        KhuVuc kv = new KhuVuc("Sanh A", null);
+        kv.sua("Sanh A", null, false);
+        DiemKiemTra d = new DiemKiemTra(kv.getId(), "Cua so 1", null, 0);
+        d.sua("Cua so 1", null, 0, false);
+        when(diem.findById(d.getId())).thenReturn(Optional.of(d));
+        when(khuVuc.findById(kv.getId())).thenReturn(Optional.of(kv));
+        assertThatThrownBy(() -> service.suaDiem(d.getId(), new PatrolDto.DiemRequest("Cua so 1", null, 0, true)))
+                .satisfies(t -> assertThat(status(t)).isEqualTo(HttpStatus.BAD_REQUEST));
+        assertThat(d.isDangDung()).isFalse();
+    }
+
+    @Test
     void caCoGioBatDauBangKetThucTra400() {
         assertThatThrownBy(() -> service.taoCa(new PatrolDto.CaTrucRequest("Loi", LocalTime.of(8, 0), LocalTime.of(8, 0), null)))
                 .satisfies(t -> assertThat(status(t)).isEqualTo(HttpStatus.BAD_REQUEST));

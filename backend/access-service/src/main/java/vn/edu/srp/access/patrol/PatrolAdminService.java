@@ -93,6 +93,9 @@ public class PatrolAdminService {
     @Transactional
     public PatrolDto.DiemResponse suaDiem(UUID id, PatrolDto.DiemRequest req) {
         DiemKiemTra d = timDiem(id);
+        if (Boolean.TRUE.equals(req.dangDung()) && !d.isDangDung() && !timKhuVuc(d.getKhuVucId()).isDangDung()) {
+            throw new AccessApiException(HttpStatus.BAD_REQUEST, "khu vuc da tat, bat lai truoc khi bat diem");
+        }
         String ten = req.ten().trim();
         if (diem.existsByKhuVucIdAndTenIgnoreCaseAndIdNot(d.getKhuVucId(), ten, id)) {
             throw new AccessApiException(HttpStatus.CONFLICT, "ten diem kiem tra da ton tai trong khu vuc");

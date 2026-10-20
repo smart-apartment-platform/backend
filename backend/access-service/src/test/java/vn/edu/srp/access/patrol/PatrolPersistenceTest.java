@@ -79,6 +79,13 @@ class PatrolPersistenceTest {
     }
 
     @Test
+    void trungTenKhuVucKhacHoaThuongBiChan() {
+        khuVuc.saveAndFlush(new KhuVuc("Sanh A", null));
+        assertThatThrownBy(() -> khuVuc.saveAndFlush(new KhuVuc("sanh a", null)))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
     void caCoGioBatDauBangGioKetThucBiChan() {
         assertThatThrownBy(() -> ca.saveAndFlush(new CaTruc("Loi", LocalTime.of(8, 0), LocalTime.of(8, 0))))
                 .isInstanceOf(DataIntegrityViolationException.class);
