@@ -6,7 +6,6 @@ import org.springframework.transaction.annotation.Transactional;
 import vn.edu.srp.access.AccessApiException;
 
 import java.time.LocalDate;
-import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -18,9 +17,6 @@ import java.util.stream.Collectors;
  */
 @Service
 public class PatrolAdminService {
-
-    /** Mot lan xem lich toi da ~2 thang — du cho luoi tuan va bao cao thang. */
-    static final long LICH_TOI_DA_NGAY = 62;
 
     private final KhuVucRepository khuVuc;
     private final DiemKiemTraRepository diem;
@@ -152,12 +148,7 @@ public class PatrolAdminService {
 
     @Transactional(readOnly = true)
     public List<PatrolDto.PhanCongResponse> lichPhanCong(LocalDate from, LocalDate to) {
-        if (to.isBefore(from)) {
-            throw new AccessApiException(HttpStatus.BAD_REQUEST, "ngay ket thuc truoc ngay bat dau");
-        }
-        if (ChronoUnit.DAYS.between(from, to) >= LICH_TOI_DA_NGAY) {
-            throw new AccessApiException(HttpStatus.BAD_REQUEST, "chi xem toi da " + LICH_TOI_DA_NGAY + " ngay mot lan");
-        }
+        PatrolTen.kiemKhoangNgay(from, to);
         Map<UUID, String> tenKhuVuc = khuVuc.findAll().stream().collect(Collectors.toMap(KhuVuc::getId, KhuVuc::getTen));
         Map<UUID, String> tenCa = ca.findAll().stream().collect(Collectors.toMap(CaTruc::getId, CaTruc::getTen));
         return phanCong.findByNgayBetweenOrderByNgayAsc(from, to).stream()
