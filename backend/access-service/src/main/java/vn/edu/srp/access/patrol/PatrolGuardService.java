@@ -6,6 +6,7 @@ import org.springframework.transaction.annotation.Transactional;
 import vn.edu.srp.access.AccessApiException;
 
 import java.time.LocalDate;
+import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -20,9 +21,12 @@ import java.util.stream.Collectors;
 @Service
 public class PatrolGuardService {
 
-    /** Chi nhan anh da tai len qua FileController cua residence-service. */
-    /** FileController luu <UUID><duoi goc> va tra /api/v1/residence/files/<ten do>. */
-    static final Pattern ANH_HOP_LE = Pattern.compile("^/api/v1/residence/files/[A-Za-z0-9-]+(\\.[A-Za-z0-9]{1,10})?$");
+    /**
+     * Chi nhan anh da tai len qua FileController cua residence-service: no luu <UUID><duoi goc>
+     * va tra /api/v1/residence/files/<ten do>. Chi nhan duoi anh de khong luu duoc .html/.svg.
+     */
+    static final Pattern ANH_HOP_LE = Pattern.compile(
+            "^/api/v1/residence/files/[A-Za-z0-9-]+\\.(jpe?g|png|webp|heic|heif)$", Pattern.CASE_INSENSITIVE);
 
     private final PhanCongRepository phanCong;
     private final KhuVucRepository khuVuc;
@@ -51,16 +55,24 @@ public class PatrolGuardService {
         List<PhanCong> ds = phanCong.findByBaoVeIdAndNgayBetweenOrderByNgayAsc(baoVeId, homNay.minusDays(1), homNay.plusDays(7));
         Map<UUID, CaTruc> caTheoId = ca.findAll().stream().collect(Collectors.toMap(CaTruc::getId, Function.identity()));
 
+        // Hai ca co the cung nam trong khoang du (giao ca): chon theo gio bat dau thuc, khong theo thu tu danh sach.
+        ZonedDateTime bayGio = clock.bayGio();
         PhanCong dangTruc = null;
+        ZonedDateTime batDauDangTruc = null;
         PhanCong sapToi = null;
+        ZonedDateTime batDauSapToi = null;
         for (PhanCong p : ds) {
             CaTruc c = caTheoId.get(p.getCaTrucId());
+            ZonedDateTime batDau = clock.batDau(p.getNgay(), c.getGioBatDau());
             if (clock.dangTrongCa(p.getNgay(), c.getGioBatDau(), c.getGioKetThuc())) {
-                dangTruc = p;
-                break;
-            }
-            if (sapToi == null && clock.batDau(p.getNgay(), c.getGioBatDau()).isAfter(clock.bayGio())) {
+                // Muon nhat nhung chua toi gio bat dau; ca chua bat dau (chi nam trong du) chi la du phong.
+                if (dangTruc == null || uuTienDangTruc(batDau, batDauDangTruc, bayGio)) {
+                    dangTruc = p;
+                    batDauDangTruc = batDau;
+                }
+            } else if (batDau.isAfter(bayGio) && (sapToi == null || batDau.isBefore(batDauSapToi))) {
                 sapToi = p;
+                batDauSapToi = batDau;
             }
         }
         PhanCong chon = dangTruc != null ? dangTruc : sapToi;
@@ -77,6 +89,14 @@ public class PatrolGuardService {
                 clock.batDau(chon.getNgay(), c.getGioBatDau()).toOffsetDateTime(),
                 clock.ketThuc(chon.getNgay(), c.getGioBatDau(), c.getGioKetThuc()).toOffsetDateTime(),
                 tong, daKiemTra, checklist);
+    }
+
+    /** Ca da bat dau (khong sau bayGio) thang ca chua bat dau; cung loai thi ca bat dau muon hon thang. */
+    private static boolean uuTienDangTruc(ZonedDateTime moi, ZonedDateTime hienTai, ZonedDateTime bayGio) {
+        boolean moiDaBatDau = !moi.isAfter(bayGio);
+        boolean hienTaiDaBatDau = !hienTai.isAfter(bayGio);
+        if (moiDaBatDau != hienTaiDaBatDau) return moiDaBatDau;
+        return moiDaBatDau ? moi.isAfter(hienTai) : moi.isBefore(hienTai);
     }
 
     @Transactional(readOnly = true)

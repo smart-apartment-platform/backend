@@ -47,3 +47,6 @@ tools/cua-gia/.venv/
 
 # Superpowers scratch (ledger thuc thi)
 .superpowers/
+
+# Anh upload luc chay residence-service local (FileController) — du lieu runtime, khong commit.
+backend/residence-service/uploads/

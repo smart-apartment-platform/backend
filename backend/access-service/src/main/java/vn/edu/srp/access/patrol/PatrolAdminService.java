@@ -176,6 +176,9 @@ public class PatrolAdminService {
         if (phanCong.existsByNgayAndCaTrucIdAndKhuVucIdAndBaoVeId(req.ngay(), c.getId(), kv.getId(), req.baoVeId())) {
             throw new AccessApiException(HttpStatus.CONFLICT, "bao ve da duoc phan cong ca nay o khu vuc nay");
         }
+        if (phanCong.existsByNgayAndCaTrucIdAndBaoVeId(req.ngay(), c.getId(), req.baoVeId())) {
+            throw new AccessApiException(HttpStatus.CONFLICT, "bao ve da duoc phan cong khu vuc khac trong ca nay");
+        }
         PhanCong p = phanCong.save(new PhanCong(req.ngay(), c.getId(), kv.getId(), req.baoVeId(), req.baoVeTen().trim()));
         return new PatrolDto.PhanCongResponse(p.getId(), p.getNgay(), c.getId(), c.getTen(),
                 kv.getId(), kv.getTen(), p.getBaoVeId(), p.getBaoVeTen());

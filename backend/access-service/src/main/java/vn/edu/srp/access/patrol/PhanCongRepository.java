@@ -10,5 +10,6 @@ interface PhanCongRepository extends JpaRepository<PhanCong, UUID> {
     List<PhanCong> findByNgayBetweenOrderByNgayAsc(LocalDate from, LocalDate to);
     List<PhanCong> findByBaoVeIdAndNgayBetweenOrderByNgayAsc(UUID baoVeId, LocalDate from, LocalDate to);
     boolean existsByNgayAndCaTrucIdAndKhuVucIdAndBaoVeId(LocalDate ngay, UUID caTrucId, UUID khuVucId, UUID baoVeId);
+    boolean existsByNgayAndCaTrucIdAndBaoVeId(LocalDate ngay, UUID caTrucId, UUID baoVeId);
     boolean existsByCaTrucId(UUID caTrucId);
 }

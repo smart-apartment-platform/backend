@@ -40,7 +40,11 @@ class PatrolGuardServiceTest {
 
     /** Service voi dong ho co dinh tai gio VN cua ngay 20. */
     PatrolGuardService luc(int gio, int phut) {
-        ZonedDateTime t = ZonedDateTime.of(2026, 10, 20, gio, phut, 0, 0, CaTrucClock.VN);
+        return lucNgay(20, gio, phut);
+    }
+
+    PatrolGuardService lucNgay(int ngay, int gio, int phut) {
+        ZonedDateTime t = ZonedDateTime.of(2026, 10, ngay, gio, phut, 0, 0, CaTrucClock.VN);
         CaTrucClock clock = new CaTrucClock(Clock.fixed(t.toInstant(), CaTrucClock.VN), Duration.ofMinutes(15));
         return new PatrolGuardService(phanCong, khuVuc, ca, diem, ketQua, clock);
     }
@@ -78,6 +82,74 @@ class PatrolGuardServiceTest {
         var kq = luc(4, 0).hienTai(BAO_VE);   // 04:00 — ca sang 06:00 chua toi, ngoai khoang du
         assertThat(kq.dangTrongCa()).isFalse();
         assertThat(kq.phanCong()).isNotNull();
+    }
+
+    private void stubCa(CaTruc... cas) {
+        when(ca.findAll()).thenReturn(List.of(cas));
+    }
+
+    private void stubLich(int ngay, PhanCong... ds) {
+        LocalDate homNay = LocalDate.of(2026, 10, ngay);
+        when(phanCong.findByBaoVeIdAndNgayBetweenOrderByNgayAsc(BAO_VE, homNay.minusDays(1), homNay.plusDays(7)))
+                .thenReturn(List.of(ds));
+    }
+
+    @Test
+    void caDemBatDauHomQuaVanDangTrucLuc3Gio() {
+        CaTruc dem = new CaTruc("Dem", LocalTime.of(22, 0), LocalTime.of(6, 0));
+        PhanCong pd = new PhanCong(NGAY, dem.getId(), ham.getId(), BAO_VE, "Test Bao Ve");
+        stubCa(dem);
+        stubLich(21, pd);
+        when(ketQua.findByPhanCongId(pd.getId())).thenReturn(List.of());
+        var kq = lucNgay(21, 3, 0).hienTai(BAO_VE);
+        assertThat(kq.dangTrongCa()).isTrue();
+        assertThat(kq.phanCong().id()).isEqualTo(pd.getId());
+    }
+
+    @Test
+    void giaoCaChonCaDaBatDauMuonNhat() {
+        CaTruc dem = new CaTruc("Dem", LocalTime.of(22, 0), LocalTime.of(6, 0));
+        PhanCong pd = new PhanCong(NGAY, dem.getId(), ham.getId(), BAO_VE, "Test Bao Ve");
+        PhanCong ps = new PhanCong(NGAY.plusDays(1), sang.getId(), ham.getId(), BAO_VE, "Test Bao Ve");
+        stubCa(sang, dem);
+        stubLich(21, pd, ps);
+        when(ketQua.findByPhanCongId(any())).thenReturn(List.of());
+
+        var luc0605 = lucNgay(21, 6, 5).hienTai(BAO_VE);
+        assertThat(luc0605.dangTrongCa()).isTrue();
+        assertThat(luc0605.phanCong().id()).isEqualTo(ps.getId());
+
+        var luc0550 = lucNgay(21, 5, 50).hienTai(BAO_VE);
+        assertThat(luc0550.dangTrongCa()).isTrue();
+        assertThat(luc0550.phanCong().id()).isEqualTo(pd.getId());
+    }
+
+    @Test
+    void sapToiChonCaBatDauSomNhat() {
+        CaTruc chieu = new CaTruc("Chieu", LocalTime.of(14, 0), LocalTime.of(22, 0));
+        CaTruc dem = new CaTruc("Dem", LocalTime.of(22, 0), LocalTime.of(6, 0));
+        PhanCong pd = new PhanCong(NGAY, dem.getId(), ham.getId(), BAO_VE, "Test Bao Ve");
+        PhanCong pc = new PhanCong(NGAY, chieu.getId(), ham.getId(), BAO_VE, "Test Bao Ve");
+        stubCa(chieu, dem);
+        stubLich(20, pd, pc);   // thu tu danh sach: Dem truoc Chieu
+        when(ketQua.findByPhanCongId(any())).thenReturn(List.of());
+        var kq = luc(8, 0).hienTai(BAO_VE);
+        assertThat(kq.dangTrongCa()).isFalse();
+        assertThat(kq.phanCong().id()).isEqualTo(pc.getId());
+    }
+
+    @Test
+    void anhDuoiHinhAnhKhongPhanBietHoaThuong() {
+        for (String u : new String[]{"a.jpg", "b.PNG", "c.jpeg", "d.WebP", "e.heic", "f.HEIF"}) {
+            assertThat(PatrolGuardService.ANH_HOP_LE.matcher("/api/v1/residence/files/" + u).matches()).as(u).isTrue();
+        }
+    }
+
+    @Test
+    void anhDuoiHtmlTra400() {
+        assertThatThrownBy(() -> luc(10, 0).danhDau(BAO_VE, p.getId(), binh.getId(),
+                new TuanTraDto.DanhDauRequest("VAN_DE", "ap suat thap", "/api/v1/residence/files/a.html")))
+                .satisfies(t -> assertThat(status(t)).isEqualTo(HttpStatus.BAD_REQUEST));
     }
 
     @Test

@@ -14,5 +14,3 @@ CREATE TABLE ket_qua_kiem_tra (
     CONSTRAINT ket_qua_kiem_tra_van_de_du CHECK (
         trang_thai = 'OK' OR (ghi_chu IS NOT NULL AND btrim(ghi_chu) <> '' AND anh_url IS NOT NULL))
 );
-
-CREATE INDEX idx_ket_qua_kiem_tra_phan_cong ON ket_qua_kiem_tra (phan_cong_id);

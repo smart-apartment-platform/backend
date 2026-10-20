@@ -125,6 +125,23 @@ class PatrolAdminServiceTest {
     }
 
     @Test
+    void baoVeDaCoKhuVucKhacTrongCaNayTra409() {
+        KhuVuc kv = new KhuVuc("Sanh A", null);
+        CaTruc sang = new CaTruc("Sang", LocalTime.of(6, 0), LocalTime.of(14, 0));
+        UUID baoVe = UUID.randomUUID();
+        LocalDate ngay = LocalDate.of(2026, 10, 20);
+        when(khuVuc.findById(kv.getId())).thenReturn(Optional.of(kv));
+        when(ca.findById(sang.getId())).thenReturn(Optional.of(sang));
+        when(phanCong.existsByNgayAndCaTrucIdAndBaoVeId(ngay, sang.getId(), baoVe)).thenReturn(true);
+        assertThatThrownBy(() -> service.phanCong(new PatrolDto.PhanCongRequest(ngay, sang.getId(), kv.getId(), baoVe, "A")))
+                .satisfies(t -> {
+                    assertThat(status(t)).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(t.getMessage()).isEqualTo("bao ve da duoc phan cong khu vuc khac trong ca nay");
+                });
+        verify(phanCong, never()).save(any());
+    }
+
+    @Test
     void lichPhanCongGanTenCaVaKhuVuc() {
         KhuVuc kv = new KhuVuc("Sanh A", null);
         CaTruc sang = new CaTruc("Sang", LocalTime.of(6, 0), LocalTime.of(14, 0));
