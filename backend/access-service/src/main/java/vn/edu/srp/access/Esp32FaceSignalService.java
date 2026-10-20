@@ -38,8 +38,9 @@ class Esp32FaceSignalService {
         this.esp32Url = esp32Url == null ? "" : esp32Url.trim();
 
         SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
-        requestFactory.setConnectTimeout(1000);
-        requestFactory.setReadTimeout(1000);
+        // 3s: ESP32 dang ngu WiFi mat ~1.1s moi bat tay xong — cung ly do voi FaceScanService.
+        requestFactory.setConnectTimeout(3000);
+        requestFactory.setReadTimeout(3000);
         this.client = RestClient.builder().requestFactory(requestFactory).build();
     }
 

@@ -22,28 +22,32 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** Contract C1/C2 cua plan 2026-10-19 lat 2: ai-service hoi danh sach camera RTSP va bao ket noi. */
+/**
+ * Contract C1/C2 cua plan 2026-10-19 lat 2: ai-service hoi danh sach camera RTSP va bao ket noi.
+ * Tu V10 nguon la gate_camera, gate = ma cong.
+ */
 class InternalCameraControllerTest {
 
-    SecurityCameraRepository cameras = mock(SecurityCameraRepository.class);
+    GateCameraRepository cameras = mock(GateCameraRepository.class);
+    GateRepository gates = mock(GateRepository.class);
+    Gate cong = new Gate("Sảnh A", "SANH_A", null, Instant.now());
     MockMvc mvc;
 
     @BeforeEach
     void dung() {
-        mvc = MockMvcBuilders.standaloneSetup(new InternalCameraController(cameras))
+        mvc = MockMvcBuilders.standaloneSetup(new InternalCameraController(cameras, gates))
                 .setControllerAdvice(new AccessExceptionHandler()).build();
     }
 
-    private static SecurityCamera rtsp(String url) {
-        SecurityCamera c = new SecurityCamera("Sanh A", "Sanh A", "ONLINE", "10.0.0.5", "HD", "Tapo");
-        c.datLoiDi(SecurityCamera.TYPE_RTSP, url, "SANH_A", "IN", null);
-        return c;
+    private GateCamera rtsp(String url) {
+        return new GateCamera(cong.getId(), "Sanh A", GateCamera.RTSP, url, "IN", Instant.now());
     }
 
     @Test
-    void chiTraCameraRtspKhongBaoTriVaUrlDayDu() throws Exception {
-        SecurityCamera c = rtsp("rtsp://admin:mat@khau@10.0.0.5:554/stream2");
-        when(cameras.findByTypeAndStatusNot("RTSP", "MAINTENANCE")).thenReturn(List.of(c));
+    void traCameraRtspCuaCongKemMaCongVaUrlDayDu() throws Exception {
+        GateCamera c = rtsp("rtsp://admin:mat@khau@10.0.0.5:554/stream2");
+        when(cameras.findByLoai("RTSP")).thenReturn(List.of(c));
+        when(gates.findAllById(any())).thenReturn(List.of(cong));
 
         mvc.perform(get("/internal/cameras").param("type", "RTSP"))
                 .andExpect(status().isOk())
@@ -56,22 +60,22 @@ class InternalCameraControllerTest {
 
     @Test
     void khongTruyenTypeVanChiTraRtsp() throws Exception {
-        when(cameras.findByTypeAndStatusNot("RTSP", "MAINTENANCE")).thenReturn(List.of());
+        when(cameras.findByLoai("RTSP")).thenReturn(List.of());
         mvc.perform(get("/internal/cameras")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(0));
-        verify(cameras).findByTypeAndStatusNot("RTSP", "MAINTENANCE");
+        verify(cameras).findByLoai("RTSP");
     }
 
     @Test
     void typeKhacRtspTraRong() throws Exception {
         mvc.perform(get("/internal/cameras").param("type", "KIOSK")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(0));
-        verify(cameras, never()).findByTypeAndStatusNot(any(), any());
+        verify(cameras, never()).findByLoai(any());
     }
 
     @Test
     void patchKetNoiCapNhatHaiCot() throws Exception {
-        SecurityCamera c = rtsp("rtsp://a:b@10.0.0.5:554/stream2");
+        GateCamera c = rtsp("rtsp://a:b@10.0.0.5:554/stream2");
         when(cameras.findById(c.getId())).thenReturn(Optional.of(c));
 
         mvc.perform(patch("/internal/cameras/{id}/ket-noi", c.getId())
@@ -86,7 +90,7 @@ class InternalCameraControllerTest {
 
     @Test
     void patchOfflineKhongLastFrameAtGiuMocCu() throws Exception {
-        SecurityCamera c = rtsp("rtsp://a:b@10.0.0.5:554/stream2");
+        GateCamera c = rtsp("rtsp://a:b@10.0.0.5:554/stream2");
         c.ghiKetNoi(true, Instant.parse("2026-10-19T09:00:00Z"));
         when(cameras.findById(c.getId())).thenReturn(Optional.of(c));
 

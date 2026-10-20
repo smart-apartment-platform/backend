@@ -27,9 +27,9 @@ import java.util.stream.Collectors;
 public class FaceScanController {
 
     private final FaceScanService service;
-    private final SecurityCameraRepository cameras;
+    private final GateCameraRepository cameras;
 
-    FaceScanController(FaceScanService service, SecurityCameraRepository cameras) {
+    FaceScanController(FaceScanService service, GateCameraRepository cameras) {
         this.service = service;
         this.cameras = cameras;
     }
@@ -71,7 +71,7 @@ public class FaceScanController {
         if (ds.isEmpty()) return List.of();
         Map<UUID, String> ten = cameras.findAllById(ds.stream().map(FaceScanService.LuotChoCamera::cameraId)
                         .collect(Collectors.toSet())).stream()
-                .collect(Collectors.toMap(SecurityCamera::getId, SecurityCamera::getName));
+                .collect(Collectors.toMap(GateCamera::getId, GateCamera::getTen));
         return ds.stream().map(l -> l.voiTenCamera(ten.get(l.cameraId()))).toList();
     }
 }

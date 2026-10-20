@@ -12,7 +12,9 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * Endpoint NOI BO cho ai-service (contract C1, C2 plan 2026-10-19 lat 2). ai-service goi
@@ -23,27 +25,36 @@ import java.util.UUID;
 @RequestMapping("/internal/cameras")
 class InternalCameraController {
 
-    private static final String BAO_TRI = "MAINTENANCE";
+    private final GateCameraRepository cameras;
+    private final GateRepository gates;
 
-    private final SecurityCameraRepository cameras;
+    InternalCameraController(GateCameraRepository cameras, GateRepository gates) {
+        this.cameras = cameras;
+        this.gates = gates;
+    }
 
-    InternalCameraController(SecurityCameraRepository cameras) { this.cameras = cameras; }
-
-    /** Chi camera RTSP khong bao tri. type khac RTSP -> rong: ai-service chi doc duoc RTSP. */
+    /**
+     * Camera quet mat loai RTSP cua moi cong; gate = ma cong. type khac RTSP -> rong: ai-service
+     * chi doc duoc RTSP.
+     */
     @GetMapping
     List<AccessDto.InternalCamera> danhSach(@RequestParam(required = false) String type) {
-        if (type != null && !SecurityCamera.TYPE_RTSP.equalsIgnoreCase(type)) {
+        if (type != null && !GateCamera.RTSP.equalsIgnoreCase(type)) {
             return List.of();
         }
-        return cameras.findByTypeAndStatusNot(SecurityCamera.TYPE_RTSP, BAO_TRI).stream()
-                .map(c -> new AccessDto.InternalCamera(c.getId(), c.getRtspUrl(), c.getGate(), c.getDirection()))
+        List<GateCamera> ds = cameras.findByLoai(GateCamera.RTSP);
+        if (ds.isEmpty()) return List.of();
+        Map<UUID, String> ma = gates.findAllById(ds.stream().map(GateCamera::getGateId).collect(Collectors.toSet()))
+                .stream().collect(Collectors.toMap(Gate::getId, Gate::getMa));
+        return ds.stream().filter(c -> ma.containsKey(c.getGateId()))
+                .map(c -> new AccessDto.InternalCamera(c.getId(), c.getRtspUrl(), ma.get(c.getGateId()), c.getDirection()))
                 .toList();
     }
 
     @PatchMapping("/{id}/ket-noi")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void ketNoi(@PathVariable UUID id, @Valid @RequestBody AccessDto.CameraKetNoiRequest req) {
-        SecurityCamera c = cameras.findById(id)
+        GateCamera c = cameras.findById(id)
                 .orElseThrow(() -> new AccessApiException(HttpStatus.NOT_FOUND, "không tìm thấy camera"));
         c.ghiKetNoi(req.online(), req.lastFrameAt());
         cameras.save(c);

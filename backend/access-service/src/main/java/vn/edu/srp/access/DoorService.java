@@ -24,8 +24,8 @@ import java.util.regex.Pattern;
 /**
  * Cua tu dong (spec 2026-10-18): mo khi co luot duoc vao, bao ve mo tu xa, thiet bi tu khai bao.
  *
- * <p>Cua tra theo LOI DI (gate, direction) qua camera da ghep — moi loi di chi mot cua
- * (AccessSecurityService.kiemTraGhepCua). Chi cua HOAT_DONG va dang truc tuyen moi mo tu dong.
+ * <p>Cua tra theo CONG (gate.ma): luot duoc vao o cong nao thi mo cua gan voi cong do, chieu
+ * chi de ghi nhat ky. Chi cua HOAT_DONG va dang truc tuyen moi mo tu dong.
  */
 @Service
 public class DoorService {
@@ -35,7 +35,8 @@ public class DoorService {
     private static final Set<String> TRANG_THAI = Set.of(DoorDevice.CHO_DUYET, DoorDevice.HOAT_DONG, DoorDevice.VO_HIEU);
 
     private final DoorDeviceRepository doors;
-    private final SecurityCameraRepository cameras;
+    private final GateRepository gates;
+    private final GateCameraRepository gateCameras;
     private final AccessEventRepository events;
     private final DoorActuator actuator;
     private final AlertService alerts;
@@ -43,11 +44,13 @@ public class DoorService {
     private final ObjectMapper json;
     private final Duration giuMo;
 
-    DoorService(DoorDeviceRepository doors, SecurityCameraRepository cameras, AccessEventRepository events,
+    DoorService(DoorDeviceRepository doors, GateRepository gates, GateCameraRepository gateCameras,
+                AccessEventRepository events,
                 DoorActuator actuator, AlertService alerts, ApplicationEventPublisher publisher, ObjectMapper json,
                 @Value("${door.hold-ms:3000}") long giuMoMs) {
         this.doors = doors;
-        this.cameras = cameras;
+        this.gates = gates;
+        this.gateCameras = gateCameras;
         this.events = events;
         this.actuator = actuator;
         this.alerts = alerts;
@@ -70,12 +73,16 @@ public class DoorService {
         nhanTrangThai(e.deviceId(), e.payload());
     }
 
-    /** KHONG BAO GIO nem: chay tren luong quet mat, nguoi da duoc cho vao trong nhat ky roi. */
+    /**
+     * KHONG BAO GIO nem: chay tren luong quet mat, nguoi da duoc cho vao trong nhat ky roi.
+     * direction khong dung de chon cua (mot cong mot cua) — chi giu cho log.
+     */
     void moTuDong(String gate, String direction) {
+        if (gate == null) return;
         try {
-            cameras.findByGateAndDirectionAndDoorIdIsNotNull(gate, direction).stream()
-                    .map(SecurityCamera::getDoorId).distinct()
-                    .forEach(id -> doors.findById(id).ifPresent(this::moNeuDuoc));
+            gates.findByMa(gate).map(Gate::getDoorId)
+                    .flatMap(doors::findById)
+                    .ifPresent(this::moNeuDuoc);
         } catch (RuntimeException ex) {
             log.error("Mo cua tu dong cho {}/{} that bai: {}", gate, direction, ex.toString());
         }
@@ -109,11 +116,10 @@ public class DoorService {
         if (!d.isTrucTuyen()) {
             throw new AccessApiException(HttpStatus.CONFLICT, "cửa đang mất kết nối, không mở được");
         }
-        List<SecurityCamera> ghep = cameras.findByDoorId(id);
-        String gate = ghep.isEmpty() ? null : ghep.get(0).getGate();
+        String gate = gates.findByDoorId(id).map(Gate::getMa).orElse(null);
         events.saveAndFlush(AccessEvent.moTay(d.getDeviceId(), d.getTen(), gate, sach(lyDo, 200), operatorId));
         actuator.open(d, giuMo);
-        return dto(d, ghep);
+        return dto(d, tenCamera(id));
     }
 
     /**
@@ -141,7 +147,7 @@ public class DoorService {
         boolean matKetNoi = d.ghiTrangThai(n.path("online").asBoolean(false), bool(n, "locked"),
                 bool(n, "doorOpen"), text(n, "fw", 40), text(n, "ip", 60), now);
         doors.save(d);
-        publisher.publishEvent(new DoorChanged(dto(d, cameras.findByDoorId(d.getId()))));
+        publisher.publishEvent(new DoorChanged(dto(d, tenCamera(d.getId()))));
         if (matKetNoi && DoorDevice.HOAT_DONG.equals(d.getTrangThai())) {
             alerts.cuaMatKetNoiAnToan(d.getDeviceId(), d.getTen(), "Cửa mất kết nối với máy chủ");
         }
@@ -150,7 +156,7 @@ public class DoorService {
     @Transactional(readOnly = true)
     public List<AccessDto.DoorResponse> danhSach() {
         return doors.findAllByOrderByTaoLucAsc().stream()
-                .map(d -> dto(d, cameras.findByDoorId(d.getId()))).toList();
+                .map(d -> dto(d, tenCamera(d.getId()))).toList();
     }
 
     @Transactional
@@ -165,7 +171,7 @@ public class DoorService {
             throw new AccessApiException(HttpStatus.BAD_REQUEST, "cần đặt tên cửa trước khi duyệt");
         }
         d.doiTenVaTrangThai(ten, tt, Instant.now());
-        AccessDto.DoorResponse r = dto(doors.save(d), cameras.findByDoorId(id));
+        AccessDto.DoorResponse r = dto(doors.save(d), tenCamera(id));
         publisher.publishEvent(new DoorChanged(r));
         return r;
     }
@@ -174,10 +180,16 @@ public class DoorService {
         return doors.findById(id).orElseThrow(() -> new AccessApiException(HttpStatus.NOT_FOUND, "không tìm thấy cửa"));
     }
 
-    private static AccessDto.DoorResponse dto(DoorDevice d, List<SecurityCamera> ghep) {
+    /** Ten cac camera quet mat cua cong dang gan cua nay (rong neu cua chua thuoc cong nao). */
+    private List<String> tenCamera(UUID doorId) {
+        return gates.findByDoorId(doorId)
+                .map(g -> gateCameras.findByGateIdOrderByTaoLucAsc(g.getId()).stream().map(GateCamera::getTen).toList())
+                .orElse(List.of());
+    }
+
+    static AccessDto.DoorResponse dto(DoorDevice d, List<String> tenCamera) {
         return new AccessDto.DoorResponse(d.getId(), d.getDeviceId(), d.getTen(), d.getTrangThai(), d.isTrucTuyen(),
-                d.getDangKhoa(), d.getCuaDangMo(), d.getFirmware(), d.getIp(), d.getLanCuoiThay(),
-                ghep.stream().map(SecurityCamera::getName).toList());
+                d.getDangKhoa(), d.getCuaDangMo(), d.getFirmware(), d.getIp(), d.getLanCuoiThay(), tenCamera);
     }
 
     private static Boolean bool(JsonNode n, String k) {

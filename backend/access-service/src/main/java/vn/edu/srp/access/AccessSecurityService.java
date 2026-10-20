@@ -35,7 +35,6 @@ public class AccessSecurityService {
     private static final Set<String> PHUONG_THUC_MAY_GHI = Set.of("GATE_SCAN", "FACE_SCAN");
     private static final Set<String> INCIDENT_STATUSES = Set.of("OPEN", "INVESTIGATING", "RESOLVED", "DISMISSED");
     private static final Set<String> CAMERA_STATUSES = Set.of("ONLINE", "OFFLINE", "MAINTENANCE");
-    private static final Set<String> CAMERA_TYPES = Set.of(SecurityCamera.TYPE_RTSP, SecurityCamera.TYPE_KIOSK);
     private static final Set<String> CAMERA_RESOLUTIONS = Set.of("720P", "1080P", "2K", "4K");
     private static final ParameterizedTypeReference<List<AccessDto.ResidentLookup>> RESIDENT_LOOKUP_TYPE =
             new ParameterizedTypeReference<>() { };
@@ -45,7 +44,6 @@ public class AccessSecurityService {
     private final AccessEventRepository events;
     private final SecurityIncidentRepository incidents;
     private final SecurityCameraRepository cameras;
-    private final DoorDeviceRepository doors;
     private final RestClient residenceClient = RestClient.create();
 
     @Value("${services.residence-uri:http://localhost:8082}")
@@ -54,9 +52,8 @@ public class AccessSecurityService {
     private final AlertService alerts;
 
     AccessSecurityService(AccessEventRepository events, SecurityIncidentRepository incidents,
-                          SecurityCameraRepository cameras, DoorDeviceRepository doors, AlertService alerts) {
+                          SecurityCameraRepository cameras, AlertService alerts) {
         this.alerts = alerts;
-        this.doors = doors;
         this.events = events;
         this.incidents = incidents;
         this.cameras = cameras;
@@ -267,10 +264,8 @@ public class AccessSecurityService {
     public AccessDto.CameraResponse createCamera(AccessDto.CameraRequest request) {
         CameraValues values = normalizeCamera(request);
         ensureCameraAvailable(values.name(), values.ipAddress(), null);
-        kiemTraGhepCua(values, null);
         SecurityCamera camera = new SecurityCamera(values.name(), values.location(), values.status(),
                 values.ipAddress(), values.resolution(), values.brand());
-        camera.datLoiDi(values.type(), values.rtspUrl(), values.gate(), values.direction(), values.doorId());
         return cameraDto(cameras.save(camera));
     }
 
@@ -280,12 +275,8 @@ public class AccessSecurityService {
                 .orElseThrow(() -> new AccessApiException(HttpStatus.NOT_FOUND, "không tìm thấy camera"));
         CameraValues values = normalizeCamera(request);
         ensureCameraAvailable(values.name(), values.ipAddress(), id);
-        kiemTraGhepCua(values, id);
         camera.update(values.name(), values.location(), values.status(), values.ipAddress(),
                 values.resolution(), values.brand());
-        // Form sua nhan lai URL da che -> giu mat khau cu thay vi ghi "***" vao DB.
-        camera.datLoiDi(values.type(), RtspUrls.giuMatKhau(values.rtspUrl(), camera.getRtspUrl()),
-                values.gate(), values.direction(), values.doorId());
         return cameraDto(cameras.save(camera));
     }
 
@@ -311,9 +302,8 @@ public class AccessSecurityService {
 
     private AccessDto.CameraResponse cameraDto(SecurityCamera camera) {
         return new AccessDto.CameraResponse(camera.getId(), camera.getName(), camera.getLocation(), camera.getStatus(),
-                camera.getIpAddress(), camera.getResolution(), camera.getBrand(), camera.getType(),
-                RtspUrls.che(camera.getRtspUrl()), camera.getGate(), camera.getDirection(), camera.getDoorId(),
-                camera.isTrucTuyen(), camera.getCreatedAt(), camera.getUpdatedAt());
+                camera.getIpAddress(), camera.getResolution(), camera.getBrand(),
+                camera.getCreatedAt(), camera.getUpdatedAt());
     }
 
     private CameraValues normalizeCamera(AccessDto.CameraRequest request) {
@@ -329,37 +319,7 @@ public class AccessSecurityService {
         if (!CAMERA_RESOLUTIONS.contains(resolution)) {
             throw new AccessApiException(HttpStatus.BAD_REQUEST, "độ phân giải camera không hợp lệ");
         }
-        String type = clean(request.type()) == null ? SecurityCamera.TYPE_KIOSK : upper(request.type());
-        if (!CAMERA_TYPES.contains(type)) {
-            throw new AccessApiException(HttpStatus.BAD_REQUEST, "loại camera không hợp lệ");
-        }
-        String rtspUrl = clean(request.rtspUrl());
-        if (SecurityCamera.TYPE_RTSP.equals(type) && (rtspUrl == null || !rtspUrl.startsWith("rtsp://"))) {
-            throw new AccessApiException(HttpStatus.BAD_REQUEST, "camera RTSP cần URL RTSP bắt đầu bằng rtsp://");
-        }
-        String gate = clean(request.gate()) == null ? "CONG_CHINH" : upper(request.gate());
-        String direction = clean(request.direction()) == null ? "IN" : upper(request.direction());
-        if (!Set.of("IN", "OUT").contains(direction)) {
-            throw new AccessApiException(HttpStatus.BAD_REQUEST, "chiều ra/vào không hợp lệ");
-        }
-        return new CameraValues(name, location, status, ipAddress, resolution, brand,
-                type, rtspUrl, gate, direction, request.doorId());
-    }
-
-    /** Cua phai da duyet, va mot loi di (gate, direction) chi mo dung MOT cua. */
-    private void kiemTraGhepCua(CameraValues v, UUID currentId) {
-        if (v.doorId() == null) return;
-        DoorDevice d = doors.findById(v.doorId())
-                .orElseThrow(() -> new AccessApiException(HttpStatus.BAD_REQUEST, "không tìm thấy cửa"));
-        if (!DoorDevice.HOAT_DONG.equals(d.getTrangThai())) {
-            throw new AccessApiException(HttpStatus.BAD_REQUEST, "cửa chưa được duyệt hoặc đã vô hiệu");
-        }
-        boolean xungDot = cameras.findByGateAndDirectionAndDoorIdIsNotNull(v.gate(), v.direction()).stream()
-                .anyMatch(c -> !c.getId().equals(currentId) && !c.getDoorId().equals(v.doorId()));
-        if (xungDot) {
-            throw new AccessApiException(HttpStatus.CONFLICT,
-                    "lối đi " + v.gate() + "/" + v.direction() + " đã ghép với cửa khác");
-        }
+        return new CameraValues(name, location, status, ipAddress, resolution, brand);
     }
 
     private void ensureCameraAvailable(String name, String ipAddress, UUID currentId) {
@@ -380,8 +340,7 @@ public class AccessSecurityService {
     }
 
     private record CameraValues(String name, String location, String status, String ipAddress,
-                                String resolution, String brand, String type, String rtspUrl,
-                                String gate, String direction, UUID doorId) { }
+                                String resolution, String brand) { }
 
     private String upper(String value) { return value.trim().toUpperCase(Locale.ROOT); }
     private String clean(String value) { return value == null || value.isBlank() ? null : value.trim(); }

@@ -21,6 +21,8 @@ face:
     liveness: 0.60
   # ESP32 mo khoa 10 giay; cho phep cung khuon mat tao luot moi sau khi cua dong.
   dedupe-window-seconds: 12
+  # Da cho vao + mo cua thi cung nguoi/cong/chieu nghi 60 giay: khong bao xanh, khong mo lai.
+  allow-cooldown-seconds: 60
   # Nguoi la bao dong lai sau 5 giay, sau khi coi 3 giay da ket thuc.
   unknown-dedupe-window-seconds: 5
   ai-timeout-ms: 2000

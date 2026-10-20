@@ -19,7 +19,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class FaceScanControllerTest {
 
     FaceScanService service = mock(FaceScanService.class);
-    SecurityCameraRepository cameras = mock(SecurityCameraRepository.class);
+    GateCameraRepository cameras = mock(GateCameraRepository.class);
     MockMvc mvc;
 
     @BeforeEach
@@ -30,7 +30,8 @@ class FaceScanControllerTest {
 
     @Test
     void danhSachChoKemTenCamera() throws Exception {
-        SecurityCamera cam = new SecurityCamera("Cam sanh A", "Sanh A", "ONLINE", "10.0.0.5", "1080P", "Tapo");
+        GateCamera cam = new GateCamera(UUID.randomUUID(), "Cam sanh A", GateCamera.RTSP,
+                "rtsp://u:p@10.0.0.5:554/stream2", "IN", Instant.now());
         UUID pid = UUID.randomUUID();
         UUID mat = UUID.randomUUID();   // camera da bi xoa: van tra luot cho, ten null
         when(service.dangChoTuCamera()).thenReturn(List.of(
