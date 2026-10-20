@@ -54,7 +54,7 @@ class RecognitionListenerTest {
 
     private static AccessDto.FaceResult ketQua(String decision, String pendingId) {
         return new AccessDto.FaceResult(new int[]{10, 20, 110, 140}, "r1", 0.47, 0.91, decision, null,
-                pendingId, "Nguyen Van A", "A1-1203", "ACTIVE");
+                pendingId, "Nguyen Van A", "A1-1203", "ACTIVE", false);
     }
 
     @Test

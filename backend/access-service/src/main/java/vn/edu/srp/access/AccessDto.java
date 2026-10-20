@@ -71,7 +71,9 @@ public final class AccessDto {
      */
     public record FaceResult(int[] bbox, String residentId, double similarity, double liveness,
                              String decision, String reason, String pendingId,
-                             String subjectName, String apartmentCode, String residentStatus) { }
+                             String subjectName, String apartmentCode, String residentStatus,
+                             /** Khung nay vua ghi mot dong nhat ky moi — false khi chi la khung lap cua luot da ghi. */
+                             boolean recorded) { }
 
     /**
      * Bao ve chot mot luot quet roi vao vung giua.

@@ -80,8 +80,10 @@ public class FaceScanService {
      *                    deu day moc nay len, ke ca khung khong ghi dong nao.
      * @param ketQuaDaGhi quyet dinh DA vao so trong luot nay, null neu luot nay chua ghi
      *                    dong nao (vd moi chi dung the cho bao ve chot).
+     * @param ghiLuc      khoanh khac ghi dong {@code ketQuaDaGhi}, null neu chua ghi — moc
+     *                    tinh thoi gian nghi sau mot lan cho vao.
      */
-    private record LuotDangMo(Instant lanThayCuoi, String ketQuaDaGhi) { }
+    private record LuotDangMo(Instant lanThayCuoi, String ketQuaDaGhi, Instant ghiLuc) { }
 
     /**
      * Ket qua cua mot lan hoi "khung nay co dang mot dong nhat ky khong", kem duong lui.
@@ -143,6 +145,9 @@ public class FaceScanService {
     private long cuaSoChongLapGiay;
     @Value("${face.unknown-dedupe-window-seconds:5}")
     private long cuaSoNguoiLaGiay;
+    /** Da cho vao (va mo cua) thi cung nguoi/cong/chieu khong ghi, khong mo lai trong chung nay giay. */
+    @Value("${face.allow-cooldown-seconds:60}")
+    private long nghiSauChoPhepGiay;
     @Value("${face.pending-ttl-seconds:120}")
     private long ttlChoXacNhanGiay;
     @Value("${residence.lookup-cache-ttl-seconds:60}")
@@ -165,10 +170,12 @@ public class FaceScanService {
         rf.setReadTimeout(residenceTimeoutMs);
         this.residenceClient = RestClient.builder().requestFactory(rf).build();
 
-        // ESP32 mat ket noi khong duoc lam treo luong quet mat qua lau.
+        // ESP32 mat ket noi khong duoc lam treo luong quet mat qua lau. 3s chu khong 1s:
+        // ESP32 dang ngu WiFi (modem sleep) qua hotspot do duoc ~1.1s moi bat tay xong
+        // lan dau. Lenh chay tren esp32Executor nen cho lau khong chan luot quet.
         SimpleClientHttpRequestFactory doorRf = new SimpleClientHttpRequestFactory();
-        doorRf.setConnectTimeout(1000);
-        doorRf.setReadTimeout(1000);
+        doorRf.setConnectTimeout(3000);
+        doorRf.setReadTimeout(3000);
         this.doorClient = RestClient.builder().requestFactory(doorRf).build();
     }
 
@@ -197,6 +204,7 @@ public class FaceScanService {
             String pendingId = null;
             String decision;
             String lyDo = kl.lyDo();
+            boolean daGhi = false;
             // Tra ten cho MOI quyet dinh, khong rieng nhanh hoi bao ve. Nguoi duoc nhan ra
             // sach di thang vao ALLOWED va khong bao gio sinh luot cho, nen khi chi nhanh
             // hoi bao ve tra ten thi nhat ky cua bao ve chi con mot cot UUID cat ngan lap
@@ -217,7 +225,8 @@ public class FaceScanService {
                 // gia tri). DENIED TU DONG khong tinh — xem javadoc ketQuaDaDinhDoat:
                 // chan theo no la chan cung nguoi that trong cua so chong lap vi mot khung hinh nhoe.
                 Optional<String> daDinhDoat = events.ketQuaDaDinhDoat(m.residentId(), gate,
-                        direction, Instant.now().minusSeconds(cuaSoChongLapGiay));
+                        direction, Instant.now().minusSeconds(
+                                Math.max(cuaSoChongLapGiay, nghiSauChoPhepGiay)));
                 if (daDinhDoat.isPresent()) {
                     // Tra lai dung quyet dinh do, khong pendingId, KHONG ghi them dong nao.
                     decision = daDinhDoat.get();
@@ -239,9 +248,9 @@ public class FaceScanService {
                 }
             } else {
                 decision = kl.ketQua() == FaceDecision.KetQua.CHO_PHEP ? "ALLOWED" : "DENIED";
-                boolean moiGhi = ghiNeuChuaTrung(m.residentId(), gate, direction, decision, lyDo,
+                daGhi = ghiNeuChuaTrung(m.residentId(), gate, direction, decision, lyDo,
                         (float) m.similarity(), null, hoSo);
-                if (moiGhi && "ALLOWED".equals(decision)) {
+                if (daGhi && "ALLOWED".equals(decision)) {
                     moCuaEsp32(gate, direction);
                 }
             }
@@ -251,7 +260,7 @@ public class FaceScanService {
                     decision, lyDo, pendingId,
                     hoSo == null ? null : hoSo.fullName(),
                     hoSo == null ? null : hoSo.apartmentCode(),
-                    hoSo == null ? null : hoSo.status()));
+                    hoSo == null ? null : hoSo.status(), daGhi));
         }
         return ra;
     }
@@ -280,7 +289,7 @@ public class FaceScanService {
                 lamTron(cho.similarity()), lamTron(cho.liveness()), decision, lyDo, null,
                 hoSo == null ? null : hoSo.fullName(),
                 hoSo == null ? null : hoSo.apartmentCode(),
-                hoSo == null ? null : hoSo.status());
+                hoSo == null ? null : hoSo.status(), moiGhi);
     }
 
     /** Cac luot cho con han do camera RTSP sinh ra, de man hinh bao ve hien thi. */
@@ -437,14 +446,19 @@ public class FaceScanService {
         LuotDangMo[] truoc = new LuotDangMo[1];
         luotGanNhat.compute(khoaGop(ma, gate, direction), (k, cu) -> {
             truoc[0] = cu;
-            boolean luotMoi = cu == null || luotDaTan(ma, cu);
+            // Het nghi chi mo luot moi cho mot lan CHO VAO nua — khung nhoe DENIED cua nguoi
+            // van dung do khong duoc thanh mot dong tu choi.
+            boolean luotMoi = cu == null || luotDaTan(ma, cu)
+                    || (AccessEvent.DECISION_ALLOWED.equals(decision) && hetNghiSauChoPhep(cu));
             ghi[0] = operatorId != null                       // nguoi quyet: khong bao gio la nhieu
                     || luotMoi                                // luot di qua moi: dong dau tien
                     || cu.ketQuaDaGhi() == null               // luot mo bang the cho, chua ghi gi
                     || (AccessEvent.DECISION_DENIED.equals(cu.ketQuaDaGhi())
                         && AccessEvent.DECISION_ALLOWED.equals(decision));
-            return new LuotDangMo(Instant.now(),
-                    ghi[0] ? decision : cu.ketQuaDaGhi());
+            Instant now = Instant.now();
+            return ghi[0]
+                    ? new LuotDangMo(now, decision, now)
+                    : new LuotDangMo(now, cu.ketQuaDaGhi(), cu.ghiLuc());
         });
         donLuotDaTan();
         return new QuyetDinhGhi(ghi[0], truoc[0]);
@@ -459,8 +473,9 @@ public class FaceScanService {
      */
     private void chamLanThay(String residentId, String gate, String direction) {
         String ma = residentId == null ? AccessEvent.IDENTIFIER_UNKNOWN : residentId;
-        luotGanNhat.compute(khoaGop(ma, gate, direction), (k, cu) -> new LuotDangMo(
-                Instant.now(), cu == null || luotDaTan(ma, cu) ? null : cu.ketQuaDaGhi()));
+        luotGanNhat.compute(khoaGop(ma, gate, direction), (k, cu) -> cu == null || luotDaTan(ma, cu)
+                ? new LuotDangMo(Instant.now(), null, null)
+                : new LuotDangMo(Instant.now(), cu.ketQuaDaGhi(), cu.ghiLuc()));
         donLuotDaTan();
     }
 
@@ -471,9 +486,25 @@ public class FaceScanService {
 
     /** Nguoi la canh bao lai nhanh hon, nhung van tranh keu lap cho cung mot khung hinh. */
     private boolean luotDaTan(String ma, LuotDangMo luot) {
+        // Dang trong thoi gian nghi sau mot lan cho vao: roi camera roi quay lai van la
+        // luot cu — khong bao xanh, khong mo cua lai.
+        if (dangNghiSauChoPhep(luot)) {
+            return false;
+        }
         long cuaSo = AccessEvent.IDENTIFIER_UNKNOWN.equals(ma)
                 ? cuaSoNguoiLaGiay : cuaSoChongLapGiay;
         return luot.lanThayCuoi().isBefore(Instant.now().minusSeconds(cuaSo));
+    }
+
+    private boolean dangNghiSauChoPhep(LuotDangMo luot) {
+        return AccessEvent.DECISION_ALLOWED.equals(luot.ketQuaDaGhi()) && luot.ghiLuc() != null
+                && luot.ghiLuc().isAfter(Instant.now().minusSeconds(nghiSauChoPhepGiay));
+    }
+
+    /** Het thoi gian nghi: lan thay ke tiep la luot moi, du nguoi van dung yen truoc camera. */
+    private boolean hetNghiSauChoPhep(LuotDangMo luot) {
+        return AccessEvent.DECISION_ALLOWED.equals(luot.ketQuaDaGhi()) && luot.ghiLuc() != null
+                && !dangNghiSauChoPhep(luot);
     }
 
     /** Don ngay trong luong ghi, khoi can mot job nen rieng — cung ly le voi donChoXacNhanHetHan. */

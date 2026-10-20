@@ -58,6 +58,7 @@ class FaceScanServiceTest {
         ReflectionTestUtils.setField(service, "nguongHoiBaoVe", 0.40);
         ReflectionTestUtils.setField(service, "nguongLiveness", 0.60);
         ReflectionTestUtils.setField(service, "cuaSoChongLapGiay", 30L);
+        ReflectionTestUtils.setField(service, "nghiSauChoPhepGiay", 60L);
         ReflectionTestUtils.setField(service, "ttlChoXacNhanGiay", 120L);
         ReflectionTestUtils.setField(service, "ttlDemHoSoGiay", 60L);
         // Dia chi tu choi ket noi ngay: luot tra ten nao khong duoc gia lap thi that bai
@@ -227,6 +228,40 @@ class FaceScanServiceTest {
     }
 
     @Test
+    @DisplayName("da cho vao: roi camera roi quay lai TRONG thoi gian nghi thi khong ghi, khong mo lai")
+    void cho_vao_roi_quay_lai_trong_thoi_gian_nghi_khong_ghi() {
+        // Cua so chong lap 1 giay da tan (nguoi da di khoi camera), nhung chua het 60 giay
+        // nghi sau lan cho vao: khong duoc thanh mot luot moi.
+        aiTraVe(mat(MA_CU_DAN, 0.91, 0.99));
+        ReflectionTestUtils.setField(service, "cuaSoChongLapGiay", 1L);
+
+        var lanDau = service.nhanDang(ANH, "khung.jpg", "CONG_CHINH", "IN").get(0);
+        nghi(1500);
+        var quayLai = service.nhanDang(ANH, "khung.jpg", "CONG_CHINH", "IN").get(0);
+
+        assertThat(lanDau.recorded()).isTrue();
+        assertThat(quayLai.decision()).isEqualTo("ALLOWED");
+        assertThat(quayLai.recorded()).isFalse();   // kiosk khong bao xanh lai
+        verify(events, times(1)).saveAndFlush(any());
+    }
+
+    @Test
+    @DisplayName("het thoi gian nghi thi lan thay ke tiep la luot moi, du nguoi van dung yen")
+    void het_thoi_gian_nghi_thi_cho_vao_lai() {
+        aiTraVe(mat(MA_CU_DAN, 0.91, 0.99));
+        ReflectionTestUtils.setField(service, "nghiSauChoPhepGiay", 1L);
+
+        var lanDau = service.nhanDang(ANH, "khung.jpg", "CONG_CHINH", "IN").get(0);
+        nghi(1500);   // van trong cua so chong lap 30 giay: dung yen truoc camera
+        var lanSau = service.nhanDang(ANH, "khung.jpg", "CONG_CHINH", "IN").get(0);
+
+        assertThat(lanDau.recorded()).isTrue();
+        assertThat(lanSau.recorded()).isTrue();
+        assertThat(daGhiNhieu()).extracting(AccessEvent::getDecision)
+                .containsExactly("ALLOWED", "ALLOWED");
+    }
+
+    @Test
     @DisplayName("da ghi ALLOWED roi thi DENIED TU DONG sau do la NHIEU, khong ghi")
     void allowed_roi_thi_denied_tu_dong_khong_ghi() {
         // Chinh ca 08:23:25 ALLOWED -> 08:23:32 DENIED 0.3683 cua nguoi dung.
@@ -305,8 +340,10 @@ class FaceScanServiceTest {
 
         service.nhanDang(ANH, "khung.jpg", "CONG_TAY", "OUT");
         // Cua so am -> moc "het han" nam o tuong lai, luot vua roi coi nhu da tan:
-        // dung nhu nguoi do da di khoi camera lau hon cua so.
+        // dung nhu nguoi do da di khoi camera lau hon cua so, VA da het thoi gian nghi
+        // sau lan cho vao (thieu cai sau thi quay lai trong 60 giay van la luot cu).
         ReflectionTestUtils.setField(service, "cuaSoChongLapGiay", -1L);
+        ReflectionTestUtils.setField(service, "nghiSauChoPhepGiay", -1L);
         service.nhanDang(ANH, "khung.jpg", "CONG_TAY", "OUT");
 
         verify(events, times(2)).saveAndFlush(any());
