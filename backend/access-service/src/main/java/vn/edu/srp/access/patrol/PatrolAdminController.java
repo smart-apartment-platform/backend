@@ -18,7 +18,10 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
-/** Quan tri tuan tra. Qua gateway la /api/v1/access/security/patrol/admin/**. */
+/**
+ * Quan tri tuan tra. Qua gateway la /api/v1/access/security/patrol/admin/** — ADMIN ghi,
+ * MANAGER chi GET (luat dat TRUOC /api/v1/access/** trong SecurityConfig).
+ */
 @RestController
 @RequestMapping("/security/patrol/admin")
 public class PatrolAdminController {
