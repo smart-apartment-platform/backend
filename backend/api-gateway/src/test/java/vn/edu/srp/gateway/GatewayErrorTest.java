@@ -53,14 +53,36 @@ class GatewayErrorTest {
     @Autowired
     WebTestClient client;
 
+    /** Cong tac cho HoiTrongCa gia: true = moi bao ve dang trong ca. */
+    static volatile boolean trongCa = true;
+
+    @org.junit.jupiter.api.BeforeEach
+    @org.junit.jupiter.api.AfterEach
+    void datLaiTrongCa() {
+        trongCa = true;
+    }
+
     @TestConfiguration
     static class FakeDecoderConfig {
 
-        /** Q5 khong phai doi tuong cua bo test nay: coi moi bao ve dang trong ca. */
+        /** Mac dinh coi moi bao ve dang trong ca; test Q5 tat {@link GatewayErrorTest#trongCa}. */
         @Bean
         @org.springframework.context.annotation.Primary
         vn.edu.srp.gateway.filter.HoiTrongCa luonTrongCa() {
-            return id -> Mono.just(new vn.edu.srp.gateway.filter.HoiTrongCa.KetQua(true, true));
+            return id -> Mono.just(new vn.edu.srp.gateway.filter.HoiTrongCa.KetQua(trongCa, true));
+        }
+
+        /**
+         * Khong co Redis trong test: JwtClaimsRelayFilter.hasKey se no 500 truoc khi toi
+         * ShiftGuardFilter. Gia danh sach thu hoi rong de chuoi that chay den cung.
+         */
+        @Bean
+        @org.springframework.context.annotation.Primary
+        org.springframework.data.redis.core.ReactiveStringRedisTemplate redisKhongThuHoi() {
+            var redis = org.mockito.Mockito.mock(org.springframework.data.redis.core.ReactiveStringRedisTemplate.class);
+            org.mockito.Mockito.when(redis.hasKey(org.mockito.ArgumentMatchers.anyString()))
+                    .thenReturn(Mono.just(false));
+            return redis;
         }
 
         @Bean
@@ -497,5 +519,55 @@ class GatewayErrorTest {
                 .bodyValue("{\"online\":true}")
                 .exchange()
                 .expectStatus().isForbidden();
+    }
+
+    // --- Q5: ngoai ca chi xem (ShiftGuardFilter) di qua chuoi that -----------------------
+
+    @Test
+    @DisplayName("ngoai ca: bao ve ghi /access/** -> 403 'chi xem duoc'")
+    void offShiftGuardWriteBlocked() {
+        trongCa = false;
+        client.post().uri("/api/v1/access/security/incidents")
+                .header("Authorization", "Bearer hop-le-baove")
+                .exchange()
+                .expectStatus().isForbidden()
+                .expectBody().jsonPath("$.detail").isEqualTo("ban khong trong ca truc, chi xem duoc");
+    }
+
+    @Test
+    @DisplayName("ngoai ca + header X-Roles gia -> van 403 (bo loc doc header tu JWT, chay sau JwtClaimsRelayFilter)")
+    void offShiftForgedHeadersIgnored() {
+        trongCa = false;
+        client.post().uri("/api/v1/access/security/incidents")
+                .header("Authorization", "Bearer hop-le-baove")
+                .header("X-Roles", "SECURITY,ADMIN")
+                .header("X-User-Id", "someone-else")
+                .exchange()
+                .expectStatus().isForbidden()
+                .expectBody().jsonPath("$.detail").isEqualTo("ban khong trong ca truc, chi xem duoc");
+    }
+
+    @Test
+    @DisplayName("ngoai ca: quan ly ghi /residence/visitors khong bi chan theo ca")
+    void offShiftManagerExempt() {
+        trongCa = false;
+        client.post().uri("/api/v1/residence/visitors")
+                .header("Authorization", "Bearer hop-le-quanly")
+                .header("Content-Type", "application/json")
+                .bodyValue("{}")
+                .exchange()
+                .expectStatus().value(status -> org.assertj.core.api.Assertions
+                        .assertThat(status).isNotIn(401, 403));
+    }
+
+    @Test
+    @DisplayName("ngoai ca: bao ve van tiep nhan khan cap (mien Q5)")
+    void offShiftEmergencyExempt() {
+        trongCa = false;
+        client.post().uri("/api/v1/residence/emergencies/x/acknowledge")
+                .header("Authorization", "Bearer hop-le-baove")
+                .exchange()
+                .expectStatus().value(status -> org.assertj.core.api.Assertions
+                        .assertThat(status).isNotIn(401, 403));
     }
 }
