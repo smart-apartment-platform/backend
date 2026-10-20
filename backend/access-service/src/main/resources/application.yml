@@ -128,3 +128,5 @@ management:
 patrol:
   grace-minutes: ${PATROL_GRACE_MINUTES:15}
   public-base-url: ${PUBLIC_BASE_URL:http://localhost:5173}
+  # Q5: khoa thao tac ghi cua bao ve ngoai ca (gateway hoi). false khi dev/demo khong can phan cong.
+  enforce-shift: ${PATROL_ENFORCE_SHIFT:true}

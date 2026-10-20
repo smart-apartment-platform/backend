@@ -34,4 +34,7 @@ public final class TuanTraDto {
                           int tongDiem, int daKiemTra, int ok, int vanDe, int chuaKiemTra) { }
 
     public record BaoCao(LocalDate from, LocalDate to, List<TongHop> tongHop, List<DongBaoCao> chiTiet) { }
+
+    /** Q5: batBuoc = patrol.enforce-shift; khoa ghi khi batBuoc && !dangTrongCa. */
+    public record TrongCa(boolean dangTrongCa, boolean batBuoc) { }
 }
