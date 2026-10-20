@@ -201,4 +201,116 @@ class BanGiaoServiceTest {
         assertThat(luc(20, 16, 0).danhSach(NGAY, NGAY, UUID.randomUUID())).isEmpty();
         assertThat(luc(20, 16, 0).danhSach(NGAY, NGAY, null)).hasSize(1);
     }
+
+    private BanGiao bienBanChuaCoONhan() {
+        return new BanGiao(giaoSang.getId(), ham.getId(), null, null, null,
+                "{\"tongDiem\":0,\"daKiemTra\":0,\"vanDe\":[],\"suCoMo\":[]}");
+    }
+
+    private void cuaB() {
+        when(phanCong.findByBaoVeIdAndNgayBetweenOrderByNgayAsc(BAO_VE_B, NGAY.minusDays(1), NGAY.plusDays(1)))
+                .thenReturn(List.of(nhanChieu));
+        when(phanCong.findByBaoVeIdAndNgayBetweenOrderByNgayAsc(BAO_VE_B, NGAY.minusDays(1), NGAY))
+                .thenReturn(List.of(nhanChieu));
+        when(banGiao.findByPhanCongGiaoIdIn(any())).thenReturn(List.of());
+        when(phanCong.findAllById(any())).thenReturn(List.of(giaoSang));
+    }
+
+    @Test
+    void bienBanONhanNullTuGiaiQuyetKhiCoCaKeTiep() {
+        BanGiao bg = bienBanChuaCoONhan();
+        cuaB();
+        when(banGiao.findByPhanCongNhanIdIsNullAndKhuVucIdIn(any())).thenReturn(List.of(bg));
+
+        var cho = luc(20, 13, 50).cuaToi(BAO_VE_B).choNhan();
+
+        assertThat(cho).extracting(BanGiaoDto.BanGiaoView::id).containsExactly(bg.getId());
+        assertThat(bg.getNhanNgay()).isNull();   // cuaToi chi doc
+    }
+
+    @Test
+    void nhanBienBanONhanNullGanONhanRoiNhan() {
+        BanGiao bg = bienBanChuaCoONhan();
+        cuaB();
+        when(banGiao.findById(bg.getId())).thenReturn(Optional.of(bg));
+        when(banGiao.nhanNeuChuaNhan(any(), any(), any(), any())).thenReturn(1);
+
+        luc(20, 13, 50).nhan(BAO_VE_B, bg.getId());
+
+        assertThat(bg.getNhanNgay()).isEqualTo(NGAY);
+        assertThat(bg.getNhanCaTrucId()).isEqualTo(chieu.getId());
+        verify(banGiao).save(bg);
+        verify(banGiao).nhanNeuChuaNhan(org.mockito.ArgumentMatchers.eq(bg.getId()),
+                org.mockito.ArgumentMatchers.eq(nhanChieu.getId()), any(), any());
+    }
+
+    @Test
+    void nhanBienBanONhanNullVanKhongCoCaKeTiepTra403() {
+        BanGiao bg = bienBanChuaCoONhan();
+        cuaB();
+        when(phanCong.findByKhuVucIdAndNgayBetween(ham.getId(), NGAY, NGAY.plusDays(2))).thenReturn(List.of(giaoSang));
+        when(banGiao.findById(bg.getId())).thenReturn(Optional.of(bg));
+        assertThatThrownBy(() -> luc(20, 13, 50).nhan(BAO_VE_B, bg.getId()))
+                .satisfies(t -> assertThat(status(t)).isEqualTo(HttpStatus.FORBIDDEN));
+        verify(banGiao, never()).save(any());
+    }
+
+    @Test
+    void coTheNhanChiKhiCaNhanDangTrongCa() {
+        BanGiao choChieu = bienBanChoChieu();
+        cuaB();
+        when(banGiao.findByPhanCongNhanIdIsNullAndKhuVucIdIn(any())).thenReturn(List.of(choChieu));
+
+        assertThat(luc(20, 13, 30).cuaToi(BAO_VE_B).choNhan()).singleElement()
+                .satisfies(v -> assertThat(v.coTheNhan()).isFalse());   // truoc ca, ngoai khoang du
+        assertThat(luc(20, 14, 10).cuaToi(BAO_VE_B).choNhan()).singleElement()
+                .satisfies(v -> assertThat(v.coTheNhan()).isTrue());
+    }
+
+    @Test
+    void bienBanCoCaNhanDaKetThucKhongConTrongChoNhan() {
+        BanGiao choChieu = bienBanChoChieu();
+        cuaB();
+        when(banGiao.findByPhanCongNhanIdIsNullAndKhuVucIdIn(any())).thenReturn(List.of(choChieu));
+        assertThat(luc(20, 23, 0).cuaToi(BAO_VE_B).choNhan()).isEmpty();
+    }
+
+    @Test
+    void docNoiDungThieuTruongHoacHongKhongNem() {
+        BanGiao thieu = new BanGiao(giaoSang.getId(), ham.getId(), NGAY, chieu.getId(), null, "{\"tongDiem\":2}");
+        BanGiao hong = new BanGiao(giaoSang.getId(), ham.getId(), NGAY, chieu.getId(), null, "khong phai json");
+        when(phanCong.findByNgayBetweenOrderByNgayAsc(NGAY, NGAY)).thenReturn(List.of(giaoSang));
+        when(banGiao.findByPhanCongGiaoIdIn(any())).thenReturn(List.of(thieu, hong));
+        when(phanCong.findAllById(any())).thenReturn(List.of(giaoSang));
+
+        var ds = luc(20, 16, 0).danhSach(NGAY, NGAY, null);
+
+        assertThat(ds).hasSize(2);
+        assertThat(ds).extracting(v -> v.noiDung().tongDiem()).containsExactlyInAnyOrder(2, 0);
+        assertThat(ds).allSatisfy(v -> {
+            assertThat(v.noiDung().vanDe()).isEmpty();
+            assertThat(v.noiDung().suCoMo()).isEmpty();
+        });
+    }
+
+    @Test
+    void docNoiDungBoQuaTruongLa() {
+        BanGiao la = new BanGiao(giaoSang.getId(), ham.getId(), NGAY, chieu.getId(), null,
+                "{\"tongDiem\":4,\"truongMoi\":\"x\"}");
+        when(phanCong.findByNgayBetweenOrderByNgayAsc(NGAY, NGAY)).thenReturn(List.of(giaoSang));
+        when(banGiao.findByPhanCongGiaoIdIn(any())).thenReturn(List.of(la));
+        when(phanCong.findAllById(any())).thenReturn(List.of(giaoSang));
+        assertThat(luc(20, 16, 0).danhSach(NGAY, NGAY, null)).singleElement()
+                .satisfies(v -> assertThat(v.noiDung().tongDiem()).isEqualTo(4));
+    }
+
+    @Test
+    void chiChupToiDa50SuCoMoMoiNhat() {
+        List<SecurityIncident> nhieu = new java.util.ArrayList<>();
+        for (int i = 0; i < 60; i++) nhieu.add(new SecurityIncident("Su co " + i, "KHAC", "CAO", "Ham", "mo ta", UUID.randomUUID()));
+        when(suCo.danhSach()).thenReturn(nhieu);
+        var bg = luc(20, 13, 55).giao(BAO_VE_A, giaoSang.getId(), null);
+        assertThat(bg.noiDung().suCoMo()).hasSize(50);
+        assertThat(bg.noiDung().suCoMo().get(0).tieuDe()).isEqualTo("Su co 0");
+    }
 }

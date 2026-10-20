@@ -26,11 +26,12 @@ class PatrolAdminServiceTest {
     CaTrucRepository ca = mock(CaTrucRepository.class);
     PhanCongRepository phanCong = mock(PhanCongRepository.class);
     KetQuaKiemTraRepository ketQua = mock(KetQuaKiemTraRepository.class);
+    BanGiaoRepository banGiao = mock(BanGiaoRepository.class);
     PatrolAdminService service;
 
     @BeforeEach
     void dung() {
-        service = new PatrolAdminService(khuVuc, diem, ca, phanCong, ketQua);
+        service = new PatrolAdminService(khuVuc, diem, ca, phanCong, ketQua, banGiao);
         when(khuVuc.save(any(KhuVuc.class))).thenAnswer(i -> i.getArgument(0));
         when(diem.save(any(DiemKiemTra.class))).thenAnswer(i -> i.getArgument(0));
         when(ca.save(any(CaTruc.class))).thenAnswer(i -> i.getArgument(0));
@@ -184,6 +185,17 @@ class PatrolAdminServiceTest {
         when(ketQua.existsByPhanCongId(id)).thenReturn(true);
         assertThatThrownBy(() -> service.xoaPhanCong(id))
                 .satisfies(t -> assertThat(status(t)).isEqualTo(HttpStatus.CONFLICT));
+        verify(phanCong, never()).deleteById(any());
+    }
+
+    @Test
+    void khongXoaPhanCongDaCoBienBanBanGiao() {
+        UUID id = UUID.randomUUID();
+        when(phanCong.existsById(id)).thenReturn(true);
+        when(banGiao.existsByPhanCongGiaoIdOrPhanCongNhanId(id, id)).thenReturn(true);
+        assertThatThrownBy(() -> service.xoaPhanCong(id))
+                .satisfies(t -> assertThat(status(t)).isEqualTo(HttpStatus.CONFLICT))
+                .hasMessageContaining("ban giao");
         verify(phanCong, never()).deleteById(any());
     }
 

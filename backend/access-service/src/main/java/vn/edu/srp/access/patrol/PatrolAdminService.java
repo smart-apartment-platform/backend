@@ -23,9 +23,12 @@ public class PatrolAdminService {
     private final CaTrucRepository ca;
     private final PhanCongRepository phanCong;
     private final KetQuaKiemTraRepository ketQua;
+    private final BanGiaoRepository banGiao;
 
     PatrolAdminService(KhuVucRepository khuVuc, DiemKiemTraRepository diem,
-                       CaTrucRepository ca, PhanCongRepository phanCong, KetQuaKiemTraRepository ketQua) {
+                       CaTrucRepository ca, PhanCongRepository phanCong, KetQuaKiemTraRepository ketQua,
+                       BanGiaoRepository banGiao) {
+        this.banGiao = banGiao;
         this.khuVuc = khuVuc;
         this.diem = diem;
         this.ca = ca;
@@ -191,6 +194,9 @@ public class PatrolAdminService {
         }
         if (ketQua.existsByPhanCongId(id)) {
             throw new AccessApiException(HttpStatus.CONFLICT, "phan cong da co ket qua tuan tra, khong xoa duoc");
+        }
+        if (banGiao.existsByPhanCongGiaoIdOrPhanCongNhanId(id, id)) {
+            throw new AccessApiException(HttpStatus.CONFLICT, "phan cong da co bien ban ban giao, khong xoa duoc");
         }
         phanCong.deleteById(id);
     }

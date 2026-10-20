@@ -34,9 +34,12 @@ public class PatrolGuardService {
     private final DiemKiemTraRepository diem;
     private final KetQuaKiemTraRepository ketQua;
     private final CaTrucClock clock;
+    private final BanGiaoRepository banGiao;
 
     PatrolGuardService(PhanCongRepository phanCong, KhuVucRepository khuVuc, CaTrucRepository ca,
-                       DiemKiemTraRepository diem, KetQuaKiemTraRepository ketQua, CaTrucClock clock) {
+                       DiemKiemTraRepository diem, KetQuaKiemTraRepository ketQua, CaTrucClock clock,
+                       BanGiaoRepository banGiao) {
+        this.banGiao = banGiao;
         this.phanCong = phanCong;
         this.khuVuc = khuVuc;
         this.ca = ca;
@@ -124,6 +127,9 @@ public class PatrolGuardService {
                 .orElseThrow(() -> new AccessApiException(HttpStatus.NOT_FOUND, "khong tim thay diem kiem tra"));
         if (!d.getKhuVucId().equals(p.getKhuVucId()) || !d.isDangDung()) {
             throw new AccessApiException(HttpStatus.BAD_REQUEST, "diem kiem tra khong thuoc khu vuc cua ca nay");
+        }
+        if (banGiao.existsByPhanCongGiaoId(p.getId())) {
+            throw new AccessApiException(HttpStatus.CONFLICT, "ca da ban giao, khong sua ket qua tuan tra");
         }
         String ghiChu = rongThanhNull(req.ghiChu());
         String anh = rongThanhNull(req.anhUrl());

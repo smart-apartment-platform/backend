@@ -45,6 +45,12 @@ public class BanGiao {
         this.nhanLuc = Instant.now();
     }
 
+    /** Gan o nhan khi ca ke tiep duoc xep sau luc giao (chi dung khi o nhan con null). */
+    public void ganONhan(LocalDate nhanNgay, UUID nhanCaTrucId) {
+        this.nhanNgay = nhanNgay;
+        this.nhanCaTrucId = nhanCaTrucId;
+    }
+
     public boolean daNhan() { return phanCongNhanId != null; }
 
     public UUID getId() { return id; }

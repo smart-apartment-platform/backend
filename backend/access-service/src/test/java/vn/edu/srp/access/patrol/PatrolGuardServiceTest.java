@@ -29,6 +29,7 @@ class PatrolGuardServiceTest {
     CaTrucRepository ca = mock(CaTrucRepository.class);
     DiemKiemTraRepository diem = mock(DiemKiemTraRepository.class);
     KetQuaKiemTraRepository ketQua = mock(KetQuaKiemTraRepository.class);
+    BanGiaoRepository banGiao = mock(BanGiaoRepository.class);
 
     static final UUID BAO_VE = UUID.randomUUID();
     static final LocalDate NGAY = LocalDate.of(2026, 10, 20);
@@ -46,7 +47,7 @@ class PatrolGuardServiceTest {
     PatrolGuardService lucNgay(int ngay, int gio, int phut) {
         ZonedDateTime t = ZonedDateTime.of(2026, 10, ngay, gio, phut, 0, 0, CaTrucClock.VN);
         CaTrucClock clock = new CaTrucClock(Clock.fixed(t.toInstant(), CaTrucClock.VN), Duration.ofMinutes(15));
-        return new PatrolGuardService(phanCong, khuVuc, ca, diem, ketQua, clock);
+        return new PatrolGuardService(phanCong, khuVuc, ca, diem, ketQua, clock, banGiao);
     }
 
     @BeforeEach
@@ -159,6 +160,15 @@ class PatrolGuardServiceTest {
         var kq = luc(10, 0).hienTai(BAO_VE);
         assertThat(kq.phanCong()).isNull();
         assertThat(kq.diem()).isEmpty();
+    }
+
+    @Test
+    void khongSuaKetQuaSauKhiDaBanGiao() {
+        when(banGiao.existsByPhanCongGiaoId(p.getId())).thenReturn(true);
+        assertThatThrownBy(() -> luc(10, 0).danhDau(BAO_VE, p.getId(), binh.getId(),
+                new TuanTraDto.DanhDauRequest("OK", null, null)))
+                .satisfies(t -> assertThat(((AccessApiException) t).getStatus()).isEqualTo(HttpStatus.CONFLICT));
+        verify(ketQua, never()).save(any());
     }
 
     @Test

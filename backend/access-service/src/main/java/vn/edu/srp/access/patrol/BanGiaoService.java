@@ -1,7 +1,10 @@
 package vn.edu.srp.access.patrol;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,6 +30,10 @@ import java.util.stream.Collectors;
 @Service
 public class BanGiaoService {
 
+    private static final Logger log = LoggerFactory.getLogger(BanGiaoService.class);
+    /** Snapshot chi giu toi da ngan nay su co mo moi nhat (SuCoDangMo da sap xep createdAt giam dan). */
+    private static final int TOI_DA_SU_CO = 50;
+
     private final PhanCongRepository phanCong;
     private final KhuVucRepository khuVuc;
     private final CaTrucRepository ca;
@@ -35,6 +42,7 @@ public class BanGiaoService {
     private final SuCoDangMo suCo;
     private final CaTrucClock clock;
     private final ObjectMapper json;
+    private final ObjectMapper docMapper;
 
     BanGiaoService(PhanCongRepository phanCong, KhuVucRepository khuVuc, CaTrucRepository ca,
                    BanGiaoRepository banGiao, PatrolGuardService guard, SuCoDangMo suCo,
@@ -47,6 +55,7 @@ public class BanGiaoService {
         this.suCo = suCo;
         this.clock = clock;
         this.json = json;
+        this.docMapper = json.copy().configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
     }
 
     @Transactional
@@ -71,7 +80,7 @@ public class BanGiaoService {
                 (int) checklist.stream().filter(d -> d.dangDung() && d.trangThai() != null).count(),
                 checklist.stream().filter(d -> KetQuaKiemTra.VAN_DE.equals(d.trangThai()))
                         .map(d -> new BanGiaoDto.VanDe(d.ten(), d.ghiChu(), d.anhUrl())).toList(),
-                suCo.danhSach().stream()
+                suCo.danhSach().stream().limit(TOI_DA_SU_CO)
                         .map(s -> new BanGiaoDto.SuCo(s.getId(), s.getTitle(), s.getSeverity(), s.getLocation(), s.getStatus()))
                         .toList());
 
@@ -94,15 +103,35 @@ public class BanGiaoService {
         List<BanGiaoDto.BanGiaoView> daGiao = traNhieu(banGiao.findByPhanCongGiaoIdIn(phanCongGanDay), tenCa, tenKhuVuc);
 
         List<PhanCong> cuaToi = phanCong.findByBaoVeIdAndNgayBetweenOrderByNgayAsc(baoVeId, homNay.minusDays(1), homNay.plusDays(1));
-        Set<String> oCuaToi = cuaToi.stream().map(p -> oNhan(p.getKhuVucId(), p.getNgay(), p.getCaTrucId()))
-                .collect(Collectors.toSet());
         Set<UUID> khuVucCuaToi = cuaToi.stream().map(PhanCong::getKhuVucId).collect(Collectors.toSet());
-        List<BanGiao> cho = khuVucCuaToi.isEmpty() ? List.of()
-                : banGiao.findByPhanCongNhanIdIsNullAndKhuVucIdIn(khuVucCuaToi).stream()
-                        .filter(b -> b.getNhanNgay() != null
-                                && oCuaToi.contains(oNhan(b.getKhuVucId(), b.getNhanNgay(), b.getNhanCaTrucId())))
-                        .toList();
-        return new BanGiaoDto.CuaToi(daGiao, traNhieu(cho, tenCa, tenKhuVuc));
+        Map<String, PhanCong> theoO = new java.util.HashMap<>();
+        cuaToi.forEach(p -> theoO.putIfAbsent(oNhan(p.getKhuVucId(), p.getNgay(), p.getCaTrucId()), p));
+        Map<UUID, CaTruc> caTheoId = caTheoId();
+        List<BanGiao> chua = khuVucCuaToi.isEmpty() ? List.of()
+                : banGiao.findByPhanCongNhanIdIsNullAndKhuVucIdIn(khuVucCuaToi);
+        // O nhan con null (luc giao chua co ca sau): tinh tu phan cong cua nguoi giao, khong ghi.
+        Map<UUID, PhanCong> nguoiGiao = phanCong.findAllById(chua.stream().map(BanGiao::getPhanCongGiaoId).toList())
+                .stream().collect(Collectors.toMap(PhanCong::getId, Function.identity()));
+        List<BanGiaoDto.BanGiaoView> cho = new java.util.ArrayList<>();
+        List<BanGiao> choDs = chua.stream().sorted(Comparator.comparing(BanGiao::getGiaoLuc).reversed()).toList();
+        for (BanGiao b : choDs) {
+            LocalDate ngay = b.getNhanNgay();
+            UUID caId = b.getNhanCaTrucId();
+            if (ngay == null) {
+                PhanCong giao = nguoiGiao.get(b.getPhanCongGiaoId());
+                PhanCong kt = giao == null ? null : caKeTiep(giao, caTheoId);
+                if (kt == null) continue;
+                ngay = kt.getNgay();
+                caId = kt.getCaTrucId();
+            }
+            PhanCong mine = theoO.get(oNhan(b.getKhuVucId(), ngay, caId));
+            if (mine == null) continue;
+            CaTruc c = caTheoId.get(caId);
+            boolean trongCa = clock.dangTrongCa(ngay, c.getGioBatDau(), c.getGioKetThuc());
+            if (!trongCa && clock.batDau(ngay, c.getGioBatDau()).isBefore(clock.bayGio())) continue;   // ca nhan da ket thuc
+            cho.add(tra(b, nguoiGiao.get(b.getPhanCongGiaoId()), tenCa, tenKhuVuc, trongCa));
+        }
+        return new BanGiaoDto.CuaToi(daGiao, cho);
     }
 
     @Transactional
@@ -113,6 +142,15 @@ public class BanGiaoService {
             throw new AccessApiException(HttpStatus.CONFLICT, "bien ban da duoc nhan");
         }
         LocalDate homNay = clock.homNay();
+        if (bg.getNhanNgay() == null) {
+            // Ca ke tiep duoc xep sau luc giao: tinh lai tu phan cong cua nguoi giao.
+            PhanCong giao = phanCong.findById(bg.getPhanCongGiaoId()).orElse(null);
+            PhanCong kt = giao == null ? null : caKeTiep(giao, caTheoId());
+            if (kt != null) {
+                bg.ganONhan(kt.getNgay(), kt.getCaTrucId());
+                banGiao.save(bg);
+            }
+        }
         PhanCong cuaToi = bg.getNhanNgay() == null ? null
                 : phanCong.findByBaoVeIdAndNgayBetweenOrderByNgayAsc(baoVeId, homNay.minusDays(1), homNay.plusDays(1)).stream()
                         .filter(p -> p.getKhuVucId().equals(bg.getKhuVucId())
@@ -175,6 +213,11 @@ public class BanGiaoService {
     }
 
     private BanGiaoDto.BanGiaoView tra(BanGiao b, PhanCong giao, Map<UUID, String> tenCa, Map<UUID, String> tenKhuVuc) {
+        return tra(b, giao, tenCa, tenKhuVuc, false);
+    }
+
+    private BanGiaoDto.BanGiaoView tra(BanGiao b, PhanCong giao, Map<UUID, String> tenCa, Map<UUID, String> tenKhuVuc,
+                                       boolean coTheNhan) {
         return new BanGiaoDto.BanGiaoView(b.getId(), b.getPhanCongGiaoId(),
                 giao == null ? null : giao.getNgay(),
                 giao == null ? null : tenCa.get(giao.getCaTrucId()),
@@ -182,7 +225,7 @@ public class BanGiaoService {
                 giao == null ? null : giao.getBaoVeTen(),
                 b.getGhiChu(), b.getGiaoLuc(),
                 b.getNhanNgay(), b.getNhanCaTrucId() == null ? null : tenCa.get(b.getNhanCaTrucId()),
-                b.getNguoiNhanTen(), b.getNhanLuc(), docJson(b.getNoiDung()));
+                b.getNguoiNhanTen(), b.getNhanLuc(), docJson(b.getNoiDung()), coTheNhan);
     }
 
     private Map<UUID, CaTruc> caTheoId() {
@@ -207,9 +250,10 @@ public class BanGiaoService {
 
     private BanGiaoDto.NoiDung docJson(String s) {
         try {
-            return json.readValue(s, BanGiaoDto.NoiDung.class);
-        } catch (JsonProcessingException e) {
-            throw new IllegalStateException("khong doc duoc noi dung ban giao", e);
+            return docMapper.readValue(s, BanGiaoDto.NoiDung.class);
+        } catch (JsonProcessingException | RuntimeException e) {
+            log.warn("Khong doc duoc noi dung ban giao, tra noi dung rong: {}", e.getMessage());
+            return new BanGiaoDto.NoiDung(0, 0, List.of(), List.of());
         }
     }
 

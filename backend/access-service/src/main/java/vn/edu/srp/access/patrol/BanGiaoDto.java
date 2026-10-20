@@ -15,7 +15,12 @@ public final class BanGiaoDto {
 
     public record SuCo(UUID id, String tieuDe, String mucDo, String viTri, String trangThai) { }
 
-    public record NoiDung(int tongDiem, int daKiemTra, List<VanDe> vanDe, List<SuCo> suCoMo) { }
+    public record NoiDung(int tongDiem, int daKiemTra, List<VanDe> vanDe, List<SuCo> suCoMo) {
+        public NoiDung {
+            if (vanDe == null) vanDe = List.of();
+            if (suCoMo == null) suCoMo = List.of();
+        }
+    }
 
     public record GiaoRequest(@Size(max = 1000) String ghiChu) { }
 
@@ -23,7 +28,7 @@ public final class BanGiaoDto {
     public record BanGiaoView(UUID id, UUID phanCongGiaoId, LocalDate ngay, String caTruc, String khuVuc,
                               String nguoiGiao, String ghiChu, Instant giaoLuc,
                               LocalDate nhanNgay, String nhanCaTruc, String nguoiNhan, Instant nhanLuc,
-                              NoiDung noiDung) { }
+                              NoiDung noiDung, boolean coTheNhan) { }
 
     public record CuaToi(List<BanGiaoView> daGiao, List<BanGiaoView> choNhan) { }
 }
