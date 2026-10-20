@@ -1,0 +1,12 @@
+package vn.edu.srp.access.patrol;
+
+import org.springframework.data.jpa.repository.JpaRepository;
+
+import java.time.LocalDate;
+import java.util.List;
+import java.util.UUID;
+
+interface PhanCongRepository extends JpaRepository<PhanCong, UUID> {
+    List<PhanCong> findByNgayBetweenOrderByNgayAsc(LocalDate from, LocalDate to);
+    boolean existsByNgayAndCaTrucIdAndKhuVucIdAndBaoVeId(LocalDate ngay, UUID caTrucId, UUID khuVucId, UUID baoVeId);
+}
