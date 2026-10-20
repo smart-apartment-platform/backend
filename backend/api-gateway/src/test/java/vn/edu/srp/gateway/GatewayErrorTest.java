@@ -441,6 +441,32 @@ class GatewayErrorTest {
                 .expectStatus().isForbidden();
     }
 
+    @Test
+    @DisplayName("bao ve tai anh tuan tra len va xem lai duoc qua /residence/files")
+    void guardUploadsAndReadsPatrolPhotos() {
+        client.post().uri("/api/v1/residence/files/upload")
+                .header("Authorization", "Bearer hop-le-baove")
+                .exchange()
+                .expectStatus().value(status -> org.assertj.core.api.Assertions.assertThat(status).isNotIn(401, 403));
+        client.get().uri("/api/v1/residence/files/3f2b9c1e-1111-2222-3333-444455556666.jpg")
+                .header("Authorization", "Bearer hop-le-baove")
+                .exchange()
+                .expectStatus().value(status -> org.assertj.core.api.Assertions.assertThat(status).isNotIn(401, 403));
+    }
+
+    @Test
+    @DisplayName("mo /residence/files cho bao ve KHONG mo phan con lai cua residence")
+    void guardStillBlockedFromRestOfResidence() {
+        client.get().uri("/api/v1/residence/residents")
+                .header("Authorization", "Bearer hop-le-baove")
+                .exchange()
+                .expectStatus().isForbidden();
+        client.delete().uri("/api/v1/residence/files/x.jpg")
+                .header("Authorization", "Bearer hop-le-baove")
+                .exchange()
+                .expectStatus().isForbidden();
+    }
+
     // --- /api/v1/access/internal/**: ai-service goi thang access-service:8083 -----------
     // Endpoint noi bo tra URL RTSP DAY DU (co mat khau camera) — bao ve cung khong duoc lay
     // qua gateway. Luat phai dat TRUOC /api/v1/access/** (cho SECURITY).

@@ -32,7 +32,7 @@ Lý do: access-service đã là nơi chứa mọi nghiệp vụ bảo vệ, nên
 
 Tái sử dụng:
 
-- **Ảnh**: upload qua `FileController` sẵn có của residence-service (`POST /api/v1/residence/files/upload`, SECURITY đã được phép). Bản ghi tuần tra chỉ lưu đường dẫn trả về.
+- **Ảnh**: upload qua `FileController` sẵn có của residence-service (`POST /api/v1/residence/files/upload`). Gateway vốn loại SECURITY khỏi `residence/**`, nên sprint 2 mở riêng `POST /residence/files/upload` và `GET /residence/files/**` cho SECURITY (tên file là UUID ngẫu nhiên). Bản ghi tuần tra chỉ lưu đường dẫn trả về, và backend chỉ nhận đúng mẫu `/api/v1/residence/files/<uuid>.<ext>`.
 - **Danh sách bảo vệ** để phân công: admin gọi API tài khoản của identity-service (lọc vai trò SECURITY). access-service chỉ lưu `user_id` + tên hiển thị chụp lại lúc phân công.
 - **Sự cố còn mở** cho biên bản bàn giao: bảng `security_incident` sẵn có.
 
