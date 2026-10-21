@@ -35,7 +35,7 @@ class PatrolGuardControllerTest {
 
     @Test
     void caHienTaiLayNguoiGoiTuHeader() throws Exception {
-        when(service.hienTai(USER)).thenReturn(new TuanTraDto.CaHienTai(null, false, null, null, 0, 0, List.of()));
+        when(service.hienTai(USER)).thenReturn(new TuanTraDto.CaHienTai(null, false, null, null, 0, 0, List.of(), false));
         mvc.perform(get("/security/patrol/me/current").header("X-User-Id", USER))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.dangTrongCa").value(false));

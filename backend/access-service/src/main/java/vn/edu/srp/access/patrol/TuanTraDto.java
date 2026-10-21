@@ -21,7 +21,8 @@ public final class TuanTraDto {
     /** phanCong null = khong co ca nao dang truc hoac sap toi trong 7 ngay. */
     public record CaHienTai(PatrolDto.PhanCongResponse phanCong, boolean dangTrongCa,
                             OffsetDateTime batDau, OffsetDateTime ketThuc,
-                            int tongDiem, int daKiemTra, List<DiemChecklist> diem) { }
+                            int tongDiem, int daKiemTra, List<DiemChecklist> diem,
+                            boolean daBanGiao) { }
 
     public record DanhDauRequest(@NotNull @Pattern(regexp = "OK|VAN_DE") String trangThai,
                                  @Size(max = 1000) String ghiChu,

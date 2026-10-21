@@ -80,7 +80,7 @@ public class PatrolGuardService {
         }
         PhanCong chon = dangTruc != null ? dangTruc : sapToi;
         if (chon == null) {
-            return new TuanTraDto.CaHienTai(null, false, null, null, 0, 0, List.of());
+            return new TuanTraDto.CaHienTai(null, false, null, null, 0, 0, List.of(), false);
         }
         CaTruc c = caTheoId.get(chon.getCaTrucId());
         List<TuanTraDto.DiemChecklist> checklist = checklist(chon);
@@ -91,7 +91,7 @@ public class PatrolGuardService {
                 dangTruc != null,
                 clock.batDau(chon.getNgay(), c.getGioBatDau()).toOffsetDateTime(),
                 clock.ketThuc(chon.getNgay(), c.getGioBatDau(), c.getGioKetThuc()).toOffsetDateTime(),
-                tong, daKiemTra, checklist);
+                tong, daKiemTra, checklist, banGiao.existsByPhanCongGiaoId(chon.getId()));
     }
 
     /** Ca da bat dau (khong sau bayGio) thang ca chua bat dau; cung loai thi ca bat dau muon hon thang. */

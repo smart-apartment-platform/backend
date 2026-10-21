@@ -163,6 +163,17 @@ class PatrolGuardServiceTest {
     }
 
     @Test
+    void hienTaiBaoDaBanGiaoKhiCaDaCoBanGiao() {
+        when(banGiao.existsByPhanCongGiaoId(p.getId())).thenReturn(true);
+        assertThat(luc(10, 0).hienTai(BAO_VE).daBanGiao()).isTrue();
+    }
+
+    @Test
+    void hienTaiChuaBanGiaoThiDaBanGiaoFalse() {
+        assertThat(luc(10, 0).hienTai(BAO_VE).daBanGiao()).isFalse();
+    }
+
+    @Test
     void khongSuaKetQuaSauKhiDaBanGiao() {
         when(banGiao.existsByPhanCongGiaoId(p.getId())).thenReturn(true);
         assertThatThrownBy(() -> luc(10, 0).danhDau(BAO_VE, p.getId(), binh.getId(),
