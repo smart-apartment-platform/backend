@@ -53,8 +53,37 @@ class GatewayErrorTest {
     @Autowired
     WebTestClient client;
 
+    /** Cong tac cho HoiTrongCa gia: true = moi bao ve dang trong ca. */
+    static volatile boolean trongCa = true;
+
+    @org.junit.jupiter.api.BeforeEach
+    @org.junit.jupiter.api.AfterEach
+    void datLaiTrongCa() {
+        trongCa = true;
+    }
+
     @TestConfiguration
     static class FakeDecoderConfig {
+
+        /** Mac dinh coi moi bao ve dang trong ca; test Q5 tat {@link GatewayErrorTest#trongCa}. */
+        @Bean
+        @org.springframework.context.annotation.Primary
+        vn.edu.srp.gateway.filter.HoiTrongCa luonTrongCa() {
+            return id -> Mono.just(new vn.edu.srp.gateway.filter.HoiTrongCa.KetQua(trongCa, true));
+        }
+
+        /**
+         * Khong co Redis trong test: JwtClaimsRelayFilter.hasKey se no 500 truoc khi toi
+         * ShiftGuardFilter. Gia danh sach thu hoi rong de chuoi that chay den cung.
+         */
+        @Bean
+        @org.springframework.context.annotation.Primary
+        org.springframework.data.redis.core.ReactiveStringRedisTemplate redisKhongThuHoi() {
+            var redis = org.mockito.Mockito.mock(org.springframework.data.redis.core.ReactiveStringRedisTemplate.class);
+            org.mockito.Mockito.when(redis.hasKey(org.mockito.ArgumentMatchers.anyString()))
+                    .thenReturn(Mono.just(false));
+            return redis;
+        }
 
         @Bean
         ReactiveJwtDecoder reactiveJwtDecoder() {
@@ -385,6 +414,88 @@ class GatewayErrorTest {
                 .expectStatus().isForbidden();
     }
 
+    // --- /api/v1/access/security/patrol/admin/**: ADMIN ghi, MANAGER chi doc ------------
+
+    @Test
+    @DisplayName("admin ghi va quan ly doc quan tri tuan tra -> qua tang phan quyen")
+    void patrolAdminOpenForAdminAndManagerRead() {
+        client.post().uri("/api/v1/access/security/patrol/admin/zones")
+                .header("Authorization", "Bearer hop-le-admin")
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON).bodyValue("{\"ten\":\"x\"}")
+                .exchange()
+                .expectStatus().value(status -> org.assertj.core.api.Assertions.assertThat(status).isNotIn(401, 403));
+        client.get().uri("/api/v1/access/security/patrol/admin/zones")
+                .header("Authorization", "Bearer hop-le-quanly")
+                .exchange()
+                .expectStatus().value(status -> org.assertj.core.api.Assertions.assertThat(status).isNotIn(401, 403));
+    }
+
+    @Test
+    @DisplayName("quan ly khong ghi duoc, bao ve va cu dan khong vao duoc quan tri tuan tra")
+    void patrolAdminStaysNarrow() {
+        client.post().uri("/api/v1/access/security/patrol/admin/zones")
+                .header("Authorization", "Bearer hop-le-quanly")
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON).bodyValue("{\"ten\":\"x\"}")
+                .exchange()
+                .expectStatus().isForbidden();
+        for (String token : List.of("hop-le-baove", "hop-le-cudan")) {
+            client.get().uri("/api/v1/access/security/patrol/admin/zones")
+                    .header("Authorization", "Bearer " + token)
+                    .exchange()
+                    .expectStatus().isForbidden();
+        }
+    }
+
+    @Test
+    @DisplayName("bao cao tuan tra: admin, quan ly, bao ve doc duoc; cu dan bi chan")
+    void patrolReportsReadable() {
+        for (String token : List.of("hop-le-admin", "hop-le-quanly", "hop-le-baove")) {
+            client.get().uri("/api/v1/access/security/patrol/reports?from=2026-10-20&to=2026-10-20")
+                    .header("Authorization", "Bearer " + token)
+                    .exchange()
+                    .expectStatus().value(status -> org.assertj.core.api.Assertions.assertThat(status).isNotIn(401, 403));
+        }
+        client.get().uri("/api/v1/access/security/patrol/reports/export.xlsx?from=2026-10-20&to=2026-10-20")
+                .header("Authorization", "Bearer hop-le-cudan")
+                .exchange()
+                .expectStatus().isForbidden();
+    }
+
+    @Test
+    @DisplayName("mo bao cao KHONG mo /patrol/me cho quan ly")
+    void patrolMeStaysGuardOnly() {
+        client.get().uri("/api/v1/access/security/patrol/me/current")
+                .header("Authorization", "Bearer hop-le-quanly")
+                .exchange()
+                .expectStatus().isForbidden();
+    }
+
+    @Test
+    @DisplayName("bao ve tai anh tuan tra len va xem lai duoc qua /residence/files")
+    void guardUploadsAndReadsPatrolPhotos() {
+        client.post().uri("/api/v1/residence/files/upload")
+                .header("Authorization", "Bearer hop-le-baove")
+                .exchange()
+                .expectStatus().value(status -> org.assertj.core.api.Assertions.assertThat(status).isNotIn(401, 403));
+        client.get().uri("/api/v1/residence/files/3f2b9c1e-1111-2222-3333-444455556666.jpg")
+                .header("Authorization", "Bearer hop-le-baove")
+                .exchange()
+                .expectStatus().value(status -> org.assertj.core.api.Assertions.assertThat(status).isNotIn(401, 403));
+    }
+
+    @Test
+    @DisplayName("mo /residence/files cho bao ve KHONG mo phan con lai cua residence")
+    void guardStillBlockedFromRestOfResidence() {
+        client.get().uri("/api/v1/residence/residents")
+                .header("Authorization", "Bearer hop-le-baove")
+                .exchange()
+                .expectStatus().isForbidden();
+        client.delete().uri("/api/v1/residence/files/x.jpg")
+                .header("Authorization", "Bearer hop-le-baove")
+                .exchange()
+                .expectStatus().isForbidden();
+    }
+
     // --- /api/v1/access/internal/**: ai-service goi thang access-service:8083 -----------
     // Endpoint noi bo tra URL RTSP DAY DU (co mat khau camera) — bao ve cung khong duoc lay
     // qua gateway. Luat phai dat TRUOC /api/v1/access/** (cho SECURITY).
@@ -408,5 +519,55 @@ class GatewayErrorTest {
                 .bodyValue("{\"online\":true}")
                 .exchange()
                 .expectStatus().isForbidden();
+    }
+
+    // --- Q5: ngoai ca chi xem (ShiftGuardFilter) di qua chuoi that -----------------------
+
+    @Test
+    @DisplayName("ngoai ca: bao ve ghi /access/** -> 403 'chi xem duoc'")
+    void offShiftGuardWriteBlocked() {
+        trongCa = false;
+        client.post().uri("/api/v1/access/security/incidents")
+                .header("Authorization", "Bearer hop-le-baove")
+                .exchange()
+                .expectStatus().isForbidden()
+                .expectBody().jsonPath("$.detail").isEqualTo("ban khong trong ca truc, chi xem duoc");
+    }
+
+    @Test
+    @DisplayName("ngoai ca + header X-Roles gia -> van 403 (bo loc doc header tu JWT, chay sau JwtClaimsRelayFilter)")
+    void offShiftForgedHeadersIgnored() {
+        trongCa = false;
+        client.post().uri("/api/v1/access/security/incidents")
+                .header("Authorization", "Bearer hop-le-baove")
+                .header("X-Roles", "SECURITY,ADMIN")
+                .header("X-User-Id", "someone-else")
+                .exchange()
+                .expectStatus().isForbidden()
+                .expectBody().jsonPath("$.detail").isEqualTo("ban khong trong ca truc, chi xem duoc");
+    }
+
+    @Test
+    @DisplayName("ngoai ca: quan ly ghi /residence/visitors khong bi chan theo ca")
+    void offShiftManagerExempt() {
+        trongCa = false;
+        client.post().uri("/api/v1/residence/visitors")
+                .header("Authorization", "Bearer hop-le-quanly")
+                .header("Content-Type", "application/json")
+                .bodyValue("{}")
+                .exchange()
+                .expectStatus().value(status -> org.assertj.core.api.Assertions
+                        .assertThat(status).isNotIn(401, 403));
+    }
+
+    @Test
+    @DisplayName("ngoai ca: bao ve van tiep nhan khan cap (mien Q5)")
+    void offShiftEmergencyExempt() {
+        trongCa = false;
+        client.post().uri("/api/v1/residence/emergencies/x/acknowledge")
+                .header("Authorization", "Bearer hop-le-baove")
+                .exchange()
+                .expectStatus().value(status -> org.assertj.core.api.Assertions
+                        .assertThat(status).isNotIn(401, 403));
     }
 }

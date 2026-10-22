@@ -95,6 +95,15 @@ public class SecurityConfig {
                         // Chi DOC, chi dung duong nay — phai dat TRUOC luat /access/** ben duoi.
                         .pathMatchers(HttpMethod.GET, "/api/v1/access/security/today")
                                 .hasAnyRole("ADMIN", "MANAGER", "SECURITY")
+                        // Quan tri tuan tra (spec 2026-10-20): ADMIN cau hinh, MANAGER chi xem.
+                        // Bao ve KHONG vao duoc — bao ve dung /security/patrol/me/** (sprint 2).
+                        // Phai dat TRUOC luat /access/** ben duoi.
+                        .pathMatchers(HttpMethod.GET, "/api/v1/access/security/patrol/admin/**")
+                                .hasAnyRole("ADMIN", "MANAGER")
+                        .pathMatchers("/api/v1/access/security/patrol/admin/**").hasRole("ADMIN")
+                        // Bao cao tuan tra: chi DOC; bao ve bi loc ve phan cong cua minh o service.
+                        .pathMatchers(HttpMethod.GET, "/api/v1/access/security/patrol/reports/**")
+                                .hasAnyRole("ADMIN", "MANAGER", "SECURITY")
                         .pathMatchers("/api/v1/access/**").hasRole("SECURITY")
                         .pathMatchers("/ws/**").hasAnyRole("ADMIN", "MANAGER", "SECURITY")
 
@@ -136,6 +145,14 @@ public class SecurityConfig {
                         .pathMatchers("/api/v1/residence/emergencies",
                                       "/api/v1/residence/emergencies/**")
                                 .hasRole("SECURITY")
+                        // Anh tuan tra (spec 2026-10-20): bao ve chup anh diem co van de qua
+                        // FileController cua residence va xem lai anh do. CHI hai duong nay —
+                        // phan con lai cua residence van dong voi SECURITY. Ten file la UUID
+                        // ngau nhien nen khong do duoc anh khac. Phai dat TRUOC luat /residence/** tong quat.
+                        .pathMatchers(HttpMethod.POST, "/api/v1/residence/files/upload")
+                                .hasAnyRole("ADMIN", "MANAGER", "SECURITY")
+                        .pathMatchers(HttpMethod.GET, "/api/v1/residence/files/**")
+                                .hasAnyRole("ADMIN", "MANAGER", "SECURITY", "RESIDENT")
                         // Không để client giả mạo lời gọi nội bộ giữa residence và access.
                         .pathMatchers("/api/v1/residence/resident/internal/**").denyAll()
                         .pathMatchers("/api/v1/residence/resident/admin/**")
