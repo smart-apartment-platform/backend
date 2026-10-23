@@ -27,8 +27,12 @@ import java.util.UUID;
 public class HouseholdPortalController {
 
     private final HouseholdPortalService service;
+    private final HouseholdInviteService invites;
 
-    HouseholdPortalController(HouseholdPortalService service) { this.service = service; }
+    HouseholdPortalController(HouseholdPortalService service, HouseholdInviteService invites) {
+        this.service = service;
+        this.invites = invites;
+    }
 
     @GetMapping
     HouseholdPortalDto.View xem(@RequestHeader("X-User-Id") UUID userId) { return service.xem(userId); }
@@ -67,5 +71,11 @@ public class HouseholdPortalController {
     @DeleteMapping("/members/{memberId}/faces")
     Map<String, Integer> xoaKhuonMat(@RequestHeader("X-User-Id") UUID userId, @PathVariable UUID memberId) {
         return Map.of("deleted", service.xoaKhuonMat(userId, memberId));
+    }
+
+    @PostMapping("/members/{memberId}/invite")
+    @ResponseStatus(HttpStatus.CREATED)
+    HouseholdPortalDto.Invite moi(@RequestHeader("X-User-Id") UUID userId, @PathVariable UUID memberId) {
+        return invites.taoMa(userId, memberId);
     }
 }

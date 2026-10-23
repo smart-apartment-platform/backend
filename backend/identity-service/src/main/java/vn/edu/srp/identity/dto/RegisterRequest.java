@@ -9,8 +9,11 @@ public record RegisterRequest(
         @NotBlank @Size(min = 8) String password,
         @NotBlank @Size(max = 100) String fullName,
         @Email @Size(max = 150) String email,
-        @NotBlank @Size(max = 20) String idCard,
-        @NotBlank @Size(max = 20) String apartmentCode,
-        @NotBlank @Size(max = 10) String block,
-        @NotBlank @Size(max = 10) String gender) {
+        // Bat buoc khi KHONG co inviteCode — AuthService.register kiem.
+        @Size(max = 20) String idCard,
+        @Size(max = 20) String apartmentCode,
+        @Size(max = 10) String block,
+        @Size(max = 10) String gender,
+        // Ma moi cua chu ho: lien ket voi ho so cu dan co san, khong can cac truong tren.
+        @Size(max = 12) String inviteCode) {
 }

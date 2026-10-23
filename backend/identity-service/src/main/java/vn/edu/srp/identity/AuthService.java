@@ -63,6 +63,12 @@ public class AuthService {
 
     @Transactional
     public RegisterResponse register(RegisterRequest req) {
+        String inviteCode = isBlank(req.inviteCode()) ? null : req.inviteCode().trim();
+        if (inviteCode == null && (isBlank(req.idCard()) || isBlank(req.apartmentCode())
+                || isBlank(req.block()) || isBlank(req.gender()))) {
+            throw new ApiException(HttpStatus.BAD_REQUEST,
+                    "thieu CCCD, can ho, toa hoac gioi tinh (hoac nhap ma moi cua chu ho)");
+        }
         if (users.existsByUsername(req.username())) {
             throw new ApiException(HttpStatus.CONFLICT, "username da ton tai");
         }
@@ -76,14 +82,16 @@ public class AuthService {
                 req.email(),
                 Set.of(DEFAULT_ROLE)));
                 
+        // Co ma moi thi bo qua truong ho so: residence lay ho so tu ma, khong tu event.
         outbox.record(new vn.edu.srp.common.event.UserRegisteredEvent(
                 user.getId().toString(),
                 user.getFullName(),
-                req.idCard(),
-                req.apartmentCode(),
-                req.block(),
-                req.gender(),
-                user.getEmail()
+                inviteCode == null ? req.idCard() : null,
+                inviteCode == null ? req.apartmentCode() : null,
+                inviteCode == null ? req.block() : null,
+                inviteCode == null ? req.gender() : null,
+                user.getEmail(),
+                inviteCode
         ));
                 
         return new RegisterResponse(user.getId(), user.getUsername(), List.copyOf(user.getRoles()));
@@ -219,5 +227,9 @@ public class AuthService {
         } catch (IllegalArgumentException e) {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "X-User-Id khong hop le");
         }
+    }
+
+    private static boolean isBlank(String v) {
+        return v == null || v.isBlank();
     }
 }

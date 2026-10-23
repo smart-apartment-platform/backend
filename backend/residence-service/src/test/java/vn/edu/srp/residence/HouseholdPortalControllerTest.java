@@ -24,6 +24,7 @@ class HouseholdPortalControllerTest {
 
     @Autowired MockMvc mockMvc;
     @MockitoBean HouseholdPortalService service;
+    @MockitoBean HouseholdInviteService invites;
 
     @Test
     void dong_y_gui_dang_truong_form_multipart_duoc_doc() throws Exception {

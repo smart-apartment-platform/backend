@@ -52,9 +52,14 @@ public class HouseholdPortalService {
         this.docNhanh.setReadOnly(true);
     }
 
-    private record NguCanh(Resident toi, Household ho, boolean laChuHo) {}
+    record NguCanh(Resident toi, Household ho, boolean laChuHo) {}
 
     private NguCanh nguCanh(UUID userId) {
+        return nguCanh(residents, households, userId);
+    }
+
+    /** Dung chung voi HouseholdInviteService. Can chay trong transaction (members lazy). */
+    static NguCanh nguCanh(ResidentRepository residents, HouseholdRepository households, UUID userId) {
         Resident toi = residents.findByUserId(userId).orElseThrow(() -> new ApiException(
                 HttpStatus.NOT_FOUND, "Chua co ho so cu dan lien ket voi tai khoan nay"));
         Household ho = households.findFirstByApartmentCodeAndStatusOrderByCreatedAtDesc(toi.getApartmentCode(), "APPROVED")
@@ -70,7 +75,7 @@ public class HouseholdPortalService {
         }
     }
 
-    private static HouseholdMember thanhVien(NguCanh c, UUID memberId) {
+    static HouseholdMember thanhVien(NguCanh c, UUID memberId) {
         if (c.ho() == null) throw new ApiException(HttpStatus.NOT_FOUND, "khong tim thay thanh vien");
         return c.ho().getMembers().stream().filter(m -> m.getId().equals(memberId)).findFirst()
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "khong tim thay thanh vien"));

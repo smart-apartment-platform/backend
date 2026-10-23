@@ -30,12 +30,14 @@ public class IdentityEventListener {
 
     private final ResidentService residentService;
     private final IdentityEventDlqRepository dlq;
+    private final HouseholdInviteService invites;
 
     public IdentityEventListener(ObjectMapper objectMapper, ResidentService residentService,
-                                 IdentityEventDlqRepository dlq) {
+                                 IdentityEventDlqRepository dlq, HouseholdInviteService invites) {
         this.objectMapper = objectMapper;
         this.residentService = residentService;
         this.dlq = dlq;
+        this.invites = invites;
     }
 
     @KafkaListener(topics = Topics.IDENTITY_EVENTS, groupId = "residence-service")
@@ -52,6 +54,23 @@ public class IdentityEventListener {
             String block = nonBlank(node.path("block").asText(null));
             String gender = nonBlank(node.path("gender").asText(null));
             String email = nonBlank(node.path("email").asText(null));
+            // Truong moi, tuy chon: su kien cu khong co -> null -> hanh vi cu.
+            String inviteCode = nonBlank(node.path("inviteCode").asText(null));
+
+            if (inviteCode != null) {
+                UUID userId;
+                try {
+                    userId = UUID.fromString(userIdStr);
+                } catch (IllegalArgumentException | NullPointerException e) {
+                    skip(payload, "userId không phải UUID hợp lệ");
+                    return;
+                }
+                // Co ma moi: gan vao ho so CU, khong tao ho so moi. Ma sai -> DLQ, tai
+                // khoan van ton tai nhung chua lien ket (ban quan ly xu ly).
+                String loi = invites.lienKet(inviteCode, userId);
+                if (loi != null) skip(payload, "mã mời không hợp lệ: " + loi);
+                return;
+            }
 
             if (idCard == null) { skip(payload, "thiếu CCCD"); return; }
             if (gender == null) { skip(payload, "thiếu giới tính"); return; }

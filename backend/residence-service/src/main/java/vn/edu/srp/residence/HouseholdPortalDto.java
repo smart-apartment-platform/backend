@@ -6,6 +6,7 @@ import jakarta.validation.constraints.PastOrPresent;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
@@ -18,6 +19,8 @@ final class HouseholdPortalDto {
 
     record Member(UUID memberId, UUID residentId, String fullName, String relation, LocalDate dob,
                   boolean isHead, boolean laToi, boolean coTaiKhoan, int soAnhKhuonMat) {}
+
+    record Invite(String code, Instant expiresAt) {}
 
     record AddMemberRequest(
             @NotBlank @Size(max = 100) String fullName,
