@@ -91,6 +91,7 @@ public class HouseholdService {
             h.setApartmentCode(req.apartment());
         }
         if (req.moveInDate() != null) h.setMoveInDate(req.moveInDate());
+        boolean vuaChuyenDi = "MOVED_OUT".equals(req.status()) && !"MOVED_OUT".equals(h.getStatus());
         if (req.status() != null) {
             validateStatus(req.status());
             h.setStatus(req.status());
@@ -107,6 +108,11 @@ public class HouseholdService {
             }
         }
 
+        if (vuaChuyenDi) {
+            // Ca ho chuyen di: thu hoi nhu khi bo tung nguoi.
+            thuHoi(h, h.getMembers().stream().map(HouseholdMember::getResidentId));
+        }
+
         h = householdRepository.save(h);
         return toResponse(h);
     }
@@ -118,9 +124,17 @@ public class HouseholdService {
     private void loaiHoSoBiBo(Household h, List<HouseholdMemberDto> moi) {
         Set<UUID> conLai = moi.stream().map(HouseholdMemberDto::residentId)
                 .filter(java.util.Objects::nonNull).collect(Collectors.toSet());
-        h.getMembers().stream().map(HouseholdMember::getResidentId)
-                .filter(rid -> rid != null && !conLai.contains(rid))
-                .distinct()
+        thuHoi(h, h.getMembers().stream().map(HouseholdMember::getResidentId)
+                .filter(rid -> rid != null && !conLai.contains(rid)));
+    }
+
+    /**
+     * Ho so khong tai khoan roi khoi household h: xoa khuon mat + MOVED_OUT. Bo qua nguoi
+     * van la thanh vien mot household APPROVED khac (chi doi ho, khong chuyen di).
+     */
+    private void thuHoi(Household h, java.util.stream.Stream<UUID> residentIds) {
+        residentIds.filter(java.util.Objects::nonNull).distinct()
+                .filter(rid -> !householdRepository.conOHoKhac(rid, h.getId()))
                 .forEach(rid -> residentRepository.findById(rid)
                         .filter(r -> r.getUserId() == null)
                         .ifPresent(householdPortal::loaiKhoiSoHo));
@@ -130,6 +144,7 @@ public class HouseholdService {
     public void delete(UUID id) {
         Household h = householdRepository.findById(id)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "khong tim thay ho gia dinh"));
+        thuHoi(h, h.getMembers().stream().map(HouseholdMember::getResidentId));
         householdRepository.delete(h);
     }
 

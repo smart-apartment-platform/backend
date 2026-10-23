@@ -61,6 +61,7 @@ class HouseholdPortalServiceTest {
         lenient().when(households.findFirstByApartmentCodeAndStatusOrderByCreatedAtDesc("A1-101", "APPROVED"))
                 .thenReturn(Optional.of(ho));
         lenient().when(residents.save(any(Resident.class))).thenAnswer(i -> i.getArgument(0));
+        lenient().when(residents.saveAndFlush(any(Resident.class))).thenAnswer(i -> i.getArgument(0));
         lenient().when(households.save(any(Household.class))).thenAnswer(i -> i.getArgument(0));
     }
 
@@ -115,7 +116,7 @@ class HouseholdPortalServiceTest {
         HouseholdPortalDto.Member m = service.themThanhVien(chuHoUserId, themCon(null));
 
         ArgumentCaptor<Resident> r = ArgumentCaptor.forClass(Resident.class);
-        verify(residents).save(r.capture());
+        verify(residents).saveAndFlush(r.capture());
         assertThat(r.getValue().getIdCard()).isNull();
         assertThat(r.getValue().getApartmentCode()).isEqualTo("A1-101");
         assertThat(r.getValue().getBlock()).isEqualTo("A1");
@@ -140,7 +141,7 @@ class HouseholdPortalServiceTest {
 
         assertThatThrownBy(() -> service.themThanhVien(userId, themCon(null)))
                 .satisfies(t -> assertThat(status(t)).isEqualTo(403));
-        verify(residents, never()).save(any());
+        verify(residents, never()).saveAndFlush(any());
     }
 
     @Test
@@ -252,5 +253,81 @@ class HouseholdPortalServiceTest {
         assertThat(con.getStatus()).isEqualTo("ACTIVE");
         assertThat(ho.getMembers()).contains(m);
         verify(residents, never()).save(any());
+    }
+
+    // --- IDOR / quyen / trang thai -------------------------------------------------
+
+    private HouseholdMember thanhVienCanKhac() {
+        Household hoKhac = new Household("A1-202", LocalDate.of(2023, 1, 1), "APPROVED");
+        return thanhVien(hoKhac, cuDan("Le Van C", "A1-202", null), false, "CHILD");
+    }
+
+    private UUID voCoTaiKhoan() {
+        UUID userId = UUID.randomUUID();
+        Resident vo = cuDan("Tran Thi B", "A1-101", "001234567891");
+        vo.setUserId(userId);
+        thanhVien(ho, vo, false, "SPOUSE");
+        when(residents.findByUserId(userId)).thenReturn(Optional.of(vo));
+        return userId;
+    }
+
+    @Test
+    void xoa_thanh_vien_can_khac_thi_404() {
+        HouseholdMember la = thanhVienCanKhac();
+
+        assertThatThrownBy(() -> service.xoaThanhVien(chuHoUserId, la.getId()))
+                .satisfies(t -> assertThat(status(t)).isEqualTo(404));
+        verify(faces, never()).xoaEmbedding(any());
+    }
+
+    @Test
+    void xoa_khuon_mat_thanh_vien_can_khac_thi_404() {
+        HouseholdMember la = thanhVienCanKhac();
+
+        assertThatThrownBy(() -> service.xoaKhuonMat(chuHoUserId, la.getId()))
+                .satisfies(t -> assertThat(status(t)).isEqualTo(404));
+        verify(faces, never()).xoa(any(Resident.class));
+    }
+
+    @Test
+    void thanh_vien_co_tai_khoan_khong_xoa_duoc_nguoi_khac_thi_403() {
+        UUID userId = voCoTaiKhoan();
+        Resident con = cuDan("Nguyen Van Be", "A1-101", null);
+        HouseholdMember m = thanhVien(ho, con, false, "CHILD");
+
+        assertThatThrownBy(() -> service.xoaThanhVien(userId, m.getId()))
+                .satisfies(t -> assertThat(status(t)).isEqualTo(403));
+        assertThatThrownBy(() -> service.xoaKhuonMat(userId, m.getId()))
+                .satisfies(t -> assertThat(status(t)).isEqualTo(403));
+        verify(faces, never()).xoaEmbedding(any());
+    }
+
+    @Test
+    void chinh_thanh_vien_xoa_duoc_khuon_mat_cua_minh() {
+        UUID userId = voCoTaiKhoan();
+        HouseholdMember minh = ho.getMembers().get(1);
+        when(faces.xoa(any(Resident.class))).thenReturn(3);
+
+        assertThat(service.xoaKhuonMat(userId, minh.getId())).isEqualTo(3);
+    }
+
+    @Test
+    void chu_ho_da_chuyen_di_mat_quyen_va_khong_xem_duoc_so_ho() {
+        chuHo.setStatus("MOVED_OUT");
+
+        assertThatThrownBy(() -> service.themThanhVien(chuHoUserId, themCon(null)))
+                .satisfies(t -> assertThat(status(t)).isEqualTo(403));
+        assertThatThrownBy(() -> service.xem(chuHoUserId))
+                .satisfies(t -> assertThat(status(t)).isEqualTo(403));
+        verify(residents, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void cccd_trung_do_chay_dong_thoi_thi_409() {
+        when(residents.saveAndFlush(any(Resident.class)))
+                .thenThrow(new org.springframework.dao.DataIntegrityViolationException("dup"));
+
+        assertThatThrownBy(() -> service.themThanhVien(chuHoUserId, themCon("001234567898")))
+                .satisfies(t -> assertThat(status(t)).isEqualTo(409));
     }
 }

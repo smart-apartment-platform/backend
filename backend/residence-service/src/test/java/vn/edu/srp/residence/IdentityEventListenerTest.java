@@ -85,7 +85,8 @@ class IdentityEventListenerTest {
     String eventMoi(UUID userId, String inviteCode) {
         return """
                {"eventType":"UserRegisteredEvent","userId":"%s","fullName":"Nguyen Van Be",
-                "idCard":null,"apartmentCode":null,"block":null,"gender":null,"email":null,"inviteCode":"%s"}
+                "idCard":null,"apartmentCode":null,"block":null,"gender":null,"email":null,"inviteCode":"%s",
+                "ngaySinh":"2010-01-01"}
                """.formatted(userId, inviteCode);
     }
 
@@ -93,11 +94,11 @@ class IdentityEventListenerTest {
     @DisplayName("co ma moi hop le -> lien ket ho so cu, KHONG tao ho so moi")
     void invite_code_links_existing_resident() {
         UUID userId = UUID.randomUUID();
-        when(invites.lienKet("ABCD2345EF", userId)).thenReturn(null);
+        when(invites.lienKet("ABCD2345EF", userId, java.time.LocalDate.of(2010, 1, 1))).thenReturn(null);
 
         listener.handle(eventMoi(userId, "ABCD2345EF"));
 
-        verify(invites).lienKet("ABCD2345EF", userId);
+        verify(invites).lienKet("ABCD2345EF", userId, java.time.LocalDate.of(2010, 1, 1));
         verify(residentService, never()).createFromAccount(any(), any());
         verify(dlq, never()).save(any());
     }
@@ -106,7 +107,7 @@ class IdentityEventListenerTest {
     @DisplayName("ma moi khong hop le -> dead-letter, khong tao ho so moi")
     void invalid_invite_code_writes_dlq() {
         UUID userId = UUID.randomUUID();
-        when(invites.lienKet("ABCD2345EF", userId)).thenReturn("ma moi da het han");
+        when(invites.lienKet("ABCD2345EF", userId, java.time.LocalDate.of(2010, 1, 1))).thenReturn("ma moi da het han");
 
         listener.handle(eventMoi(userId, "ABCD2345EF"));
 
@@ -123,7 +124,7 @@ class IdentityEventListenerTest {
 
         listener.handle(event(userId.toString(), "012345678901", "MALE", "A1-101"));
 
-        verify(invites, never()).lienKet(any(), any());
+        verify(invites, never()).lienKet(any(), any(), any());
         verify(residentService).createFromAccount(any(), eq(userId));
     }
 }

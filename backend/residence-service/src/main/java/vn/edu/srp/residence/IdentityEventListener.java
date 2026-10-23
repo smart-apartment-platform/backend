@@ -67,7 +67,7 @@ public class IdentityEventListener {
                 }
                 // Co ma moi: gan vao ho so CU, khong tao ho so moi. Ma sai -> DLQ, tai
                 // khoan van ton tai nhung chua lien ket (ban quan ly xu ly).
-                String loi = invites.lienKet(inviteCode, userId);
+                String loi = invites.lienKet(inviteCode, userId, ngay(node.path("ngaySinh").asText(null)));
                 if (loi != null) skip(payload, "mã mời không hợp lệ: " + loi);
                 return;
             }
@@ -105,6 +105,14 @@ public class IdentityEventListener {
             // Ghi DLQ thất bại không được ném tiếp: đây là lưới an toàn cuối cùng của
             // handle(), không còn chỗ nào khác để bắt.
             log.error("Không ghi được DLQ cho sự kiện identity ({}): {}", reason, payload, e);
+        }
+    }
+
+    private static LocalDate ngay(String s) {
+        try {
+            return nonBlank(s) == null ? null : LocalDate.parse(s);
+        } catch (java.time.format.DateTimeParseException e) {
+            return null;
         }
     }
 

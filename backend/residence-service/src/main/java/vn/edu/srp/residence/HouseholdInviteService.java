@@ -10,6 +10,7 @@ import vn.edu.srp.common.outbox.OutboxRecorder;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Locale;
 import java.util.UUID;
 
@@ -30,13 +31,16 @@ public class HouseholdInviteService {
     private final HouseholdInviteRepository invites;
     private final ResidentRepository residents;
     private final HouseholdRepository households;
+    private final ResidentNotificationRepository notifications;
     private final OutboxRecorder outbox;
 
     HouseholdInviteService(HouseholdInviteRepository invites, ResidentRepository residents,
-                           HouseholdRepository households, OutboxRecorder outbox) {
+                           HouseholdRepository households, ResidentNotificationRepository notifications,
+                           OutboxRecorder outbox) {
         this.invites = invites;
         this.residents = residents;
         this.households = households;
+        this.notifications = notifications;
         this.outbox = outbox;
     }
 
@@ -66,9 +70,15 @@ public class HouseholdInviteService {
      * Gan tai khoan moi vao ho so trong ma. Tra ve null neu thanh cong, nguoc lai la ly do
      * (ben goi ghi DLQ). KHONG nem loi cho truong hop ma sai: listener dang o trong
      * transaction, nem ra se danh dau rollback-only ca lan ghi DLQ.
+     *
+     * <p>Ma la bearer token nen doi them ngay sinh khop household_member.dob — lo ma ma
+     * khong biet ngay sinh thi khong chiem duoc ho so. Sai ngay sinh KHONG danh dau ma.
+     *
+     * <p>Dung ma va gan userId deu la UPDATE co dieu kien (kiem so dong): hai su kien cung
+     * ma xu ly dong thoi thi chi mot ben thang, ben kia ghi DLQ.
      */
     @Transactional
-    public String lienKet(String maTho, UUID userId) {
+    public String lienKet(String maTho, UUID userId, LocalDate ngaySinh) {
         String code = maTho == null ? "" : maTho.trim().toUpperCase(Locale.ROOT);
         HouseholdInvite moi = invites.findById(code).orElse(null);
         if (moi == null) return "ma moi khong ton tai";
@@ -78,13 +88,32 @@ public class HouseholdInviteService {
         if (r == null || !"ACTIVE".equals(r.getStatus())) return "ho so trong ma moi khong con hoat dong";
         if (r.getUserId() != null) return "ho so trong ma moi da co tai khoan";
         if (residents.findByUserId(userId).isPresent()) return "tai khoan da lien ket ho so khac";
+        Household ho = households.findByResidentIdAndStatus(r.getId(), "APPROVED").stream().findFirst().orElse(null);
+        HouseholdMember m = ho == null ? null : ho.getMembers().stream()
+                .filter(x -> r.getId().equals(x.getResidentId())).findFirst().orElse(null);
+        if (m == null) return "ho so trong ma moi khong con trong so ho";
+        if (ngaySinh == null || !ngaySinh.equals(m.getDob())) return "ngay sinh khong khop ho so";
+        // Lay chu ho TRUOC cac UPDATE ben duoi (clearAutomatically lam entity tach khoi context).
+        UUID chuHoUserId = ho.getMembers().stream().filter(HouseholdMember::isHead)
+                .map(HouseholdMember::getResidentId).filter(java.util.Objects::nonNull).findFirst()
+                .flatMap(residents::findById).map(Resident::getUserId).orElse(null);
+        String ten = r.getFullName();
+        String can = r.getApartmentCode();
 
-        r.setUserId(userId);
-        residents.save(r);
-        moi.markUsed(Instant.now());
-        invites.save(moi);
+        if (invites.dungMa(code, Instant.now()) != 1) return "ma moi da duoc su dung hoac het han";
+        if (residents.ganUserIdNeuTrong(r.getId(), userId) != 1) {
+            invites.traMa(code);
+            return "ho so trong ma moi da co tai khoan";
+        }
+        Resident daGan = residents.findById(r.getId()).orElseThrow();
         // billing mirror cu dan theo userId — can biet ho so nay vua co tai khoan.
-        outbox.record(ResidentEvent.updated(r));
+        outbox.record(ResidentEvent.updated(daGan));
+        if (chuHoUserId != null) {
+            notifications.save(new ResidentNotification("PERSONAL", chuHoUserId, null,
+                    "Thành viên đã tạo tài khoản",
+                    ten + " (căn " + can + ") đã tạo tài khoản bằng mã mời. Nếu đây không phải người nhà, hãy liên hệ ban quản lý.",
+                    "HO_GIA_DINH"));
+        }
         log.info("Tai khoan {} lien ket ho so {} qua ma moi", userId, r.getId());
         return null;
     }

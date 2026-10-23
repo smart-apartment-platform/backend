@@ -183,4 +183,45 @@ class HouseholdServiceTest {
 
         verify(householdPortal, never()).loaiKhoiSoHo(any());
     }
+
+    @Test
+    void bo_khoi_ho_nhung_van_o_ho_approved_khac_thi_khong_loai() {
+        apartmentExistsAndEmpty();
+        Resident be = hoSo();
+        Household h = hoCoThanhVien(be);
+        when(households.conOHoKhac(be.getId(), h.getId())).thenReturn(true);
+
+        householdService.update(UUID.randomUUID(), new UpdateHouseholdRequest(null, null, null, List.of(head("Nguyen Van A"))));
+
+        verify(householdPortal, never()).loaiKhoiSoHo(any());
+    }
+
+    @Test
+    void xoa_ho_thi_thu_hoi_thanh_vien_khong_tai_khoan() {
+        Resident be = hoSo();
+        Resident vo = hoSo();
+        vo.setUserId(UUID.randomUUID());
+        Household h = hoCoThanhVien(be);
+        HouseholdMember mVo = new HouseholdMember("Vo", false, "SPOUSE", LocalDate.of(1990, 1, 1), null, null);
+        mVo.setResidentId(vo.getId());
+        h.addMember(mVo);
+        lenient().when(residents.findById(vo.getId())).thenReturn(Optional.of(vo));
+
+        householdService.delete(h.getId());
+
+        verify(householdPortal).loaiKhoiSoHo(be);
+        verify(householdPortal, never()).loaiKhoiSoHo(vo);
+        verify(households).delete(h);
+    }
+
+    @Test
+    void chuyen_ho_sang_moved_out_thi_thu_hoi_thanh_vien_khong_tai_khoan() {
+        apartmentExistsAndEmpty();
+        Resident be = hoSo();
+        hoCoThanhVien(be);
+
+        householdService.update(UUID.randomUUID(), new UpdateHouseholdRequest(null, null, "MOVED_OUT", null));
+
+        verify(householdPortal).loaiKhoiSoHo(be);
+    }
 }

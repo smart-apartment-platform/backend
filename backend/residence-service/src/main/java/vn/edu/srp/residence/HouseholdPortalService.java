@@ -62,6 +62,10 @@ public class HouseholdPortalService {
     static NguCanh nguCanh(ResidentRepository residents, HouseholdRepository households, UUID userId) {
         Resident toi = residents.findByUserId(userId).orElseThrow(() -> new ApiException(
                 HttpStatus.NOT_FOUND, "Chua co ho so cu dan lien ket voi tai khoan nay"));
+        // Da chuyen di thi mat moi quyen voi so ho, ke ca khi dong household chua duoc sua.
+        if (!"ACTIVE".equals(toi.getStatus())) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "ho so cu dan khong con hoat dong");
+        }
         Household ho = households.findFirstByApartmentCodeAndStatusOrderByCreatedAtDesc(toi.getApartmentCode(), "APPROVED")
                 .orElse(null);
         boolean laChuHo = ho != null && ho.getMembers().stream()
@@ -126,7 +130,12 @@ public class HouseholdPortalService {
         Resident r = new Resident(req.fullName().trim(), toi.getBlock(), toi.getApartmentCode(), phone, null,
                 idCard, req.gender(), "ACTIVE", LocalDate.now(VN), null);
         r.setDateOfBirth(req.dob());
-        r = residents.save(r);
+        try {
+            r = residents.saveAndFlush(r);
+        } catch (org.springframework.dao.DataIntegrityViolationException e) {
+            // Hai request cung CCCD cung luc: existsByIdCard o tren deu qua, partial unique chan.
+            throw new ApiException(HttpStatus.CONFLICT, "CCCD nay da co trong danh ba");
+        }
         outbox.record(ResidentEvent.created(r));
 
         HouseholdMember m = new HouseholdMember(r.getFullName(), false, req.relation(), req.dob(), phone, null);
