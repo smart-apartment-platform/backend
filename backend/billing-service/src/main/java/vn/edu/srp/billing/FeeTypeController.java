@@ -1,5 +1,6 @@
 package vn.edu.srp.billing;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
@@ -17,7 +18,9 @@ public class FeeTypeController {
 
     @GetMapping("/fee-types")
     List<FeeTypeResponse> list(@RequestHeader("X-Roles") String roles) {
-        InvoiceController.requireAdminAccess(roles);
+        if (!InvoiceController.isAdmin(roles)) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "khong du quyen xem danh muc loai phi");
+        }
         return feeTypes.findByActiveTrue().stream()
                 .map(f -> new FeeTypeResponse(f.getCode(), f.getName(), f.getUnit(), f.getUnitPrice()))
                 .toList();

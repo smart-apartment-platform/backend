@@ -19,6 +19,9 @@ public class InvoiceService {
 
     private static final Set<String> INVOICE_VIEWER_ROLES = Set.of("ADMIN", "MANAGER");
     private static final Set<String> METER_FEE_TYPES = Set.of("ELECTRIC", "WATER");
+    // Gioi han tren de soLuong x donGia luon nam trong long; vuot -> 400 thay vi tran so (500).
+    static final long DON_GIA_TOI_DA = 10_000_000L;
+    static final BigDecimal CHI_SO_TOI_DA = new BigDecimal("99999999");
 
     private final InvoiceRepository invoices;
     private final PaymentRepository payments;
@@ -139,7 +142,11 @@ public class InvoiceService {
         if (!"UNPAID".equals(inv.getStatus()) && (req.items() != null || req.dueDate() != null)) {
             throw new ApiException(HttpStatus.CONFLICT, "chi sua duoc hoa don con UNPAID");
         }
-        if (req.dueDate() != null) inv.setDueDate(req.dueDate());
+        if (req.dueDate() != null && !req.dueDate().equals(inv.getDueDate())) {
+            inv.setDueDate(req.dueDate());
+            // Han moi thi DueSoonJob phai nhac lai theo han moi.
+            inv.setDueSoonNotifiedAt(null);
+        }
         if (req.note() != null) inv.setNote(blankToNull(req.note()));
         if (req.items() != null) {
             loadItems(inv, req.items());
@@ -238,13 +245,22 @@ public class InvoiceService {
                     : new InvoiceItem(it.name(), it.amount(), (short) i, it.feeTypeCode()));
         }
         inv.replaceItems(ns);
-        inv.setTotalAmount(ns.stream().mapToLong(InvoiceItem::getAmount).sum());
+        long total = 0;
+        try {
+            for (InvoiceItem it : ns) total = Math.addExact(total, it.getAmount());
+        } catch (ArithmeticException e) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "tong tien hoa don vuot gioi han");
+        }
+        inv.setTotalAmount(total);
     }
 
     /** Dong dien/nuoc: soLuong = moi - cu, amount = round(soLuong x donGia), donGia snapshot. */
     private InvoiceItem meterItem(ItemRequest it, short sortOrder) {
         if (it.chiSoCu() == null || it.chiSoMoi() == null) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "can nhap ca chi so cu va chi so moi");
+        }
+        if (it.chiSoCu().compareTo(CHI_SO_TOI_DA) > 0 || it.chiSoMoi().compareTo(CHI_SO_TOI_DA) > 0) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "chi so toi da " + CHI_SO_TOI_DA.toPlainString());
         }
         if (it.chiSoMoi().compareTo(it.chiSoCu()) < 0) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "chi so moi phai lon hon hoac bang chi so cu");
@@ -254,6 +270,9 @@ public class InvoiceService {
         long donGia = it.donGia() != null ? it.donGia() : fee.getUnitPrice();
         if (donGia <= 0) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "chua co don gia cho " + it.feeTypeCode() + ", nhap don gia");
+        }
+        if (donGia > DON_GIA_TOI_DA) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "don gia toi da " + DON_GIA_TOI_DA + " dong");
         }
         BigDecimal soLuong = it.chiSoMoi().subtract(it.chiSoCu());
         long amount = soLuong.multiply(BigDecimal.valueOf(donGia)).setScale(0, RoundingMode.HALF_UP).longValueExact();

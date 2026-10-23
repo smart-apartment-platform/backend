@@ -45,7 +45,9 @@ class BillingEventListenerTest {
         assertThat(n.getTitle()).contains("09/2026");
         assertThat(n.getContent()).contains("1.326.750 đ").contains("15/09/2026");
         var captor = ArgumentCaptor.forClass(ProcessedEvent.class);
-        verify(processed).save(captor.capture());
+        var order = inOrder(notifications, processed);
+        order.verify(notifications).save(any());
+        order.verify(processed).save(captor.capture());
         assertThat(captor.getValue().getEventId()).isEqualTo("invoice.issued:" + id);
     }
 
@@ -59,6 +61,11 @@ class BillingEventListenerTest {
         verify(notifications, times(2)).save(captor.capture());
         assertThat(captor.getAllValues().get(0).getTitle()).containsIgnoringCase("sắp đến hạn");
         assertThat(captor.getAllValues().get(1).getTitle()).containsIgnoringCase("quá hạn");
+        var ids = ArgumentCaptor.forClass(ProcessedEvent.class);
+        verify(processed, times(2)).save(ids.capture());
+        // due_soon kem han: doi han thi billing nhac lai, khong bi coi la event lap
+        assertThat(ids.getAllValues().get(0).getEventId()).isEqualTo("invoice.due_soon:" + id + ":2026-09-15");
+        assertThat(ids.getAllValues().get(1).getEventId()).isEqualTo("invoice.overdue:" + id);
     }
 
     @Test @DisplayName("event lap (da co processed_event) -> bo qua, khong tao thong bao")

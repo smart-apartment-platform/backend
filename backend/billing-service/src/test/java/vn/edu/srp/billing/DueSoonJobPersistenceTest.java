@@ -56,9 +56,15 @@ class DueSoonJobPersistenceTest {
     @Autowired JdbcTemplate jdbc;
 
     private final List<UUID> createdIds = new ArrayList<>();
+    /** Hoa don co san trong DB dev ma job cung se dat co — tra co ve NULL sau test. */
+    private final List<UUID> otherTouchedIds = new ArrayList<>();
 
     @AfterEach
     void cleanUp() {
+        for (UUID id : otherTouchedIds) {
+            jdbc.update("UPDATE billing.invoice SET due_soon_notified_at = NULL WHERE id = ?", id);
+        }
+        otherTouchedIds.clear();
         for (UUID id : createdIds) {
             jdbc.update("DELETE FROM billing.invoice_item WHERE invoice_id = ?", id);
             jdbc.update("DELETE FROM billing.invoice WHERE id = ?", id);
@@ -101,6 +107,10 @@ class DueSoonJobPersistenceTest {
         UUID homQua = invoice("UNPAID", today.minusDays(1));
         UUID daTra = invoice("PAID", today.plusDays(1));
         List<UUID> all = List.of(homNay, baNgay, bonNgay, homQua, daTra);
+        otherTouchedIds.addAll(jdbc.queryForList(
+                "SELECT id FROM billing.invoice WHERE status = 'UNPAID' AND due_soon_notified_at IS NULL"
+                        + " AND due_date BETWEEN ? AND ?", UUID.class, today, today.plusDays(3)));
+        otherTouchedIds.removeAll(all);
 
         job.remindDueSoon();
 

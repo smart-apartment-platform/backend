@@ -18,10 +18,13 @@ import java.util.Locale;
  * Lang nghe billing.events de bao cu dan ve hoa don: phat hanh, sap den han, qua han.
  * Thong bao gui ca can (PERSONAL, user_id NULL, apartment_code) — moi thanh vien co tai khoan deu thay.
  *
- * <p>Chong trung bang processed_event (V31), khoa "<eventType>:<invoiceId>": payload outbox
- * khong mang id rieng, va moi hoa don chi phat moi loai event nay mot lan.
- * Event thieu truong chi ghi log roi bo qua: residence chua co DLQ cho billing, va mat thong
- * bao khong mat du lieu — hoa don van nam ben billing.
+ * <p>Chong trung bang processed_event (V31), khoa "<eventType>:<invoiceId>" (payload outbox khong
+ * mang id rieng); rieng invoice.due_soon them ":<dueDate>" vi doi han thi billing nhac lai.
+ * Thong bao va processed_event ghi CUNG transaction: loi DB khi commit thi ca hai rollback,
+ * offset khong duoc commit va Kafka giao lai — lan sau chua co processed_event nen xu ly lai,
+ * khong mat thong bao va khong tao trung.
+ * Event thieu truong hoac JSON hong chi ghi log roi bo qua: residence chua co DLQ cho billing,
+ * va mat thong bao khong mat du lieu — hoa don van nam ben billing.
  */
 @Component
 public class BillingEventListener {
@@ -40,7 +43,12 @@ public class BillingEventListener {
         this.processed = processed;
     }
 
-    @KafkaListener(topics = Topics.BILLING_EVENTS, groupId = "residence-service")
+    // earliest rieng cho listener nay: group residence-service chua co offset tren billing.events,
+    // mac dinh "latest" se bo qua moi event billing phat truoc lan dau residence chay ban nay
+    // (outbox gui ngay, residence co the khoi dong sau). Dat o day, khong dat chung cho
+    // IdentityEventListener.
+    @KafkaListener(topics = Topics.BILLING_EVENTS, groupId = "residence-service",
+            properties = "auto.offset.reset=earliest")
     @Transactional
     public void handle(String payload) {
         try {
@@ -57,16 +65,17 @@ public class BillingEventListener {
                 return;
             }
 
-            String eventId = eventType + ":" + invoiceId;
+            String dueDate = nonBlank(data.path("dueDate").asText(null));
+            String eventId = eventType + ":" + invoiceId
+                    + ("invoice.due_soon".equals(eventType) && dueDate != null ? ":" + dueDate : "");
             if (processed.existsById(eventId)) {
                 log.debug("Bo qua su kien billing lap {}", eventId);
                 return;
             }
-            processed.save(new ProcessedEvent(eventId));
 
             String ky = kyHienThi(nonBlank(data.path("period").asText(null)));
             String tien = tien(data.path("amount").asLong(0));
-            String han = ngay(nonBlank(data.path("dueDate").asText(null)));
+            String han = ngay(dueDate);
             String hanText = han == null ? "" : ", hạn thanh toán " + han;
 
             String title;
@@ -88,8 +97,10 @@ public class BillingEventListener {
                 }
             }
             notifications.save(new ResidentNotification("PERSONAL", null, apartmentCode, title, content, "HOA_DON"));
+            processed.save(new ProcessedEvent(eventId));
         } catch (Exception e) {
-            // Khong nem tiep: mot message hong khong duoc chan ca consumer group.
+            // Khong nem tiep: mot message hong khong duoc chan ca consumer group. (Loi luc commit
+            // transaction van nem ra container va Kafka giao lai — xem javadoc.)
             log.error("billing.events khong xu ly duoc: {}", payload, e);
         }
     }

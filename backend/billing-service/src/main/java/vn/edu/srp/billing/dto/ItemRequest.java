@@ -8,9 +8,9 @@ import java.math.BigDecimal;
 public record ItemRequest(@NotBlank @Size(max = 100) String name,
                           @PositiveOrZero long amount,
                           @NotBlank @Size(max = 30) String feeTypeCode,
-                          @PositiveOrZero @Digits(integer = 10, fraction = 2) BigDecimal chiSoCu,
-                          @PositiveOrZero @Digits(integer = 10, fraction = 2) BigDecimal chiSoMoi,
-                          @Positive Long donGia) {
+                          @PositiveOrZero @DecimalMax("99999999") @Digits(integer = 8, fraction = 2) BigDecimal chiSoCu,
+                          @PositiveOrZero @DecimalMax("99999999") @Digits(integer = 8, fraction = 2) BigDecimal chiSoMoi,
+                          @Positive @Max(10_000_000) Long donGia) {
     public ItemRequest(String name, long amount, String feeTypeCode) {
         this(name, amount, feeTypeCode, null, null, null);
     }

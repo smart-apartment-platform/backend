@@ -108,4 +108,50 @@ class ChiSoDienNuocTest {
         assertThat(r.items().get(0).amount()).isEqualTo(40_000L);
         assertThat(r.totalAmount()).isEqualTo(40_000L);
     }
+
+    @Test @DisplayName("don gia vuot gioi han -> 400 (khong tran so thanh 500)")
+    void donGiaQuaLon_400() {
+        var dien = new ItemRequest("Tien dien", 0, "ELECTRIC", new BigDecimal("0"), new BigDecimal("10"), 10_000_001L);
+        assertThatThrownBy(() -> service.create(request(dien)))
+                .satisfies(e -> assertStatus(e, HttpStatus.BAD_REQUEST));
+    }
+
+    @Test @DisplayName("chi so vuot gioi han -> 400")
+    void chiSoQuaLon_400() {
+        var dien = new ItemRequest("Tien dien", 0, "ELECTRIC", new BigDecimal("0"), new BigDecimal("100000000"), 3_500L);
+        assertThatThrownBy(() -> service.create(request(dien)))
+                .satisfies(e -> assertStatus(e, HttpStatus.BAD_REQUEST));
+    }
+
+    @Test @DisplayName("tong tien tran long -> 400")
+    void tongTran_400() {
+        var a = new ItemRequest("Phi 1", Long.MAX_VALUE, "OTHER");
+        var b = new ItemRequest("Phi 2", 1, "OTHER");
+        assertThatThrownBy(() -> service.create(request(a, b)))
+                .satisfies(e -> assertStatus(e, HttpStatus.BAD_REQUEST));
+    }
+
+    @Test @DisplayName("doi han thanh toan -> xoa co da nhac sap han de nhac lai theo han moi")
+    void doiHan_resetCoNhac() {
+        Invoice inv = new Invoice("INV-2", "A1-101", "2026-09", "UNPAID",
+                LocalDate.now(), LocalDate.now().plusDays(2), 100, null);
+        inv.setDueSoonNotifiedAt(java.time.Instant.now());
+        when(invoices.findByIdForUpdate(inv.getId())).thenReturn(Optional.of(inv));
+
+        service.update(inv.getId(), new UpdateInvoiceRequest(LocalDate.now().plusDays(20), null, null, null));
+
+        assertThat(inv.getDueSoonNotifiedAt()).isNull();
+    }
+
+    @Test @DisplayName("sua ghi chu, giu han -> giu co da nhac")
+    void giuHan_giuCo() {
+        Invoice inv = new Invoice("INV-3", "A1-101", "2026-09", "UNPAID",
+                LocalDate.now(), LocalDate.now().plusDays(2), 100, null);
+        inv.setDueSoonNotifiedAt(java.time.Instant.now());
+        when(invoices.findByIdForUpdate(inv.getId())).thenReturn(Optional.of(inv));
+
+        service.update(inv.getId(), new UpdateInvoiceRequest(inv.getDueDate(), null, "ghi chu", null));
+
+        assertThat(inv.getDueSoonNotifiedAt()).isNotNull();
+    }
 }
