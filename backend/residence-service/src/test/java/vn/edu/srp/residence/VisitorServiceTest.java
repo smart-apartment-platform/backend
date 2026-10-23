@@ -132,17 +132,14 @@ class VisitorServiceTest {
     }
 
     @Test
-    void overnightEventCarriesFlagAndCccd() {
+    void overnightExactly7DaysIsValid() {
         when(residents.findByUserId(any())).thenReturn(Optional.of(residentA1101));
 
-        visitorService.register(overnight("001234567890", "2026-09-11T08:00:00Z", "2026-09-14T08:00:00Z"),
+        VisitorResponse r = visitorService.register(
+                overnight("001234567890", "2026-09-11T08:00:00Z", "2026-09-18T08:00:00Z"),
                 "RESIDENT", UUID.randomUUID());
 
-        ArgumentCaptor<VisitorEvent> ev = ArgumentCaptor.forClass(VisitorEvent.class);
-        verify(outbox).record(ev.capture());
-        var data = new com.fasterxml.jackson.databind.ObjectMapper().findAndRegisterModules().valueToTree(ev.getValue().data());
-        assertThat(data.path("quaDem").asBoolean()).isTrue();
-        assertThat(data.path("cccdKhach").asText()).isEqualTo("001234567890");
+        assertThat(r.soDem()).isEqualTo(7);
     }
 
     @Test

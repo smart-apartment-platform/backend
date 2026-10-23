@@ -125,6 +125,15 @@ class VisitorPersistenceTest {
     }
 
     @Test
+    @DisplayName("qua_dem voi cccd NULL bi DB tu choi (V32)")
+    void overnightWithNullCccdRejected() {
+        assertThatThrownBy(() -> visitors.saveAndFlush(new Visitor("PT" + (System.nanoTime() % 10_000_000_000L),
+                "Khach", null, null, "A1-101", null, "BAO_VE",
+                Instant.parse("2026-10-02T01:00:00Z"), Instant.parse("2026-10-04T01:00:00Z"), null, true, null)))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
     @DisplayName("qua_dem voi cccd 12 so luu duoc")
     void overnightWithCccdSaves() {
         Visitor ok = visitors.saveAndFlush(new Visitor("PT" + (System.nanoTime() % 10_000_000_000L),

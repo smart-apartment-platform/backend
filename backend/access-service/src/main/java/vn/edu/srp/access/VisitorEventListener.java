@@ -28,6 +28,15 @@ public class VisitorEventListener {
         this.repo = repo; this.json = json;
     }
 
+    private String describe(String message) {
+        try {
+            JsonNode root = json.readTree(message);
+            return "eventType=" + root.path("eventType").asText("?") + " aggregateId=" + root.path("aggregateId").asText("?");
+        } catch (Exception ignored) {
+            return "(payload khong doc duoc)";
+        }
+    }
+
     @KafkaListener(topics = Topics.VISITOR_EVENTS, groupId = "access-service")
     @Transactional
     public void onMessage(String message) {
@@ -67,7 +76,8 @@ public class VisitorEventListener {
             }
         } catch (Exception e) {
             // Mot message hong khong duoc chan ca consumer group.
-            log.error("visitor.events khong xu ly duoc, bo qua: {}", message, e);
+            // Khong in payload: co the mang CCCD khach. Chi eventType + aggregateId de truy vet.
+            log.error("visitor.events khong xu ly duoc, bo qua: {}", describe(message), e);
         }
     }
 }

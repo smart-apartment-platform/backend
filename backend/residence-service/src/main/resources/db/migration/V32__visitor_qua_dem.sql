@@ -5,4 +5,4 @@ ALTER TABLE visitor
 
 ALTER TABLE visitor
     ADD CONSTRAINT visitor_qua_dem_can_cccd
-        CHECK (NOT qua_dem OR (cccd_khach ~ '^[0-9]{12}$'));
+        CHECK (NOT qua_dem OR (cccd_khach IS NOT NULL AND cccd_khach ~ '^[0-9]{12}$'));
