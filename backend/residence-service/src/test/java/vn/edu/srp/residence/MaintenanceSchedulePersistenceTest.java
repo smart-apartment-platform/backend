@@ -99,6 +99,18 @@ class MaintenanceSchedulePersistenceTest {
     }
 
     @Test
+    void toaKhopKhongPhanBietHoaThuongVaKhoangTrang() {
+        String toa = blockLa();   // T123456 - chu T hoa
+        apartments.saveAndFlush(new Apartment(toa + "-101", toa, (short) 1, BigDecimal.TEN, (short) 1, (short) 1, "VACANT", 0L, null));
+        MaintenanceSchedule lich = luu("TOA", toa, null, now.plus(1, ChronoUnit.HOURS), now.plus(2, ChronoUnit.HOURS));
+
+        assertThat(schedules.canonicalBlocks(" " + toa.toLowerCase() + " ")).containsExactly(toa);
+        assertThat(schedules.canonicalBlocks("KHONGCO")).isEmpty();
+        assertThat(schedules.findUpcomingFor(now, toa.toLowerCase(), toa + "-101")).extracting(MaintenanceSchedule::getId)
+                .contains(lich.getId());
+    }
+
+    @Test
     void checkChanKetThucKhongSauBatDauVaPhamViThieuCot() {
         assertThatThrownBy(() -> luu("TOAN_TOA", null, null, now, now))
                 .isInstanceOf(DataIntegrityViolationException.class);

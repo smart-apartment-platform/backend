@@ -46,7 +46,7 @@ public class ServiceRequestDetailService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "toi da " + TOI_DA_DINH_KEM + " tep dinh kem");
         }
         for (ResidentPortalDto.RequestAttachment a : list) {
-            Matcher m = a == null || a.url() == null ? null : URL_DINH_KEM.matcher(a.url());
+            Matcher m = a == null || a.url() == null || a.url().length() > 300 ? null : URL_DINH_KEM.matcher(a.url());
             if (m == null || !m.matches()) throw new ApiException(HttpStatus.BAD_REQUEST, "duong dan tep dinh kem khong hop le");
             boolean video = DUOI_VIDEO.contains(m.group(1).toLowerCase());
             if (!(video ? "VIDEO" : "IMAGE").equals(a.kind())) {
@@ -90,8 +90,11 @@ public class ServiceRequestDetailService {
             throw new ApiException(HttpStatus.CONFLICT, "yeu cau da duoc danh gia");
         }
         String comment = req.comment() == null || req.comment().isBlank() ? null : req.comment().trim();
-        request.rate(req.rating(), comment);
-        return toDtos(List.of(request)).get(0);
+        if (requests.rateIfUnrated(requestId, req.rating().shortValue(), comment, java.time.Instant.now()) == 0) {
+            throw new ApiException(HttpStatus.CONFLICT, "yeu cau da duoc danh gia");
+        }
+        ResidentServiceRequest rated = requests.findById(requestId).orElse(request);
+        return toDtos(List.of(rated)).get(0);
     }
 
     @Transactional(readOnly = true)

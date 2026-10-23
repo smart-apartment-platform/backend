@@ -52,6 +52,26 @@ class MaintenanceScheduleServiceTest {
     }
 
     @Test
+    void toaKhongCoCanNaoBiTuChoi() {
+        when(schedules.canonicalBlocks("Z9")).thenReturn(List.of());
+
+        assertThatThrownBy(() -> service.create(managerId, req("TOA", "Z9", null)))
+                .isInstanceOf(ApiException.class).hasMessage("toa khong ton tai");
+        verify(schedules, never()).save(any());
+    }
+
+    @Test
+    void khongHuyDuocLichDaKetThuc() {
+        MaintenanceSchedule s = new MaintenanceSchedule("CAT_DIEN", "Cắt điện", null,
+                Instant.now().minus(3, ChronoUnit.HOURS), Instant.now().minus(1, ChronoUnit.HOURS), "TOAN_TOA", null, null, managerId);
+        when(schedules.findById(s.getId())).thenReturn(Optional.of(s));
+
+        assertThatThrownBy(() -> service.cancel(s.getId())).isInstanceOf(ApiException.class)
+                .extracting("status").isEqualTo(org.springframework.http.HttpStatus.CONFLICT);
+        verify(notifications, never()).save(any());
+    }
+
+    @Test
     void phamViCanHoThieuMaHoacCanKhongTonTaiBiTuChoi() {
         assertThatThrownBy(() -> service.create(managerId, req("CAN_HO", null, null))).isInstanceOf(ApiException.class);
         when(schedules.apartmentExists("Z9-999")).thenReturn(false);
@@ -91,9 +111,10 @@ class MaintenanceScheduleServiceTest {
     @Test
     @SuppressWarnings("unchecked")
     void phamViToaSinhMotThongBaoRiengMoiCanCuaToa() {
+        when(schedules.canonicalBlocks("a1")).thenReturn(List.of("A1"));
         when(schedules.apartmentCodesOfBlock("A1")).thenReturn(List.of("A1-101", "A1-102", "A1-201"));
 
-        service.create(managerId, req("TOA", "A1", null));
+        service.create(managerId, req("TOA", " a1 ", null));
 
         ArgumentCaptor<Iterable<ResidentNotification>> captor = ArgumentCaptor.forClass(Iterable.class);
         verify(notifications).saveAll(captor.capture());
@@ -103,6 +124,9 @@ class MaintenanceScheduleServiceTest {
             assertThat(n.getAudience()).isEqualTo("PERSONAL");
             assertThat(n.getUserId()).isNull();
         });
+        ArgumentCaptor<MaintenanceSchedule> sc = ArgumentCaptor.forClass(MaintenanceSchedule.class);
+        verify(schedules).save(sc.capture());
+        assertThat(sc.getValue().getToa()).isEqualTo("A1");   // luu ten toa chuan, khong phai chu nguoi go
         assertThat(saved).extracting(ResidentNotification::getApartmentCode).containsExactly("A1-101", "A1-102", "A1-201");
     }
 

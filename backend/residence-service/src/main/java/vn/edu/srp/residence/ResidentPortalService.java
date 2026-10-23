@@ -377,6 +377,10 @@ public class ResidentPortalService {
             }
             throw new ApiException(HttpStatus.CONFLICT, "khong the chuyen yeu cau tu " + currentStatus + " sang " + status);
         }
+        if (currentStatus.equals(status) && req.note() != null && !req.note().isBlank()) {
+            requestDetails.ghiLichSu(request.getId(), status, req.note(), actorUserId,
+                    ServiceRequestDetailService.vaiTroQuanLy(actorRoles));
+        }
         if (!currentStatus.equals(status)) {
             request.setStatus(status);
             requestDetails.ghiLichSu(request.getId(), status, req.note(), actorUserId,

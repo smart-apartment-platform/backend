@@ -512,6 +512,10 @@ class ResidentPortalServiceTest {
         ResidentServiceRequest request = new ResidentServiceRequest(userId, owner.getApartmentCode(), "t", "KHAC", null);
         request.setStatus("DONE");
         when(requests.findById(requestId)).thenReturn(Optional.of(request));
+        when(requests.rateIfUnrated(eq(requestId), eq((short) 4), eq("tot"), any())).thenAnswer(inv -> {
+            request.rate(4, "tot");
+            return 1;
+        });
         ServiceRequestDetailService details = new ServiceRequestDetailService(requestAttachments, requestHistory, requests);
 
         ResidentPortalDto.ServiceRequest rated = details.rate(userId, requestId, new ResidentPortalDto.RateServiceRequest(4, " tot "));
@@ -519,8 +523,48 @@ class ResidentPortalServiceTest {
         assertThat(rated.rating()).isEqualTo((short) 4);
         assertThat(rated.ratingComment()).isEqualTo("tot");
         assertThat(rated.ratedAt()).isNotNull();
+        // lan 2 (da co rating): kiem tra ban dau da chan
         assertThatThrownBy(() -> details.rate(userId, requestId, new ResidentPortalDto.RateServiceRequest(5, null)))
                 .isInstanceOf(ApiException.class).extracting("status").isEqualTo(org.springframework.http.HttpStatus.CONFLICT);
+    }
+
+    @Test
+    void danhGiaDuaDuaThuaCuocBiConflictDuUpdateTraKhong() {
+        UUID requestId = UUID.randomUUID();
+        ResidentServiceRequest request = new ResidentServiceRequest(userId, owner.getApartmentCode(), "t", "KHAC", null);
+        request.setStatus("DONE");
+        when(requests.findById(requestId)).thenReturn(Optional.of(request));
+        when(requests.rateIfUnrated(any(), any(), any(), any())).thenReturn(0);
+        ServiceRequestDetailService details = new ServiceRequestDetailService(requestAttachments, requestHistory, requests);
+
+        assertThatThrownBy(() -> details.rate(userId, requestId, new ResidentPortalDto.RateServiceRequest(5, null)))
+                .isInstanceOf(ApiException.class).extracting("status").isEqualTo(org.springframework.http.HttpStatus.CONFLICT);
+    }
+
+    @Test
+    void urlDinhKemQuaDai300KyTuBiTuChoi() {
+        when(residents.findByUserId(userId)).thenReturn(Optional.of(owner));
+        String url = "/api/v1/residence/files/" + "a".repeat(300) + ".jpg";
+
+        assertThatThrownBy(() -> service.createRequest(userId, new ResidentPortalDto.CreateServiceRequest(
+                "t", "NUOC", null, List.of(new ResidentPortalDto.RequestAttachment(url, "IMAGE")))))
+                .isInstanceOf(ApiException.class).hasMessage("duong dan tep dinh kem khong hop le");
+    }
+
+    @Test
+    void capNhatCungTrangThaiKemGhiChuVanGhiLichSuNhungKhongBaoLai() {
+        UUID requestId = UUID.randomUUID();
+        ResidentServiceRequest request = new ResidentServiceRequest(userId, owner.getApartmentCode(), "t", "KHAC", null);
+        request.setStatus("PROCESSING");
+        when(requests.findById(requestId)).thenReturn(Optional.of(request));
+
+        service.updateRequestStatus(requestId, new ResidentPortalDto.UpdateServiceRequestStatus("PROCESSING", "Doi linh kien"),
+                UUID.randomUUID(), "MANAGER");
+
+        ArgumentCaptor<ServiceRequestHistory> captor = ArgumentCaptor.forClass(ServiceRequestHistory.class);
+        verify(requestHistory).save(captor.capture());
+        assertThat(captor.getValue().getNote()).isEqualTo("Doi linh kien");
+        verify(notifications, never()).save(any());
     }
 
     @Test

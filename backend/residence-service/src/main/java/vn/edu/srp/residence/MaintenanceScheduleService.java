@@ -44,7 +44,13 @@ public class MaintenanceScheduleService {
             if (can == null) throw new ApiException(HttpStatus.BAD_REQUEST, "pham vi can ho can nhap ma can ho");
             if (!schedules.apartmentExists(can)) throw new ApiException(HttpStatus.BAD_REQUEST, "can ho khong ton tai");
         }
-        if (!"TOA".equals(phamVi)) toa = null;
+        if ("TOA".equals(phamVi)) {
+            List<String> blocks = schedules.canonicalBlocks(toa);
+            if (blocks.isEmpty()) throw new ApiException(HttpStatus.BAD_REQUEST, "toa khong ton tai");
+            toa = blocks.get(0);
+        } else {
+            toa = null;
+        }
         if (!"CAN_HO".equals(phamVi)) can = null;
 
         MaintenanceSchedule s = schedules.save(new MaintenanceSchedule(loai, req.tieuDe().trim(), text(req.noiDung()),
@@ -60,6 +66,7 @@ public class MaintenanceScheduleService {
         MaintenanceSchedule s = schedules.findById(id)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "khong tim thay lich"));
         if (s.getHuyLuc() != null) throw new ApiException(HttpStatus.CONFLICT, "lich da duoc huy");
+        if (s.getKetThuc().isBefore(Instant.now())) throw new ApiException(HttpStatus.CONFLICT, "lich da ket thuc, khong the huy");
         s.huy();
         thongBao(s, "Đã hủy lịch " + nhan(s.getLoai()) + ": " + s.getTieuDe(),
                 "Lịch từ " + GIO.format(s.getBatDau()) + " đến " + GIO.format(s.getKetThuc()) + " đã được hủy.");
