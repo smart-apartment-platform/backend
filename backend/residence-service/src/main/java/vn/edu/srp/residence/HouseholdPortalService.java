@@ -164,7 +164,7 @@ public class HouseholdPortalService {
      * xoa vector truoc (loi -> 503), roi MOVED_OUT + bo co khuon mat. Ben goi o trong
      * transaction de loi ai-service khong de lai thay doi nao.
      */
-    void loaiKhoiSoHo(Resident r) {
+    public void loaiKhoiSoHo(Resident r) {
         faces.xoaEmbedding(r.getId());
         boolean dangO = !"MOVED_OUT".equals(r.getStatus());
         r.setStatus("MOVED_OUT");
