@@ -150,7 +150,7 @@ public class SecurityConfig {
                         // phan con lai cua residence van dong voi SECURITY. Ten file la UUID
                         // ngau nhien nen khong do duoc anh khac. Phai dat TRUOC luat /residence/** tong quat.
                         .pathMatchers(HttpMethod.POST, "/api/v1/residence/files/upload")
-                                .hasAnyRole("ADMIN", "MANAGER", "SECURITY")
+                                .hasAnyRole("ADMIN", "MANAGER", "SECURITY", "RESIDENT")
                         .pathMatchers(HttpMethod.GET, "/api/v1/residence/files/**")
                                 .hasAnyRole("ADMIN", "MANAGER", "SECURITY", "RESIDENT")
                         // Không để client giả mạo lời gọi nội bộ giữa residence và access.

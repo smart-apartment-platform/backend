@@ -13,11 +13,15 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 @RestController
 @RequestMapping("/files")
 public class FileController {
+
+    private static final Set<String> VIDEO_TYPES = Set.of("video/mp4", "video/webm", "video/quicktime");
+    private static final long MAX_IMAGE_BYTES = 10L * 1024 * 1024;
 
     private final Path uploadDir;
 
@@ -37,8 +41,13 @@ public class FileController {
         if (file.isEmpty()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "File is empty");
         }
-        if (file.getContentType() == null || !file.getContentType().startsWith("image/")) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Chi chap nhan file hinh anh");
+        String contentType = file.getContentType();
+        boolean image = contentType != null && contentType.startsWith("image/");
+        if (!image && (contentType == null || !VIDEO_TYPES.contains(contentType))) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Chi chap nhan file hinh anh hoac video");
+        }
+        if (image && file.getSize() > MAX_IMAGE_BYTES) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Anh toi da 10MB");
         }
 
         String originalFilename = StringUtils.cleanPath(file.getOriginalFilename() != null ? file.getOriginalFilename() : "");

@@ -1,6 +1,8 @@
 package vn.edu.srp.residence;
 
 import jakarta.validation.constraints.FutureOrPresent;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
@@ -72,12 +74,24 @@ final class ResidentPortalDto {
                     createdAt, licensePlate == null ? null : "WHITE");
         }
     }
+    record RequestAttachment(String url, String kind) {}
+    record RequestHistoryEntry(String status, String note, String actorRole, Instant createdAt) {}
     record ServiceRequest(UUID id, String title, String category, String detail,
-                          Instant createdAt, String status) {}
-    record CreateServiceRequest(@NotBlank String title, @NotBlank String category, String detail) {}
+                          Instant createdAt, String status,
+                          List<RequestAttachment> attachments, List<RequestHistoryEntry> history,
+                          Short rating, String ratingComment, Instant ratedAt) {}
+    record CreateServiceRequest(@NotBlank String title, @NotBlank String category, String detail,
+                                @Size(max = 5) List<RequestAttachment> attachments) {
+        CreateServiceRequest(String title, String category, String detail) { this(title, category, detail, null); }
+    }
     record AdminServiceRequest(UUID id, String title, String category, String detail,
-                               String apartmentCode, Instant createdAt, Instant updatedAt, String status) {}
-    record UpdateServiceRequestStatus(@NotBlank String status) {}
+                               String apartmentCode, Instant createdAt, Instant updatedAt, String status,
+                               List<RequestAttachment> attachments, List<RequestHistoryEntry> history,
+                               Short rating, String ratingComment, Instant ratedAt) {}
+    record UpdateServiceRequestStatus(@NotBlank String status, @Size(max = 1000) String note) {
+        UpdateServiceRequestStatus(String status) { this(status, null); }
+    }
+    record RateServiceRequest(@NotNull @Min(1) @Max(5) Integer rating, @Size(max = 1000) String comment) {}
 
     record Notification(UUID id, String title, String text, Instant createdAt, String type, boolean read) {}
     /** Bản ghi phát hành để ban quản lý xem lại lịch sử thông báo đã gửi. */
