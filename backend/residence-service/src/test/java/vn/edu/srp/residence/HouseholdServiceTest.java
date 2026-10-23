@@ -20,6 +20,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -33,6 +35,8 @@ class HouseholdServiceTest {
 
     @Mock HouseholdRepository households;
     @Mock ApartmentRepository apartments;
+    @Mock ResidentRepository residents;
+    @Mock HouseholdPortalService householdPortal;
     @InjectMocks HouseholdService householdService;
 
     private static HouseholdMemberDto head(String name) {
@@ -127,5 +131,56 @@ class HouseholdServiceTest {
         // ma quen cap nhat cot la co ngay du lieu tu mau thuan. Suy ra tu thanh vien
         // is_head thi khong con duong nao de lech.
         assertThat(r.headName()).isEqualTo("Nguyen Van A Da Sua");
+    }
+
+    private Household hoCoThanhVien(Resident r) {
+        Household h = new Household("A1-101", LocalDate.of(2023, 1, 15), "APPROVED");
+        h.addMember(new HouseholdMember("Nguyen Van A", true, null, LocalDate.of(1985, 5, 12), null, null));
+        HouseholdMember m = new HouseholdMember(r.getFullName(), false, "CHILD", LocalDate.of(2015, 1, 1), null, null);
+        m.setResidentId(r.getId());
+        h.addMember(m);
+        when(households.findById(any())).thenReturn(Optional.of(h));
+        lenient().when(residents.findById(r.getId())).thenReturn(Optional.of(r));
+        return h;
+    }
+
+    private static Resident hoSo() {
+        return new Resident("Nguyen Van Be", "A1", "A1-101", null, null, null, "MALE", "ACTIVE", LocalDate.of(2024, 1, 1), null);
+    }
+
+    @Test
+    void bo_thanh_vien_khong_tai_khoan_thi_xoa_khuon_mat_va_moved_out() {
+        apartmentExistsAndEmpty();
+        Resident be = hoSo();
+        hoCoThanhVien(be);
+
+        householdService.update(UUID.randomUUID(), new UpdateHouseholdRequest(null, null, null, List.of(head("Nguyen Van A"))));
+
+        verify(householdPortal).loaiKhoiSoHo(be);
+    }
+
+    @Test
+    void bo_thanh_vien_co_tai_khoan_thi_chi_bo_lien_ket() {
+        apartmentExistsAndEmpty();
+        Resident vo = hoSo();
+        vo.setUserId(UUID.randomUUID());
+        hoCoThanhVien(vo);
+
+        householdService.update(UUID.randomUUID(), new UpdateHouseholdRequest(null, null, null, List.of(head("Nguyen Van A"))));
+
+        verify(householdPortal, never()).loaiKhoiSoHo(any());
+    }
+
+    @Test
+    void giu_thanh_vien_theo_resident_id_thi_khong_loai() {
+        apartmentExistsAndEmpty();
+        Resident be = hoSo();
+        hoCoThanhVien(be);
+        HouseholdMemberDto giu = new HouseholdMemberDto(null, "Nguyen Van Be", false, "CHILD",
+                LocalDate.of(2015, 1, 1), null, null, be.getId());
+
+        householdService.update(UUID.randomUUID(), new UpdateHouseholdRequest(null, null, null, List.of(head("Nguyen Van A"), giu)));
+
+        verify(householdPortal, never()).loaiKhoiSoHo(any());
     }
 }

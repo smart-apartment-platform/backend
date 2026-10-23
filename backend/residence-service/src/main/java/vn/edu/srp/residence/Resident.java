@@ -30,8 +30,8 @@ public class Resident {
 
     private String email;
 
-    /** CCCD/CMND — khoa tu nhien, UNIQUE o tang database. */
-    @Column(name = "id_card", nullable = false, unique = true)
+    /** CCCD/CMND — khoa tu nhien KHI CO (partial unique, V29). Tre em co the khong co. */
+    @Column(name = "id_card")
     private String idCard;
 
     @Column(nullable = false)
@@ -107,6 +107,14 @@ public class Resident {
     @Column(name = "face_enrolled_at")
     private Instant faceEnrolledAt;
 
+    /** userId nguoi dang ky khuon mat gan nhat (V29) — chu ho co the dang ky thay. */
+    @Column(name = "face_enrolled_by")
+    private UUID faceEnrolledBy;
+
+    /** Luc chu ho xac nhan da duoc thanh vien dong y dang ky khuon mat (V29). */
+    @Column(name = "face_consent_at")
+    private Instant faceConsentAt;
+
     protected Resident() {
         // JPA
     }
@@ -151,6 +159,8 @@ public class Resident {
     /** Tra ve int cho goi y de dung: short lam moi cho goi phai ep kieu. */
     public int getFaceEnrolledCount() { return faceEnrolledCount; }
     public Instant getFaceEnrolledAt() { return faceEnrolledAt; }
+    public UUID getFaceEnrolledBy() { return faceEnrolledBy; }
+    public Instant getFaceConsentAt() { return faceConsentAt; }
 
     // --- Thay doi ------------------------------------------------------------
     // Khong co setter cho `id` va `idCard`: id la tham chieu cua cac dich vu khac,
@@ -174,6 +184,9 @@ public class Resident {
     void setIssueDate(LocalDate issueDate) { this.issueDate = issueDate; }
     void setExpiryDate(LocalDate expiryDate) { this.expiryDate = expiryDate; }
     void setVerifiedAt(Instant verifiedAt) { this.verifiedAt = verifiedAt; }
+
+    void setFaceEnrolledBy(UUID faceEnrolledBy) { this.faceEnrolledBy = faceEnrolledBy; }
+    void setFaceConsentAt(Instant faceConsentAt) { this.faceConsentAt = faceConsentAt; }
 
     /** Dat ca hai cung luc. Xoa dang ky thi goi setFaceEnrolled(0, null). */
     void setFaceEnrolled(int soLuong, Instant luc) {

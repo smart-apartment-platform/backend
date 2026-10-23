@@ -28,10 +28,15 @@ public class HouseholdService {
 
     private final HouseholdRepository householdRepository;
     private final ApartmentRepository apartmentRepository;
+    private final ResidentRepository residentRepository;
+    private final HouseholdPortalService householdPortal;
 
-    HouseholdService(HouseholdRepository householdRepository, ApartmentRepository apartmentRepository) {
+    HouseholdService(HouseholdRepository householdRepository, ApartmentRepository apartmentRepository,
+                     ResidentRepository residentRepository, HouseholdPortalService householdPortal) {
         this.householdRepository = householdRepository;
         this.apartmentRepository = apartmentRepository;
+        this.residentRepository = residentRepository;
+        this.householdPortal = householdPortal;
     }
 
     private void validateApartmentCode(String apartmentCode, UUID currentId) {
@@ -93,6 +98,7 @@ public class HouseholdService {
 
         if (req.members() != null) {
             validateHead(req.members());
+            loaiHoSoBiBo(h, req.members());
             h.clearMembers();
             for (HouseholdMemberDto dto : req.members()) {
                 HouseholdMember member = new HouseholdMember(dto.name(), dto.isHead(), dto.relation(), dto.dob(), dto.phone(), dto.job());
@@ -103,6 +109,21 @@ public class HouseholdService {
 
         h = householdRepository.save(h);
         return toResponse(h);
+    }
+
+    /**
+     * Thanh vien bi bo khoi danh sach: ho so KHONG tai khoan thi xoa khuon mat + MOVED_OUT
+     * (khong con ai quan ly ho so do). Co tai khoan thi chi bo lien ket nhu cu.
+     */
+    private void loaiHoSoBiBo(Household h, List<HouseholdMemberDto> moi) {
+        Set<UUID> conLai = moi.stream().map(HouseholdMemberDto::residentId)
+                .filter(java.util.Objects::nonNull).collect(Collectors.toSet());
+        h.getMembers().stream().map(HouseholdMember::getResidentId)
+                .filter(rid -> rid != null && !conLai.contains(rid))
+                .distinct()
+                .forEach(rid -> residentRepository.findById(rid)
+                        .filter(r -> r.getUserId() == null)
+                        .ifPresent(householdPortal::loaiKhoiSoHo));
     }
 
     @Transactional

@@ -56,6 +56,9 @@ class HouseholdPersistenceTest {
     @Autowired
     private HouseholdRepository households;
 
+    @Autowired
+    private ResidentRepository residents;
+
     @Test
     void twoHeadsInSameHouseholdRejectedByDb() {
         Household h = new Household("A1-101", LocalDate.of(2023, 1, 15), "APPROVED");
@@ -73,5 +76,23 @@ class HouseholdPersistenceTest {
         h.addMember(new HouseholdMember("Le Thi D", false, "SPOUSE", LocalDate.of(1987, 8, 22), null, null));
 
         households.saveAndFlush(h);
+    }
+
+    private static Resident hoSo(String ten, String cccd) {
+        return new Resident(ten, "A1", "A1-101", null, null, cccd, "MALE", "ACTIVE", LocalDate.of(2024, 1, 1), null);
+    }
+
+    @Test
+    void hai_cu_dan_khong_cccd_cung_ton_tai() {
+        residents.saveAndFlush(hoSo("Be Mot", null));
+        residents.saveAndFlush(hoSo("Be Hai", null));
+    }
+
+    @Test
+    void cccd_khi_co_van_la_duy_nhat() {
+        residents.saveAndFlush(hoSo("Nguoi Mot", "009900000077"));
+
+        assertThatThrownBy(() -> residents.saveAndFlush(hoSo("Nguoi Hai", "009900000077")))
+                .isInstanceOf(DataIntegrityViolationException.class);
     }
 }
