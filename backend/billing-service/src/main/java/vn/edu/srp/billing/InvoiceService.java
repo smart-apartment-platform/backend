@@ -9,6 +9,8 @@ import vn.edu.srp.common.outbox.OutboxRecorder;
 import vn.edu.srp.common.web.Paging;
 import vn.edu.srp.common.web.PageResponse;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.*;
 
@@ -16,6 +18,10 @@ import java.util.*;
 public class InvoiceService {
 
     private static final Set<String> INVOICE_VIEWER_ROLES = Set.of("ADMIN", "MANAGER");
+    private static final Set<String> METER_FEE_TYPES = Set.of("ELECTRIC", "WATER");
+    // Gioi han tren de soLuong x donGia luon nam trong long; vuot -> 400 thay vi tran so (500).
+    static final long DON_GIA_TOI_DA = 10_000_000L;
+    static final BigDecimal CHI_SO_TOI_DA = new BigDecimal("99999999");
 
     private final InvoiceRepository invoices;
     private final PaymentRepository payments;
@@ -83,9 +89,8 @@ public class InvoiceService {
         if (invoices.existsByApartmentCodeAndPeriod(req.apartmentCode(), req.period())) {
             throw new ApiException(HttpStatus.CONFLICT, "can ho da co hoa don ky " + req.period());
         }
-        long total = req.items().stream().mapToLong(ItemRequest::amount).sum();
         Invoice inv = new Invoice(generateCode(), req.apartmentCode(), req.period(), "UNPAID",
-                LocalDate.now(), req.dueDate(), total, blankToNull(req.note()));
+                LocalDate.now(), req.dueDate(), 0, blankToNull(req.note()));
         loadItems(inv, req.items());
         inv = invoices.save(inv);
         outbox.record(BillingEvent.invoiceIssued(inv));
@@ -137,11 +142,14 @@ public class InvoiceService {
         if (!"UNPAID".equals(inv.getStatus()) && (req.items() != null || req.dueDate() != null)) {
             throw new ApiException(HttpStatus.CONFLICT, "chi sua duoc hoa don con UNPAID");
         }
-        if (req.dueDate() != null) inv.setDueDate(req.dueDate());
+        if (req.dueDate() != null && !req.dueDate().equals(inv.getDueDate())) {
+            inv.setDueDate(req.dueDate());
+            // Han moi thi DueSoonJob phai nhac lai theo han moi.
+            inv.setDueSoonNotifiedAt(null);
+        }
         if (req.note() != null) inv.setNote(blankToNull(req.note()));
         if (req.items() != null) {
             loadItems(inv, req.items());
-            inv.setTotalAmount(req.items().stream().mapToLong(ItemRequest::amount).sum());
         }
         return toResponse(inv);
     }
@@ -222,6 +230,7 @@ public class InvoiceService {
         return invoices.findById(id).orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "khong tim thay hoa don"));
     }
 
+    /** Thay danh sach dong va dat lai tong = tong cac dong DA tinh (khong phai amount client gui). */
     private void loadItems(Invoice inv, List<ItemRequest> items) {
         List<InvoiceItem> ns = new ArrayList<>();
         for (int i = 0; i < items.size(); i++) {
@@ -230,9 +239,45 @@ public class InvoiceService {
                 throw new ApiException(HttpStatus.BAD_REQUEST,
                         "loai phi khong hop le hoac da vo hieu hoa: " + it.feeTypeCode());
             }
-            ns.add(new InvoiceItem(it.name(), it.amount(), (short) i, it.feeTypeCode()));
+            boolean coChiSo = METER_FEE_TYPES.contains(it.feeTypeCode())
+                    && (it.chiSoCu() != null || it.chiSoMoi() != null);
+            ns.add(coChiSo ? meterItem(it, (short) i)
+                    : new InvoiceItem(it.name(), it.amount(), (short) i, it.feeTypeCode()));
         }
         inv.replaceItems(ns);
+        long total = 0;
+        try {
+            for (InvoiceItem it : ns) total = Math.addExact(total, it.getAmount());
+        } catch (ArithmeticException e) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "tong tien hoa don vuot gioi han");
+        }
+        inv.setTotalAmount(total);
+    }
+
+    /** Dong dien/nuoc: soLuong = moi - cu, amount = round(soLuong x donGia), donGia snapshot. */
+    private InvoiceItem meterItem(ItemRequest it, short sortOrder) {
+        if (it.chiSoCu() == null || it.chiSoMoi() == null) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "can nhap ca chi so cu va chi so moi");
+        }
+        if (it.chiSoCu().compareTo(CHI_SO_TOI_DA) > 0 || it.chiSoMoi().compareTo(CHI_SO_TOI_DA) > 0) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "chi so toi da " + CHI_SO_TOI_DA.toPlainString());
+        }
+        if (it.chiSoMoi().compareTo(it.chiSoCu()) < 0) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "chi so moi phai lon hon hoac bang chi so cu");
+        }
+        FeeType fee = feeTypes.findById(it.feeTypeCode()).orElseThrow(() -> new ApiException(
+                HttpStatus.BAD_REQUEST, "loai phi khong hop le hoac da vo hieu hoa: " + it.feeTypeCode()));
+        long donGia = it.donGia() != null ? it.donGia() : fee.getUnitPrice();
+        if (donGia <= 0) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "chua co don gia cho " + it.feeTypeCode() + ", nhap don gia");
+        }
+        if (donGia > DON_GIA_TOI_DA) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "don gia toi da " + DON_GIA_TOI_DA + " dong");
+        }
+        BigDecimal soLuong = it.chiSoMoi().subtract(it.chiSoCu());
+        long amount = soLuong.multiply(BigDecimal.valueOf(donGia)).setScale(0, RoundingMode.HALF_UP).longValueExact();
+        return new InvoiceItem(it.name(), amount, sortOrder, it.feeTypeCode(), fee.getUnit(),
+                it.chiSoCu(), it.chiSoMoi(), soLuong, donGia);
     }
 
     private String generateCode() {
@@ -242,7 +287,8 @@ public class InvoiceService {
     InvoiceResponse toResponse(Invoice i) {
         var items = i.getItems().stream()
                 .map(it -> new InvoiceItemResponse(it.getId(), it.getName(), it.getAmount(),
-                        it.getFeeTypeCode())).toList();
+                        it.getFeeTypeCode(), it.getUnit(), it.getChiSoCu(), it.getChiSoMoi(),
+                        it.getSoLuong(), it.getDonGia())).toList();
         var pays = payments.findByInvoiceIdAndStatus(i.getId(), "SUCCEEDED").stream()
                 .map(p -> new PaymentResponse(p.getId(), p.getAmount(), p.getMethod(), p.getStatus(),
                         p.getProviderTxnId(), p.getPaidAt())).toList();

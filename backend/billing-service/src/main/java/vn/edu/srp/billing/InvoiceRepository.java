@@ -10,6 +10,10 @@ public interface InvoiceRepository extends JpaRepository<Invoice, UUID> {
     Optional<Invoice> findByCode(String code);
     java.util.List<Invoice> findByStatusAndDueDateBefore(String status, java.time.LocalDate date);
 
+    /** DueSoonJob: hoa don UNPAID co han trong [from, to] va chua nhac sap han. */
+    java.util.List<Invoice> findByStatusAndDueDateBetweenAndDueSoonNotifiedAtIsNull(
+            String status, java.time.LocalDate from, java.time.LocalDate to);
+
     Page<Invoice> findByApartmentCode(String apartmentCode, Pageable pageable);
 
     Page<Invoice> findByApartmentCodeAndPeriod(String apartmentCode, String period, Pageable pageable);

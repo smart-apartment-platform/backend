@@ -41,6 +41,9 @@ public class Invoice {
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
 
+    @Column(name = "due_soon_notified_at")
+    private Instant dueSoonNotifiedAt;
+
     // Item thuoc cung mot cum du lieu voi hoa don nen dung cascade + orphanRemoval.
     @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true)
     @JoinColumn(name = "invoice_id", nullable = false)
@@ -73,6 +76,7 @@ public class Invoice {
     public String getNote() { return note; }
     public Instant getCreatedAt() { return createdAt; }
     public List<InvoiceItem> getItems() { return items; }
+    public Instant getDueSoonNotifiedAt() { return dueSoonNotifiedAt; }
 
     /**
      * Trang thai khi roi PROCESSING. Tinh LAI tu due_date chu khong nho trang thai cu:
@@ -87,5 +91,6 @@ public class Invoice {
     void setDueDate(LocalDate dueDate) { this.dueDate = dueDate; }
     void setNote(String note) { this.note = note; }
     void setTotalAmount(long totalAmount) { this.totalAmount = totalAmount; }
+    void setDueSoonNotifiedAt(Instant t) { this.dueSoonNotifiedAt = t; }
     void replaceItems(List<InvoiceItem> ns) { this.items.clear(); this.items.addAll(ns); }
 }

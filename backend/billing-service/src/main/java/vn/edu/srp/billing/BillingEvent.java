@@ -2,21 +2,31 @@ package vn.edu.srp.billing;
 import vn.edu.srp.common.event.DomainEvent;
 import vn.edu.srp.common.event.Topics;
 
-/** Su kien tai chinh, day len topic billing.events (muc 5.3). Consumer du kien: access
- *  (chan gui xe khi no qua han) — hien chua dau, publish lam seam. */
+/** Su kien tai chinh, day len topic billing.events (muc 5.3). Consumer: residence
+ *  (BillingEventListener tao thong bao HOA_DON cho invoice.issued/due_soon/overdue). */
 public record BillingEvent(String aggregateId, String eventType, Object data) implements DomainEvent {
     public static BillingEvent invoiceIssued(Invoice i) {
         return new BillingEvent(i.getId().toString(), "invoice.issued",
-                new Summary(i.getId().toString(), i.getApartmentCode(), i.getPeriod(), i.getTotalAmount(), i.getStatus()));
+                summary(i, i.getTotalAmount()));
     }
     public static BillingEvent paymentReceived(Invoice i, Payment p) {
         return new BillingEvent(i.getId().toString(), "payment.received",
-                new Summary(i.getId().toString(), i.getApartmentCode(), i.getPeriod(), p.getAmount(), i.getStatus()));
+                summary(i, p.getAmount()));
+    }
+    public static BillingEvent dueSoon(Invoice i) {
+        return new BillingEvent(i.getId().toString(), "invoice.due_soon",
+                summary(i, i.getTotalAmount()));
     }
     public static BillingEvent overdue(Invoice i) {
         return new BillingEvent(i.getId().toString(), "invoice.overdue",
-                new Summary(i.getId().toString(), i.getApartmentCode(), i.getPeriod(), i.getTotalAmount(), i.getStatus()));
+                summary(i, i.getTotalAmount()));
     }
-    private record Summary(String invoiceId, String apartmentCode, String period, long amount, String status) { }
+    private static Summary summary(Invoice i, long amount) {
+        return new Summary(i.getId().toString(), i.getApartmentCode(), i.getPeriod(), amount, i.getStatus(),
+                String.valueOf(i.getDueDate()));
+    }
+    // dueDate (yyyy-MM-dd) them cho residence ghi han vao thong bao; consumer cu bo qua truong la.
+    private record Summary(String invoiceId, String apartmentCode, String period, long amount, String status,
+                           String dueDate) { }
     @Override public String topic() { return Topics.BILLING_EVENTS; }
 }

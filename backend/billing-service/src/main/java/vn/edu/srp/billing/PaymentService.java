@@ -105,11 +105,13 @@ public class PaymentService {
         if (pendingMomoOrder != null) pendingMomoOrder.setStatus("FAILED");
         // Don MoMo vua chet la mot loi ra khoi PROCESSING: neu so thu tay chua du thi
         // settleInvoiceIfFullyPaid ben duoi khong dung toi trang thai, hoa don se ket PROCESSING.
-        leaveProcessing(inv);
+        boolean vuaQuaHan = leaveProcessing(inv);
         Payment p = new Payment(inv.getId(), req.amount(), "MANUAL", "SUCCEEDED", null);
         p.setPaidAt(Instant.now());
         p = payments.save(p);
         settleInvoiceIfFullyPaid(inv, p);
+        // Bao qua han SAU khi chot: thu du thi hoa don da PAID, khong bao "qua han" cho cu dan vua tra.
+        if (vuaQuaHan && "OVERDUE".equals(inv.getStatus())) outbox.record(BillingEvent.overdue(inv));
         return toResponse(p);
     }
 
@@ -318,14 +320,21 @@ public class PaymentService {
         // de UNPAID/OVERDUE len — tien da nhan nam tren mot hoa don hien "chua thanh toan". Cung ho
         // voi cua so ma reserveOrder vua bit; vong quet cua QuaHanJob goi thang vao day nen no chay
         // song song voi moi IPN dang ve.
-        invoices.findByIdForUpdate(invoiceId).ifPresent(PaymentService::leaveProcessing);
+        invoices.findByIdForUpdate(invoiceId).ifPresent(this::leaveProcessingAndNotify);
     }
 
     /** Cung viec do, tren mot Invoice DA nam trong transaction dang mo. Tach ra de cac nhanh ben
      *  trong PaymentService khong phai tu goi releaseInvoiceFromProcessing() — mot loi goi noi bo nhu vay
      *  khong di qua AOP proxy, dung o day nhung la cai bay cho nguoi doc sau. */
-    private static void leaveProcessing(Invoice inv) {
-        if ("PROCESSING".equals(inv.getStatus())) inv.setStatus(inv.statusAfterProcessing());
+    private static boolean leaveProcessing(Invoice inv) {
+        if (!"PROCESSING".equals(inv.getStatus())) return false;
+        inv.setStatus(inv.statusAfterProcessing());
+        return "OVERDUE".equals(inv.getStatus());
+    }
+
+    /** Roi PROCESSING sau han = mot loi vao OVERDUE ngoai OverdueJob: phat invoice.overdue nhu job. */
+    private void leaveProcessingAndNotify(Invoice inv) {
+        if (leaveProcessing(inv)) outbox.record(BillingEvent.overdue(inv));
     }
 
     @Transactional
@@ -424,7 +433,7 @@ public class PaymentService {
      *  gio thanh OVERDUE. */
     private void markFailed(Payment p) {
         p.setStatus("FAILED");
-        invoices.findByIdForUpdate(p.getInvoiceId()).ifPresent(PaymentService::leaveProcessing);
+        invoices.findByIdForUpdate(p.getInvoiceId()).ifPresent(this::leaveProcessingAndNotify);
     }
 
     /**
