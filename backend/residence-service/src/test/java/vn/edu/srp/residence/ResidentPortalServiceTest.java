@@ -4,7 +4,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -39,14 +38,19 @@ class ResidentPortalServiceTest {
     @Mock FacilityRepository facilities;
     @Mock FacilityBookingRepository bookings;
     @Mock VisitorRepository visits;
+    @Mock ServiceRequestAttachmentRepository requestAttachments;
+    @Mock ServiceRequestHistoryRepository requestHistory;
 
-    @InjectMocks ResidentPortalService service;
+    ResidentPortalService service;
 
     private final UUID userId = UUID.randomUUID();
     private Resident owner;
 
     @BeforeEach
     void setUp() {
+        service = new ResidentPortalService(residents, apartments, households, vehicles, requests, notifications,
+                notificationReads, facilities, bookings, visits,
+                new ServiceRequestDetailService(requestAttachments, requestHistory, requests));
         owner = new Resident("Nguyen Thi Hoa", "A1", "A1-101", "0901111111", "hoa@srp.local",
                 "001234567890", "FEMALE", "ACTIVE", LocalDate.of(2022, 3, 15), null);
         owner.setUserId(userId);
@@ -349,8 +353,7 @@ class ResidentPortalServiceTest {
                 "Vòi nước bị hư", "Kỹ thuật", "Kiểm tra giúp cư dân");
         when(requests.findById(requestId)).thenReturn(Optional.of(request));
 
-        assertThatThrownBy(() -> service.updateRequestStatus(requestId,
-                new ResidentPortalDto.UpdateServiceRequestStatus("DONE")))
+        assertThatThrownBy(() -> service.updateRequestStatus(requestId, new ResidentPortalDto.UpdateServiceRequestStatus("DONE"), UUID.randomUUID(), "MANAGER"))
                 .isInstanceOf(ApiException.class)
                 .hasMessage("khong the chuyen yeu cau tu NEW sang DONE");
         assertThat(request.getStatus()).isEqualTo("NEW");
@@ -364,8 +367,7 @@ class ResidentPortalServiceTest {
         request.setStatus("PROCESSING");
         when(requests.findById(requestId)).thenReturn(Optional.of(request));
 
-        ResidentPortalDto.AdminServiceRequest result = service.updateRequestStatus(requestId,
-                new ResidentPortalDto.UpdateServiceRequestStatus("DONE"));
+        ResidentPortalDto.AdminServiceRequest result = service.updateRequestStatus(requestId, new ResidentPortalDto.UpdateServiceRequestStatus("DONE"), UUID.randomUUID(), "MANAGER");
 
         assertThat(result.status()).isEqualTo("DONE");
         assertThat(request.getStatus()).isEqualTo("DONE");
@@ -378,7 +380,7 @@ class ResidentPortalServiceTest {
                 "Vòi nước bị hư", "Kỹ thuật", "Kiểm tra giúp cư dân");
         when(requests.findById(requestId)).thenReturn(Optional.of(request));
 
-        service.updateRequestStatus(requestId, new ResidentPortalDto.UpdateServiceRequestStatus("PROCESSING"));
+        service.updateRequestStatus(requestId, new ResidentPortalDto.UpdateServiceRequestStatus("PROCESSING"), UUID.randomUUID(), "MANAGER");
 
         ArgumentCaptor<ResidentNotification> captor = ArgumentCaptor.forClass(ResidentNotification.class);
         verify(notifications).save(captor.capture());
@@ -400,9 +402,181 @@ class ResidentPortalServiceTest {
         request.setStatus("PROCESSING");
         when(requests.findById(requestId)).thenReturn(Optional.of(request));
 
-        service.updateRequestStatus(requestId, new ResidentPortalDto.UpdateServiceRequestStatus("PROCESSING"));
+        service.updateRequestStatus(requestId, new ResidentPortalDto.UpdateServiceRequestStatus("PROCESSING"), UUID.randomUUID(), "MANAGER");
 
         verify(notifications, never()).save(any());
+    }
+
+    @Test
+    void adminDoiTrangThaiGhiLichSuCoNguoiThucHienVaGhiChu() {
+        UUID requestId = UUID.randomUUID();
+        UUID managerId = UUID.randomUUID();
+        ResidentServiceRequest request = new ResidentServiceRequest(userId, owner.getApartmentCode(),
+                "Vòi nước bị hư", "THIET_BI", "Kiểm tra giúp cư dân");
+        when(requests.findById(requestId)).thenReturn(Optional.of(request));
+
+        service.updateRequestStatus(requestId, new ResidentPortalDto.UpdateServiceRequestStatus("PROCESSING", " Thợ đến chiều nay "),
+                managerId, "MANAGER");
+
+        ArgumentCaptor<ServiceRequestHistory> captor = ArgumentCaptor.forClass(ServiceRequestHistory.class);
+        verify(requestHistory).save(captor.capture());
+        assertThat(captor.getValue().getStatus()).isEqualTo("PROCESSING");
+        assertThat(captor.getValue().getNote()).isEqualTo("Thợ đến chiều nay");
+        assertThat(captor.getValue().getActorUserId()).isEqualTo(managerId);
+        assertThat(captor.getValue().getActorRole()).isEqualTo("MANAGER");
+    }
+
+    @Test
+    void taoYeuCauGhiLichSuMoiVaDinhKem() {
+        when(residents.findByUserId(userId)).thenReturn(Optional.of(owner));
+        when(requests.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        ResidentPortalDto.ServiceRequest created = service.createRequest(userId, new ResidentPortalDto.CreateServiceRequest(
+                "Rò nước", "nuoc", null, List.of(
+                        new ResidentPortalDto.RequestAttachment("/api/v1/residence/files/ab-12.jpg", "IMAGE"),
+                        new ResidentPortalDto.RequestAttachment("/api/v1/residence/files/cd-34.mp4", "VIDEO"))));
+
+        assertThat(created.category()).isEqualTo("NUOC");
+        verify(requestAttachments).saveAll(argThat((Iterable<ServiceRequestAttachment> rows) ->
+                java.util.stream.StreamSupport.stream(rows.spliterator(), false).count() == 2));
+        ArgumentCaptor<ServiceRequestHistory> captor = ArgumentCaptor.forClass(ServiceRequestHistory.class);
+        verify(requestHistory).save(captor.capture());
+        assertThat(captor.getValue().getStatus()).isEqualTo("NEW");
+        assertThat(captor.getValue().getActorUserId()).isEqualTo(userId);
+        assertThat(captor.getValue().getActorRole()).isEqualTo("RESIDENT");
+    }
+
+    @Test
+    void taoYeuCauUrlDinhKemSaiDangBiTuChoi() {
+        when(residents.findByUserId(userId)).thenReturn(Optional.of(owner));
+
+        assertThatThrownBy(() -> service.createRequest(userId, new ResidentPortalDto.CreateServiceRequest(
+                "Rò nước", "NUOC", null,
+                List.of(new ResidentPortalDto.RequestAttachment("https://evil.example/a.jpg", "IMAGE")))))
+                .isInstanceOf(ApiException.class).hasMessage("duong dan tep dinh kem khong hop le");
+        assertThatThrownBy(() -> service.createRequest(userId, new ResidentPortalDto.CreateServiceRequest(
+                "Rò nước", "NUOC", null,
+                List.of(new ResidentPortalDto.RequestAttachment("/api/v1/residence/files/x.pdf", "IMAGE")))))
+                .isInstanceOf(ApiException.class);
+        verify(requests, never()).save(any());
+    }
+
+    @Test
+    void taoYeuCauQua5DinhKemBiTuChoi() {
+        when(residents.findByUserId(userId)).thenReturn(Optional.of(owner));
+        List<ResidentPortalDto.RequestAttachment> sau = java.util.Collections.nCopies(6,
+                new ResidentPortalDto.RequestAttachment("/api/v1/residence/files/ab-12.jpg", "IMAGE"));
+
+        assertThatThrownBy(() -> service.createRequest(userId,
+                new ResidentPortalDto.CreateServiceRequest("Rò nước", "NUOC", null, sau)))
+                .isInstanceOf(ApiException.class).hasMessage("toi da 5 tep dinh kem");
+    }
+
+    @Test
+    void taoYeuCauLoaiSaiBiTuChoi() {
+        when(residents.findByUserId(userId)).thenReturn(Optional.of(owner));
+
+        assertThatThrownBy(() -> service.createRequest(userId,
+                new ResidentPortalDto.CreateServiceRequest("Rò nước", "Ky thuat", null)))
+                .isInstanceOf(ApiException.class).hasMessage("loai yeu cau khong hop le");
+    }
+
+    @Test
+    void cuDanHuyYeuCauCungGhiLichSu() {
+        UUID requestId = UUID.randomUUID();
+        ResidentServiceRequest request = new ResidentServiceRequest(userId, owner.getApartmentCode(), "t", "KHAC", null);
+        when(requests.findById(requestId)).thenReturn(Optional.of(request));
+
+        service.cancelRequest(userId, requestId);
+
+        ArgumentCaptor<ServiceRequestHistory> captor = ArgumentCaptor.forClass(ServiceRequestHistory.class);
+        verify(requestHistory).save(captor.capture());
+        assertThat(captor.getValue().getStatus()).isEqualTo("CANCELLED");
+        assertThat(captor.getValue().getActorRole()).isEqualTo("RESIDENT");
+    }
+
+    @Test
+    void danhGiaKhiChuaHoanTatBiTuChoi() {
+        UUID requestId = UUID.randomUUID();
+        ResidentServiceRequest request = new ResidentServiceRequest(userId, owner.getApartmentCode(), "t", "KHAC", null);
+        when(requests.findById(requestId)).thenReturn(Optional.of(request));
+        ServiceRequestDetailService details = new ServiceRequestDetailService(requestAttachments, requestHistory, requests);
+
+        assertThatThrownBy(() -> details.rate(userId, requestId, new ResidentPortalDto.RateServiceRequest(5, null)))
+                .isInstanceOf(ApiException.class).extracting("status").isEqualTo(org.springframework.http.HttpStatus.CONFLICT);
+    }
+
+    @Test
+    void danhGiaMotLanDuNhatKhiDone() {
+        UUID requestId = UUID.randomUUID();
+        ResidentServiceRequest request = new ResidentServiceRequest(userId, owner.getApartmentCode(), "t", "KHAC", null);
+        request.setStatus("DONE");
+        when(requests.findById(requestId)).thenReturn(Optional.of(request));
+        when(requests.rateIfUnrated(eq(requestId), eq((short) 4), eq("tot"), any())).thenAnswer(inv -> {
+            request.rate(4, "tot");
+            return 1;
+        });
+        ServiceRequestDetailService details = new ServiceRequestDetailService(requestAttachments, requestHistory, requests);
+
+        ResidentPortalDto.ServiceRequest rated = details.rate(userId, requestId, new ResidentPortalDto.RateServiceRequest(4, " tot "));
+
+        assertThat(rated.rating()).isEqualTo((short) 4);
+        assertThat(rated.ratingComment()).isEqualTo("tot");
+        assertThat(rated.ratedAt()).isNotNull();
+        // lan 2 (da co rating): kiem tra ban dau da chan
+        assertThatThrownBy(() -> details.rate(userId, requestId, new ResidentPortalDto.RateServiceRequest(5, null)))
+                .isInstanceOf(ApiException.class).extracting("status").isEqualTo(org.springframework.http.HttpStatus.CONFLICT);
+    }
+
+    @Test
+    void danhGiaDuaDuaThuaCuocBiConflictDuUpdateTraKhong() {
+        UUID requestId = UUID.randomUUID();
+        ResidentServiceRequest request = new ResidentServiceRequest(userId, owner.getApartmentCode(), "t", "KHAC", null);
+        request.setStatus("DONE");
+        when(requests.findById(requestId)).thenReturn(Optional.of(request));
+        when(requests.rateIfUnrated(any(), any(), any(), any())).thenReturn(0);
+        ServiceRequestDetailService details = new ServiceRequestDetailService(requestAttachments, requestHistory, requests);
+
+        assertThatThrownBy(() -> details.rate(userId, requestId, new ResidentPortalDto.RateServiceRequest(5, null)))
+                .isInstanceOf(ApiException.class).extracting("status").isEqualTo(org.springframework.http.HttpStatus.CONFLICT);
+    }
+
+    @Test
+    void urlDinhKemQuaDai300KyTuBiTuChoi() {
+        when(residents.findByUserId(userId)).thenReturn(Optional.of(owner));
+        String url = "/api/v1/residence/files/" + "a".repeat(300) + ".jpg";
+
+        assertThatThrownBy(() -> service.createRequest(userId, new ResidentPortalDto.CreateServiceRequest(
+                "t", "NUOC", null, List.of(new ResidentPortalDto.RequestAttachment(url, "IMAGE")))))
+                .isInstanceOf(ApiException.class).hasMessage("duong dan tep dinh kem khong hop le");
+    }
+
+    @Test
+    void capNhatCungTrangThaiKemGhiChuVanGhiLichSuNhungKhongBaoLai() {
+        UUID requestId = UUID.randomUUID();
+        ResidentServiceRequest request = new ResidentServiceRequest(userId, owner.getApartmentCode(), "t", "KHAC", null);
+        request.setStatus("PROCESSING");
+        when(requests.findById(requestId)).thenReturn(Optional.of(request));
+
+        service.updateRequestStatus(requestId, new ResidentPortalDto.UpdateServiceRequestStatus("PROCESSING", "Doi linh kien"),
+                UUID.randomUUID(), "MANAGER");
+
+        ArgumentCaptor<ServiceRequestHistory> captor = ArgumentCaptor.forClass(ServiceRequestHistory.class);
+        verify(requestHistory).save(captor.capture());
+        assertThat(captor.getValue().getNote()).isEqualTo("Doi linh kien");
+        verify(notifications, never()).save(any());
+    }
+
+    @Test
+    void nguoiKhacDanhGiaYeuCauThiNotFound() {
+        UUID requestId = UUID.randomUUID();
+        ResidentServiceRequest request = new ResidentServiceRequest(userId, owner.getApartmentCode(), "t", "KHAC", null);
+        request.setStatus("DONE");
+        when(requests.findById(requestId)).thenReturn(Optional.of(request));
+        ServiceRequestDetailService details = new ServiceRequestDetailService(requestAttachments, requestHistory, requests);
+
+        assertThatThrownBy(() -> details.rate(UUID.randomUUID(), requestId, new ResidentPortalDto.RateServiceRequest(5, null)))
+                .isInstanceOf(ApiException.class).extracting("status").isEqualTo(org.springframework.http.HttpStatus.NOT_FOUND);
     }
 
     @Test

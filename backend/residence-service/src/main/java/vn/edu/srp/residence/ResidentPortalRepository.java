@@ -20,6 +20,12 @@ interface ResidentServiceRequestRepository extends JpaRepository<ResidentService
     List<ResidentServiceRequest> findAllByOrderByCreatedAtDesc();
     long countByUserIdAndStatusIn(UUID userId, List<String> statuses);
     long countByStatusIn(List<String> statuses);
+
+    /** Nguyen tu: chi ghi khi chua co danh gia; tra 0 neu da co nguoi danh gia truoc. */
+    @org.springframework.data.jpa.repository.Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("update ResidentServiceRequest r set r.rating = :rating, r.ratingComment = :comment, r.ratedAt = :now where r.id = :id and r.rating is null")
+    int rateIfUnrated(@Param("id") UUID id, @Param("rating") Short rating, @Param("comment") String comment,
+                      @Param("now") java.time.Instant now);
 }
 
 interface ResidentNotificationRepository extends JpaRepository<ResidentNotification, UUID> {

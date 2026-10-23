@@ -170,9 +170,11 @@ public class ResidentPortalController {
     List<ResidentPortalDto.AdminServiceRequest> adminRequests() { return service.adminRequests(); }
 
     @PatchMapping("/admin/requests/{id}")
-    ResidentPortalDto.AdminServiceRequest updateRequestStatus(@PathVariable UUID id,
+    ResidentPortalDto.AdminServiceRequest updateRequestStatus(@RequestHeader("X-User-Id") UUID userId,
+                                                               @RequestHeader(value = "X-Roles", required = false) String roles,
+                                                               @PathVariable UUID id,
                                                                @Valid @RequestBody ResidentPortalDto.UpdateServiceRequestStatus req) {
-        return service.updateRequestStatus(id, req);
+        return service.updateRequestStatus(id, req, userId, roles);
     }
 
     @PostMapping("/admin/facilities")

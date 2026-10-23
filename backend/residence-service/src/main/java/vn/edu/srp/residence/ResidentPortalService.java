@@ -34,16 +34,19 @@ public class ResidentPortalService {
     private final FacilityRepository facilities;
     private final FacilityBookingRepository bookings;
     private final VisitorRepository visits;
+    private final ServiceRequestDetailService requestDetails;
 
     ResidentPortalService(ResidentRepository residents, ApartmentRepository apartments, HouseholdRepository households,
                           ResidentVehicleRepository vehicles,
                           ResidentServiceRequestRepository requests, ResidentNotificationRepository notifications,
                           NotificationReadRepository notificationReads, FacilityRepository facilities,
-                          FacilityBookingRepository bookings, VisitorRepository visits) {
+                          FacilityBookingRepository bookings, VisitorRepository visits,
+                          ServiceRequestDetailService requestDetails) {
         this.residents = residents; this.apartments = apartments; this.households = households;
         this.vehicles = vehicles; this.requests = requests;
         this.notifications = notifications; this.notificationReads = notificationReads;
         this.facilities = facilities; this.bookings = bookings; this.visits = visits;
+        this.requestDetails = requestDetails;
     }
 
     @Transactional(readOnly = true)
@@ -303,8 +306,7 @@ public class ResidentPortalService {
     @Transactional(readOnly = true)
     public List<ResidentPortalDto.ServiceRequest> requests(UUID userId) {
         residentOf(userId);
-        return requests.findAllByUserIdOrderByCreatedAtDesc(userId).stream().map(r -> new ResidentPortalDto.ServiceRequest(
-                r.getId(), r.getTitle(), r.getCategory(), r.getDetail(), r.getCreatedAt(), r.getStatus())).toList();
+        return requestDetails.toDtos(requests.findAllByUserIdOrderByCreatedAtDesc(userId));
     }
 
     @Transactional(readOnly = true)
@@ -357,11 +359,12 @@ public class ResidentPortalService {
 
     @Transactional(readOnly = true)
     public List<ResidentPortalDto.AdminServiceRequest> adminRequests() {
-        return requests.findAllByOrderByCreatedAtDesc().stream().map(this::adminRequestDto).toList();
+        return requestDetails.toAdminDtos(requests.findAllByOrderByCreatedAtDesc());
     }
 
     @Transactional
-    public ResidentPortalDto.AdminServiceRequest updateRequestStatus(UUID id, ResidentPortalDto.UpdateServiceRequestStatus req) {
+    public ResidentPortalDto.AdminServiceRequest updateRequestStatus(UUID id, ResidentPortalDto.UpdateServiceRequestStatus req,
+                                                                         UUID actorUserId, String actorRoles) {
         String status = req.status().trim().toUpperCase();
         if (!Set.of("NEW", "PROCESSING", "DONE", "CANCELLED").contains(status)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "trang thai yeu cau khong hop le");
@@ -374,11 +377,17 @@ public class ResidentPortalService {
             }
             throw new ApiException(HttpStatus.CONFLICT, "khong the chuyen yeu cau tu " + currentStatus + " sang " + status);
         }
+        if (currentStatus.equals(status) && req.note() != null && !req.note().isBlank()) {
+            requestDetails.ghiLichSu(request.getId(), status, req.note(), actorUserId,
+                    ServiceRequestDetailService.vaiTroQuanLy(actorRoles));
+        }
         if (!currentStatus.equals(status)) {
             request.setStatus(status);
+            requestDetails.ghiLichSu(request.getId(), status, req.note(), actorUserId,
+                    ServiceRequestDetailService.vaiTroQuanLy(actorRoles));
             notifyRequestOwner(request);
         }
-        return adminRequestDto(request);
+        return requestDetails.toAdminDtos(List.of(request)).get(0);
     }
 
     // Bao rieng nguoi tao yeu cau (apartmentCode = null de nguoi khac cung can khong thay)
@@ -410,10 +419,13 @@ public class ResidentPortalService {
     @Transactional
     public ResidentPortalDto.ServiceRequest createRequest(UUID userId, ResidentPortalDto.CreateServiceRequest req) {
         Resident resident = residentOf(userId);
+        String category = requestDetails.kiemTraLoai(req.category());
+        requestDetails.kiemTraDinhKem(req.attachments());
         ResidentServiceRequest request = requests.save(new ResidentServiceRequest(userId, resident.getApartmentCode(),
-                req.title().trim(), req.category().trim(), req.detail() == null ? null : req.detail().trim()));
-        return new ResidentPortalDto.ServiceRequest(request.getId(), request.getTitle(), request.getCategory(),
-                request.getDetail(), request.getCreatedAt(), request.getStatus());
+                req.title().trim(), category, req.detail() == null ? null : req.detail().trim()));
+        requestDetails.luuDinhKem(request.getId(), req.attachments());
+        requestDetails.ghiLichSu(request.getId(), "NEW", null, userId, "RESIDENT");
+        return requestDetails.toDtos(List.of(request)).get(0);
     }
 
     @Transactional
@@ -425,6 +437,7 @@ public class ResidentPortalService {
             throw new ApiException(HttpStatus.CONFLICT, "chi co the huy yeu cau khi dang o trang thai moi tao");
         }
         request.setStatus("CANCELLED");
+        requestDetails.ghiLichSu(request.getId(), "CANCELLED", null, userId, "RESIDENT");
     }
 
     @Transactional(readOnly = true)
@@ -609,11 +622,11 @@ public class ResidentPortalService {
 
     private String requestCategory(String detail) {
         if (detail.contains("an ninh") || detail.contains("bảo vệ") || detail.contains("bao ve")
-                || detail.contains("mất đồ") || detail.contains("mat do")) return "An ninh";
-        if (detail.contains("vệ sinh") || detail.contains("ve sinh") || detail.contains("rác") || detail.contains("rac")) return "Vệ sinh";
+                || detail.contains("mất đồ") || detail.contains("mat do")) return "AN_NINH";
+        if (detail.contains("vệ sinh") || detail.contains("ve sinh") || detail.contains("rác") || detail.contains("rac")) return "VE_SINH";
         if (detail.contains("sửa") || detail.contains("sua") || detail.contains("hỏng") || detail.contains("hong")
-                || detail.contains("điện") || detail.contains("dien") || detail.contains("nước") || detail.contains("nuoc")) return "Kỹ thuật";
-        return "Dịch vụ khác";
+                || detail.contains("điện") || detail.contains("dien") || detail.contains("nước") || detail.contains("nuoc")) return "THIET_BI";
+        return "KHAC";
     }
 
     // Admin/manager sử dụng để phát hành dữ liệu thật cho portal.
@@ -727,7 +740,6 @@ public class ResidentPortalService {
                 vehicle.getApartmentCode(), vehicle.getVehicleType(), vehicle.getBrand(), vehicle.getColor(), vehicle.getLicensePlate(),
                 vehicle.getStatus(), vehicle.getCreatedAt(), vehicle.getLicensePlateColor());
     }
-    private ResidentPortalDto.AdminServiceRequest adminRequestDto(ResidentServiceRequest r) { return new ResidentPortalDto.AdminServiceRequest(r.getId(), r.getTitle(), r.getCategory(), r.getDetail(), r.getApartmentCode(), r.getCreatedAt(), r.getUpdatedAt(), r.getStatus()); }
     private ResidentPortalDto.Facility facilityDto(Facility f) { return new ResidentPortalDto.Facility(f.getId(), f.getName(), f.getDescription(), f.getLocation(), f.getOpenTime(), f.getCloseTime(), f.isBookingRequired(), f.getImageUrl(), f.isActive()); }
     private ResidentPortalDto.Booking bookingDto(FacilityBooking b) { return new ResidentPortalDto.Booking(b.getId(), b.getFacility().getId(), b.getFacility().getName(), b.getBookingDate(), b.getStartTime(), b.getEndTime(), b.getStatus()); }
     private ResidentPortalDto.AdminBooking adminBookingDto(FacilityBooking b) {

@@ -484,6 +484,15 @@ class GatewayErrorTest {
     }
 
     @Test
+    @DisplayName("cu dan tai anh/video dinh kem phan anh len /residence/files/upload")
+    void residentUploadsServiceRequestAttachments() {
+        client.post().uri("/api/v1/residence/files/upload")
+                .header("Authorization", "Bearer hop-le-cudan")
+                .exchange()
+                .expectStatus().value(status -> org.assertj.core.api.Assertions.assertThat(status).isNotIn(401, 403));
+    }
+
+    @Test
     @DisplayName("mo /residence/files cho bao ve KHONG mo phan con lai cua residence")
     void guardStillBlockedFromRestOfResidence() {
         client.get().uri("/api/v1/residence/residents")
