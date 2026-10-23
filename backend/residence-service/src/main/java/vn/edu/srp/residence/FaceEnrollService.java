@@ -72,7 +72,11 @@ public class FaceEnrollService {
 
     @Transactional(readOnly = true)
     public FaceEnrollResult dem(UUID userId) {
-        Resident r = hoSo(userId);
+        return dem(hoSo(userId));
+    }
+
+    /** Ho so da duoc ben goi xac minh quyen (vd chu ho xem thanh vien). */
+    public FaceEnrollResult dem(Resident r) {
         return new FaceEnrollResult(r.getFaceEnrolledCount(), List.of(), 0.0, r.getFaceEnrolledAt());
     }
 
@@ -84,14 +88,21 @@ public class FaceEnrollService {
     // residents.save(r) (JpaRepository.save tu mo transaction rieng cho lan ghi). DUNG xoa
     // comment nay de "don dep" gan lai @Transactional cho dangKy/xoa.
     public FaceEnrollResult dangKy(UUID userId, List<MultipartFile> anh) {
-        Resident r = hoSo(userId);
+        return dangKy(hoSo(userId), anh, userId);
+    }
 
+    /**
+     * Loi dung chung cho /me va cho chu ho dang ky thay thanh vien. Ben goi PHAI da xac
+     * minh actorUserId co quyen tren ho so r — o day khong kiem lai.
+     */
+    public FaceEnrollResult dangKy(Resident r, List<MultipartFile> anh, UUID actorUserId) {
         Map<String, Object> kq = goiAi(() -> goiAiDangKy(r.getId().toString(), anh));
 
         int soLuong = kiemSoLuong(((Number) kq.getOrDefault("enrolled", 0)).intValue());
         double diem = ((Number) kq.getOrDefault("quality_avg", 0)).doubleValue();
         Instant luc = Instant.now();
         r.setFaceEnrolled(soLuong, luc);
+        r.setFaceEnrolledBy(actorUserId);
         residents.save(r);
 
         log.info("Cu dan {} dang ky {} anh khuon mat", r.getId(), soLuong);
@@ -100,8 +111,11 @@ public class FaceEnrollService {
 
     // Xem chu thich tai dangKy() — cung ly do khong @Transactional.
     public int xoa(UUID userId) {
-        Resident r = hoSo(userId);
+        return xoa(hoSo(userId));
+    }
 
+    /** Ho so da duoc ben goi xac minh quyen. */
+    public int xoa(Resident r) {
         Map<String, Object> kq = goiAi(() -> goiAiXoa(r.getId().toString()));
 
         r.setFaceEnrolled(0, null);
@@ -122,7 +136,27 @@ public class FaceEnrollService {
      */
     public Map<String, Object> kiemTraAnh(UUID userId, MultipartFile anh) {
         hoSo(userId);
+        return kiemTraAnh(anh);
+    }
+
+    /** Ben goi PHAI da xac minh nguoi goi co ho so / co quyen tren ho so dich. */
+    public Map<String, Object> kiemTraAnh(MultipartFile anh) {
         return goiAi(() -> goiAiKiemTra(anh));
+    }
+
+    /**
+     * Xoa vector cua mot ho so khi thanh vien bi loai khoi so ho. Idempotent phia
+     * ai-service (0 neu chua dang ky). Moi loi deu la 503: ben goi chua doi DB, chi can
+     * biet "chua xoa duoc, thu lai".
+     */
+    public void xoaEmbedding(UUID residentId) {
+        try {
+            goiAiXoa(residentId.toString());
+        } catch (RestClientException e) {
+            log.error("Xoa khuon mat cua ho so {} that bai: {}", residentId, e.getMessage());
+            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Dich vu nhan dien khuon mat tam thoi khong dung duoc, thu lai sau");
+        }
     }
 
     // --- goi mang toi ai-service --------------------------------------------

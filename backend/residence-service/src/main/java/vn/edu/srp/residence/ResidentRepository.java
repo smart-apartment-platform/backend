@@ -3,6 +3,7 @@ package vn.edu.srp.residence;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -39,4 +40,9 @@ public interface ResidentRepository extends JpaRepository<Resident, UUID> {
             ORDER BY r.fullName
             """)
     List<Resident> searchParcelRecipients(@Param("pattern") String pattern, Pageable pageable);
+
+    /** Gan tai khoan chi khi ho so chua co tai khoan (chong hai lien ket ghi de nhau). */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("UPDATE Resident r SET r.userId = :userId WHERE r.id = :id AND r.userId IS NULL")
+    int ganUserIdNeuTrong(@Param("id") UUID id, @Param("userId") UUID userId);
 }

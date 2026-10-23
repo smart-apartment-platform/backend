@@ -76,3 +76,8 @@ srp:
 logging:
   pattern:
     level: "%5p [${spring.application.name},%X{requestId:--}]"
+
+# Tu dang ky: mac dinh CHI bang ma moi cua chu ho. Bat co nay moi cho dang ky tu do
+# (khong ma moi -> tao ho so cu dan ACTIVE ngay, khong qua ban quan ly duyet).
+identity:
+  open-registration: ${IDENTITY_OPEN_REGISTRATION:false}

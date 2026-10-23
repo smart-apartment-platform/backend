@@ -25,4 +25,8 @@ public interface HouseholdRepository extends JpaRepository<Household, UUID> {
 
     @Query("SELECT h FROM Household h JOIN h.members m WHERE m.residentId = :residentId AND h.status = :status ORDER BY h.createdAt DESC")
     List<Household> findByResidentIdAndStatus(@Param("residentId") UUID residentId, @Param("status") String status);
+
+    /** Ho so con la thanh vien mot household APPROVED khac (vd ban quan ly chuyen ho). */
+    @Query("SELECT count(m) > 0 FROM HouseholdMember m WHERE m.residentId = :residentId AND m.household.id <> :householdId AND m.household.status = 'APPROVED'")
+    boolean conOHoKhac(@Param("residentId") UUID residentId, @Param("householdId") UUID householdId);
 }
