@@ -40,11 +40,14 @@ class AuthServiceRegisterTest {
     @Mock OutboxRecorder outbox;
 
     AuthService authService;
+    /** Cung dich vu nhung bat identity.open-registration. */
+    AuthService moTuDo;
 
     @BeforeEach
     void setUp() {
         JwtProperties props = new JwtProperties("srp-identity", Duration.ofMinutes(15), Duration.ofDays(7), "", "");
-        authService = new AuthService(users, passwordEncoder, jwtEncoder, jwtDecoder, redis, props, outbox);
+        authService = new AuthService(users, passwordEncoder, jwtEncoder, jwtDecoder, redis, props, outbox, false);
+        moTuDo = new AuthService(users, passwordEncoder, jwtEncoder, jwtDecoder, redis, props, outbox, true);
         when(passwordEncoder.encode(any())).thenReturn("$2a$hash");
         when(users.save(any(AppUser.class))).thenAnswer(i -> i.getArgument(0));
     }
@@ -55,35 +58,72 @@ class AuthServiceRegisterTest {
         return c.getValue();
     }
 
+    private static final java.time.LocalDate DOB = java.time.LocalDate.of(2010, 1, 1);
+
     @Test
-    @DisplayName("co ma moi -> khong can CCCD/can ho/gioi tinh, event mang inviteCode")
+    @DisplayName("co ma moi -> khong can CCCD/can ho/gioi tinh, event mang inviteCode + ngaySinh")
     void registerWithInviteCode() {
         authService.register(new RegisterRequest("be01", "matkhau123", "Nguyen Van Be", null,
-                null, null, null, null, "ABCD2345EF"));
+                null, null, null, null, "ABCD2345EF", DOB));
 
         UserRegisteredEvent e = suKien();
         assertThat(e.inviteCode()).isEqualTo("ABCD2345EF");
+        assertThat(e.ngaySinh()).isEqualTo("2010-01-01");
         assertThat(e.idCard()).isNull();
     }
 
     @Test
-    @DisplayName("khong ma moi va thieu CCCD -> 400 nhu luat cu")
-    void registerWithoutInviteRequiresProfile() {
+    @DisplayName("co ma moi ma van gui CCCD/can ho -> event KHONG mang cac truong ho so")
+    void inviteDropsProfileFields() {
+        authService.register(new RegisterRequest("be01", "matkhau123", "Nguyen Van Be", null,
+                "012345678901", "A1-999", "A1", "MALE", "ABCD2345EF", DOB));
+
+        UserRegisteredEvent e = suKien();
+        assertThat(e.idCard()).isNull();
+        assertThat(e.apartmentCode()).isNull();
+        assertThat(e.block()).isNull();
+        assertThat(e.gender()).isNull();
+    }
+
+    @Test
+    @DisplayName("co ma moi ma thieu ngay sinh -> 400")
+    void inviteRequiresDob() {
         assertThatThrownBy(() -> authService.register(new RegisterRequest("be01", "matkhau123", "Nguyen Van Be", null,
-                null, "A1-101", "A1", "MALE", null)))
+                null, null, null, null, "ABCD2345EF", null)))
                 .isInstanceOf(ApiException.class)
                 .extracting(t -> ((ApiException) t).getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
         verify(users, never()).save(any());
     }
 
     @Test
-    @DisplayName("khong ma moi, du truong -> event cu, inviteCode null")
+    @DisplayName("khong ma moi, co dang ky tu do tat (mac dinh) -> 403")
+    void registerWithoutInviteForbiddenByDefault() {
+        assertThatThrownBy(() -> authService.register(new RegisterRequest("cudan01", "matkhau123", "Nguyen Van A", null,
+                "012345678901", "A1-101", "A1", "MALE", null, null)))
+                .isInstanceOf(ApiException.class)
+                .extracting(t -> ((ApiException) t).getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
+        verify(users, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("dang ky tu do bat, khong ma moi va thieu CCCD -> 400 nhu luat cu")
+    void registerWithoutInviteRequiresProfile() {
+        assertThatThrownBy(() -> moTuDo.register(new RegisterRequest("be01", "matkhau123", "Nguyen Van Be", null,
+                null, "A1-101", "A1", "MALE", null, null)))
+                .isInstanceOf(ApiException.class)
+                .extracting(t -> ((ApiException) t).getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+        verify(users, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("dang ky tu do bat, khong ma moi, du truong -> event cu, inviteCode null")
     void registerWithoutInviteKeepsOldEvent() {
-        authService.register(new RegisterRequest("cudan01", "matkhau123", "Nguyen Van A", "a@srp.local",
-                "012345678901", "A1-101", "A1", "MALE", null));
+        moTuDo.register(new RegisterRequest("cudan01", "matkhau123", "Nguyen Van A", "a@srp.local",
+                "012345678901", "A1-101", "A1", "MALE", null, null));
 
         UserRegisteredEvent e = suKien();
         assertThat(e.inviteCode()).isNull();
+        assertThat(e.ngaySinh()).isNull();
         assertThat(e.idCard()).isEqualTo("012345678901");
         assertThat(e.apartmentCode()).isEqualTo("A1-101");
     }

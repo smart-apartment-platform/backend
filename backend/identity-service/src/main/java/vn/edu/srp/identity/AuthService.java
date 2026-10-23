@@ -48,10 +48,20 @@ public class AuthService {
     private final JwtProperties jwtProps;
     private final vn.edu.srp.common.outbox.OutboxRecorder outbox;
     private final SecureRandom random = new SecureRandom();
+    private final boolean openRegistration;
 
     AuthService(AppUserRepository users, PasswordEncoder passwordEncoder, JwtEncoder jwtEncoder,
                 JwtDecoder jwtDecoder, StringRedisTemplate redis, JwtProperties jwtProps,
                 vn.edu.srp.common.outbox.OutboxRecorder outbox) {
+        this(users, passwordEncoder, jwtEncoder, jwtDecoder, redis, jwtProps, outbox, false);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    AuthService(AppUserRepository users, PasswordEncoder passwordEncoder, JwtEncoder jwtEncoder,
+                JwtDecoder jwtDecoder, StringRedisTemplate redis, JwtProperties jwtProps,
+                vn.edu.srp.common.outbox.OutboxRecorder outbox,
+                @org.springframework.beans.factory.annotation.Value("${identity.open-registration:false}") boolean openRegistration) {
+        this.openRegistration = openRegistration;
         this.users = users;
         this.passwordEncoder = passwordEncoder;
         this.jwtEncoder = jwtEncoder;
@@ -64,10 +74,17 @@ public class AuthService {
     @Transactional
     public RegisterResponse register(RegisterRequest req) {
         String inviteCode = isBlank(req.inviteCode()) ? null : req.inviteCode().trim();
-        if (inviteCode == null && (isBlank(req.idCard()) || isBlank(req.apartmentCode())
-                || isBlank(req.block()) || isBlank(req.gender()))) {
-            throw new ApiException(HttpStatus.BAD_REQUEST,
-                    "thieu CCCD, can ho, toa hoac gioi tinh (hoac nhap ma moi cua chu ho)");
+        if (inviteCode == null) {
+            // Dang ky tu do tao ho so ACTIVE o can bat ky (co the mo cua) — chi bat khi cau hinh.
+            if (!openRegistration) {
+                throw new ApiException(HttpStatus.FORBIDDEN, "chi dang ky duoc bang ma moi cua chu ho");
+            }
+            if (isBlank(req.idCard()) || isBlank(req.apartmentCode()) || isBlank(req.block()) || isBlank(req.gender())) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "thieu CCCD, can ho, toa hoac gioi tinh");
+            }
+        } else if (req.ngaySinh() == null) {
+            // residence doi chieu voi ngay sinh trong so ho truoc khi lien ket.
+            throw new ApiException(HttpStatus.BAD_REQUEST, "dang ky bang ma moi can nhap ngay sinh");
         }
         if (users.existsByUsername(req.username())) {
             throw new ApiException(HttpStatus.CONFLICT, "username da ton tai");
@@ -91,7 +108,8 @@ public class AuthService {
                 inviteCode == null ? req.block() : null,
                 inviteCode == null ? req.gender() : null,
                 user.getEmail(),
-                inviteCode
+                inviteCode,
+                inviteCode == null ? null : req.ngaySinh().toString()
         ));
                 
         return new RegisterResponse(user.getId(), user.getUsername(), List.copyOf(user.getRoles()));

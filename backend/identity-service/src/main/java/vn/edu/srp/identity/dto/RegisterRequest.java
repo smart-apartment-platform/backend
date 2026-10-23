@@ -2,7 +2,10 @@ package vn.edu.srp.identity.dto;
 
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.PastOrPresent;
 import jakarta.validation.constraints.Size;
+
+import java.time.LocalDate;
 
 public record RegisterRequest(
         @NotBlank @Size(min = 3, max = 50) String username,
@@ -15,5 +18,7 @@ public record RegisterRequest(
         @Size(max = 10) String block,
         @Size(max = 10) String gender,
         // Ma moi cua chu ho: lien ket voi ho so cu dan co san, khong can cac truong tren.
-        @Size(max = 12) String inviteCode) {
+        @Size(max = 12) String inviteCode,
+        // Bat buoc khi co inviteCode: residence chi lien ket khi khop ngay sinh trong so ho.
+        @PastOrPresent LocalDate ngaySinh) {
 }
