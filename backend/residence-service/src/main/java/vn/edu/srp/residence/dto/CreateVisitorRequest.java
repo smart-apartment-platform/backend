@@ -22,5 +22,13 @@ public record CreateVisitorRequest(
         @Size(max = 20) String apartmentCode,
         @NotNull Instant validFrom,
         @NotNull Instant validTo,
-        @Size(max = 500) String note) {
+        @Size(max = 500) String note,
+        /** Khach o qua dem (S4): bat buoc cccdKhach 12 so, toi da 7 ngay. */
+        boolean quaDem,
+        @Size(max = 12) String cccdKhach) {
+
+    public CreateVisitorRequest(String fullName, String phone, String plateNumber, String apartmentCode,
+                                Instant validFrom, Instant validTo, String note) {
+        this(fullName, phone, plateNumber, apartmentCode, validFrom, validTo, note, false, null);
+    }
 }

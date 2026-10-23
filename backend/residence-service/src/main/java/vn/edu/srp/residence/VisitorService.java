@@ -13,7 +13,10 @@ import vn.edu.srp.residence.dto.DecideVisitorRequest;
 import vn.edu.srp.residence.dto.VisitorResponse;
 
 import java.security.SecureRandom;
+import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
@@ -35,6 +38,9 @@ public class VisitorService {
     // trong "? IS NULL", nen thay null bang moc rat som / rat muon thay vi truyen null.
     private static final Instant UNBOUNDED_FROM = Instant.parse("1970-01-01T00:00:00Z");
     private static final Instant UNBOUNDED_TO = Instant.parse("9999-12-31T23:59:59Z");
+
+    private static final ZoneId VN = ZoneId.of("Asia/Ho_Chi_Minh");
+    private static final Duration MAX_OVERNIGHT = Duration.ofDays(7);
 
     private static final String CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
     private static final SecureRandom RANDOM = new SecureRandom();
@@ -103,8 +109,23 @@ public class VisitorService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "hieu luc den phai sau hieu luc tu");
         }
 
+        String cccdKhach = null;
+        if (req.quaDem()) {
+            cccdKhach = req.cccdKhach() == null ? null : req.cccdKhach().trim();
+            if (cccdKhach == null || !cccdKhach.matches("[0-9]{12}")) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "khach o qua dem phai co CCCD 12 so");
+            }
+            if (Duration.between(req.validFrom(), req.validTo()).compareTo(MAX_OVERNIGHT) > 0) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "khach o qua dem toi da 7 ngay");
+            }
+            if (soDem(req.validFrom(), req.validTo()) < 1) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "khach o qua dem phai qua it nhat mot dem");
+            }
+        }
+
         Visitor v = new Visitor(generateCode(), req.fullName(), req.phone(), req.plateNumber(),
-                apartmentCode, inviterId, createdBy, req.validFrom(), req.validTo(), req.note());
+                apartmentCode, inviterId, createdBy, req.validFrom(), req.validTo(), req.note(),
+                req.quaDem(), cccdKhach);
         saveWithUniqueCode(v);
 
         // Cung transaction voi INSERT o tren — diem cot loi cua Outbox Pattern.
@@ -351,10 +372,16 @@ public class VisitorService {
         return Arrays.stream(header.split(",")).map(String::trim).filter(s -> !s.isEmpty()).toList();
     }
 
+    /** So dem = so ngay lich (gio VN) giua luc vao va luc ra. */
+    private static int soDem(Instant from, Instant to) {
+        return (int) ChronoUnit.DAYS.between(from.atZone(VN).toLocalDate(), to.atZone(VN).toLocalDate());
+    }
+
     private static VisitorResponse toResponse(Visitor v) {
         return new VisitorResponse(v.getId(), v.getCode(), v.getFullName(), v.getPhoneNumber(),
                 v.getPlateNumber(), v.getApartmentCode(), v.getCreatedBy(), v.getValidFrom(),
                 v.getValidTo(), v.getStatus(), v.getNote(), v.getApprovalMethod(), v.getApprovedAt(),
-                v.getRejectReason(), Instant.now().isAfter(v.getValidTo()));
+                v.getRejectReason(), Instant.now().isAfter(v.getValidTo()), v.isOvernight(),
+                v.isOvernight() ? soDem(v.getValidFrom(), v.getValidTo()) : 0, v.getGuestIdCard());
     }
 }

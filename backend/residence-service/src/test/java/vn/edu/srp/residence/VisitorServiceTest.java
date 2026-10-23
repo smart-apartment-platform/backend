@@ -85,6 +85,79 @@ class VisitorServiceTest {
         assertThat(r.apartmentCode()).isEqualTo("A1-101");
     }
 
+    private static CreateVisitorRequest overnight(String cccd, String from, String to) {
+        return new CreateVisitorRequest("Nguyen Van Khach", null, null, null,
+                Instant.parse(from), Instant.parse(to), null, true, cccd);
+    }
+
+    private void expect400(CreateVisitorRequest req) {
+        when(residents.findByUserId(any())).thenReturn(Optional.of(residentA1101));
+        assertThatThrownBy(() -> visitorService.register(req, "RESIDENT", UUID.randomUUID()))
+                .isInstanceOf(ApiException.class)
+                .extracting(e -> ((ApiException) e).getStatus())
+                .isEqualTo(HttpStatus.BAD_REQUEST);
+        verify(visitors, never()).save(any());
+    }
+
+    @Test
+    void overnightWithoutOrBadCccdIs400() {
+        expect400(overnight(null, "2026-09-11T08:00:00Z", "2026-09-12T08:00:00Z"));
+        expect400(overnight("12345", "2026-09-11T08:00:00Z", "2026-09-12T08:00:00Z"));
+        expect400(overnight("12345678901a", "2026-09-11T08:00:00Z", "2026-09-12T08:00:00Z"));
+    }
+
+    @Test
+    void overnightLongerThan7DaysIs400() {
+        expect400(overnight("001234567890", "2026-09-11T08:00:00Z", "2026-09-18T08:00:01Z"));
+    }
+
+    @Test
+    void overnightSameCalendarDayVnIs400() {
+        // 01:00Z..16:00Z = 08:00..23:00 gio VN, cung ngay
+        expect400(overnight("001234567890", "2026-09-11T01:00:00Z", "2026-09-11T16:00:00Z"));
+    }
+
+    @Test
+    void overnightCrossesVnMidnightEvenWithinSameUtcDay() {
+        // 16:00Z = 23:00 VN ngay 11; 18:00Z = 01:00 VN ngay 12 -> 1 dem
+        when(residents.findByUserId(any())).thenReturn(Optional.of(residentA1101));
+
+        VisitorResponse r = visitorService.register(
+                overnight("001234567890", "2026-09-11T16:00:00Z", "2026-09-11T18:00:00Z"),
+                "RESIDENT", UUID.randomUUID());
+
+        assertThat(r.quaDem()).isTrue();
+        assertThat(r.soDem()).isEqualTo(1);
+        assertThat(r.cccdKhach()).isEqualTo("001234567890");
+    }
+
+    @Test
+    void overnightEventCarriesFlagAndCccd() {
+        when(residents.findByUserId(any())).thenReturn(Optional.of(residentA1101));
+
+        visitorService.register(overnight("001234567890", "2026-09-11T08:00:00Z", "2026-09-14T08:00:00Z"),
+                "RESIDENT", UUID.randomUUID());
+
+        ArgumentCaptor<VisitorEvent> ev = ArgumentCaptor.forClass(VisitorEvent.class);
+        verify(outbox).record(ev.capture());
+        var data = new com.fasterxml.jackson.databind.ObjectMapper().findAndRegisterModules().valueToTree(ev.getValue().data());
+        assertThat(data.path("quaDem").asBoolean()).isTrue();
+        assertThat(data.path("cccdKhach").asText()).isEqualTo("001234567890");
+    }
+
+    @Test
+    void normalVisitorIgnoresCccdAndHasZeroNights() {
+        when(residents.findByUserId(any())).thenReturn(Optional.of(residentA1101));
+        CreateVisitorRequest req = new CreateVisitorRequest("Nguyen Van Khach", null, null, null,
+                Instant.parse("2026-09-11T08:00:00Z"), Instant.parse("2026-09-11T18:00:00Z"), null, false, "bat ky");
+
+        VisitorResponse r = visitorService.register(req, "RESIDENT", UUID.randomUUID());
+
+        assertThat(r.quaDem()).isFalse();
+        assertThat(r.soDem()).isZero();
+        assertThat(r.cccdKhach()).isNull();
+    }
+
     @Test
     void residentWithoutProfileGetsClearError() {
         when(residents.findByUserId(any())).thenReturn(Optional.empty());

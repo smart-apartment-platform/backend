@@ -27,5 +27,9 @@ public record VisitorResponse(
         Instant approvedAt,
         String rejectReason,
         /** Suy ra: hieu_luc_den da qua. Khong luu (spec muc 3.1). */
-        boolean expired) {
+        boolean expired,
+        boolean quaDem,
+        /** So dem (theo ngay lich gio VN) tu hieu_luc_tu den hieu_luc_den; 0 neu khong qua dem. */
+        int soDem,
+        String cccdKhach) {
 }

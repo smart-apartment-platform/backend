@@ -40,7 +40,7 @@ public class ScanService {
         Instant now = Instant.now();
         return events.findInside().stream()
                 .map(r -> new InsideVisitor(r.code(), r.fullName(), r.apartmentCode(), r.enteredAt(),
-                        r.validTo(), r.validTo() != null && now.isAfter(r.validTo())))
+                        r.validTo(), r.validTo() != null && now.isAfter(r.validTo()), r.quaDem()))
                 .toList();
     }
 

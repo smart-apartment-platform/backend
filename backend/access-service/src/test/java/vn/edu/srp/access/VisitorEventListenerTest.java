@@ -104,4 +104,25 @@ class VisitorEventListenerTest {
         assertThatCode(() -> listener.onMessage("khong phai json")).doesNotThrowAnyException();
         verify(repo, never()).save(any());
     }
+
+    @Test
+    @DisplayName("event mang quaDem/cccdKhach: luu co")
+    void overnightFlagsStored() {
+        when(repo.findById("A7K2M9QX3RTV")).thenReturn(Optional.empty());
+        String m = msg("visitor.invited", "CHO_DUYET").replace("\"status\"", "\"quaDem\":true,\"cccdKhach\":\"001234567890\",\"status\"");
+
+        listener.onMessage(m);
+
+        verify(repo).save(argThat(v -> v.isOvernight() && "001234567890".equals(v.getGuestIdCard())));
+    }
+
+    @Test
+    @DisplayName("event cu thieu quaDem: mac dinh false")
+    void legacyEventDefaultsToNotOvernight() {
+        when(repo.findById("A7K2M9QX3RTV")).thenReturn(Optional.empty());
+
+        listener.onMessage(msg("visitor.invited", "CHO_DUYET"));
+
+        verify(repo).save(argThat(v -> !v.isOvernight() && v.getGuestIdCard() == null));
+    }
 }

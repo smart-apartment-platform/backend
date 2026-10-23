@@ -51,13 +51,18 @@ public class VisitorEventListener {
             Instant validFrom = Instant.parse(d.path("validFrom").asText());
             Instant validTo = Instant.parse(d.path("validTo").asText());
 
+            // Event cu khong co 2 truong nay -> khong qua dem.
+            boolean overnight = d.path("quaDem").asBoolean(false);
+            String guestIdCard = d.path("cccdKhach").asText(null);
+
             // Moi su kien mang du summary nen chi can upsert — ke ca visitor.cancelled cho mot
             // ma chua tung thay (truoc day phai bo qua vi payload thieu ho_ten/apartment_code).
             VisitorRead vr = repo.findById(code).orElse(null);
             if (vr == null) {
-                repo.save(new VisitorRead(code, fullName, apartmentCode, plateNumber, validFrom, validTo, status));
+                repo.save(new VisitorRead(code, fullName, apartmentCode, plateNumber, validFrom, validTo, status,
+                        overnight, guestIdCard));
             } else {
-                vr.apply(fullName, apartmentCode, plateNumber, validFrom, validTo, status);
+                vr.apply(fullName, apartmentCode, plateNumber, validFrom, validTo, status, overnight, guestIdCard);
                 repo.save(vr);
             }
         } catch (Exception e) {
