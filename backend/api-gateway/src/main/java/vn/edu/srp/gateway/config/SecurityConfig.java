@@ -6,7 +6,8 @@ import org.springframework.core.convert.converter.Converter;
 import org.springframework.security.authentication.AbstractAuthenticationToken;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
-import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.server.resource.authentication.ReactiveJwtAuthenticationConverterAdapter;
 import org.springframework.security.oauth2.server.resource.web.server.authentication.ServerBearerTokenAuthenticationConverter;
 import org.springframework.security.web.server.authentication.ServerAuthenticationConverter;
@@ -234,14 +235,14 @@ public class SecurityConfig {
      * — moi request deu 403 du token ghi dung vai tro.
      *
      * <p>{@code hasRole("X")} doi authority ten {@code ROLE_X}, nen tien to phai la ROLE_.
+     * ADMIN duoc mo rong them MANAGER va SECURITY (xem {@link VaiTro}).
      */
     private static Converter<Jwt, Mono<AbstractAuthenticationToken>> rolesConverter() {
-        JwtGrantedAuthoritiesConverter authorities = new JwtGrantedAuthoritiesConverter();
-        authorities.setAuthoritiesClaimName("roles");
-        authorities.setAuthorityPrefix("ROLE_");
-
+        // ADMIN mo rong thanh ADMIN + MANAGER + SECURITY (xem VaiTro) truoc khi gan tien to.
         JwtAuthenticationConverter converter = new JwtAuthenticationConverter();
-        converter.setJwtGrantedAuthoritiesConverter(authorities);
+        converter.setJwtGrantedAuthoritiesConverter(jwt -> VaiTro.moRong(jwt.getClaimAsStringList("roles")).stream()
+                .<GrantedAuthority>map(r -> new SimpleGrantedAuthority("ROLE_" + r))
+                .toList());
         return new ReactiveJwtAuthenticationConverterAdapter(converter);
     }
 }
