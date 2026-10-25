@@ -38,4 +38,10 @@ public interface AppUserRepository extends JpaRepository<AppUser, UUID> {
     @Query("SELECT COUNT(u) FROM AppUser u JOIN u.roles r "
             + "WHERE r = 'ADMIN' AND u.enabled = TRUE AND u.id <> :excludeId")
     long countActiveAdmins(@Param("excludeId") UUID excludeId);
+
+    /** Nguoi dung dang bat co it nhat mot vai tro trong {@code roles}; nap kem vai tro (P0-1b). */
+    @EntityGraph(attributePaths = "roles")
+    @Query("SELECT DISTINCT u FROM AppUser u WHERE u.enabled = TRUE AND EXISTS "
+            + "(SELECT 1 FROM AppUser u2 JOIN u2.roles r WHERE u2 = u AND r IN :roles)")
+    java.util.List<AppUser> findStaff(@Param("roles") java.util.Collection<String> roles);
 }

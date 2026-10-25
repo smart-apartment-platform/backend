@@ -9,6 +9,7 @@ import vn.edu.srp.common.web.Paging;
 import vn.edu.srp.common.web.PageResponse;
 import vn.edu.srp.identity.dto.CreateUserRequest;
 import vn.edu.srp.identity.dto.UpdateUserRequest;
+import vn.edu.srp.identity.dto.StaffMember;
 import vn.edu.srp.identity.dto.UserResponse;
 
 import java.util.LinkedHashSet;
@@ -45,6 +46,22 @@ public class UserService {
         return PageResponse.from(
                 users.findAllBy(Paging.read(page, size, Sort.by(Sort.Direction.DESC, "createdAt"))),
                 UserService::toResponse);
+    }
+
+    private static final Set<String> STAFF_ROLES = Set.of("MANAGER", "SECURITY");
+
+    /** P0-1b: nhan vien dang bat co MANAGER/SECURITY, sap theo ho ten (tieng Viet) roi username. */
+    @Transactional(readOnly = true)
+    public List<StaffMember> listStaff() {
+        java.text.Collator vi = java.text.Collator.getInstance(java.util.Locale.forLanguageTag("vi"));
+        return users.findStaff(STAFF_ROLES).stream()
+                .map(u -> new StaffMember(u.getId(), u.getUsername(),
+                        u.getFullName() == null || u.getFullName().isBlank() ? null : u.getFullName(),
+                        u.getRoles().stream().sorted().toList()))
+                .sorted(java.util.Comparator
+                        .comparing((StaffMember s) -> s.fullName() != null ? s.fullName() : s.username(), vi)
+                        .thenComparing(StaffMember::username))
+                .toList();
     }
 
     @Transactional

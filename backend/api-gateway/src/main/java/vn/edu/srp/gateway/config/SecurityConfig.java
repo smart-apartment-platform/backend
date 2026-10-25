@@ -79,6 +79,10 @@ public class SecurityConfig {
 
                         // Quan tri tai khoan va phan quyen: chi System Administrator.
                         // Dat truoc khi co endpoint that -> endpoint moi mac dinh DONG, khong ho.
+                        // P0-1b: danh sach nhan vien (MANAGER/SECURITY) de ban quan ly phan cong.
+                        // Chi GET, chi dung duong nay — phai dat TRUOC luat /identity/** ben duoi.
+                        .pathMatchers(HttpMethod.GET, "/api/v1/identity/staff")
+                                .hasAnyRole("ADMIN", "MANAGER")
                         .pathMatchers("/api/v1/identity/**").hasRole("ADMIN")
 
                         // Du lieu tai chinh: bao ve KHONG duoc xem. Day dung la dieu muc 8.2
@@ -104,6 +108,16 @@ public class SecurityConfig {
                         .pathMatchers("/api/v1/access/security/patrol/admin/**").hasRole("ADMIN")
                         // Bao cao tuan tra: chi DOC; bao ve bi loc ve phan cong cua minh o service.
                         .pathMatchers(HttpMethod.GET, "/api/v1/access/security/patrol/reports/**")
+                                .hasAnyRole("ADMIN", "MANAGER", "SECURITY")
+                        // P0-1: ban quan ly XEM lich su ra vao, su co, canh bao AI. Chi GET;
+                        // moi phuong thuc ghi van chi SECURITY. Phai dat TRUOC luat /access/** ben duoi.
+                        .pathMatchers(HttpMethod.GET,
+                                      "/api/v1/access/security/access-events",
+                                      "/api/v1/access/security/access-events/**",
+                                      "/api/v1/access/security/incidents",
+                                      "/api/v1/access/security/incidents/**",
+                                      "/api/v1/access/security/alerts",
+                                      "/api/v1/access/security/alerts/**")
                                 .hasAnyRole("ADMIN", "MANAGER", "SECURITY")
                         .pathMatchers("/api/v1/access/**").hasRole("SECURITY")
                         .pathMatchers("/ws/**").hasAnyRole("ADMIN", "MANAGER", "SECURITY")

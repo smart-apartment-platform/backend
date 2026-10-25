@@ -224,4 +224,37 @@ class UserServiceTest {
     private static UpdateUserRequest disableRequest() {
         return new UpdateUserRequest(null, null, null, false, null);
     }
+
+    @Nested
+    @DisplayName("Danh sach nhan vien (P0-1b)")
+    class ListStaff {
+
+        @Test
+        @DisplayName("chi hoi nguoi dung dang bat co MANAGER/SECURITY, sap theo ho ten roi username")
+        void filtersAndSorts() {
+            AppUser baoVeB = new AppUser("baove02", "h", "Trần Văn B", null, Set.of("SECURITY"));
+            AppUser baoVeA = new AppUser("baove01", "h", "Đỗ Văn A", null, Set.of("SECURITY"));
+            AppUser quanLy = new AppUser("quanly", "h", "Lê Thị C", null, Set.of("MANAGER"));
+            when(users.findStaff(Set.of("MANAGER", "SECURITY"))).thenReturn(List.of(baoVeB, quanLy, baoVeA));
+
+            var staff = userService.listStaff();
+
+            // Collator tieng Viet: Đ dung sau D, truoc E -> "Đỗ" < "Lê" < "Trần".
+            assertThat(staff).extracting(vn.edu.srp.identity.dto.StaffMember::username)
+                    .containsExactly("baove01", "quanly", "baove02");
+            assertThat(staff.get(0).fullName()).isEqualTo("Đỗ Văn A");
+            assertThat(staff.get(0).roles()).containsExactly("SECURITY");
+        }
+
+        @Test
+        @DisplayName("ho ten rong -> sap theo username")
+        void blankNameFallsBackToUsername() {
+            AppUser x = new AppUser("zeta", "h", "", null, Set.of("SECURITY"));
+            AppUser y = new AppUser("alpha", "h", " ", null, Set.of("MANAGER"));
+            when(users.findStaff(Set.of("MANAGER", "SECURITY"))).thenReturn(List.of(x, y));
+
+            assertThat(userService.listStaff()).extracting(vn.edu.srp.identity.dto.StaffMember::username)
+                    .containsExactly("alpha", "zeta");
+        }
+    }
 }
