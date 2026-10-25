@@ -579,4 +579,36 @@ class GatewayErrorTest {
                 .expectStatus().value(status -> org.assertj.core.api.Assertions
                         .assertThat(status).isNotIn(401, 403));
     }
+
+    // --- ADMIN toan quyen: coi nhu co them MANAGER va SECURITY (KHONG co RESIDENT) ---------
+
+    @Test
+    @DisplayName("admin vao duoc nghiep vu cua bao ve: cong ra vao, camera, quet mat, tuan tra cua toi")
+    void adminReachesSecurityOnlyRoutes() {
+        for (String uri : List.of("/api/v1/access/security/access-events", "/api/v1/access/cameras",
+                "/api/v1/access/security/patrol/me/current")) {
+            client.get().uri(uri)
+                    .header("Authorization", "Bearer hop-le-admin")
+                    .exchange()
+                    .expectStatus().value(status -> org.assertj.core.api.Assertions.assertThat(status).isNotIn(401, 403));
+        }
+    }
+
+    @Test
+    @DisplayName("admin tiep nhan ca khan cap (truoc day chi bao ve) -> qua tang phan quyen")
+    void adminActsOnEmergencies() {
+        client.post().uri("/api/v1/residence/emergencies/00000000-0000-0000-0000-000000000001/acknowledge")
+                .header("Authorization", "Bearer hop-le-admin")
+                .exchange()
+                .expectStatus().value(status -> org.assertj.core.api.Assertions.assertThat(status).isNotIn(401, 403));
+    }
+
+    @Test
+    @DisplayName("mo rong vai tro chi danh cho ADMIN: quan ly van khong vao duoc nghiep vu bao ve")
+    void roleExpansionIsAdminOnly() {
+        client.get().uri("/api/v1/access/cameras")
+                .header("Authorization", "Bearer hop-le-quanly")
+                .exchange()
+                .expectStatus().isForbidden();
+    }
 }

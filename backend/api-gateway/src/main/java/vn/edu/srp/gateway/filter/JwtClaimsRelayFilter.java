@@ -16,6 +16,7 @@ import org.springframework.web.server.ServerWebExchange;
 
 import reactor.core.publisher.Mono;
 import vn.edu.srp.gateway.ProblemResponse;
+import vn.edu.srp.gateway.config.VaiTro;
 
 /**
  * Chuyen claims xuong dich vu phia sau va chan token da bi thu hoi (muc 9.1).
@@ -71,11 +72,12 @@ public class JwtClaimsRelayFilter implements GlobalFilter, Ordered {
     }
 
     private ServerWebExchange withClaimHeaders(Jwt jwt, ServerWebExchange exchange) {
-        List<String> roles = jwt.getClaimAsStringList("roles");
+        // Cung cach mo rong voi SecurityConfig: service phia sau thay ADMIN kem MANAGER,SECURITY.
+        List<String> roles = VaiTro.moRong(jwt.getClaimAsStringList("roles"));
         return exchange.mutate()
                 .request(r -> r.headers(headers -> {
                     headers.set(USER_ID_HEADER, jwt.getSubject());
-                    headers.set(ROLES_HEADER, roles == null ? "" : String.join(",", roles));
+                    headers.set(ROLES_HEADER, String.join(",", roles));
                 }))
                 .build();
     }
