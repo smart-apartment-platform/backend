@@ -101,7 +101,7 @@ public interface AccessEventRepository extends JpaRepository<AccessEvent, UUID> 
      */
     @Query("""
             select new vn.edu.srp.access.dto.InsideRow(e.identifier, e.subjectName, e.apartmentCode,
-                   e.occurredAt, v.validTo)
+                   e.occurredAt, v.validTo, coalesce(v.overnight, false))
             from AccessEvent e left join VisitorRead v on v.code = e.identifier
             where e.accessMethod = 'GATE_SCAN' and e.direction = 'IN' and e.decision = 'ALLOWED'
               and not exists (select 1 from AccessEvent o

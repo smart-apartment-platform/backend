@@ -145,12 +145,12 @@ public class SecurityConfig {
                         .pathMatchers("/api/v1/residence/emergencies",
                                       "/api/v1/residence/emergencies/**")
                                 .hasRole("SECURITY")
-                        // Anh tuan tra (spec 2026-10-20): bao ve chup anh diem co van de qua
-                        // FileController cua residence va xem lai anh do. CHI hai duong nay —
+                        // Upload/xem tep qua FileController cua residence: anh tuan tra cua bao ve (spec 2026-10-20)
+                        // va anh/video dinh kem phan anh cua cu dan (RESIDENT). CHI hai duong nay —
                         // phan con lai cua residence van dong voi SECURITY. Ten file la UUID
                         // ngau nhien nen khong do duoc anh khac. Phai dat TRUOC luat /residence/** tong quat.
                         .pathMatchers(HttpMethod.POST, "/api/v1/residence/files/upload")
-                                .hasAnyRole("ADMIN", "MANAGER", "SECURITY")
+                                .hasAnyRole("ADMIN", "MANAGER", "SECURITY", "RESIDENT")
                         .pathMatchers(HttpMethod.GET, "/api/v1/residence/files/**")
                                 .hasAnyRole("ADMIN", "MANAGER", "SECURITY", "RESIDENT")
                         // Không để client giả mạo lời gọi nội bộ giữa residence và access.

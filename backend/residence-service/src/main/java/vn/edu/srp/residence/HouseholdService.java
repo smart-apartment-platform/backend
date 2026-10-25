@@ -28,10 +28,15 @@ public class HouseholdService {
 
     private final HouseholdRepository householdRepository;
     private final ApartmentRepository apartmentRepository;
+    private final ResidentRepository residentRepository;
+    private final HouseholdPortalService householdPortal;
 
-    HouseholdService(HouseholdRepository householdRepository, ApartmentRepository apartmentRepository) {
+    HouseholdService(HouseholdRepository householdRepository, ApartmentRepository apartmentRepository,
+                     ResidentRepository residentRepository, HouseholdPortalService householdPortal) {
         this.householdRepository = householdRepository;
         this.apartmentRepository = apartmentRepository;
+        this.residentRepository = residentRepository;
+        this.householdPortal = householdPortal;
     }
 
     private void validateApartmentCode(String apartmentCode, UUID currentId) {
@@ -86,6 +91,7 @@ public class HouseholdService {
             h.setApartmentCode(req.apartment());
         }
         if (req.moveInDate() != null) h.setMoveInDate(req.moveInDate());
+        boolean vuaChuyenDi = "MOVED_OUT".equals(req.status()) && !"MOVED_OUT".equals(h.getStatus());
         if (req.status() != null) {
             validateStatus(req.status());
             h.setStatus(req.status());
@@ -93,6 +99,7 @@ public class HouseholdService {
 
         if (req.members() != null) {
             validateHead(req.members());
+            loaiHoSoBiBo(h, req.members());
             h.clearMembers();
             for (HouseholdMemberDto dto : req.members()) {
                 HouseholdMember member = new HouseholdMember(dto.name(), dto.isHead(), dto.relation(), dto.dob(), dto.phone(), dto.job());
@@ -101,14 +108,43 @@ public class HouseholdService {
             }
         }
 
+        if (vuaChuyenDi) {
+            // Ca ho chuyen di: thu hoi nhu khi bo tung nguoi.
+            thuHoi(h, h.getMembers().stream().map(HouseholdMember::getResidentId));
+        }
+
         h = householdRepository.save(h);
         return toResponse(h);
+    }
+
+    /**
+     * Thanh vien bi bo khoi danh sach: ho so KHONG tai khoan thi xoa khuon mat + MOVED_OUT
+     * (khong con ai quan ly ho so do). Co tai khoan thi chi bo lien ket nhu cu.
+     */
+    private void loaiHoSoBiBo(Household h, List<HouseholdMemberDto> moi) {
+        Set<UUID> conLai = moi.stream().map(HouseholdMemberDto::residentId)
+                .filter(java.util.Objects::nonNull).collect(Collectors.toSet());
+        thuHoi(h, h.getMembers().stream().map(HouseholdMember::getResidentId)
+                .filter(rid -> rid != null && !conLai.contains(rid)));
+    }
+
+    /**
+     * Ho so khong tai khoan roi khoi household h: xoa khuon mat + MOVED_OUT. Bo qua nguoi
+     * van la thanh vien mot household APPROVED khac (chi doi ho, khong chuyen di).
+     */
+    private void thuHoi(Household h, java.util.stream.Stream<UUID> residentIds) {
+        residentIds.filter(java.util.Objects::nonNull).distinct()
+                .filter(rid -> !householdRepository.conOHoKhac(rid, h.getId()))
+                .forEach(rid -> residentRepository.findById(rid)
+                        .filter(r -> r.getUserId() == null)
+                        .ifPresent(householdPortal::loaiKhoiSoHo));
     }
 
     @Transactional
     public void delete(UUID id) {
         Household h = householdRepository.findById(id)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "khong tim thay ho gia dinh"));
+        thuHoi(h, h.getMembers().stream().map(HouseholdMember::getResidentId));
         householdRepository.delete(h);
     }
 

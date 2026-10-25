@@ -104,4 +104,50 @@ class VisitorEventListenerTest {
         assertThatCode(() -> listener.onMessage("khong phai json")).doesNotThrowAnyException();
         verify(repo, never()).save(any());
     }
+
+    @Test
+    @DisplayName("event mang quaDem/cccdKhach: luu co")
+    void overnightFlagsStored() {
+        when(repo.findById("A7K2M9QX3RTV")).thenReturn(Optional.empty());
+        String m = msg("visitor.invited", "CHO_DUYET").replace("\"status\"", "\"quaDem\":true,\"cccdKhach\":\"001234567890\",\"status\"");
+
+        listener.onMessage(m);
+
+        verify(repo).save(argThat(v -> v.isOvernight() && "001234567890".equals(v.getGuestIdCard())));
+    }
+
+    @Test
+    @DisplayName("event cu thieu quaDem: mac dinh false")
+    void legacyEventDefaultsToNotOvernight() {
+        when(repo.findById("A7K2M9QX3RTV")).thenReturn(Optional.empty());
+
+        listener.onMessage(msg("visitor.invited", "CHO_DUYET"));
+
+        verify(repo).save(argThat(v -> !v.isOvernight() && v.getGuestIdCard() == null));
+    }
+
+    private static String fixture(String name) throws Exception {
+        return java.nio.file.Files.readString(java.nio.file.Path.of("src/test/resources/fixtures", name));
+    }
+
+    @Test
+    @DisplayName("fixture dung chung voi residence (qua dem): listener doc dung")
+    void sharedFixtureOvernight() throws Exception {
+        when(repo.findById("A7K2M9QX3RTV")).thenReturn(Optional.empty());
+
+        listener.onMessage(fixture("visitor-invited-qua-dem.json"));
+
+        verify(repo).save(argThat(v -> v.isOvernight() && "001234567890".equals(v.getGuestIdCard())
+                && v.getValidTo().equals(Instant.parse("2026-09-14T08:00:00Z"))));
+    }
+
+    @Test
+    @DisplayName("fixture event cu thieu quaDem/cccdKhach: false/null")
+    void sharedFixtureLegacy() throws Exception {
+        when(repo.findById("A7K2M9QX3RTV")).thenReturn(Optional.empty());
+
+        listener.onMessage(fixture("visitor-invited-cu.json"));
+
+        verify(repo).save(argThat(v -> !v.isOvernight() && v.getGuestIdCard() == null));
+    }
 }

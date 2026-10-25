@@ -38,6 +38,12 @@ public class VisitorRead {
     @Column(name = "trang_thai", nullable = false)
     private String status;
 
+    @Column(name = "qua_dem", nullable = false)
+    private boolean overnight;
+
+    @Column(name = "cccd_khach")
+    private String guestIdCard;
+
     protected VisitorRead() {
         // JPA
     }
@@ -53,6 +59,15 @@ public class VisitorRead {
         this.status = status;
     }
 
+    VisitorRead(String code, String fullName, String apartmentCode, String plateNumber,
+                Instant validFrom, Instant validTo, String status, boolean overnight, String guestIdCard) {
+        this(code, fullName, apartmentCode, plateNumber, validFrom, validTo, status);
+        this.overnight = overnight;
+        this.guestIdCard = guestIdCard;
+    }
+
+    public boolean isOvernight() { return overnight; }
+    public String getGuestIdCard() { return guestIdCard; }
     public String getCode() { return code; }
     public String getFullName() { return fullName; }
     public String getApartmentCode() { return apartmentCode; }
@@ -70,6 +85,13 @@ public class VisitorRead {
      */
     void apply(String fullName, String apartmentCode, String plateNumber, Instant validFrom, Instant validTo,
                String status) {
+        apply(fullName, apartmentCode, plateNumber, validFrom, validTo, status, this.overnight, this.guestIdCard);
+    }
+
+    void apply(String fullName, String apartmentCode, String plateNumber, Instant validFrom, Instant validTo,
+               String status, boolean overnight, String guestIdCard) {
+        this.overnight = overnight;
+        this.guestIdCard = guestIdCard;
         this.fullName = fullName;
         this.apartmentCode = apartmentCode;
         this.plateNumber = plateNumber;

@@ -78,6 +78,13 @@ public class Visitor {
     @Column(name = "ly_do_tu_choi")
     private String rejectReason;
 
+    /** Khach o qua dem: bat buoc cccdKhach 12 so (V32). */
+    @Column(name = "qua_dem", nullable = false)
+    private boolean overnight;
+
+    @Column(name = "cccd_khach")
+    private String guestIdCard;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
 
@@ -101,7 +108,17 @@ public class Visitor {
         this.note = note;
     }
 
+    Visitor(String code, String fullName, String phoneNumber, String plateNumber, String apartmentCode,
+            UUID inviterId, String createdBy, Instant validFrom, Instant validTo, String note,
+            boolean overnight, String guestIdCard) {
+        this(code, fullName, phoneNumber, plateNumber, apartmentCode, inviterId, createdBy, validFrom, validTo, note);
+        this.overnight = overnight;
+        this.guestIdCard = guestIdCard;
+    }
+
     public UUID getId() { return id; }
+    public boolean isOvernight() { return overnight; }
+    public String getGuestIdCard() { return guestIdCard; }
     public String getCode() { return code; }
     public String getFullName() { return fullName; }
     public String getPhoneNumber() { return phoneNumber; }

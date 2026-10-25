@@ -38,11 +38,11 @@ spring:
       value-serializer: org.apache.kafka.common.serialization.StringSerializer   # payload JSON dạng String
       acks: all   # mục 5.5 — không được mất sự kiện
 
-  # Tang gioi han upload file len 10 MB de ho tro anh CCCD chat luong cao.
+  # Anh toi da 10 MB (kiem trong FileController), video 50 MB -> max-file-size 50 MB, request lon hon chut cho phan dau multipart.
   servlet:
     multipart:
-      max-file-size: 10MB
-      max-request-size: 10MB
+      max-file-size: 50MB
+      max-request-size: 52MB
 
 management:
   endpoints:

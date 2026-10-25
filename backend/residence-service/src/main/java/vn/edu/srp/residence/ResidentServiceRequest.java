@@ -21,6 +21,10 @@ public class ResidentServiceRequest {
     @Column(name = "created_at", nullable = false) private Instant createdAt = Instant.now();
     @Column(name = "updated_at", nullable = false) private Instant updatedAt = Instant.now();
 
+    private Short rating;
+    @Column(name = "rating_comment") private String ratingComment;
+    @Column(name = "rated_at") private Instant ratedAt;
+
     protected ResidentServiceRequest() {}
 
     public ResidentServiceRequest(UUID userId, String apartmentCode, String title, String category, String detail) {
@@ -37,5 +41,9 @@ public class ResidentServiceRequest {
     public String getStatus() { return status; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
+    public Short getRating() { return rating; }
+    public String getRatingComment() { return ratingComment; }
+    public Instant getRatedAt() { return ratedAt; }
+    void rate(int rating, String comment) { this.rating = (short) rating; this.ratingComment = comment; this.ratedAt = Instant.now(); }
     void setStatus(String status) { this.status = status; this.updatedAt = Instant.now(); }
 }

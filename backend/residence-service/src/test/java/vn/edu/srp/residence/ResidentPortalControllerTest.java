@@ -85,6 +85,21 @@ class ResidentPortalControllerTest {
     }
 
     @Test
+    void capNhatTrangThaiYeuCauTruyenNguoiThucHienVaGhiChu() throws Exception {
+        UUID managerId = UUID.randomUUID();
+        UUID requestId = UUID.randomUUID();
+        when(service.updateRequestStatus(any(), any(), any(), any())).thenReturn(null);
+
+        mockMvc.perform(patch("/resident/admin/requests/" + requestId)
+                        .header("X-User-Id", managerId).header("X-Roles", "ADMIN,MANAGER")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"PROCESSING\",\"note\":\"Tho den chieu nay\"}"))
+                .andExpect(status().isOk());
+        verify(service).updateRequestStatus(requestId,
+                new ResidentPortalDto.UpdateServiceRequestStatus("PROCESSING", "Tho den chieu nay"), managerId, "ADMIN,MANAGER");
+    }
+
+    @Test
     void danhSachLichDatTienIchQuanLy() throws Exception {
         when(service.adminBookings()).thenReturn(List.of(new ResidentPortalDto.AdminBooking(
                 UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), "Phòng gym", "A1-101",

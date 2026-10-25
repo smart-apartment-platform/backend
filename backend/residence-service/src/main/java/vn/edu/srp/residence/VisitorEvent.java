@@ -22,14 +22,15 @@ public record VisitorEvent(String aggregateId, String eventType, Object data) im
 
     private static Object summary(Visitor v) {
         return new Summary(v.getCode(), v.getFullName(), v.getApartmentCode(), v.getPlateNumber(),
-                v.getValidFrom(), v.getValidTo(), v.getStatus());
+                v.getValidFrom(), v.getValidTo(), v.getStatus(), v.isOvernight(), v.getGuestIdCard());
     }
 
     // Ten thanh phan la hop dong JSON tren topic Kafka ma access-service.VisitorEventListener
     // doc dung theo ten nay — doi phai lam ca hai phia trong cung mot commit. `status` mang
     // trang thai SAU khi chuyen, nen ben access chi can upsert, khong can doan tu eventType.
     private record Summary(String code, String fullName, String apartmentCode, String plateNumber,
-                           Instant validFrom, Instant validTo, String status) {}
+                           Instant validFrom, Instant validTo, String status,
+                           boolean quaDem, String cccdKhach) {}
 
     @Override
     public String topic() {
