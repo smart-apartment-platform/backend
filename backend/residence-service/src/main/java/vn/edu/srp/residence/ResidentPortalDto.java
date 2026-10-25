@@ -87,7 +87,12 @@ final class ResidentPortalDto {
     record AdminServiceRequest(UUID id, String title, String category, String detail,
                                String apartmentCode, Instant createdAt, Instant updatedAt, String status,
                                List<RequestAttachment> attachments, List<RequestHistoryEntry> history,
-                               Short rating, String ratingComment, Instant ratedAt) {}
+                               Short rating, String ratingComment, Instant ratedAt,
+                               UUID assigneeId, String assigneeName, String priority, Instant dueAt,
+                               boolean overdue) {}
+    /** assigneeId null = bo phan cong; priority null = giu muc hien tai. */
+    record AssignServiceRequest(UUID assigneeId, @Size(max = 120) String assigneeName, String priority,
+                                Instant dueAt) {}
     record UpdateServiceRequestStatus(@NotBlank String status, @Size(max = 1000) String note) {
         UpdateServiceRequestStatus(String status) { this(status, null); }
     }

@@ -390,6 +390,44 @@ public class ResidentPortalService {
         return requestDetails.toAdminDtos(List.of(request)).get(0);
     }
 
+    private static final Map<String, String> NHAN_UU_TIEN = Map.of(
+            "LOW", "Thấp", "NORMAL", "Bình thường", "HIGH", "Cao", "URGENT", "Khẩn cấp");
+    private static final DateTimeFormatter GIO_HAN = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm").withZone(VN);
+
+    /** P0-3: phan cong nguoi phu trach / uu tien / han. Gateway da chan /resident/admin/**, kiem lai X-Roles o day. */
+    @Transactional
+    public ResidentPortalDto.AdminServiceRequest assignRequest(UUID id, ResidentPortalDto.AssignServiceRequest req,
+                                                               UUID actorUserId, String actorRoles) {
+        if (!laQuanLy(actorRoles)) throw new ApiException(HttpStatus.FORBIDDEN, "khong du quyen phan cong yeu cau");
+        String priority = req.priority() == null ? null : req.priority().trim().toUpperCase(Locale.ROOT);
+        if (priority != null && !NHAN_UU_TIEN.containsKey(priority)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "muc uu tien khong hop le");
+        }
+        ResidentServiceRequest request = requests.findById(id).orElseThrow(() -> notFound("khong tim thay yeu cau dich vu"));
+        if ("DONE".equals(request.getStatus()) || "CANCELLED".equals(request.getStatus())) {
+            throw new ApiException(HttpStatus.CONFLICT, "yeu cau da ket thuc, khong the phan cong");
+        }
+        String name = req.assigneeName() == null || req.assigneeName().isBlank() ? null : req.assigneeName().trim();
+        if (req.assigneeId() != null && name == null) name = req.assigneeId().toString();
+        request.assign(req.assigneeId(), name, priority == null ? request.getPriority() : priority, req.dueAt());
+
+        String note = "Phân công: " + (request.getAssigneeId() == null ? "bỏ phân công" : request.getAssigneeName())
+                + " · Ưu tiên: " + NHAN_UU_TIEN.get(request.getPriority())
+                + (request.getDueAt() == null ? "" : " · Hạn: " + GIO_HAN.format(request.getDueAt()));
+        requestDetails.ghiLichSu(request.getId(), request.getStatus(), note, actorUserId,
+                ServiceRequestDetailService.vaiTroQuanLy(actorRoles));
+        return requestDetails.toAdminDtos(List.of(request)).get(0);
+    }
+
+    private static boolean laQuanLy(String xRoles) {
+        if (xRoles == null) return false;
+        for (String r : xRoles.split(",")) {
+            String v = r.trim().toUpperCase(Locale.ROOT);
+            if (v.equals("ADMIN") || v.equals("MANAGER")) return true;
+        }
+        return false;
+    }
+
     // Bao rieng nguoi tao yeu cau (apartmentCode = null de nguoi khac cung can khong thay)
     private void notifyRequestOwner(ResidentServiceRequest request) {
         if (request.getUserId() == null) return;
