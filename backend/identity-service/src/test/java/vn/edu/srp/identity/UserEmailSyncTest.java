@@ -80,7 +80,7 @@ class UserEmailSyncTest {
     @DisplayName("admin doi email -> mot outbox UserEmailChangedEvent dung payload (email da trim)")
     void adminChangeEmitsEvent() throws Exception {
         userService.update(user.getId(),
-                new UpdateUserRequest(null, "  b@srp.local ", null, null, null), null);
+                new UpdateUserRequest(null, "  b@srp.local ", null, null, null, null), null);
 
         List<OutboxEvent> events = emailEvents();
         assertThat(events).hasSize(1);
@@ -98,7 +98,7 @@ class UserEmailSyncTest {
     @Test
     @DisplayName("admin xoa email (chuoi rong) -> phat su kien voi email null")
     void adminClearEmitsNull() throws Exception {
-        userService.update(user.getId(), new UpdateUserRequest(null, "", null, null, null), null);
+        userService.update(user.getId(), new UpdateUserRequest(null, "", null, null, null, null), null);
 
         List<OutboxEvent> events = emailEvents();
         assertThat(events).hasSize(1);
@@ -110,14 +110,14 @@ class UserEmailSyncTest {
     @Test
     @DisplayName("doi chi khac hoa thuong / khoang trang -> khong phat")
     void caseOnlyNoEvent() {
-        userService.update(user.getId(), new UpdateUserRequest(null, " A@SRP.local", null, null, null), null);
+        userService.update(user.getId(), new UpdateUserRequest(null, " A@SRP.local", null, null, null, null), null);
         assertThat(emailEvents()).isEmpty();
     }
 
     @Test
     @DisplayName("khong gui truong email -> khong phat")
     void noEmailFieldNoEvent() {
-        userService.update(user.getId(), new UpdateUserRequest("Ten Moi", null, null, null, null), null);
+        userService.update(user.getId(), new UpdateUserRequest("Ten Moi", null, null, null, null, null), null);
         assertThat(emailEvents()).isEmpty();
     }
 
