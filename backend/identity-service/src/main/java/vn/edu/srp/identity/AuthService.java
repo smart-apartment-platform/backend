@@ -267,11 +267,12 @@ public class AuthService {
             user.setFullName(req.fullName());
         }
         if (req.email() != null) {
-            String email = req.email().isBlank() ? null : req.email();
+            String email = EmailSync.normalize(req.email());
             if (email != null && !email.equals(user.getEmail()) && users.existsByEmail(email)) {
                 throw new ApiException(HttpStatus.CONFLICT, "email da ton tai");
             }
-            user.setEmail(email);
+            // Doi that -> ghi UserEmailChangedEvent de residence chep sang ho so cu dan.
+            EmailSync.apply(user, email, outbox);
         }
         if (req.newPassword() != null) {
             // Bat buoc xac nhan mat khau hien tai: khong co buoc nay thi ai muon token cua

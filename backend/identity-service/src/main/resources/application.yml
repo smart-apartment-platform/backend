@@ -48,6 +48,12 @@ spring:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
       value-serializer: org.apache.kafka.common.serialization.StringSerializer
       acks: all
+    # Dong bo email residence -> identity: ResidentEventListener nghe resident.events.
+    # Payload JSON dang String, giong residence-service (mac dinh StringDeserializer).
+    consumer:
+      group-id: identity-service
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
 
 springdoc:
   swagger-ui:

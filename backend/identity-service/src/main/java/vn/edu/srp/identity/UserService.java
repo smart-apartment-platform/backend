@@ -113,11 +113,12 @@ public class UserService {
             user.setFullName(req.fullName());
         }
         if (req.email() != null) {
-            String email = req.email().isBlank() ? null : req.email();
+            String email = EmailSync.normalize(req.email());
             if (email != null && !email.equals(user.getEmail()) && users.existsByEmail(email)) {
                 throw new ApiException(HttpStatus.CONFLICT, "email da ton tai");
             }
-            user.setEmail(email);
+            // Doi that -> ghi UserEmailChangedEvent de residence chep sang ho so cu dan.
+            EmailSync.apply(user, email, outbox);
         }
         if (req.password() != null) {
             PasswordPolicy.validate(user.getUsername(), req.password());
