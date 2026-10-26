@@ -54,7 +54,7 @@ class ChatTurnIntegrationTest {
         gateway.setDispatcher(new Dispatcher() {
             @Override public MockResponse dispatch(RecordedRequest r) {
                 if (r.getPath().startsWith("/api/v1/identity/auth/me"))
-                    return ChatFlowIntegrationTest.json("{\"userId\":\"" + USER_ID + "\",\"username\":\"cudan03\",\"fullName\":\"Cư Dân Ba\",\"aiAgentEnabled\":true}");
+                    return ChatFlowIntegrationTest.json("{\"userId\":\"" + USER_ID + "\",\"username\":\"cudan03\",\"fullName\":\"Cư Dân Ba\",\"roles\":[\"RESIDENT\"],\"aiAgentEnabled\":true}");
                 if (r.getPath().startsWith("/api/v1/billing/invoices/toi"))
                     return ChatFlowIntegrationTest.json("{\"totalDue\":0}");
                 if ("POST".equals(r.getMethod()) && r.getPath().equals("/api/v1/residence/visitors")) {
@@ -82,7 +82,7 @@ class ChatTurnIntegrationTest {
                     for (JsonNode m : msgs) if ("user".equals(m.path("role").asText())) lastUser = m.path("content").asText();
                     boolean sauTool = "tool".equals(last.path("role").asText());
                     if (lastUser.contains("LAP")) {
-                        if (!OM.readTree(body).has("tools"))
+                        if ("none".equals(OM.readTree(body).path("tool_choice").asText()))
                             return ChatFlowIntegrationTest.json(ChatFlowIntegrationTest.chat("Theo dữ liệu đã có, bạn không còn nợ."));
                         return toolCalls(call("hoa_don_cua_toi", "{}"));
                     }
@@ -133,9 +133,13 @@ class ChatTurnIntegrationTest {
     }
 
     private JsonNode hoi(String conv, String msg) throws Exception {
+        return hoi(conv, msg, "RESIDENT");
+    }
+
+    private JsonNode hoi(String conv, String msg, String xRoles) throws Exception {
         String body = OM.createObjectNode().put("conversationId", conv).put("message", msg).toString();
         String out = mvc.perform(post("/chat").contentType(MediaType.APPLICATION_JSON)
-                        .header("X-User-Id", USER_ID).header("X-Roles", "RESIDENT").header("Authorization", "Bearer tok")
+                        .header("X-User-Id", USER_ID).header("X-Roles", xRoles).header("Authorization", "Bearer tok")
                         .content(body))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         return OM.readTree(out);
@@ -148,12 +152,23 @@ class ChatTurnIntegrationTest {
         // 1 lan dau + toi da max-tool-calls (5) vong tool + 1 lan cuoi khong tool.
         assertThat(mainBodies.size() - truoc).isEqualTo(7);
         String cuoi = mainBodies.get(mainBodies.size() - 1);
-        assertThat(OM.readTree(cuoi).has("tools")).isFalse();
+        // Lan cuoi van gui dinh nghia tool nhung tool_choice = "none".
+        assertThat(OM.readTree(cuoi).path("tool_choice").asText()).isEqualTo("none");
+        assertThat(OM.readTree(cuoi).has("tools")).isTrue();
         assertThat(cuoi).contains("Đã hết lượt tra cứu");
-        assertThat(OM.readTree(mainBodies.get(mainBodies.size() - 2)).has("tools")).isTrue();
+        assertThat(OM.readTree(mainBodies.get(mainBodies.size() - 2)).has("tool_choice")).isFalse();
         assertThat(r.path("reply").asText()).isEqualTo("Theo dữ liệu đã có, bạn không còn nợ.");
         assertThat(r.path("toolsUsed").toString()).contains("hoa_don_cua_toi");
 
+    }
+
+    @Test
+    void xRolesGiaMaoKhongMoThemTool() throws Exception {
+        hoi(null, "xin chào", "ADMIN,MANAGER,SECURITY");
+        String body = mainBodies.get(mainBodies.size() - 1);
+        // /auth/me noi RESIDENT: LLM chi thay tool cu dan.
+        assertThat(body).contains("hoa_don_cua_toi").doesNotContain("thong_ke_tai_khoan").doesNotContain("doanh_thu")
+                .doesNotContain("tra_cuu_cu_dan");
     }
 
     @Test

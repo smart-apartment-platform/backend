@@ -42,4 +42,19 @@ class AiAccessCheckerTest {
         me("{\"userId\":\"" + u.userId() + "\",\"username\":\"admin01\",\"fullName\":\"Quản Trị\",\"aiAgentEnabled\":true}");
         assertThat(checker.me(u).username()).isEqualTo("admin01");
     }
+
+    @Test
+    void vaiTroLayTuAuthMeKhongTuHeaderVaMoRongAdmin() throws Exception {
+        var gia = new RequestUser(u.userId(), Set.of("ADMIN"), Set.of("DOOR_CONTROL"), "Bearer t");
+        me("{\"userId\":\"" + u.userId() + "\",\"roles\":[\"RESIDENT\"],\"permissions\":[]}");
+        var thuc = gia.verified(checker.me(gia));
+        assertThat(thuc.roles()).containsExactly("RESIDENT");
+        assertThat(thuc.perms()).isEmpty();
+        assertThat(thuc.bearer()).isEqualTo("Bearer t");
+
+        me("{\"userId\":\"" + u.userId() + "\",\"roles\":[\"ADMIN\"],\"permissions\":[\"REQUEST_MANAGE\"]}");
+        var admin = gia.verified(checker.me(gia));
+        assertThat(admin.roles()).containsExactlyInAnyOrder("ADMIN", "MANAGER", "SECURITY");
+        assertThat(admin.hasPerm("REQUEST_MANAGE")).isTrue();
+    }
 }

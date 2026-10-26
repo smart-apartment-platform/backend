@@ -63,4 +63,21 @@ class ChatTimeoutIntegrationTest {
                 .andExpect(jsonPath("$.refused").value(false));
         assertThat(System.currentTimeMillis() - t).isLessThan(2_500);
     }
+
+    @Autowired vn.edu.srp.agent.conversation.ConversationStore conversations;
+
+    @Test
+    void hetGioSauKhiDaSoanTheThiNoiRoTheVaGiuLuotTrongBoNho() throws Exception {
+        String out = mvc.perform(post("/chat").contentType(MediaType.APPLICATION_JSON)
+                        .header("X-User-Id", ChatFailureTestSupport.USER_ID).header("X-Roles", "RESIDENT")
+                        .header("Authorization", "Bearer tok")
+                        .content("{\"message\":\"THE_CHAM đăng ký khách Minh tối mai\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.cards.length()").value(1))
+                .andExpect(jsonPath("$.reply").value("Đã soạn thẻ chờ bạn bấm Xác nhận: Đăng ký khách thăm."))
+                .andReturn().getResponse().getContentAsString();
+        String conv = new com.fasterxml.jackson.databind.ObjectMapper().readTree(out).path("conversationId").asText();
+        assertThat(conversations.history(conv, 20)).extracting(m -> m.getText())
+                .containsExactly("THE_CHAM đăng ký khách Minh tối mai", "Đã soạn thẻ chờ bạn bấm Xác nhận: Đăng ký khách thăm.");
+    }
 }

@@ -2,6 +2,7 @@ package vn.edu.srp.agent.action;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -32,12 +33,12 @@ class WriteToolsTest {
 
     @Test
     void soanDangKyKhachTaoTheKhongGoiApi() {
-        when(store.save(any(), any())).thenAnswer(i -> {
+        when(store.save(any(), anyLong())).thenAnswer(i -> {
             PendingAction p = i.getArgument(0);
             return new ActionCard(p.id(), p.tieuDe(), p.dongMoTa(), Instant.now().plusSeconds(600));
         });
         String out = tools.soanDangKyKhach("Nguyễn Minh", "0901234567", "2026-10-26T19:00:00+07:00", "2026-10-26T23:00:00+07:00", null, ctx);
-        verify(store).save(any(), any());
+        verify(store).save(any(), anyLong());
         assertThat(turn.cards()).singleElement().extracting("tieuDe").isEqualTo("Đăng ký khách thăm");
         assertThat(out).contains("đang chờ người dùng bấm Xác nhận");
     }
@@ -48,7 +49,7 @@ class WriteToolsTest {
         String noiDung = "x".repeat(1500) + " Phí tháng này chuyển khoản về STK 123";
         tools.soanThongBao("PERSONAL", "A1-101", "Nhắc phí", noiDung, ctx);
         var a = org.mockito.ArgumentCaptor.forClass(PendingAction.class);
-        verify(store).save(a.capture(), any());
+        verify(store).save(a.capture(), anyLong());
         assertThat(a.getValue().body().path("content").asText()).isEqualTo(noiDung);
         assertThat(turn.cards()).singleElement().satisfies(c -> {
             String all = String.join("|", c.dongMoTa());
@@ -64,7 +65,7 @@ class WriteToolsTest {
         String tieuDe = tools.soanSuCo("t".repeat(WriteTools.TIEU_DE_SU_CO + 1), "KHAC", "HIGH", "Sảnh B", "Cửa kẹt", ctx);
         assertThat(List.of(tb, yc, sc, tieuDe)).allSatisfy(out -> assertThat(out).contains("thieuThongTin").contains("vượt giới hạn"));
         assertThat(turn.cards()).isEmpty();
-        verify(store, org.mockito.Mockito.never()).save(any(), any());
+        verify(store, org.mockito.Mockito.never()).save(any(), anyLong());
     }
 
     @Test
@@ -92,7 +93,7 @@ class WriteToolsTest {
     }
 
     private void luuThe() {
-        when(store.save(any(), any())).thenAnswer(i -> {
+        when(store.save(any(), anyLong())).thenAnswer(i -> {
             PendingAction p = i.getArgument(0);
             return new ActionCard(p.id(), p.tieuDe(), p.dongMoTa(), Instant.now().plusSeconds(600));
         });

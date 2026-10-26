@@ -42,8 +42,8 @@ public class AdminConversationController {
     }
 
     private void admin(HttpServletRequest req) {
-        RequestUser u = RequestUser.from(req);
-        access.me(u);
+        RequestUser h = RequestUser.from(req);
+        RequestUser u = h.verified(access.me(h));
         if (!u.hasRole("ADMIN")) throw new AgentException(HttpStatus.FORBIDDEN, "Chỉ quản trị viên.");
     }
 }

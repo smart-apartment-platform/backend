@@ -13,8 +13,7 @@ import vn.edu.srp.agent.config.AgentProperties;
 public class PendingActionStore {
 
     private static final String KEY = "agent:action:";
-    /** Luot dang giu the cua hoi thoai, va tap id the cua luot do. */
-    private static final String CONV_TURN = "agent:conv-turn:";
+    /** Sorted set the cua hoi thoai: member = id the, score = thoi diem bat dau luot soan the. */
     private static final String CONV_CARDS = "agent:conv-cards:";
 
     private final StringRedisTemplate redis;
@@ -28,22 +27,21 @@ public class PendingActionStore {
     }
 
     /**
-     * Luu the moi. The cua CUNG luot cung ton tai (vd "dang ky 2 khach" ra 2 the); the moi o luot sau
-     * thi huy moi the cua luot truoc trong hoi thoai (nguoi dung nhan sua thi agent soan lai).
+     * Luu the moi. The cua CUNG luot cung ton tai (vd "dang ky 2 khach" ra 2 the); the cua luot MOI hon thi
+     * huy cac the cua luot CU hon trong hoi thoai. Chi xoa the co diem (thoi diem bat dau luot) nho hon han,
+     * nen hai luot chay dong thoi khong bao gio xoa the cua chinh no hay cua luot moi hon.
      */
-    public ActionCard save(PendingAction a, String turnId) {
+    public ActionCard save(PendingAction a, long turnStartedMillis) {
         try {
-            String conv = a.conversationId();
-            String luotCu = redis.opsForValue().getAndSet(CONV_TURN + conv, turnId);
-            if (luotCu != null && !luotCu.equals(turnId)) {
-                Set<String> cu = redis.opsForSet().members(CONV_CARDS + conv);
-                if (cu != null && !cu.isEmpty()) redis.delete(cu.stream().map(id -> KEY + id).toList());
-                redis.delete(CONV_CARDS + conv);
-            }
+            String set = CONV_CARDS + a.conversationId();
             redis.opsForValue().set(KEY + a.id(), json.writeValueAsString(a), ttl);
-            redis.opsForSet().add(CONV_CARDS + conv, a.id());
-            redis.expire(CONV_TURN + conv, ttl);
-            redis.expire(CONV_CARDS + conv, ttl);
+            redis.opsForZSet().add(set, a.id(), turnStartedMillis);
+            redis.expire(set, ttl);
+            Set<String> cu = redis.opsForZSet().rangeByScore(set, Double.NEGATIVE_INFINITY, Math.nextDown((double) turnStartedMillis));
+            if (cu != null && !cu.isEmpty()) {
+                redis.delete(cu.stream().map(id -> KEY + id).toList());
+                redis.opsForZSet().remove(set, cu.toArray());
+            }
             return new ActionCard(a.id(), a.tieuDe(), a.dongMoTa(), a.createdAt().plus(ttl));
         } catch (Exception e) {
             throw new IllegalStateException("Khong luu duoc thao tac cho", e);

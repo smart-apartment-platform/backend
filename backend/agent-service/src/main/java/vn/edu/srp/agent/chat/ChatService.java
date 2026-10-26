@@ -22,8 +22,10 @@ import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.model.tool.ToolCallingChatOptions;
 import org.springframework.ai.model.tool.ToolCallingManager;
 import org.springframework.ai.model.tool.ToolExecutionResult;
+import org.springframework.ai.openai.OpenAiChatOptions;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import vn.edu.srp.agent.action.ActionCard;
 import vn.edu.srp.agent.config.AgentProperties;
 import vn.edu.srp.agent.conversation.ConversationDoc;
 import vn.edu.srp.agent.conversation.ConversationStore;
@@ -88,11 +90,12 @@ public class ChatService {
     /** Ket qua vong goi LLM: phan hoi cuoi va token cong don. */
     private record LoopResult(ChatResponse last, Usage usage) {}
 
-    public ChatReply chat(RequestUser u, ChatRequest req) {
+    public ChatReply chat(RequestUser header, ChatRequest req) {
         // Ngan sach timeoutSeconds tinh tu luc nhan request (gateway cat o 35 s).
         long t0 = System.currentTimeMillis();
         long deadline = t0 + props.timeoutSeconds() * 1000L;
-        MeInfo me = access.requireEnabled(u);
+        MeInfo me = access.requireEnabled(header);
+        RequestUser u = header.verified(me);   // vai tro/quyen tu /auth/me, khong tu X-Roles
         guard.checkLength(req.message());
         guard.checkRate(u.userId());
         ConversationDoc conv = conversations.open(u, me.username(), req.conversationId(), req.message());
@@ -130,14 +133,21 @@ public class ChatService {
             log.warn("Luot chat loi: {}", e.toString());
             reply = null;
         }
-        boolean ban = reply == null || reply.isBlank();
-        if (ban) reply = BAN;
         // Ban sao: neu luot da timeout, luong LLM con chay co the van ghi them vao turn.
         List<ToolCallLog> logs = List.copyOf(turn.logs());
-        conversations.appendExchange(conv.id(), req.message(), reply, logs, List.copyOf(turn.cards()), null, model, tin, tout,
+        List<ActionCard> cards = List.copyOf(turn.cards());
+        boolean ban = reply == null || reply.isBlank();
+        if (ban && !cards.isEmpty()) {
+            // Da soan the roi moi het gio: noi ro the da soan (va giu luot trong bo nho) thay vi cau BAN.
+            reply = "Đã soạn thẻ chờ bạn bấm Xác nhận: "
+                    + String.join("; ", cards.stream().map(ActionCard::tieuDe).toList()) + ".";
+            ban = false;
+        }
+        if (ban) reply = BAN;
+        conversations.appendExchange(conv.id(), req.message(), reply, logs, cards, null, model, tin, tout,
                 System.currentTimeMillis() - t0, ban);
         List<String> used = logs.stream().map(ToolCallLog::name).distinct().toList();
-        return new ChatReply(conv.id(), reply, List.copyOf(turn.cards()), List.copyOf(turn.citations()), used, false);
+        return new ChatReply(conv.id(), reply, cards, List.copyOf(turn.citations()), used, false);
     }
 
     /**
@@ -146,8 +156,9 @@ public class ChatService {
      * nen moi luot goi LLM toi da maxToolCalls + 2 lan. Dung som khi luot da het gio; lan cuoi loi → BAN.
      */
     private LoopResult loop(List<Message> msgs, TurnContext turn) {
+        var tools = catalog.callbacksFor(turn.user());
         ToolCallingChatOptions opts = ToolCallingChatOptions.builder()
-                .toolCallbacks(catalog.callbacksFor(turn.user()))
+                .toolCallbacks(tools)
                 .toolContext(Map.of(ToolSupport.CONTEXT_KEY, turn))
                 .internalToolExecutionEnabled(false)
                 .build();
@@ -167,11 +178,15 @@ public class ChatService {
             usage.add(resp);
         }
         if (resp != null && resp.hasToolCalls() && !turn.isCancelled()) {
-            // Het vong ma LLM van xin tool: goi them MOT lan KHONG kem tool, tra loi bang ket qua da co.
-            // Bo tin xin tool chua chay (prompt hien tai ket thuc o ket qua tool vong truoc).
+            // Het vong ma LLM van xin tool: goi them MOT lan voi tool_choice "none" (van gui dinh nghia tool vi
+            // lich su co tin tool — Gemini/xAI tuong thich OpenAI on dinh hon), tra loi bang ket qua da co.
+            // Bo tin xin tool chua chay (prompt hien tai ket thuc o ket qua tool vong truoc). Van xin tool → BAN.
             List<Message> cuoi = new ArrayList<>(prompt.getInstructions());
             cuoi.add(new SystemMessage(HET_LUOT_TRA_CUU));
-            resp = chatModel.call(new Prompt(cuoi, ToolCallingChatOptions.builder().internalToolExecutionEnabled(false).build()));
+            OpenAiChatOptions khongTool = OpenAiChatOptions.builder().toolCallbacks(tools)
+                    .toolContext(Map.of(ToolSupport.CONTEXT_KEY, turn)).internalToolExecutionEnabled(false)
+                    .toolChoice("none").build();
+            resp = chatModel.call(new Prompt(cuoi, khongTool));
             usage.add(resp);
         }
         return new LoopResult(resp, usage);

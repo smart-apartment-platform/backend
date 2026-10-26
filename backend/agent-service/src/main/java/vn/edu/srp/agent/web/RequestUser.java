@@ -7,6 +7,7 @@ import java.util.stream.Collectors;
 
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
+import vn.edu.srp.agent.gateway.MeInfo;
 
 /**
  * Nguoi dang chat, lay tu header gateway da kiem chu ky JWT. {@code bearer} la nguyen header
@@ -28,6 +29,14 @@ public record RequestUser(UUID userId, Set<String> roles, Set<String> perms, Str
         if (csv == null || csv.isBlank()) return Set.of();
         return Arrays.stream(csv.split(",")).map(String::trim).filter(s -> !s.isEmpty())
                 .collect(Collectors.toUnmodifiableSet());
+    }
+
+    /**
+     * Nguoi dung hieu luc: userId (da khop) va vai tro/quyen lay tu /auth/me; header X-Roles/X-Perms bi bo
+     * qua (goi thang cong 8085 co the gia mao). Chi giu bearer de goi lai gateway.
+     */
+    public RequestUser verified(MeInfo me) {
+        return new RequestUser(me.userId(), me.roles(), me.perms(), bearer);
     }
 
     public boolean hasRole(String role) { return roles.contains(role); }

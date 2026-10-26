@@ -41,7 +41,7 @@ class ChatFlowIntegrationTest {
             @Override public MockResponse dispatch(RecordedRequest r) {
                 boolean khoa = "Bearer khoa".equals(r.getHeader("Authorization"));
                 if (r.getPath().startsWith("/api/v1/identity/auth/me"))
-                    return json("{\"userId\":\"" + USER_ID + "\",\"username\":\"cudan01\",\"fullName\":\"Cư Dân\",\"aiAgentEnabled\":"
+                    return json("{\"userId\":\"" + USER_ID + "\",\"username\":\"cudan01\",\"fullName\":\"Cư Dân\",\"roles\":[\"RESIDENT\"],\"aiAgentEnabled\":"
                             + !khoa + "}");
                 if (r.getPath().startsWith("/api/v1/billing/invoices/toi"))
                     return json("{\"apartmentCode\":\"C3-210\",\"totalDue\":3500000,\"page\":{\"items\":[]}}");

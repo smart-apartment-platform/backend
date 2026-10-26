@@ -1,6 +1,11 @@
 package vn.edu.srp.agent.gateway;
 
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
 import java.util.UUID;
+
+import com.fasterxml.jackson.databind.JsonNode;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -18,7 +23,10 @@ public class AiAccessChecker {
 
     public AiAccessChecker(GatewayClient gateway) { this.gateway = gateway; }
 
-    /** Thong tin nguoi dung hien tai (da kiem khop X-User-Id), KHONG kiem co khoa AI. */
+    /**
+     * Thong tin nguoi dung hien tai (da kiem khop X-User-Id), KHONG kiem co khoa AI. Vai tro/quyen lay tu
+     * /auth/me (qua gateway, tu JWT), KHONG tu X-Roles/X-Perms — dung {@link RequestUser#verified}.
+     */
     public MeInfo me(RequestUser u) {
         var me = gateway.get(u, "/api/v1/identity/auth/me");
         UUID id;
@@ -31,7 +39,20 @@ public class AiAccessChecker {
             throw new AgentException(HttpStatus.UNAUTHORIZED, "Phiên đăng nhập không hợp lệ, vui lòng đăng nhập lại.");
         }
         return new MeInfo(id, me.path("username").asText(), me.path("fullName").asText(""),
-                me.path("aiAgentEnabled").asBoolean(true));
+                me.path("aiAgentEnabled").asBoolean(true), moRong(chuoi(me.path("roles"))), chuoi(me.path("permissions")));
+    }
+
+    private static Set<String> chuoi(JsonNode arr) {
+        Set<String> out = new LinkedHashSet<>();
+        if (arr.isArray()) arr.forEach(n -> { if (n.isTextual() && !n.asText().isBlank()) out.add(n.asText().trim()); });
+        return out;
+    }
+
+    /** Giong api-gateway VaiTro.moRong: ADMIN kem MANAGER va SECURITY (khong kem RESIDENT). */
+    static Set<String> moRong(Set<String> roles) {
+        Set<String> out = new LinkedHashSet<>(roles);
+        if (out.contains("ADMIN")) out.addAll(List.of("MANAGER", "SECURITY"));
+        return Set.copyOf(out);
     }
 
     public MeInfo requireEnabled(RequestUser u) {

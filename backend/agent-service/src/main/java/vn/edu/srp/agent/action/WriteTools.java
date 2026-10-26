@@ -197,7 +197,7 @@ public class WriteTools {
         TurnContext t = turn(ctx);
         if (t.isCancelled()) return thieu("Lượt hỏi đã hết thời gian, chưa soạn thẻ.");
         var a = new PendingAction(UUID.randomUUID().toString(), t.user().userId(), t.conversationId(), tool, method, path, body, tieuDe, dong, Instant.now());
-        ActionCard card = store.save(a, t.turnId());
+        ActionCard card = store.save(a, t.startedAt());
         t.cards().add(card);
         return om.createObjectNode().put("trangThai", "Đã soạn " + tieuDe.toLowerCase() + ", đang chờ người dùng bấm Xác nhận trên thẻ. Không được nói là đã thực hiện.");
     }

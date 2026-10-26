@@ -50,9 +50,9 @@ public class KnowledgeController {
     }
 
     private MeInfo admin(HttpServletRequest req) {
-        RequestUser u = RequestUser.from(req);
-        MeInfo info = me.me(u);
-        if (!u.hasRole("ADMIN")) throw new AgentException(HttpStatus.FORBIDDEN, "Chỉ quản trị viên.");
+        RequestUser h = RequestUser.from(req);
+        MeInfo info = me.me(h);
+        if (!h.verified(info).hasRole("ADMIN")) throw new AgentException(HttpStatus.FORBIDDEN, "Chỉ quản trị viên.");
         return info;
     }
 }

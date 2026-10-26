@@ -48,7 +48,7 @@ class RequestUserVerificationIntegrationTest {
                     String id = "Bearer khac".equals(auth) ? NGUOI_KHAC : USER_ID;
                     boolean bat = !"Bearer khoa".equals(auth);
                     return new MockResponse().addHeader("Content-Type", "application/json")
-                            .setBody("{\"userId\":\"" + id + "\",\"username\":\"u\",\"fullName\":\"U\",\"aiAgentEnabled\":" + bat + "}");
+                            .setBody("{\"userId\":\"" + id + "\",\"username\":\"u\",\"fullName\":\"U\",\"roles\":[\"RESIDENT\"],\"aiAgentEnabled\":" + bat + "}");
                 }
                 return new MockResponse().setResponseCode(404);
             }
@@ -89,6 +89,17 @@ class RequestUserVerificationIntegrationTest {
             int st = mvc.perform(req.header("X-User-Id", USER_ID).header("X-Roles", "ADMIN,MANAGER,SECURITY,RESIDENT")
                     .header("Authorization", "Bearer khac")).andReturn().getResponse().getStatus();
             assertThat(st).as(req.buildRequest(new org.springframework.mock.web.MockServletContext()).getRequestURI()).isEqualTo(401);
+        }
+    }
+
+    @Test
+    void xRolesAdminGiaMaoMaAuthMeLaCuDanThi403OEndpointAdmin() throws Exception {
+        for (var req : moiEndpoint()) {
+            String uri = req.buildRequest(new org.springframework.mock.web.MockServletContext()).getRequestURI();
+            if (!uri.startsWith("/admin")) continue;
+            int st = mvc.perform(req.header("X-User-Id", USER_ID).header("X-Roles", "ADMIN,MANAGER,SECURITY")
+                    .header("Authorization", "Bearer cudan")).andReturn().getResponse().getStatus();
+            assertThat(st).as(uri).isEqualTo(403);
         }
     }
 
