@@ -84,9 +84,10 @@ public class SecurityConfig {
                         // Dat truoc khi co endpoint that -> endpoint moi mac dinh DONG, khong ho.
                         // P0-1b: danh sach nhan vien (MANAGER/SECURITY) de ban quan ly phan cong.
                         // Chi GET, chi dung duong nay — phai dat TRUOC luat /identity/** ben duoi.
-                        // Quyen chi tiet REQUEST_MANAGE (bao ve phan cong yeu cau) cung can danh sach nay.
+                        // Quyen chi tiet REQUEST_MANAGE (phan cong yeu cau) va PATROL_CONFIG (phan cong tuan tra)
+                        // cung can danh sach nay.
                         .pathMatchers(HttpMethod.GET, "/api/v1/identity/staff")
-                                .hasAnyAuthority("ROLE_ADMIN", "ROLE_MANAGER", "PERM_REQUEST_MANAGE")
+                                .hasAnyAuthority("ROLE_ADMIN", "ROLE_MANAGER", "PERM_REQUEST_MANAGE", "PERM_PATROL_CONFIG")
                         .pathMatchers("/api/v1/identity/**").hasRole("ADMIN")
 
                         // Du lieu tai chinh: bao ve KHONG duoc xem. Day dung la dieu muc 8.2
@@ -134,6 +135,10 @@ public class SecurityConfig {
                                       "/api/v1/access/security/incidents",
                                       "/api/v1/access/security/incidents/**")
                                 .hasAnyAuthority("ROLE_SECURITY", "PERM_INCIDENT_HANDLE")
+                        // CAMERA_MANAGE chi DOC cua (chon cua trong gan khi tao/sua cong); mo cua la DOOR_CONTROL.
+                        .pathMatchers(HttpMethod.GET, "/api/v1/access/security/doors",
+                                      "/api/v1/access/security/doors/**")
+                                .hasAnyAuthority("ROLE_SECURITY", "PERM_DOOR_CONTROL", "PERM_CAMERA_MANAGE")
                         .pathMatchers("/api/v1/access/security/doors", "/api/v1/access/security/doors/**")
                                 .hasAnyAuthority("ROLE_SECURITY", "PERM_DOOR_CONTROL")
                         // DOOR_CONTROL chi DOC cong (chon cong de mo); sua cong la CAMERA_MANAGE.

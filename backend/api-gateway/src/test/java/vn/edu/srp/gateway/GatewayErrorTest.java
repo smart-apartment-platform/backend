@@ -820,4 +820,26 @@ class GatewayErrorTest {
                 .header("Authorization", "Bearer hop-le-cudan-cua")
                 .exchange().expectStatus().isForbidden();
     }
+
+    @Test
+    @DisplayName("CAMERA_MANAGE doc duoc danh sach cua de gan cong nhung KHONG mo cua duoc")
+    void cameraManageReadsDoorsOnly() {
+        client.get().uri("/api/v1/access/security/doors")
+                .header("Authorization", "Bearer hop-le-quanly-camera")
+                .exchange()
+                .expectStatus().value(status -> org.assertj.core.api.Assertions.assertThat(status).isNotIn(401, 403));
+        client.post().uri("/api/v1/access/security/doors/x/open")
+                .header("Authorization", "Bearer hop-le-quanly-camera")
+                .exchange()
+                .expectStatus().isForbidden();
+    }
+
+    @Test
+    @DisplayName("PATROL_CONFIG doc duoc danh sach nhan vien de phan cong tuan tra")
+    void patrolConfigReadsStaff() {
+        client.get().uri("/api/v1/identity/staff")
+                .header("Authorization", "Bearer hop-le-baove-tuantra")
+                .exchange()
+                .expectStatus().value(status -> org.assertj.core.api.Assertions.assertThat(status).isNotIn(401, 403));
+    }
 }

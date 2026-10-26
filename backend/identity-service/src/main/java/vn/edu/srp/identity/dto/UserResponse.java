@@ -17,5 +17,7 @@ public record UserResponse(
         String email,
         List<String> roles,
         boolean enabled,
-        Instant createdAt) {
+        Instant createdAt,
+        /** Quyen bo sung con hieu luc voi vai tro hien tai (phan quyen chi tiet). */
+        List<String> permissions) {
 }

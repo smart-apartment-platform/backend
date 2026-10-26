@@ -14,5 +14,7 @@ public record MeResponse(
         String username,
         String fullName,
         String email,
-        List<String> roles) {
+        List<String> roles,
+        /** Quyen bo sung con hieu luc, doc tu DB (khong tu token). */
+        List<String> permissions) {
 }

@@ -47,19 +47,20 @@ public class AuthService {
     private final StringRedisTemplate redis;
     private final JwtProperties jwtProps;
     private final vn.edu.srp.common.outbox.OutboxRecorder outbox;
+    private final UserPermissionRepository grants;
     private final SecureRandom random = new SecureRandom();
     private final boolean openRegistration;
 
     AuthService(AppUserRepository users, PasswordEncoder passwordEncoder, JwtEncoder jwtEncoder,
                 JwtDecoder jwtDecoder, StringRedisTemplate redis, JwtProperties jwtProps,
-                vn.edu.srp.common.outbox.OutboxRecorder outbox) {
-        this(users, passwordEncoder, jwtEncoder, jwtDecoder, redis, jwtProps, outbox, false);
+                vn.edu.srp.common.outbox.OutboxRecorder outbox, UserPermissionRepository grants) {
+        this(users, passwordEncoder, jwtEncoder, jwtDecoder, redis, jwtProps, outbox, grants, false);
     }
 
     @org.springframework.beans.factory.annotation.Autowired
     AuthService(AppUserRepository users, PasswordEncoder passwordEncoder, JwtEncoder jwtEncoder,
                 JwtDecoder jwtDecoder, StringRedisTemplate redis, JwtProperties jwtProps,
-                vn.edu.srp.common.outbox.OutboxRecorder outbox,
+                vn.edu.srp.common.outbox.OutboxRecorder outbox, UserPermissionRepository grants,
                 @org.springframework.beans.factory.annotation.Value("${identity.open-registration:false}") boolean openRegistration) {
         this.openRegistration = openRegistration;
         this.users = users;
@@ -69,6 +70,7 @@ public class AuthService {
         this.redis = redis;
         this.jwtProps = jwtProps;
         this.outbox = outbox;
+        this.grants = grants;
     }
 
     @Transactional
@@ -209,9 +211,19 @@ public class AuthService {
         return toMe(user, roles);
     }
 
-    private static MeResponse toMe(AppUser user, List<String> roles) {
+    private MeResponse toMe(AppUser user, List<String> roles) {
         return new MeResponse(user.getId().toString(), user.getUsername(),
-                user.getFullName(), user.getEmail(), roles);
+                user.getFullName(), user.getEmail(), roles, effectivePermissions(user));
+    }
+
+    /**
+     * Quyen bo sung con hieu luc: loc theo vai tro LUU TRONG DB (khong theo X-Roles — header do
+     * da bi gateway mo rong cho ADMIN). User doi vai tro thi quyen khong hop le tu roi ra.
+     */
+    private List<String> effectivePermissions(AppUser user) {
+        return Permission.effective(
+                grants.findByUserId(user.getId()).stream().map(UserPermission::getPermissionCode).toList(),
+                user.getRoles());
     }
 
     private TokenResponse issueTokenPair(AppUser user) {
@@ -225,6 +237,8 @@ public class AuthService {
                 .id(UUID.randomUUID().toString())              // jti — dung cho blacklist khi dang xuat
                 .claim("username", user.getUsername())
                 .claim("roles", List.copyOf(user.getRoles()))  // mang chuoi, vi du ["RESIDENT"]
+                // Phan quyen chi tiet: gateway doi thanh PERM_<ma>. Luon co mat, rong thi [].
+                .claim("perms", effectivePermissions(user))
                 .build();
         String accessToken = jwtEncoder.encode(JwtEncoderParameters.from(
                 JwsHeader.with(SignatureAlgorithm.RS256).build(), claims)).getTokenValue();

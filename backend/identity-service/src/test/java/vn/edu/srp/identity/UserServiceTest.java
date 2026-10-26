@@ -45,6 +45,9 @@ class UserServiceTest {
     @Mock
     vn.edu.srp.common.outbox.OutboxRecorder outbox;
 
+    @Mock
+    UserPermissionRepository grants;
+
     @InjectMocks
     UserService userService;
 
@@ -255,6 +258,45 @@ class UserServiceTest {
 
             assertThat(userService.listStaff()).extracting(vn.edu.srp.identity.dto.StaffMember::username)
                     .containsExactly("alpha", "zeta");
+        }
+    }
+
+    @Nested
+    @DisplayName("Quyen bo sung trong UserResponse")
+    class Permissions {
+
+        private final UUID adminId = UUID.fromString("00000000-0000-0000-0000-000000000001");
+
+        @Test
+        @DisplayName("danh sach -> moi user mang quyen con hieu luc, nap quyen MOT lan cho ca trang")
+        void listCarriesEffectivePermissions() {
+            AppUser baoVe = new AppUser("baove01", "h", "Bao Ve", null, Set.of("SECURITY"));
+            when(users.findAllBy(any())).thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(baoVe, resident)));
+            when(grants.findByUserIdIn(any())).thenReturn(List.of(
+                    new UserPermission(baoVe.getId(), "REQUEST_MANAGE", adminId),
+                    new UserPermission(baoVe.getId(), "DOOR_CONTROL", adminId)));
+
+            var page = userService.list(null, null);
+
+            assertThat(page.items().get(0).permissions()).containsExactly("REQUEST_MANAGE");
+            assertThat(page.items().get(1).permissions()).isEmpty();
+            verify(grants, org.mockito.Mockito.times(1)).findByUserIdIn(any());
+        }
+
+        @Test
+        @DisplayName("doi vai tro -> quyen khong con hop le bi loai khoi response (ban ghi giu nguyen)")
+        void roleChangeFiltersPermissions() {
+            AppUser quanLy = new AppUser("quanly", "h", "Quan Ly", null, Set.of("MANAGER"));
+            when(users.findById(quanLy.getId())).thenReturn(Optional.of(quanLy));
+            when(grants.findByUserId(quanLy.getId())).thenReturn(List.of(
+                    new UserPermission(quanLy.getId(), "DOOR_CONTROL", adminId),
+                    new UserPermission(quanLy.getId(), "PATROL_CONFIG", adminId)));
+
+            var result = userService.update(quanLy.getId(),
+                    new UpdateUserRequest(null, null, List.of("SECURITY"), null, null), UUID.randomUUID());
+
+            assertThat(result.permissions()).containsExactly("PATROL_CONFIG");
+            verify(grants, never()).deleteAll(any());
         }
     }
 }

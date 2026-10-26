@@ -43,7 +43,8 @@ public final class PermissionCatalog {
                     moi("/api/v1/residence/resident/admin/notifications"),
                     moi("/api/v1/residence/resident/admin/notifications/**"))),
             new Quyen("PATROL_CONFIG", Set.of("MANAGER", "SECURITY"), "ADMIN", List.of(
-                    moi("/api/v1/access/security/patrol/admin/**"))),
+                    moi("/api/v1/access/security/patrol/admin/**"),
+                    get("/api/v1/identity/staff"))),
             new Quyen("DOOR_CONTROL", Set.of("MANAGER"), "SECURITY", List.of(
                     moi("/api/v1/access/security/doors"),
                     moi("/api/v1/access/security/doors/**"),
@@ -53,7 +54,9 @@ public final class PermissionCatalog {
                     moi("/api/v1/access/security/cameras"),
                     moi("/api/v1/access/security/cameras/**"),
                     moi("/api/v1/access/security/gates"),
-                    moi("/api/v1/access/security/gates/**"))),
+                    moi("/api/v1/access/security/gates/**"),
+                    get("/api/v1/access/security/doors"),
+                    get("/api/v1/access/security/doors/**"))),
             new Quyen("INCIDENT_HANDLE", Set.of("MANAGER"), "SECURITY", List.of(
                     moi("/api/v1/access/security/alerts"),
                     moi("/api/v1/access/security/alerts/**"),
