@@ -23,6 +23,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.web.server.context.NoOpServerSecurityContextRepository;
 import vn.edu.srp.gateway.ProblemResponse;
+import vn.edu.srp.gateway.audit.AuditWriter;
 
 /**
  * Xac thuc JWT tai bien (muc 9.1): Gateway verify chu ky mot lan cho ca he Java lan Python,
@@ -41,6 +42,9 @@ public class SecurityConfig {
             "/api/v1/identity/auth/register",
             "/api/v1/identity/auth/login",
             "/api/v1/identity/auth/refresh",
+            // #1 goi P1: quen / dat lai mat khau — chua dang nhap duoc thi moi can.
+            "/api/v1/identity/auth/forgot-password",
+            "/api/v1/identity/auth/reset-password",
             "/api/v1/identity/.well-known/**",
             "/api/v1/billing/payments/momo/ipn",
             // Trang tai lieu API: tien thu luc phat trien, KHONG duoc mo o moi truong that.
@@ -57,7 +61,7 @@ public class SecurityConfig {
     };
 
     @Bean
-    SecurityWebFilterChain securityWebFilterChain(ServerHttpSecurity http) {
+    SecurityWebFilterChain securityWebFilterChain(ServerHttpSecurity http, AuditWriter audit) {
         return http
                 // API thuan bearer token: khong cookie phien nen CSRF/basic/form deu thua.
                 .csrf(ServerHttpSecurity.CsrfSpec::disable)
@@ -89,6 +93,8 @@ public class SecurityConfig {
                         .pathMatchers(HttpMethod.GET, "/api/v1/identity/staff")
                                 .hasAnyAuthority("ROLE_ADMIN", "ROLE_MANAGER", "PERM_REQUEST_MANAGE", "PERM_PATROL_CONFIG")
                         .pathMatchers("/api/v1/identity/**").hasRole("ADMIN")
+                        // Nhat ky thao tac (#6 goi P1): AuditController ngay trong gateway, chi ADMIN.
+                        .pathMatchers("/api/v1/audit", "/api/v1/audit/**").hasRole("ADMIN")
 
                         // Du lieu tai chinh: bao ve KHONG duoc xem. Day dung la dieu muc 8.2
                         // cam ket — nhan vien bao ve hoi doanh thu thi bi chan o tang RBAC,
@@ -256,9 +262,10 @@ public class SecurityConfig {
                         .authenticationEntryPoint((exchange, ex) -> ProblemResponse.write(
                                 exchange.getResponse(), HttpStatus.UNAUTHORIZED,
                                 "thieu hoac sai access token"))
-                        .accessDeniedHandler((exchange, ex) -> ProblemResponse.write(
-                                exchange.getResponse(), HttpStatus.FORBIDDEN,
-                                "khong du quyen truy cap tai nguyen nay")))
+                        // Bi chan quyen la su kien an ninh: ghi nhat ky thao tac (#6) roi moi tra 403.
+                        .accessDeniedHandler((exchange, ex) -> audit.ghiBiChan(exchange, 403)
+                                .then(ProblemResponse.write(exchange.getResponse(), HttpStatus.FORBIDDEN,
+                                        "khong du quyen truy cap tai nguyen nay"))))
                 .build();
     }
 

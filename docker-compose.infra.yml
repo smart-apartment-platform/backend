@@ -170,6 +170,17 @@ services:
       - "${MEDIAMTX_HOST_PORT:-8554}:8554"
     networks: [srp-net]
 
+  # --- Mailpit: may chu SMTP gia cho moi truong dev ---------------------------
+  # Bat moi email he thong gui (quen mat khau, thong bao, nhac phi) — KHONG gui ra ngoai.
+  # Xem thu tai http://localhost:8025. Production thay bang SMTP that qua MAIL_HOST/MAIL_PORT.
+  mailpit:
+    image: axllent/mailpit:v1.20
+    container_name: srp-mailpit
+    ports:
+      - "${MAIL_HOST_PORT:-1025}:1025"
+      - "${MAILPIT_UI_PORT:-8025}:8025"
+    networks: [srp-net]
+
 volumes:
   postgres-data:
   mongo-data:

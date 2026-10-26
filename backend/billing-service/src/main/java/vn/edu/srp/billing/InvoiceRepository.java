@@ -17,6 +17,41 @@ public interface InvoiceRepository extends JpaRepository<Invoice, UUID> {
     java.util.List<Invoice> findByStatusAndDueDateBetweenAndDueSoonNotifiedAtIsNull(
             String status, java.time.LocalDate from, java.time.LocalDate to);
 
+    /**
+     * OverdueReminderJob: hoa don OVERDUE den luot nhac lai. Chua nhac lan nao thi tinh tu han
+     * (OverdueJob bao qua han ngay han+1, nen han truoc {@code dueBefore} = da 7 ngay ke tu thong bao
+     * qua han); da nhac thi lan nhac cuoi phai truoc {@code remindedBefore}.
+     */
+    @org.springframework.data.jpa.repository.Query(
+            "select i from Invoice i where i.status = 'OVERDUE' and ("
+          + "(i.overdueRemindedAt is null and i.dueDate < :dueBefore) or i.overdueRemindedAt < :remindedBefore)")
+    java.util.List<Invoice> findOverdueDueForReminder(
+            @org.springframework.data.repository.query.Param("dueBefore") java.time.LocalDate dueBefore,
+            @org.springframework.data.repository.query.Param("remindedBefore") java.time.Instant remindedBefore);
+
+    /**
+     * Nhap chi so dien nuoc: id/trang thai hoa don cua mot can trong mot ky (UNIQUE apartment_code,
+     * period). Tra ve gia tri vo huong chu khong phai entity, de entity chua nam trong persistence
+     * context khi duong ghi doc lai bang {@link #findByIdForUpdate} — neu da nam san, Hibernate tra
+     * lai ban cu da doc truoc luc lay khoa va phep kiem lai trang thai thanh vo nghia.
+     */
+    @org.springframework.data.jpa.repository.Query(
+            "select i.id from Invoice i where i.apartmentCode = :apt and i.period = :period")
+    Optional<UUID> findIdByApartmentCodeAndPeriod(@org.springframework.data.repository.query.Param("apt") String apartmentCode,
+                                                  @org.springframework.data.repository.query.Param("period") String period);
+
+    @org.springframework.data.jpa.repository.Query(
+            "select i.status from Invoice i where i.apartmentCode = :apt and i.period = :period")
+    Optional<String> findStatusByApartmentCodeAndPeriod(@org.springframework.data.repository.query.Param("apt") String apartmentCode,
+                                                        @org.springframework.data.repository.query.Param("period") String period);
+
+    /** Mau nhap chi so: chi so moi dien/nuoc cua ky truoc, theo can (bo hoa don da huy). */
+    @org.springframework.data.jpa.repository.Query(
+            "select i.apartmentCode, it.feeTypeCode, it.chiSoMoi from Invoice i join i.items it "
+          + "where i.period = :period and i.status <> 'CANCELLED' "
+          + "and it.feeTypeCode in ('ELECTRIC','WATER') and it.chiSoMoi is not null")
+    java.util.List<Object[]> findMeterReadings(@org.springframework.data.repository.query.Param("period") String period);
+
     Page<Invoice> findByApartmentCode(String apartmentCode, Pageable pageable);
 
     Page<Invoice> findByApartmentCodeAndPeriod(String apartmentCode, String period, Pageable pageable);

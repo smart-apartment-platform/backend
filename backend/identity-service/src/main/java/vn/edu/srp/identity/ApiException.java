@@ -6,6 +6,7 @@ import org.springframework.http.HttpStatus;
 public class ApiException extends RuntimeException {
 
     private final HttpStatus status;
+    private final java.util.Map<String, Object> properties = new java.util.LinkedHashMap<>();
 
     public ApiException(HttpStatus status, String message) {
         super(message);
@@ -14,5 +15,15 @@ public class ApiException extends RuntimeException {
 
     public HttpStatus getStatus() {
         return status;
+    }
+
+    /** Them property mo rong vao ProblemDetail (vd lockedUntil, remainingAttempts). */
+    public ApiException with(String name, Object value) {
+        properties.put(name, value);
+        return this;
+    }
+
+    public java.util.Map<String, Object> getProperties() {
+        return java.util.Collections.unmodifiableMap(properties);
     }
 }

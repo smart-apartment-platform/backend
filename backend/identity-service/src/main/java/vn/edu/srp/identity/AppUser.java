@@ -39,6 +39,13 @@ public class AppUser {
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
 
+    // Goi P1 #7 (V5): so lan sai mat khau LIEN TIEP va thoi diem het tam khoa.
+    @Column(name = "failed_login_count", nullable = false)
+    private int failedLoginCount;
+
+    @Column(name = "locked_until")
+    private Instant lockedUntil;
+
     // Muc 9.2 chi co 4 vai tro co dinh nen luu thang ma vai tro; khong can entity
     // `Role` rieng. EAGER vi moi lan doc user (dang nhap, refresh) deu can vai tro
     // de dua vao claim `roles`.
@@ -90,6 +97,40 @@ public class AppUser {
 
     public Instant getCreatedAt() {
         return createdAt;
+    }
+
+    public int getFailedLoginCount() {
+        return failedLoginCount;
+    }
+
+    public Instant getLockedUntil() {
+        return lockedUntil;
+    }
+
+    boolean isLockedAt(Instant now) {
+        return lockedUntil != null && lockedUntil.isAfter(now);
+    }
+
+    /**
+     * Ghi nhan mot lan sai mat khau. Du {@code maxFailures} lan lien tiep thi khoa toi
+     * {@code now + lockFor} va dem ve 0. Tra ve true neu lan nay lam tai khoan bi khoa.
+     */
+    boolean recordFailedLogin(Instant now, int maxFailures, java.time.Duration lockFor) {
+        failedLoginCount++;
+        if (failedLoginCount >= maxFailures) {
+            failedLoginCount = 0;
+            lockedUntil = now.plus(lockFor);
+            return true;
+        }
+        return false;
+    }
+
+    /** Xoa dem sai va khoa. Tra ve true neu co gi thay doi (de khoi ghi DB thua). */
+    boolean clearLoginFailures() {
+        boolean changed = failedLoginCount != 0 || lockedUntil != null;
+        failedLoginCount = 0;
+        lockedUntil = null;
+        return changed;
     }
 
     // --- Thay doi trang thai (dung cho quan tri tai khoan, muc 9.2) ------------

@@ -127,4 +127,44 @@ class IdentityEventListenerTest {
         verify(invites, never()).lienKet(any(), any(), any());
         verify(residentService).createFromAccount(any(), eq(userId));
     }
+
+    // ---------------------------------------------------------------- dong bo email tu tai khoan
+
+    static String emailDoi(String userId, String email) {
+        return """
+               {"eventType":"UserEmailChangedEvent","userId":"%s","email":%s,"schemaVersion":1}
+               """.formatted(userId, quote(email));
+    }
+
+    @Test
+    @DisplayName("UserEmailChangedEvent -> dong bo email ho so theo userId, khong tao ho so")
+    void email_changed_syncs_profile() {
+        UUID userId = UUID.randomUUID();
+
+        listener.handle(emailDoi(userId.toString(), "moi@srp.local"));
+
+        verify(residentService).syncEmailFromAccount(userId, "moi@srp.local");
+        verify(residentService, never()).createFromAccount(any(), any());
+        verify(dlq, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("UserEmailChangedEvent email null/rong -> dong bo voi null (xoa email)")
+    void email_changed_null_clears() {
+        UUID userId = UUID.randomUUID();
+
+        listener.handle(emailDoi(userId.toString(), null));
+        listener.handle(emailDoi(userId.toString(), "  "));
+
+        verify(residentService, times(2)).syncEmailFromAccount(userId, null);
+    }
+
+    @Test
+    @DisplayName("UserEmailChangedEvent userId hong -> dead-letter, khong nem ra consumer")
+    void email_changed_invalid_user_writes_dlq() {
+        listener.handle(emailDoi("khong-phai-uuid", "a@srp.local"));
+
+        verify(residentService, never()).syncEmailFromAccount(any(), any());
+        verify(dlq).save(any(IdentityEventDlq.class));
+    }
 }

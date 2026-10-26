@@ -90,4 +90,55 @@ class BillingEventListenerTest {
         assertThatCode(() -> listener.handle("{khong phai json")).doesNotThrowAnyException();
         verifyNoInteractions(notifications);
     }
+
+    static String reminder(String invoiceId, Integer reminderNo) {
+        String no = reminderNo == null ? "" : ",\"reminderNo\":" + reminderNo;
+        return """
+               {"aggregateId":"%s","eventType":"invoice.overdue_reminder","schemaVersion":1,
+                "data":{"invoiceId":"%s","apartmentCode":"A1-101","period":"2026-09","amount":1326750,
+                        "status":"OVERDUE","dueDate":"2026-09-15"%s}}
+               """.formatted(invoiceId, invoiceId, no);
+    }
+
+    @Test @DisplayName("invoice.overdue_reminder co reminderNo -> 'Nhac lan N', khoa eventType:invoiceId:N")
+    void overdueReminder() {
+        String id = UUID.randomUUID().toString();
+
+        listener.handle(reminder(id, 3));
+
+        ResidentNotification n = savedNotification();
+        assertThat(n.getTitle()).isEqualTo("Nhắc lần 3: hóa đơn kỳ 09/2026 quá hạn");
+        assertThat(n.getContent()).contains("A1-101").contains("1.326.750 đ").contains("15/09/2026").contains("lần nhắc thứ 3");
+        assertThat(n.getType()).isEqualTo("HOA_DON");
+        assertThat(n.getApartmentCode()).isEqualTo("A1-101");
+        var captor = ArgumentCaptor.forClass(ProcessedEvent.class);
+        verify(processed).save(captor.capture());
+        assertThat(captor.getValue().getEventId()).isEqualTo("invoice.overdue_reminder:" + id + ":3");
+    }
+
+    @Test @DisplayName("invoice.overdue_reminder thieu reminderNo -> bo chu 'lan N', khoa theo ngay VN")
+    void overdueReminderKhongSo() {
+        String id = UUID.randomUUID().toString();
+        var clock = java.time.Clock.fixed(java.time.Instant.parse("2026-10-19T18:00:00Z"), java.time.ZoneId.of("Asia/Ho_Chi_Minh"));
+        BillingEventListener l = new BillingEventListener(new ObjectMapper(), notifications, processed, clock);
+
+        l.handle(reminder(id, null));
+
+        ResidentNotification n = savedNotification();
+        assertThat(n.getTitle()).isEqualTo("Nhắc: hóa đơn kỳ 09/2026 quá hạn");
+        assertThat(n.getContent()).doesNotContain("lần nhắc");
+        var captor = ArgumentCaptor.forClass(ProcessedEvent.class);
+        verify(processed).save(captor.capture());
+        assertThat(captor.getValue().getEventId()).isEqualTo("invoice.overdue_reminder:" + id + ":2026-10-20");
+    }
+
+    @Test @DisplayName("invoice.overdue_reminder giao lai cung reminderNo -> bo qua")
+    void overdueReminderLap() {
+        String id = UUID.randomUUID().toString();
+        when(processed.existsById("invoice.overdue_reminder:" + id + ":2")).thenReturn(true);
+
+        listener.handle(reminder(id, 2));
+
+        verify(notifications, never()).save(any());
+    }
 }

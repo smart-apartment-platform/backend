@@ -3,7 +3,7 @@ import vn.edu.srp.common.event.DomainEvent;
 import vn.edu.srp.common.event.Topics;
 
 /** Su kien tai chinh, day len topic billing.events (muc 5.3). Consumer: residence
- *  (BillingEventListener tao thong bao HOA_DON cho invoice.issued/due_soon/overdue). */
+ *  (BillingEventListener tao thong bao HOA_DON cho invoice.issued/due_soon/overdue/overdue_reminder). */
 public record BillingEvent(String aggregateId, String eventType, Object data) implements DomainEvent {
     public static BillingEvent invoiceIssued(Invoice i) {
         return new BillingEvent(i.getId().toString(), "invoice.issued",
@@ -21,6 +21,13 @@ public record BillingEvent(String aggregateId, String eventType, Object data) im
         return new BillingEvent(i.getId().toString(), "invoice.overdue",
                 summary(i, i.getTotalAmount()));
     }
+    /** Nhac lai qua han (#3): cung payload invoice.overdue, them reminderNo = lan nhac thu may. */
+    public static BillingEvent overdueReminder(Invoice i) {
+        Summary s = summary(i, i.getTotalAmount());
+        return new BillingEvent(i.getId().toString(), "invoice.overdue_reminder",
+                new ReminderSummary(s.invoiceId(), s.apartmentCode(), s.period(), s.amount(), s.status(),
+                        s.dueDate(), i.getOverdueReminderCount()));
+    }
     private static Summary summary(Invoice i, long amount) {
         return new Summary(i.getId().toString(), i.getApartmentCode(), i.getPeriod(), amount, i.getStatus(),
                 String.valueOf(i.getDueDate()));
@@ -28,5 +35,7 @@ public record BillingEvent(String aggregateId, String eventType, Object data) im
     // dueDate (yyyy-MM-dd) them cho residence ghi han vao thong bao; consumer cu bo qua truong la.
     private record Summary(String invoiceId, String apartmentCode, String period, long amount, String status,
                            String dueDate) { }
+    private record ReminderSummary(String invoiceId, String apartmentCode, String period, long amount,
+                                   String status, String dueDate, int reminderNo) { }
     @Override public String topic() { return Topics.BILLING_EVENTS; }
 }

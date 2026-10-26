@@ -128,4 +128,14 @@ class AuthServiceRegisterTest {
         assertThat(e.idCard()).isEqualTo("012345678901");
         assertThat(e.apartmentCode()).isEqualTo("A1-101");
     }
+
+    @Test
+    @DisplayName("dang ky voi mat khau trung username -> 400, khong luu")
+    void registerPolicy() {
+        assertThatThrownBy(() -> authService.register(new RegisterRequest("be012345", "BE012345", "Nguyen Van Be", null,
+                null, null, null, null, "ABCD2345EF", DOB)))
+                .isInstanceOf(ApiException.class)
+                .hasMessage("Mật khẩu không được trùng tên đăng nhập");
+        verify(users, org.mockito.Mockito.never()).save(any());
+    }
 }

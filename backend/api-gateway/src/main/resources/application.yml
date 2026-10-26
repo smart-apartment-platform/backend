@@ -9,6 +9,9 @@ spring:
       # Redis dung cho rate-limit va blacklist jti (muc 6.5)
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
+    mongodb:
+      # Nhat ky thao tac (#6 goi P1): collection audit_log, ghi bat dong bo, loi chi log
+      uri: ${MONGO_URI:mongodb://localhost:27017/srp_logs}
   security:
     oauth2:
       resourceserver:
@@ -129,6 +132,10 @@ management:
       # thay {"status":"UP"}, con chi tiet danh cho ADMIN da dang nhap.
       show-details: when-authorized
       roles: ADMIN
+  health:
+    mongo:
+      # Mongo chi giu nhat ky thao tac: Mongo chet KHONG duoc lam gateway bao DOWN.
+      enabled: false
 
 # Q5: gateway hoi access-service bao ve co dang trong ca khong (goi thang, khong qua route).
 patrol:

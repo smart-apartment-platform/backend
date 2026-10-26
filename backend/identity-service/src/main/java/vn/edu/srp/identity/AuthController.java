@@ -1,5 +1,6 @@
 package vn.edu.srp.identity;
 
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -26,8 +27,24 @@ public class AuthController {
 
     private final AuthService authService;
 
-    AuthController(AuthService authService) {
+    private final PasswordResetService passwordResetService;
+
+    AuthController(AuthService authService, PasswordResetService passwordResetService) {
         this.authService = authService;
+        this.passwordResetService = passwordResetService;
+    }
+
+    /** Goi P1 #1: LUON 202 body rong — khong lo tai khoan co ton tai / co email hay khong. */
+    @PostMapping("/forgot-password")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    void forgotPassword(@RequestBody vn.edu.srp.identity.dto.ForgotPasswordRequest req) {
+        passwordResetService.forgot(req.login());
+    }
+
+    @PostMapping("/reset-password")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void resetPassword(@RequestBody vn.edu.srp.identity.dto.ResetPasswordRequest req) {
+        passwordResetService.reset(req.token(), req.newPassword());
     }
 
     @PostMapping("/register")
@@ -36,8 +53,18 @@ public class AuthController {
         return authService.register(req);
     }
 
+    /**
+     * Ten dang nhap gui kem cho nhat ky thao tac o gateway (#6): gateway KHONG doc body (co mat khau)
+     * nen lay ten tu header nay roi GO header truoc khi tra ve trinh duyet. Dat TRUOC khi goi
+     * service de co ca khi dang nhap that bai (401/423) — loi do ExceptionHandler viet body, khong
+     * reset header da dat.
+     */
+    static final String AUDIT_USERNAME_HEADER = "X-Audit-Username";
+
     @PostMapping("/login")
-    TokenResponse login(@Valid @RequestBody LoginRequest req) {
+    TokenResponse login(@Valid @RequestBody LoginRequest req, HttpServletResponse response) {
+        String ten = req.username() == null ? "" : req.username().trim();
+        if (!ten.isEmpty()) response.setHeader(AUDIT_USERNAME_HEADER, ten.length() > 100 ? ten.substring(0, 100) : ten);
         return authService.login(req);
     }
 

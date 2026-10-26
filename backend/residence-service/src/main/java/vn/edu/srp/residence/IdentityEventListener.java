@@ -25,6 +25,7 @@ import java.util.UUID;
 public class IdentityEventListener {
 
     private static final Logger log = LoggerFactory.getLogger(IdentityEventListener.class);
+    static final String USER_EMAIL_CHANGED = "UserEmailChangedEvent";
 
     private final ObjectMapper objectMapper;
 
@@ -45,7 +46,9 @@ public class IdentityEventListener {
     public void handle(String payload) {
         try {
             JsonNode node = objectMapper.readTree(payload);
-            if (!"UserRegisteredEvent".equals(node.path("eventType").asText())) return;
+            String eventType = node.path("eventType").asText();
+            if (USER_EMAIL_CHANGED.equals(eventType)) { emailDoi(payload, node); return; }
+            if (!"UserRegisteredEvent".equals(eventType)) return;
 
             String userIdStr = nonBlank(node.path("userId").asText(null));
             String fullName = node.path("fullName").asText(null);
@@ -95,6 +98,23 @@ public class IdentityEventListener {
             log.error("identity.events không xử lý được: {}", payload, e);
             skip(payload, "lỗi xử lý: " + e.getClass().getSimpleName());
         }
+    }
+
+    /**
+     * Email tai khoan doi -> dong bo vao ho so co userId do (giong thi khong ghi, khong co ho
+     * so thi bo qua — xem ResidentService.syncEmailFromAccount). Khong dung processed_event:
+     * su kien khong co id rieng, va ap email la idempotent (giao lai = no-op); khoa chong trung
+     * theo userId+email con chan nham chuoi A -> B -> A.
+     */
+    private void emailDoi(String payload, JsonNode node) {
+        UUID userId;
+        try {
+            userId = UUID.fromString(nonBlank(node.path("userId").asText(null)));
+        } catch (IllegalArgumentException | NullPointerException e) {
+            skip(payload, "userId không phải UUID hợp lệ");
+            return;
+        }
+        residentService.syncEmailFromAccount(userId, nonBlank(node.path("email").asText(null)));
     }
 
     private void skip(String payload, String reason) {

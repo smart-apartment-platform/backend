@@ -115,6 +115,10 @@ public class Resident {
     @Column(name = "face_consent_at")
     private Instant faceConsentAt;
 
+    /** P1 #2 (V38): cu dan tu tat/bat nhan ban sao thong bao qua email. Khan cap van luon gui. */
+    @Column(name = "email_notifications", nullable = false)
+    private boolean emailNotifications = true;
+
     protected Resident() {
         // JPA
     }
@@ -161,6 +165,7 @@ public class Resident {
     public Instant getFaceEnrolledAt() { return faceEnrolledAt; }
     public UUID getFaceEnrolledBy() { return faceEnrolledBy; }
     public Instant getFaceConsentAt() { return faceConsentAt; }
+    public boolean isEmailNotifications() { return emailNotifications; }
 
     // --- Thay doi ------------------------------------------------------------
     // Khong co setter cho `id` va `idCard`: id la tham chieu cua cac dich vu khac,
@@ -187,6 +192,7 @@ public class Resident {
 
     void setFaceEnrolledBy(UUID faceEnrolledBy) { this.faceEnrolledBy = faceEnrolledBy; }
     void setFaceConsentAt(Instant faceConsentAt) { this.faceConsentAt = faceConsentAt; }
+    void setEmailNotifications(boolean emailNotifications) { this.emailNotifications = emailNotifications; }
 
     /** Dat ca hai cung luc. Xoa dang ky thi goi setFaceEnrolled(0, null). */
     void setFaceEnrolled(int soLuong, Instant luc) {

@@ -85,6 +85,17 @@ class GatewayErrorTest {
             return redis;
         }
 
+        /** Khong ghi nhat ky thao tac vao Mongo dev that khi chay test. */
+        @Bean
+        @org.springframework.context.annotation.Primary
+        org.springframework.data.mongodb.core.ReactiveMongoTemplate mongoGia() {
+            var mongo = org.mockito.Mockito.mock(org.springframework.data.mongodb.core.ReactiveMongoTemplate.class);
+            org.mockito.Mockito.when(mongo.insert(org.mockito.ArgumentMatchers.any(Object.class),
+                            org.mockito.ArgumentMatchers.anyString()))
+                    .thenReturn(Mono.empty());
+            return mongo;
+        }
+
         @Bean
         ReactiveJwtDecoder reactiveJwtDecoder() {
             return token -> switch (token) {

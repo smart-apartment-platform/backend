@@ -139,4 +139,16 @@ class AuthServiceUpdateMeTest {
         assertThat(result.roles()).containsExactly("RESIDENT");
         assertThat(user.getRoles()).containsExactly("RESIDENT");
     }
+
+    @Test
+    @DisplayName("mat khau moi vi pham chinh sach -> 400, khong ghi")
+    void newPasswordPolicy() {
+        when(passwordEncoder.matches("MatKhauCu123", "$2a$10$hashCu")).thenReturn(true);
+
+        assertThatThrownBy(() -> authService.updateMe(id(), "RESIDENT",
+                new UpdateMeRequest(null, null, "MatKhauCu123", "12345678")))
+                .isInstanceOf(ApiException.class)
+                .hasMessage("Mật khẩu phải có cả chữ và số");
+        assertThat(user.getPasswordHash()).isEqualTo("$2a$10$hashCu");
+    }
 }

@@ -11,6 +11,12 @@ spring:
     problemdetails:
       enabled: true
 
+  # Nhập Excel chỉ số điện nước (#5): file tối đa 5MB (mặc định của Spring chỉ 1MB)
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
+
   # Schema riêng + user riêng chỉ có quyền trên schema của mình (mục 6.2)
   datasource:
     url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:srp}?currentSchema=billing
@@ -50,6 +56,14 @@ spring:
       uri: ${MONGO_URI:mongodb://localhost:27017/srp_logs}
 
 srp:
+  billing:
+    # Nhắc lại hóa đơn quá hạn mỗi 7 ngày (#3), giờ VN
+    overdue-reminder-cron: ${OVERDUE_REMINDER_CRON:0 30 8 * * *}
+    # Tự tạo hóa đơn hàng tháng (#4), giờ VN
+    auto-generate:
+      enabled: ${AUTO_INVOICE_ENABLED:true}
+      cron: ${AUTO_INVOICE_CRON:0 0 6 1 * *}
+      due-day: ${AUTO_INVOICE_DUE_DAY:15}
   momo:
     endpoint: ${MOMO_ENDPOINT:https://test-payment.momo.vn/v2/gateway/api}
     partner-code: ${MOMO_PARTNER_CODE:}
