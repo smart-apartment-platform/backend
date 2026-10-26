@@ -41,6 +41,9 @@ public class SecurityConfig {
             "/api/v1/identity/auth/register",
             "/api/v1/identity/auth/login",
             "/api/v1/identity/auth/refresh",
+            // #1 goi P1: quen / dat lai mat khau — chua dang nhap duoc thi moi can.
+            "/api/v1/identity/auth/forgot-password",
+            "/api/v1/identity/auth/reset-password",
             "/api/v1/identity/.well-known/**",
             "/api/v1/billing/payments/momo/ipn",
             // Trang tai lieu API: tien thu luc phat trien, KHONG duoc mo o moi truong that.
@@ -89,6 +92,8 @@ public class SecurityConfig {
                         .pathMatchers(HttpMethod.GET, "/api/v1/identity/staff")
                                 .hasAnyAuthority("ROLE_ADMIN", "ROLE_MANAGER", "PERM_REQUEST_MANAGE", "PERM_PATROL_CONFIG")
                         .pathMatchers("/api/v1/identity/**").hasRole("ADMIN")
+                        // Nhat ky thao tac (#6 goi P1): AuditController ngay trong gateway, chi ADMIN.
+                        .pathMatchers("/api/v1/audit", "/api/v1/audit/**").hasRole("ADMIN")
 
                         // Du lieu tai chinh: bao ve KHONG duoc xem. Day dung la dieu muc 8.2
                         // cam ket — nhan vien bao ve hoi doanh thu thi bi chan o tang RBAC,
