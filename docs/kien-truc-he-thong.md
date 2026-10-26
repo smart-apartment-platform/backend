@@ -771,6 +771,18 @@ Bộ 40 câu hỏi mẫu nằm ở `tools/agent-eval/cau-hoi.json`; script `tool
 
 ---
 
+### 8.5. Ánh xạ trực tiếp từ mô tả đề tài
+
+Mô tả đề tài liệt kê sẵn 5 nhóm truy vấn. Mỗi nhóm có đúng một tool tương ứng (đánh dấu ★ trong danh mục tool), các tool còn lại là phần mở rộng theo vai trò.
+
+| Yêu cầu trong mô tả | Tool | Dịch vụ được gọi |
+|---|---|---|
+| "cư dân, phương tiện, khách **đang có mặt**" | `dang_co_mat` | access |
+| "căn hộ **chưa thanh toán phí**" | `can_ho_chua_thanh_toan` | billing |
+| "**tổng hợp doanh thu** dịch vụ" | `doanh_thu` | billing |
+| "kiểm tra **lịch sử ra vào**" | `lich_su_ra_vao` | access |
+| "**phân tích sự kiện an ninh** trong khoảng thời gian" | `su_kien_an_ninh` | access |
+
 ## 9. Bảo mật
 
 ### 9.1. Xác thực và phân quyền
@@ -1071,7 +1083,7 @@ Bảng này dùng để tự kiểm tra không bỏ sót cam kết nào trong m�
 | Tự động mở cổng | `GateController` | [7.4](#74-trừu-tượng-hóa-điều-khiển-cổng) |
 | Ghi nhận lịch sử ra vào | `access_events` (PostgreSQL) | [6.2](#62-phân-chia-schema-postgresql) |
 | Cảnh báo người lạ / xe chưa đăng ký | topic `security.alerts` | [5.3](#53-danh-mục-kafka-topic) |
-| AI Agent — 5 nhóm truy vấn | tool theo vai trò (agent-service) | [8.2](#82-nguyên-tắc-thiết-kế) |
+| AI Agent — 5 nhóm truy vấn | 5 tool ★ trong agent-service | [8.5](#85-ánh-xạ-trực-tiếp-từ-mô-tả-đề-tài) |
 | Dashboard vận hành | `access-service` + WebSocket | [3.1](#31-sơ-đồ-tổng-quan) |
 | Tỷ lệ sử dụng bãi xe | `occupancy:vehicle` (Redis) | [6.5](#65-redis--cấu-trúc-khóa) |
 | Tình hình thu phí | `billing-service` | [4.1](#41-quyết-định-5-dịch-vụ--gateway) |
