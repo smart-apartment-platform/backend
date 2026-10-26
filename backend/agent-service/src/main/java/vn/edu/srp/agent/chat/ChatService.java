@@ -2,18 +2,26 @@ package vn.edu.srp.agent.chat;
 
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.messages.Message;
+import org.springframework.ai.chat.messages.SystemMessage;
+import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.ai.model.tool.ToolCallingChatOptions;
+import org.springframework.ai.model.tool.ToolCallingManager;
+import org.springframework.ai.model.tool.ToolExecutionResult;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import vn.edu.srp.agent.config.AgentProperties;
@@ -41,7 +49,8 @@ public class ChatService {
     /** Phan loai chu de chi duoc dung toi da chung nay trong ngan sach cua luot; qua gio thi cho qua. */
     private static final long CLASSIFY_MAX_MS = 5_000;
 
-    private final ChatClient chat;
+    private final ChatModel chatModel;
+    private final ToolCallingManager toolCalling;
     private final AgentProperties props;
     private final AiAccessChecker access;
     private final AbuseGuard guard;
@@ -49,10 +58,11 @@ public class ChatService {
     private final ConversationStore conversations;
     private final String model;
 
-    public ChatService(ChatModel chatModel, AgentProperties props, AiAccessChecker access, AbuseGuard guard,
-                       ToolCatalog catalog, ConversationStore conversations,
+    public ChatService(ChatModel chatModel, ToolCallingManager toolCalling, AgentProperties props, AiAccessChecker access,
+                       AbuseGuard guard, ToolCatalog catalog, ConversationStore conversations,
                        @Value("${spring.ai.openai.chat.options.model:}") String model) {
-        this.chat = ChatClient.builder(chatModel).build();
+        this.chatModel = chatModel;
+        this.toolCalling = toolCalling;
         this.props = props;
         this.access = access;
         this.guard = guard;
@@ -60,6 +70,21 @@ public class ChatService {
         this.conversations = conversations;
         this.model = model;
     }
+
+    /** Tong token cua moi lan goi LLM trong luot (null neu nha cung cap khong tra usage). */
+    private static final class Usage {
+        Integer in, out;
+
+        void add(ChatResponse r) {
+            if (r == null || r.getMetadata() == null || r.getMetadata().getUsage() == null) return;
+            var usage = r.getMetadata().getUsage();
+            if (usage.getPromptTokens() != null) in = (in == null ? 0 : in) + usage.getPromptTokens();
+            if (usage.getCompletionTokens() != null) out = (out == null ? 0 : out) + usage.getCompletionTokens();
+        }
+    }
+
+    /** Ket qua vong goi LLM: phan hoi cuoi va token cong don. */
+    private record LoopResult(ChatResponse last, Usage usage) {}
 
     public ChatReply chat(RequestUser u, ChatRequest req) {
         // Ngan sach timeoutSeconds tinh tu luc nhan request (gateway cat o 35 s).
@@ -70,54 +95,86 @@ public class ChatService {
         guard.checkRate(u.userId());
         ConversationDoc conv = conversations.open(u, me.username(), req.conversationId(), req.message());
         if (!props.llmConfigured()) {
-            conversations.appendExchange(conv.id(), req.message(), CHUA_CAU_HINH, List.of(), List.of(), null, null, null, null, 0);
+            conversations.appendExchange(conv.id(), req.message(), CHUA_CAU_HINH, List.of(), List.of(), null, null, null, null, 0, true);
             return new ChatReply(conv.id(), CHUA_CAU_HINH, List.of(), List.of(), List.of(), false);
         }
-        Classification cls = classify(req.message(), deadline);
+        List<Message> history = conversations.history(conv.id(), props.memoryTurns());
+        Classification cls = classify(lastAssistant(history), req.message(), deadline);
         if (!cls.inScope()) {
             conversations.appendExchange(conv.id(), req.message(), AbuseGuard.TU_CHOI, List.of(), List.of(),
                     cls.category() == null ? "NGOAI_LE" : cls.category(), null, null, null, 0);
             return new ChatReply(conv.id(), AbuseGuard.TU_CHOI, List.of(), List.of(), List.of(), true);
         }
         TurnContext turn = new TurnContext(u, conv.id(), props.maxToolCalls());
+        List<Message> msgs = new ArrayList<>();
+        msgs.add(new SystemMessage(SystemPrompt.build(me, u, ZonedDateTime.now(VN))));
+        msgs.addAll(history);
+        msgs.add(new UserMessage(req.message()));
         String reply;
         Integer tin = null, tout = null;
-        CompletableFuture<ChatResponse> call = null;
+        Future<LoopResult> call = null;
         try {
-            var history = conversations.history(conv.id(), props.memoryTurns());
-            call = CompletableFuture.supplyAsync(() -> chat.prompt()
-                    .system(SystemPrompt.build(me, u, ZonedDateTime.now(VN)))
-                    .messages(history)
-                    .user(req.message())
-                    .toolCallbacks(catalog.callbacksFor(u))
-                    .toolContext(Map.of(ToolSupport.CONTEXT_KEY, turn))
-                    .call().chatResponse(), LLM_POOL);
-            ChatResponse resp = call.get(Math.max(0, deadline - System.currentTimeMillis()), TimeUnit.MILLISECONDS);
-            reply = resp == null || resp.getResult() == null ? BAN : resp.getResult().getOutput().getText();
-            if (resp != null && resp.getMetadata() != null && resp.getMetadata().getUsage() != null) {
-                tin = resp.getMetadata().getUsage().getPromptTokens();
-                tout = resp.getMetadata().getUsage().getCompletionTokens();
-            }
+            // submit (khong phai CompletableFuture) de cancel(true) ngat duoc luong ao khi het gio.
+            call = LLM_POOL.submit(() -> loop(msgs, turn));
+            LoopResult r = call.get(Math.max(0, deadline - System.currentTimeMillis()), TimeUnit.MILLISECONDS);
+            ChatResponse resp = r.last();
+            reply = resp == null || resp.getResult() == null || resp.hasToolCalls() ? null : resp.getResult().getOutput().getText();
+            tin = r.usage().in;
+            tout = r.usage().out;
         } catch (Exception e) {
             if (e instanceof InterruptedException) Thread.currentThread().interrupt();
             turn.cancel();
             if (call != null) call.cancel(true);
             log.warn("Luot chat loi: {}", e.toString());
-            reply = BAN;
+            reply = null;
         }
-        if (reply == null || reply.isBlank()) reply = BAN;
+        boolean ban = reply == null || reply.isBlank();
+        if (ban) reply = BAN;
         // Ban sao: neu luot da timeout, luong LLM con chay co the van ghi them vao turn.
         List<ToolCallLog> logs = List.copyOf(turn.logs());
         conversations.appendExchange(conv.id(), req.message(), reply, logs, List.copyOf(turn.cards()), null, model, tin, tout,
-                System.currentTimeMillis() - t0);
+                System.currentTimeMillis() - t0, ban);
         List<String> used = logs.stream().map(ToolCallLog::name).distinct().toList();
         return new ChatReply(conv.id(), reply, List.copyOf(turn.cards()), List.copyOf(turn.citations()), used, false);
     }
 
+    /**
+     * Vong tool do CODE dieu khien (tat vong noi bo cua Spring AI, von khong gioi han so lan goi LLM):
+     * toi da maxToolCalls vong chay tool, nen moi luot goi LLM toi da maxToolCalls + 1 lan. Dung som khi
+     * luot da het gio. Het vong ma LLM van xin tool thi tra phan hoi do (khong co chu) → cau BAN.
+     */
+    private LoopResult loop(List<Message> msgs, TurnContext turn) {
+        ToolCallingChatOptions opts = ToolCallingChatOptions.builder()
+                .toolCallbacks(catalog.callbacksFor(turn.user()))
+                .toolContext(Map.of(ToolSupport.CONTEXT_KEY, turn))
+                .internalToolExecutionEnabled(false)
+                .build();
+        Prompt prompt = new Prompt(msgs, opts);
+        Usage usage = new Usage();
+        ChatResponse resp = chatModel.call(prompt);
+        usage.add(resp);
+        for (int vong = 0; resp != null && resp.hasToolCalls(); vong++) {
+            if (turn.isCancelled() || vong >= props.maxToolCalls()) {
+                log.warn("Dung vong tool sau {} vong (het gio: {})", vong, turn.isCancelled());
+                break;
+            }
+            ToolExecutionResult r = toolCalling.executeToolCalls(prompt, resp);
+            if (turn.isCancelled()) break;
+            prompt = new Prompt(r.conversationHistory(), opts);
+            resp = chatModel.call(prompt);
+            usage.add(resp);
+        }
+        return new LoopResult(resp, usage);
+    }
+
+    private static String lastAssistant(List<Message> history) {
+        return !history.isEmpty() && history.get(history.size() - 1) instanceof AssistantMessage a ? a.getText() : null;
+    }
+
     /** Phan loai co han gio; loi hoac qua gio thi coi la trong pham vi (nhu AbuseGuard.classify khi loi). */
-    private Classification classify(String msg, long deadline) {
+    private Classification classify(String lastAssistant, String msg, long deadline) {
         long wait = Math.min(CLASSIFY_MAX_MS, deadline - System.currentTimeMillis());
-        CompletableFuture<Classification> f = CompletableFuture.supplyAsync(() -> guard.classify(msg), LLM_POOL);
+        Future<Classification> f = LLM_POOL.submit(() -> guard.classify(lastAssistant, msg));
         try {
             return f.get(Math.max(0, wait), TimeUnit.MILLISECONDS);
         } catch (Exception e) {

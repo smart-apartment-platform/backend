@@ -23,9 +23,12 @@ public class AbuseGuard {
 
     public static final String TU_CHOI = "Mình là trợ lý của chung cư SmartRes nên chỉ hỗ trợ các việc trong tòa nhà như phí, khách, yêu cầu, nội quy… Bạn cần giúp gì về những việc này không?";
 
-    /** Tach rieng de test thay bang ham gia, khong goi LLM that. Ban that nam o config.AiBeans. */
+    /**
+     * Tach rieng de test thay bang ham gia, khong goi LLM that. Ban that nam o config.AiBeans.
+     * {@code lastAssistant} = cau tro ly vua noi (co the null): tra loi ngan cho cau hoi lai van trong pham vi.
+     */
     @FunctionalInterface
-    public interface ClassifierCall { String call(String message); }
+    public interface ClassifierCall { String call(String lastAssistant, String message); }
 
     private static final Logger log = LoggerFactory.getLogger(AbuseGuard.class);
     private final StringRedisTemplate redis;
@@ -62,9 +65,9 @@ public class AbuseGuard {
         }
     }
 
-    public Classification classify(String msg) {
+    public Classification classify(String lastAssistant, String msg) {
         try {
-            String raw = classifier.call(msg);
+            String raw = classifier.call(lastAssistant, msg);
             String jsonPart = raw.substring(raw.indexOf('{'), raw.lastIndexOf('}') + 1);
             JsonNode n = json.readTree(jsonPart);
             boolean in = n.path("trongPhamVi").asBoolean(true);

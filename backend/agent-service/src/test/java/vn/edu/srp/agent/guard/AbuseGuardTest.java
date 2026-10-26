@@ -23,8 +23,13 @@ class AbuseGuardTest {
     @TestConfiguration
     static class Cfg {
         @Bean AgentProperties props() { return new AgentProperties("http://x", 10, 3, 5, 5, 30, 20, 10, 5, 0.55, "m", ""); }
+        /** Gia lap LLM: cau ngan khong ngu canh bi xem ngoai le; co cau tro ly vua hoi thi trong pham vi. */
         @Bean AbuseGuard.ClassifierCall classifier() {
-            return msg -> msg.contains("bài văn") ? "{\"trongPhamVi\":false,\"loai\":\"NGOAI_LE\"}" : "{\"trongPhamVi\":true,\"loai\":null}";
+            return (lastAssistant, msg) -> {
+                boolean traLoiCauHoi = lastAssistant != null && lastAssistant.contains("Tên khách");
+                boolean ngoai = msg.contains("bài văn") || (msg.startsWith("Nguyễn Văn A") && !traLoiCauHoi);
+                return ngoai ? "{\"trongPhamVi\":false,\"loai\":\"NGOAI_LE\"}" : "{\"trongPhamVi\":true,\"loai\":null}";
+            };
         }
     }
 
@@ -54,7 +59,13 @@ class AbuseGuardTest {
 
     @Test
     void phanLoai() {
-        assertThat(guard.classify("viết giúp tôi bài văn tả mẹ").inScope()).isFalse();
-        assertThat(guard.classify("tháng này tôi còn nợ bao nhiêu").inScope()).isTrue();
+        assertThat(guard.classify(null, "viết giúp tôi bài văn tả mẹ").inScope()).isFalse();
+        assertThat(guard.classify(null, "tháng này tôi còn nợ bao nhiêu").inScope()).isTrue();
+    }
+
+    @Test
+    void cauTraLoiNganChoCauTroLyHoiLaiDuocChuyenNguCanh() {
+        assertThat(guard.classify(null, "Nguyễn Văn A, 7h tối nay").inScope()).isFalse();
+        assertThat(guard.classify("Tên khách và giờ đến?", "Nguyễn Văn A, 7h tối nay").inScope()).isTrue();
     }
 }
