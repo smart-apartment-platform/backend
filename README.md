@@ -154,9 +154,9 @@ Chạy như các dịch vụ Java khác (`./mvnw -pl agent-service spring-boot:r
 | `AGENT_LLM_MODEL` | Tên mô hình chat |
 | `AGENT_LLM_BASE_URL` | Địa chỉ API của LLM (Grok: `https://api.x.ai`) |
 | `AGENT_LLM_COMPLETIONS_PATH` | Đường dẫn completions (Grok: `/v1/chat/completions`) |
-| `AGENT_CLASSIFIER_MODEL` | Mô hình nhỏ phân loại chủ đề |
+| `AGENT_CLASSIFIER_MODEL` | Mô hình nhỏ phân loại chủ đề. Khi dùng Grok phải đặt thành model Grok (vd bằng `AGENT_LLM_MODEL`), nếu không x.ai trả 404 và phân loại chủ đề bị tắt ngầm |
 | `AGENT_EMBEDDING_API_KEY` | Khóa API embedding (luôn dùng Gemini) |
-| `AGENT_EMBEDDING_MODEL` | Tên mô hình embedding |
+| `AGENT_EMBEDDING_MODEL` | Tên mô hình embedding (mặc định `gemini-embedding-001`, 768 chiều) |
 
 Nội quy mẫu để nạp kho tri thức: [`docs/noi-quy-mau.md`](docs/noi-quy-mau.md). Đánh giá nhanh chất lượng (cần `curl`, `jq`, hệ thống đang chạy): `tools/agent-eval/chay-danh-gia.sh [gemini|grok]`. Thiết kế chi tiết: [mục 8](docs/kien-truc-he-thong.md#8-thiết-kế-ai-agent).
 

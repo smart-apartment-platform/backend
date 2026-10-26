@@ -62,6 +62,7 @@ public class WriteTools {
             if (blank(plateNumber) != null) body.put("plateNumber", plateNumber.trim());
             List<String> dong = new ArrayList<>(List.of("Khách: " + fullName.trim(), "Từ " + GIO.format(tu) + " đến " + GIO.format(den)));
             if (blank(phone) != null) dong.add("SĐT: " + phone.trim());
+            if (blank(plateNumber) != null) dong.add("Biển số: " + plateNumber.trim());
             return the(ctx, "soan_dang_ky_khach", "POST", "/api/v1/residence/visitors", body, "Đăng ký khách thăm", dong);
         });
     }
@@ -78,7 +79,9 @@ public class WriteTools {
             ObjectNode body = om.createObjectNode().put("title", title.trim()).put("category", cat);
             if (blank(detail) != null) body.put("detail", detail.trim());
             return the(ctx, "soan_yeu_cau_sua_chua", "POST", "/api/v1/residence/resident/requests", body,
-                    "Gửi yêu cầu sửa chữa", List.of("Tiêu đề: " + title.trim(), "Loại: " + cat));
+                    "Gửi yêu cầu sửa chữa", blank(detail) == null
+                            ? List.of("Tiêu đề: " + title.trim(), "Loại: " + cat)
+                            : List.of("Tiêu đề: " + title.trim(), "Loại: " + cat, "Chi tiết: " + cut(detail.trim())));
         });
     }
 
@@ -99,7 +102,7 @@ public class WriteTools {
                     ? " (mở cửa " + f.path("openTime").asText() + "–" + f.path("closeTime").asText() + ")" : "";
             ObjectNode body = om.createObjectNode().put("date", date.trim()).put("startTime", startTime.trim()).put("endTime", endTime.trim());
             return the(ctx, "soan_dat_tien_ich", "POST", "/api/v1/residence/resident/facilities/" + fid + "/book", body,
-                    "Đặt tiện ích", List.of("Tiện ích: " + ten + gioMo, "Ngày " + date + ", " + startTime + "–" + endTime));
+                    "Đặt tiện ích", List.of("Tiện ích: " + ten + gioMo, "Ngày " + date.trim() + ", " + startTime.trim() + "–" + endTime.trim()));
         });
     }
 
@@ -117,7 +120,8 @@ public class WriteTools {
                     .put("severity", blank(severity) == null ? "MEDIUM" : severity.trim())
                     .put("location", location.trim()).put("description", description.trim());
             return the(ctx, "soan_su_co", "POST", "/api/v1/access/security/incidents", body, "Tạo sự cố an ninh",
-                    List.of(title.trim(), "Vị trí: " + location.trim(), "Mức độ: " + body.path("severity").asText()));
+                    List.of(title.trim(), "Loại: " + body.path("incidentType").asText(), "Vị trí: " + location.trim(),
+                            "Mức độ: " + body.path("severity").asText(), "Mô tả: " + cut(description.trim())));
         });
     }
 
@@ -134,7 +138,7 @@ public class WriteTools {
             ObjectNode body = om.createObjectNode().put("audience", aud).put("title", title.trim()).put("content", content.trim());
             if (aud.equals("PERSONAL")) body.put("apartmentCode", apartmentCode.trim());
             return the(ctx, "soan_thong_bao", "POST", "/api/v1/residence/resident/admin/notifications", body, "Gửi thông báo cư dân",
-                    List.of("Gửi tới: " + (aud.equals("GENERAL") ? "toàn khu" : "căn " + apartmentCode.trim()), "Tiêu đề: " + title.trim()));
+                    List.of("Gửi tới: " + (aud.equals("GENERAL") ? "toàn khu" : "căn " + apartmentCode.trim()), "Tiêu đề: " + title.trim(), "Nội dung: " + cut(content.trim())));
         });
     }
 
@@ -158,8 +162,14 @@ public class WriteTools {
             Instant han = parse(dueAt);
             if (han != null) body.put("dueAt", han.toString());
             return the(ctx, "soan_phan_cong", "PATCH", "/api/v1/residence/resident/admin/requests/" + rid + "/assignment", body,
-                    "Phân công yêu cầu", List.of("Yêu cầu: " + yc.path("title").asText() + " (căn " + yc.path("apartmentCode").asText("?") + ")", "Người phụ trách: " + assigneeName, "Ưu tiên: " + body.path("priority").asText()));
+                    "Phân công yêu cầu", List.of("Yêu cầu: " + yc.path("title").asText() + " (căn " + yc.path("apartmentCode").asText("?") + ")", "Người phụ trách: " + assigneeName, "Ưu tiên: " + body.path("priority").asText(),
+                            "Hạn xử lý: " + (han == null ? "không đặt" : GIO.format(han))));
         });
+    }
+
+    /** Van ban dai tren the xac nhan: cat ~200 ky tu de the gon, van thay noi dung gui di. */
+    private static String cut(String s) {
+        return s.length() <= 200 ? s : s.substring(0, 200) + "…";
     }
 
     private Object the(ToolContext ctx, String tool, String method, String path, ObjectNode body, String tieuDe, List<String> dong) {

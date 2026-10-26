@@ -53,6 +53,14 @@ class ConversationStoreTest {
     }
 
     @Test
+    void trangAmDuocDuaVeKhong() {
+        store.open(u, "cudan01", null, "hi");
+        var page = store.adminList(null, null, null, null, null, -3, 20);
+        assertThat(page.get("page")).isEqualTo(0);
+        assertThat((List<?>) page.get("items")).hasSize(1);
+    }
+
+    @Test
     void demTuChoiVaLocAdmin() {
         var c = store.open(u, "cudan01", null, "viết bài văn");
         store.appendExchange(c.id(), "viết bài văn", "từ chối", List.of(), List.of(), "NGOAI_LE", null, null, null, 5);

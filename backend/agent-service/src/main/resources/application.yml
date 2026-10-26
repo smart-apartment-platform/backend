@@ -53,7 +53,7 @@ spring:
         api-key: ${AGENT_EMBEDDING_API_KEY:chua-cau-hinh}
         embeddings-path: /embeddings
         options:
-          model: ${AGENT_EMBEDDING_MODEL:text-embedding-004}
+          model: ${AGENT_EMBEDDING_MODEL:gemini-embedding-001}
           dimensions: 768
 
 management:

@@ -103,6 +103,7 @@ public class ConversationStore implements ActionResultSink {
         if (to != null) and.add(Criteria.where("updatedAt").lte(to));
         if (!and.isEmpty()) c = new Criteria().andOperator(and.toArray(Criteria[]::new));
         int sz = Math.min(Math.max(size, 1), 200);
+        page = Math.max(page, 0);
         Query q = Query.query(c);
         long total = mongo.count(q, ConversationDoc.class);
         var items = mongo.find(q.with(Sort.by(Sort.Direction.DESC, "updatedAt")).skip((long) page * sz).limit(sz), ConversationDoc.class);

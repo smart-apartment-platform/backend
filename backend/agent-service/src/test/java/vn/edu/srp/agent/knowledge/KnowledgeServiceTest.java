@@ -60,6 +60,23 @@ class KnowledgeServiceTest {
     }
 
     @Test
+    void tieuDeVaTenFileQuaDaiBiCat() {
+        svc.replace("f".repeat(300) + ".md", "# " + "H".repeat(600) + "\nNội dung bơi", "admin");
+        assertThat(jdbc.queryForObject("SELECT max(length(heading_path)) FROM knowledge_chunk", Integer.class)).isEqualTo(500);
+        assertThat(jdbc.queryForObject("SELECT length(file_name) FROM knowledge_version WHERE active", Integer.class)).isEqualTo(200);
+    }
+
+    @Test
+    void timKiemEmbeddingLoiThanh503() {
+        svc.replace("v1.md", "# A\n## Hồ bơi\nMở 6:00.", "admin");
+        assertThatThrownBy(() -> svc.search("LOI"))
+                .isInstanceOfSatisfying(vn.edu.srp.agent.web.AgentException.class, e -> {
+                    assertThat(e.status().value()).isEqualTo(503);
+                    assertThat(e.getMessage()).doesNotContain("embedding loi");
+                });
+    }
+
+    @Test
     void fileRongKhongMatKhoCu() {
         svc.replace("v1.md", "# A\n## Hồ bơi\nMở 6:00.", "admin");
         assertThatThrownBy(() -> svc.replace("trong.md", "   ", "admin")).isInstanceOf(RuntimeException.class);

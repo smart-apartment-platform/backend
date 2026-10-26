@@ -22,7 +22,7 @@ Không làm: thanh toán qua chat, mở cửa từ xa, xóa dữ liệu, sửa h
 | Nơi đặt agent | Service mới `agent-service` (Spring Boot 3.5 + Spring AI), cổng 8085, sau gateway ở `/api/v1/agent/**` |
 | LLM | Gemini **và** Grok, đổi bằng cấu hình; mặc định Gemini `gemini-2.5-flash` |
 | Tích hợp LLM | Một starter `spring-ai-starter-model-openai` cho cả hai (Gemini và xAI đều có API tương thích OpenAI); đổi bằng `AGENT_LLM_BASE_URL`, `AGENT_LLM_MODEL`, `AGENT_LLM_API_KEY`. Phiên bản Spring AI cụ thể chốt theo tài liệu chính thức khi lập kế hoạch |
-| Embedding | Cố định mô hình embedding của Gemini, 768 chiều (`text-embedding-004`, hoặc `gemini-embedding-001` đặt `dimensions=768` nếu bản cũ đã ngừng — chốt theo tài liệu Google khi lập kế hoạch) qua endpoint tương thích OpenAI của Gemini — xAI chưa có API embedding công khai, nên dù chat bằng Grok vẫn cần `AGENT_EMBEDDING_API_KEY` của Gemini |
+| Embedding | Cố định mô hình embedding của Gemini, 768 chiều (`gemini-embedding-001` với `dimensions=768`; `text-embedding-004` đã ngừng) qua endpoint tương thích OpenAI của Gemini — xAI chưa có API embedding công khai, nên dù chat bằng Grok vẫn cần `AGENT_EMBEDDING_API_KEY` của Gemini |
 | Phạm vi quyền | Tool gọi lại **gateway bằng token của người đang chat**; mỗi lượt chỉ nạp tool người đó được phép (theo `X-Roles`, `X-Perms`) |
 | Thao tác ghi | Thẻ xác nhận, thao tác chờ lưu Redis 10 phút, một lần, đúng người |
 | Giao diện | Nút nổi góc phải dưới mọi trang; trang "Trợ lý AI" cũ của cư dân thành bản toàn màn hình của cùng khung chat |

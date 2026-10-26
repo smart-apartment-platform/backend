@@ -6,6 +6,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -16,6 +18,7 @@ import vn.edu.srp.agent.web.AgentException;
 
 @Service
 public class KnowledgeService {
+    private static final Logger log = LoggerFactory.getLogger(KnowledgeService.class);
 
     /** Tach rieng de test dung vector gia, khong goi API embedding that (bean that o AiBeans). */
     @FunctionalInterface
@@ -54,19 +57,20 @@ public class KnowledgeService {
             vectors.addAll(embedder.embed(chunks.subList(i, Math.min(chunks.size(), i + 50)).stream()
                     .map(c -> c.headingPath() + "\n" + c.content()).toList()));
         }
+        String tenFile = cat(fileName, 200);
         UUID version = UUID.randomUUID();
         jdbc.update("INSERT INTO knowledge_version (id, file_name, uploaded_by, chunk_count, active) VALUES (?, ?, ?, ?, FALSE)",
-                version, fileName, uploadedBy, chunks.size());
+                version, tenFile, uploadedBy, chunks.size());
         for (int i = 0; i < chunks.size(); i++) {
             jdbc.update("INSERT INTO knowledge_chunk (id, version_id, heading_path, content, embedding) VALUES (?, ?, ?, ?, ?::public.vector)",
-                    UUID.randomUUID(), version, chunks.get(i).headingPath(), chunks.get(i).content(), literal(vectors.get(i)));
+                    UUID.randomUUID(), version, cat(chunks.get(i).headingPath(), 500), chunks.get(i).content(), literal(vectors.get(i)));
         }
         jdbc.update("DELETE FROM knowledge_chunk WHERE version_id <> ?", version);
         jdbc.update("UPDATE knowledge_version SET active = FALSE WHERE active AND id <> ?", version);
         jdbc.update("UPDATE knowledge_version SET active = TRUE WHERE id = ?", version);
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("versionId", version);
-        m.put("fileName", fileName);
+        m.put("fileName", tenFile);
         m.put("chunkCount", chunks.size());
         return m;
     }
@@ -74,7 +78,13 @@ public class KnowledgeService {
     /** Chua co khoa embedding hoac cau hoi rong → rong (tool noi "noi quy khong de cap"). */
     public List<SearchHit> search(String q) {
         if (!embeddingConfigured() || q == null || q.isBlank()) return List.of();
-        float[] v = embedder.embed(List.of(q)).get(0);
+        float[] v;
+        try {
+            v = embedder.embed(List.of(q)).get(0);
+        } catch (RuntimeException e) {
+            log.warn("Embedding cau hoi loi: {}", e.toString());
+            throw new AgentException(HttpStatus.SERVICE_UNAVAILABLE, "Chưa tìm được trong kho tri thức, thử lại sau.");
+        }
         return jdbc.query("""
                 SELECT heading_path, content, 1 - (embedding OPERATOR(public.<=>) ?::public.vector) AS score
                 FROM knowledge_chunk ORDER BY embedding OPERATOR(public.<=>) ?::public.vector LIMIT ?""",
@@ -88,6 +98,10 @@ public class KnowledgeService {
         m.put("current", jdbc.queryForList("SELECT id, file_name, uploaded_by, uploaded_at, chunk_count FROM knowledge_version WHERE active"));
         m.put("history", jdbc.queryForList("SELECT id, file_name, uploaded_by, uploaded_at, chunk_count, active FROM knowledge_version ORDER BY uploaded_at DESC LIMIT 20"));
         return m;
+    }
+
+    private static String cat(String s, int max) {
+        return s != null && s.length() > max ? s.substring(0, max) : s;
     }
 
     private static String literal(float[] v) {

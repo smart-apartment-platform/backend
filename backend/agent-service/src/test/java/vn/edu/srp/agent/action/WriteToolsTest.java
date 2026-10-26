@@ -43,6 +43,34 @@ class WriteToolsTest {
     }
 
     @Test
+    void theThongBaoHienNoiDungDaCat() {
+        luuThe();
+        tools.soanThongBao("PERSONAL", "A1-101", "Nhắc phí", "x".repeat(300), ctx);
+        assertThat(turn.cards()).singleElement().satisfies(c -> {
+            String all = String.join("|", c.dongMoTa());
+            assertThat(all).contains("căn A1-101").contains("Nhắc phí").contains("Nội dung: " + "x".repeat(200) + "…");
+            assertThat(all).doesNotContain("x".repeat(201));
+        });
+    }
+
+    @Test
+    void theYeuCauHienChiTiet() {
+        luuThe();
+        tools.soanYeuCauSuaChua("Rò nước", "NUOC", "Nước rò dưới bồn rửa", ctx);
+        assertThat(turn.cards()).singleElement().satisfies(c ->
+                assertThat(String.join("|", c.dongMoTa())).contains("Chi tiết: Nước rò dưới bồn rửa"));
+    }
+
+    @Test
+    void theKhachHienBienSoVaTheSuCoHienMoTa() {
+        luuThe();
+        tools.soanDangKyKhach("Minh", null, "2026-10-26T19:00:00+07:00", "2026-10-26T23:00:00+07:00", "59A-12345", ctx);
+        tools.soanSuCo("Cửa hỏng", "HONG_THIET_BI", "HIGH", "Sảnh B", "Cửa kẹt", ctx);
+        assertThat(String.join("|", turn.cards().get(0).dongMoTa())).contains("Biển số: 59A-12345");
+        assertThat(String.join("|", turn.cards().get(1).dongMoTa())).contains("Mô tả: Cửa kẹt").contains("Loại: HONG_THIET_BI");
+    }
+
+    @Test
     void thieuTenKhachHoiLai() {
         String out = tools.soanDangKyKhach(" ", null, "2026-10-26T19:00:00+07:00", "2026-10-26T23:00:00+07:00", null, ctx);
         assertThat(out).contains("Thiếu");

@@ -43,6 +43,16 @@ class AbuseGuardTest {
     }
 
     @Test
+    void tra429KemRetryAfter() {
+        UUID u = UUID.randomUUID();
+        guard.checkRate(u); guard.checkRate(u); guard.checkRate(u);
+        assertThatThrownBy(() -> guard.checkRate(u)).isInstanceOfSatisfying(AgentException.class, e -> {
+            long s = Long.parseLong(e.headers().get("Retry-After"));
+            assertThat(s).isBetween(1L, 300L);
+        });
+    }
+
+    @Test
     void phanLoai() {
         assertThat(guard.classify("viết giúp tôi bài văn tả mẹ").inScope()).isFalse();
         assertThat(guard.classify("tháng này tôi còn nợ bao nhiêu").inScope()).isTrue();

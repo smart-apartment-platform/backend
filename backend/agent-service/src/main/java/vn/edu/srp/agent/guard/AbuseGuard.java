@@ -3,6 +3,8 @@ package vn.edu.srp.agent.guard;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.util.Map;
 import java.util.UUID;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -47,11 +49,16 @@ public class AbuseGuard {
     public void checkRate(UUID userId) {
         long window = System.currentTimeMillis() / 300_000;
         if (dem("agent:rate:" + userId + ":5m:" + window, Duration.ofMinutes(5)) > props.ratePer5Min()) {
-            throw new AgentException(HttpStatus.TOO_MANY_REQUESTS, "Bạn hỏi nhanh quá, thử lại sau ít phút.");
+            long conLai = 300 - (System.currentTimeMillis() / 1000 % 300);
+            throw new AgentException(HttpStatus.TOO_MANY_REQUESTS, "Bạn hỏi nhanh quá, thử lại sau ít phút.",
+                    Map.of("Retry-After", String.valueOf(conLai)));
         }
-        String ngay = LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh")).toString();
+        ZoneId vn = ZoneId.of("Asia/Ho_Chi_Minh");
+        String ngay = LocalDate.now(vn).toString();
         if (dem("agent:rate:" + userId + ":day:" + ngay, Duration.ofDays(1)) > props.ratePerDay()) {
-            throw new AgentException(HttpStatus.TOO_MANY_REQUESTS, "Bạn đã dùng hết lượt hỏi hôm nay.");
+            long conLai = Math.max(1, Duration.between(ZonedDateTime.now(vn), LocalDate.now(vn).plusDays(1).atStartOfDay(vn)).toSeconds());
+            throw new AgentException(HttpStatus.TOO_MANY_REQUESTS, "Bạn đã dùng hết lượt hỏi hôm nay.",
+                    Map.of("Retry-After", String.valueOf(conLai)));
         }
     }
 
