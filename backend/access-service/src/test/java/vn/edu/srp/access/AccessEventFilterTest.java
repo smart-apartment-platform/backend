@@ -99,4 +99,13 @@ class AccessEventFilterTest {
         dung();
         assertThat(service().events(null)).hasSize(3);
     }
+
+    @Test @DisplayName("query + khoang: khop cu nhat nam sau 100 dong moi hon van duoc tra ve")
+    void queryAppDungTruocGioiHan() {
+        luu("Zed", "IN", Instant.parse("2026-10-21T00:00:00Z"));
+        for (int i = 1; i <= 105; i++) luu("N" + i, "IN", Instant.parse("2026-10-21T00:00:00Z").plusSeconds(i));
+        var kq = service().events("zed", Instant.parse("2026-10-21T00:00:00Z"), Instant.parse("2026-10-22T00:00:00Z"), null);
+        assertThat(kq).extracting("subjectName").containsExactly("Zed");
+        assertThat(service().events("100%", Instant.parse("2026-10-21T00:00:00Z"), null, null)).isEmpty();
+    }
 }

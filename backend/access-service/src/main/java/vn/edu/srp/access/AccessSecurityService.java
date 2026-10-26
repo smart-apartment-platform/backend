@@ -132,17 +132,15 @@ public class AccessSecurityService {
             throw new AccessApiException(HttpStatus.BAD_REQUEST, "khoảng thời gian không hợp lệ");
         }
         String normalized = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
-        List<AccessEvent> source = from == null && to == null && dir == null
-                ? events.findTop100ByOrderByOccurredAtDesc()
-                : events.locTheoKhoang(from == null ? Instant.EPOCH : from,
+        if (from == null && to == null && dir == null && normalized.isBlank()) {
+            return events.findTop100ByOrderByOccurredAtDesc().stream().map(this::eventDto).toList();
+        }
+        // Loc query trong SQL de gioi han 100 ap dung SAU khi loc.
+        String mau = "%" + normalized.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
+        return events.locTheoKhoang(from == null ? Instant.EPOCH : from,
                         to == null ? Instant.parse("3000-01-01T00:00:00Z") : to,
-                        dir == null ? "" : dir, PageRequest.ofSize(100));
-        return source.stream()
-                .filter(event -> normalized.isBlank()
-                        || event.getSubjectName().toLowerCase(Locale.ROOT).contains(normalized)
-                        || event.getIdentifier().toLowerCase(Locale.ROOT).contains(normalized)
-                        || (event.getApartmentCode() != null && event.getApartmentCode().toLowerCase(Locale.ROOT).contains(normalized)))
-                .map(this::eventDto).toList();
+                        dir == null ? "" : dir, mau, PageRequest.ofSize(100))
+                .stream().map(this::eventDto).toList();
     }
 
     @Transactional(readOnly = true)
