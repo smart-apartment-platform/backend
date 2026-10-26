@@ -294,7 +294,8 @@ public class AuthService {
 
     private MeResponse toMe(AppUser user, List<String> roles) {
         return new MeResponse(user.getId().toString(), user.getUsername(),
-                user.getFullName(), user.getEmail(), roles, effectivePermissions(user));
+                user.getFullName(), user.getEmail(), roles, effectivePermissions(user),
+                user.isAiAgentEnabled());
     }
 
     /**

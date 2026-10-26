@@ -16,5 +16,6 @@ public record MeResponse(
         String email,
         List<String> roles,
         /** Quyen bo sung con hieu luc, doc tu DB (khong tu token). */
-        List<String> permissions) {
+        List<String> permissions,
+        boolean aiAgentEnabled) {
 }
