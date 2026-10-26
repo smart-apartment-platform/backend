@@ -280,7 +280,7 @@ public class InvoiceService {
                 it.chiSoCu(), it.chiSoMoi(), soLuong, donGia);
     }
 
-    private String generateCode() {
+    String generateCode() {
         return String.format("INV-%d-%04d", LocalDate.now().getYear(), invoices.count() + 1);
     }
 

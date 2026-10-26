@@ -44,6 +44,12 @@ public class Invoice {
     @Column(name = "due_soon_notified_at")
     private Instant dueSoonNotifiedAt;
 
+    @Column(name = "overdue_reminded_at")
+    private Instant overdueRemindedAt;
+
+    @Column(name = "overdue_reminder_count", nullable = false)
+    private int overdueReminderCount;
+
     // Item thuoc cung mot cum du lieu voi hoa don nen dung cascade + orphanRemoval.
     @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true)
     @JoinColumn(name = "invoice_id", nullable = false)
@@ -77,6 +83,8 @@ public class Invoice {
     public Instant getCreatedAt() { return createdAt; }
     public List<InvoiceItem> getItems() { return items; }
     public Instant getDueSoonNotifiedAt() { return dueSoonNotifiedAt; }
+    public Instant getOverdueRemindedAt() { return overdueRemindedAt; }
+    public int getOverdueReminderCount() { return overdueReminderCount; }
 
     /**
      * Trang thai khi roi PROCESSING. Tinh LAI tu due_date chu khong nho trang thai cu:
@@ -92,5 +100,7 @@ public class Invoice {
     void setNote(String note) { this.note = note; }
     void setTotalAmount(long totalAmount) { this.totalAmount = totalAmount; }
     void setDueSoonNotifiedAt(Instant t) { this.dueSoonNotifiedAt = t; }
+    /** Ghi nhan mot lan nhac lai qua han (OverdueReminderJob). */
+    void markOverdueReminded(Instant t) { this.overdueRemindedAt = t; this.overdueReminderCount++; }
     void replaceItems(List<InvoiceItem> ns) { this.items.clear(); this.items.addAll(ns); }
 }
