@@ -704,50 +704,70 @@ Cách diễn đạt trong báo cáo: *"Hệ thống trừu tượng hóa bộ đ
 
 ## 8. Thiết kế AI Agent
 
-### 8.1. Ánh xạ trực tiếp từ mô tả đề tài
+> Thiết kế chi tiết (quyết định đã chốt, bộ tool, luồng chat, RAG, lưu trữ, API, rủi ro): [`docs/superpowers/specs/2026-10-26-ai-agent-design.md`](superpowers/specs/2026-10-26-ai-agent-design.md). Mục này tóm tắt phần kiến trúc.
 
-Mô tả đề tài đã liệt kê sẵn 5 nhóm truy vấn. Nhóm ánh xạ 1-1 thành tool, **không thêm tool thứ 6**.
+### 8.1. Dịch vụ và công nghệ
 
-| Yêu cầu trong mô tả | Tool | Dịch vụ được gọi |
-|---|---|---|
-| "cư dân, phương tiện, khách **đang có mặt**" | `get_current_occupancy` | access |
-| "căn hộ **chưa thanh toán phí**" | `get_unpaid_apartments` | billing |
-| "**tổng hợp doanh thu** dịch vụ" | `get_revenue_summary` | billing |
-| "kiểm tra **lịch sử ra vào**" | `get_access_history` | access |
-| "**phân tích sự kiện an ninh** trong khoảng thời gian" | `get_security_events` | access |
+Trợ lý AI ("trợ lý SmartRes") là **`agent-service`**, một dịch vụ Spring Boot + Spring AI chạy cổng **8085**, nằm sau Gateway tại `/api/v1/agent/**`. Dịch vụ này thay cho `ai-service` Python trong bản thiết kế đầu; phần Computer Vision vẫn là một thành phần riêng.
 
-Phạm vi đóng, demo có thể kiểm soát, bao phủ đúng 100% cam kết trong mô tả.
+| Thành phần | Vai trò |
+|---|---|
+| LLM (Gemini hoặc Grok) | Chọn tool, tham số và tổng hợp câu trả lời; đổi nhà cung cấp bằng biến môi trường `AGENT_LLM_*` |
+| Mô hình phân loại nhỏ (`AGENT_CLASSIFIER_MODEL`) | Phân loại chủ đề để chặn câu hỏi ngoài lề với chi phí thấp |
+| Embedding (Gemini) | Vector hóa nội quy cho RAG, luôn dùng Gemini |
+| PostgreSQL schema `agent` + pgvector | Kho tri thức RAG (nội quy cắt theo tiêu đề `.md`) |
+| MongoDB `agent_conversation`, `agent_message` | Lịch sử hội thoại, TTL 180 ngày |
+| Redis | Đếm lượt chống lạm dụng (5 phút / ngày), khóa AI |
 
 ### 8.2. Nguyên tắc thiết kế
 
 | Nguyên tắc | Chi tiết |
 |---|---|
-| **Không phải chatbot đa năng** | Agent gọi tool trên chính API của hệ thống, không trả lời câu hỏi ngoài phạm vi |
-| **Kế thừa quyền của người dùng** | Agent gọi API **qua Gateway bằng token của người đang đăng nhập**, không dùng service account |
-| **Structured output** | Tham số tool dùng schema có kiểu, không parse chuỗi tự do |
-| **Ghi vết đầy đủ** | Mọi hội thoại và lệnh gọi tool ghi vào MongoDB |
+| **Không phải chatbot đa năng** | Câu hỏi ngoài lề bị phân loại và từ chối (`refused = true`), không gọi LLM chính |
+| **Kế thừa quyền của người dùng** | Tool gọi API **qua Gateway bằng token của người đang đăng nhập**, không dùng service account |
+| **Tool theo vai trò** | Mỗi vai trò chỉ được nạp bộ tool của mình; ADMIN có thêm toàn bộ tool của MANAGER và SECURITY |
+| **Thao tác ghi cần xác nhận** | Các tool `soan_*` chỉ soạn nháp và trả thẻ xác nhận (`cards`); tên tiện ích, nhân viên, yêu cầu lấy từ hệ thống, không lấy từ LLM |
+| **Chống lạm dụng và timeout** | Giới hạn độ dài, đếm lượt, timeout 30 giây mỗi lượt chat |
+| **Ghi vết đầy đủ** | Mọi hội thoại, tool đã gọi (`toolsUsed`) và trích dẫn (`citations`) được lưu |
 
-> **Điểm bảo mật đáng nhấn mạnh khi bảo vệ:** vì agent dùng chính token của người dùng, nhân viên bảo vệ hỏi về doanh thu sẽ **không** nhận được câu trả lời — Gateway chặn ở tầng RBAC. Phân quyền không bị AI Agent vượt mặt.
+Bộ tool theo vai trò:
+
+| Vai trò | Tool |
+|---|---|
+| RESIDENT | `hoa_don_cua_toi`, `can_ho_cua_toi`, `khach_cua_toi`, `don_hang_cua_toi`, `yeu_cau_cua_toi`, `thong_bao_cua_toi`, `lich_bao_tri`, `tien_ich`, `soan_dang_ky_khach`, `soan_yeu_cau_sua_chua`, `soan_dat_tien_ich` |
+| SECURITY | `dang_co_mat`, `lich_su_ra_vao`, `su_kien_an_ninh`, `khach_theo_can`, `don_hang_cho_giao`, `tra_cuu_cu_dan`, `soan_su_co` |
+| MANAGER | `dang_co_mat`, `lich_su_ra_vao`, `su_kien_an_ninh`, `khach_theo_can`, `don_hang_cho_giao`, `can_ho_chua_thanh_toan`, `doanh_thu`, `yeu_cau_dang_mo`, `danh_sach_nhan_vien`, `soan_phan_cong`, `viec_cho_duyet`, `hop_dong_sap_het_han`, `soan_thong_bao` |
+| ADMIN | Toàn bộ tool của MANAGER và SECURITY, cộng `thong_ke_tai_khoan`, `tra_nhat_ky` |
+| Mọi vai trò | `tra_noi_quy` (RAG trên nội quy) |
+
+> **Điểm bảo mật đáng nhấn mạnh khi bảo vệ:** vì tool dùng chính token của người dùng và bộ tool được cắt theo vai trò, nhân viên bảo vệ hỏi về doanh thu sẽ **không** nhận được câu trả lời — tool không được nạp và Gateway vẫn chặn ở tầng RBAC. Phân quyền không bị AI Agent vượt mặt.
 
 ### 8.3. Luồng xử lý
 
 ```
-Người dùng ──► Gateway (xác thực JWT) ──► ai-service /agent/chat
+Người dùng ──► Gateway (xác thực JWT) ──► agent-service POST /api/v1/agent/chat
                                               │
-                                    LLM chọn tool + tham số
+                          kiểm khóa AI, giới hạn lượt, phân loại chủ đề
+                          (ngoài lề ──► từ chối, refused = true)
+                                              │
+                          LLM + bộ tool theo vai trò chọn tool và tham số
                                               │
                           gọi lại Gateway kèm token của người dùng
                                               │
-                              ┌───────────────┴───────────────┐
-                              ▼                               ▼
-                       access-service                  billing-service
-                              │                               │
-                              └───────────────┬───────────────┘
+                      ┌───────────────────────┼───────────────────────┐
+                      ▼                       ▼                       ▼
+              access / billing /      tra_noi_quy: tìm           soan_*: soạn nháp,
+              residence / identity    pgvector (RAG)             trả thẻ xác nhận
+                      └───────────────────────┼───────────────────────┘
                                               ▼
-                                LLM tổng hợp câu trả lời
+                                LLM tổng hợp câu trả lời (timeout 30s)
                                               │
-                                    Ghi MongoDB + trả về UI
+                          Ghi MongoDB + trả {reply, cards, citations, toolsUsed, refused}
 ```
+
+### 8.4. Đánh giá chất lượng
+
+Bộ 40 câu hỏi mẫu nằm ở `tools/agent-eval/cau-hoi.json`; script `tools/agent-eval/chay-danh-gia.sh [provider]` đăng nhập 4 tài khoản thử, gọi `POST /api/v1/agent/chat` cho từng câu và ghi `ket-qua-<provider>-<ngày>.md` với tỷ lệ chọn đúng tool, tỷ lệ chặn đúng câu ngoài lề và thời gian trung bình. Nội quy mẫu để nạp vào RAG: [`docs/noi-quy-mau.md`](noi-quy-mau.md).
 
 ---
 
@@ -1051,7 +1071,7 @@ Bảng này dùng để tự kiểm tra không bỏ sót cam kết nào trong m�
 | Tự động mở cổng | `GateController` | [7.4](#74-trừu-tượng-hóa-điều-khiển-cổng) |
 | Ghi nhận lịch sử ra vào | `access_events` (PostgreSQL) | [6.2](#62-phân-chia-schema-postgresql) |
 | Cảnh báo người lạ / xe chưa đăng ký | topic `security.alerts` | [5.3](#53-danh-mục-kafka-topic) |
-| AI Agent — 5 nhóm truy vấn | 5 tool | [8.1](#81-ánh-xạ-trực-tiếp-từ-mô-tả-đề-tài) |
+| AI Agent — 5 nhóm truy vấn | tool theo vai trò (agent-service) | [8.2](#82-nguyên-tắc-thiết-kế) |
 | Dashboard vận hành | `access-service` + WebSocket | [3.1](#31-sơ-đồ-tổng-quan) |
 | Tỷ lệ sử dụng bãi xe | `occupancy:vehicle` (Redis) | [6.5](#65-redis--cấu-trúc-khóa) |
 | Tình hình thu phí | `billing-service` | [4.1](#41-quyết-định-5-dịch-vụ--gateway) |

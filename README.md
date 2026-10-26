@@ -53,7 +53,7 @@ smart-apartment-platform/
 └── .github/workflows/ci.yml
 ```
 
-Chưa có trong repo: `ai-service/` (Python, cổng 8000).
+Trợ lý AI là `backend/agent-service` (Spring AI, cổng 8085). Phần Computer Vision (`ai-service/`, Python) chưa có trong repo.
 
 `frontend/` (React) nằm ở **repo riêng** [`smart-apartment-platform/frontend`](https://github.com/smart-apartment-platform/frontend). Clone vào `./frontend` để chạy chung — thư mục này đã nằm trong `.gitignore` của repo backend.
 
@@ -135,13 +135,30 @@ curl -s localhost/api/v1/residence/actuator/health
 | residence-service | 8082 | 8082 |
 | access-service | 8083 | 8083 |
 | billing-service | 8084 | 8084 |
-| ai-service *(chưa có)* | 8000 | 8000 |
+| agent-service | 8085 | 8085 |
+| ai-service *(CV, chưa có)* | 8000 | 8000 |
 | PostgreSQL | 5432 | `POSTGRES_HOST_PORT` |
 | MongoDB | 27017 | `MONGO_HOST_PORT` |
 | Redis | 6379 | `REDIS_HOST_PORT` |
 | Kafka | `kafka:9092` | `KAFKA_HOST_PORT` → 29092 |
 
 Kafka có hai listener ([mục 10.3](docs/kien-truc-he-thong.md#103-cấu-hình-môi-trường)): `kafka:9092` cho container, `localhost:29092` cho dịch vụ chạy từ IDE. Cổng 9092 **cố tình không publish** ra host vì listener đó quảng bá tên `kafka:9092`, client trên host sẽ không phân giải được.
+
+### Trợ lý AI (agent-service)
+
+Chạy như các dịch vụ Java khác (`./mvnw -pl agent-service spring-boot:run`), truy cập qua gateway tại `/api/v1/agent/**`. Dịch vụ cần PostgreSQL (schema `agent`, có pgvector), MongoDB và Redis, cùng các biến môi trường sau (đặt trong môi trường tiến trình, Spring không tự đọc `.env`):
+
+| Biến | Ý nghĩa |
+|---|---|
+| `AGENT_LLM_API_KEY` | Khóa API của LLM |
+| `AGENT_LLM_MODEL` | Tên mô hình chat |
+| `AGENT_LLM_BASE_URL` | Địa chỉ API của LLM (Grok: `https://api.x.ai`) |
+| `AGENT_LLM_COMPLETIONS_PATH` | Đường dẫn completions (Grok: `/v1/chat/completions`) |
+| `AGENT_CLASSIFIER_MODEL` | Mô hình nhỏ phân loại chủ đề |
+| `AGENT_EMBEDDING_API_KEY` | Khóa API embedding (luôn dùng Gemini) |
+| `AGENT_EMBEDDING_MODEL` | Tên mô hình embedding |
+
+Nội quy mẫu để nạp kho tri thức: [`docs/noi-quy-mau.md`](docs/noi-quy-mau.md). Đánh giá nhanh chất lượng (cần `curl`, `jq`, hệ thống đang chạy): `tools/agent-eval/chay-danh-gia.sh [gemini|grok]`. Thiết kế chi tiết: [mục 8](docs/kien-truc-he-thong.md#8-thiết-kế-ai-agent).
 
 ### Đụng port với dự án khác
 
