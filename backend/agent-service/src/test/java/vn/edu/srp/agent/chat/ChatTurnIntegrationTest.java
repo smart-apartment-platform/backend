@@ -81,7 +81,11 @@ class ChatTurnIntegrationTest {
                     String lastUser = "";
                     for (JsonNode m : msgs) if ("user".equals(m.path("role").asText())) lastUser = m.path("content").asText();
                     boolean sauTool = "tool".equals(last.path("role").asText());
-                    if (lastUser.contains("LAP")) return toolCalls(call("hoa_don_cua_toi", "{}"));
+                    if (lastUser.contains("LAP")) {
+                        if (!OM.readTree(body).has("tools"))
+                            return ChatFlowIntegrationTest.json(ChatFlowIntegrationTest.chat("Theo dữ liệu đã có, bạn không còn nợ."));
+                        return toolCalls(call("hoa_don_cua_toi", "{}"));
+                    }
                     if (lastUser.contains("2 khách")) {
                         if (sauTool) return ChatFlowIntegrationTest.json(ChatFlowIntegrationTest.chat("Đã soạn 2 thẻ, bạn bấm Xác nhận nhé."));
                         return toolCalls(khach("Minh", "18:00", "20:00") + "," + khach("Lan", "19:00", "21:00"));
@@ -141,15 +145,15 @@ class ChatTurnIntegrationTest {
     void llmXinToolMaiThiDungSauGioiHanVaSoLanGoiLlmCoTran() throws Exception {
         int truoc = mainBodies.size();
         JsonNode r = hoi(null, "LAP kiểm tra hóa đơn liên tục, đừng dừng");
-        // 1 lan dau + toi da max-tool-calls (5) vong tool, moi vong mot lan goi LLM.
-        assertThat(mainBodies.size() - truoc).isEqualTo(6);
-        assertThat(r.path("reply").asText()).isEqualTo(ChatService.BAN);
+        // 1 lan dau + toi da max-tool-calls (5) vong tool + 1 lan cuoi khong tool.
+        assertThat(mainBodies.size() - truoc).isEqualTo(7);
+        String cuoi = mainBodies.get(mainBodies.size() - 1);
+        assertThat(OM.readTree(cuoi).has("tools")).isFalse();
+        assertThat(cuoi).contains("Đã hết lượt tra cứu");
+        assertThat(OM.readTree(mainBodies.get(mainBodies.size() - 2)).has("tools")).isTrue();
+        assertThat(r.path("reply").asText()).isEqualTo("Theo dữ liệu đã có, bạn không còn nợ.");
         assertThat(r.path("toolsUsed").toString()).contains("hoa_don_cua_toi");
 
-        // Cau BAN khong vao bo nho: luot sau khong thay lai cau hoi "LAP".
-        JsonNode sau = hoi(r.path("conversationId").asText(), "xin chào");
-        assertThat(sau.path("reply").asText()).isEqualTo("OK.");
-        assertThat(mainBodies.get(mainBodies.size() - 1)).doesNotContain("LAP").doesNotContain(ChatService.BAN);
     }
 
     @Test

@@ -42,6 +42,8 @@ public class ChatService {
 
     static final String CHUA_CAU_HINH = "Trợ lý AI chưa được cấu hình. Vui lòng liên hệ quản trị viên.";
     static final String BAN = "Trợ lý tạm thời không phản hồi, bạn thử lại sau.";
+    static final String HET_LUOT_TRA_CUU = "Đã hết lượt tra cứu cho câu hỏi này. Không gọi thêm công cụ; hãy trả lời người dùng "
+            + "bằng thông tin đã có từ các kết quả tra cứu ở trên, phần nào chưa có thì nói rõ.";
     private static final Logger log = LoggerFactory.getLogger(ChatService.class);
     private static final ZoneId VN = ZoneId.of("Asia/Ho_Chi_Minh");
     /** Goi LLM la I/O chan lau; dung virtual thread thay vi common ForkJoinPool (it luong). */
@@ -140,8 +142,8 @@ public class ChatService {
 
     /**
      * Vong tool do CODE dieu khien (tat vong noi bo cua Spring AI, von khong gioi han so lan goi LLM):
-     * toi da maxToolCalls vong chay tool, nen moi luot goi LLM toi da maxToolCalls + 1 lan. Dung som khi
-     * luot da het gio. Het vong ma LLM van xin tool thi tra phan hoi do (khong co chu) → cau BAN.
+     * toi da maxToolCalls vong chay tool, them mot lan cuoi KHONG tool neu het vong ma LLM van xin tool,
+     * nen moi luot goi LLM toi da maxToolCalls + 2 lan. Dung som khi luot da het gio; lan cuoi loi → BAN.
      */
     private LoopResult loop(List<Message> msgs, TurnContext turn) {
         ToolCallingChatOptions opts = ToolCallingChatOptions.builder()
@@ -162,6 +164,14 @@ public class ChatService {
             if (turn.isCancelled()) break;
             prompt = new Prompt(r.conversationHistory(), opts);
             resp = chatModel.call(prompt);
+            usage.add(resp);
+        }
+        if (resp != null && resp.hasToolCalls() && !turn.isCancelled()) {
+            // Het vong ma LLM van xin tool: goi them MOT lan KHONG kem tool, tra loi bang ket qua da co.
+            // Bo tin xin tool chua chay (prompt hien tai ket thuc o ket qua tool vong truoc).
+            List<Message> cuoi = new ArrayList<>(prompt.getInstructions());
+            cuoi.add(new SystemMessage(HET_LUOT_TRA_CUU));
+            resp = chatModel.call(new Prompt(cuoi, ToolCallingChatOptions.builder().internalToolExecutionEnabled(false).build()));
             usage.add(resp);
         }
         return new LoopResult(resp, usage);
