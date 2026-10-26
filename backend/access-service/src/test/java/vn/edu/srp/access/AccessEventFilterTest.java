@@ -1,0 +1,102 @@
+package vn.edu.srp.access;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
+import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+
+import java.time.Instant;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+
+/**
+ * Loc access-events theo khoang thoi gian / chieu tren Postgres that (TEST_DB_URL tro toi DB nhap),
+ * transaction cuon lai sau moi test.
+ */
+@DataJpaTest
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+class AccessEventFilterTest {
+
+    @DynamicPropertySource
+    static void datasourceProps(DynamicPropertyRegistry registry) {
+        String url = System.getenv().getOrDefault("TEST_DB_URL", "jdbc:postgresql://localhost:55432/srp");
+        String user = System.getenv().getOrDefault("TEST_DB_USER", "access_user");
+        String pass = System.getenv().getOrDefault("TEST_DB_PASSWORD", "access_dev");
+        registry.add("spring.datasource.url", () -> url);
+        registry.add("spring.datasource.username", () -> user);
+        registry.add("spring.datasource.password", () -> pass);
+        registry.add("spring.flyway.enabled", () -> "true");
+        registry.add("spring.flyway.schemas", () -> "access");
+        registry.add("spring.flyway.default-schema", () -> "access");
+        registry.add("spring.flyway.create-schemas", () -> "true");
+        registry.add("spring.jpa.hibernate.ddl-auto", () -> "validate");
+        registry.add("spring.jpa.properties.hibernate.default_schema", () -> "access");
+    }
+
+    @Autowired AccessEventRepository events;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired jakarta.persistence.EntityManager em;
+
+    private AccessSecurityService service() {
+        return new AccessSecurityService(events, mock(SecurityIncidentRepository.class),
+                mock(SecurityCameraRepository.class), mock(AlertService.class));
+    }
+
+    private void luu(String ten, String chieu, Instant luc) {
+        AccessEvent e = events.saveAndFlush(new AccessEvent("RESIDENT", ten, "ID-" + ten, "A1-101",
+                "MANUAL", chieu, "ALLOWED", null, UUID.randomUUID()));
+        jdbc.update("update access.access_event set occurred_at = ? where id = ?",
+                java.sql.Timestamp.from(luc), e.getId());
+        em.clear(); // doc lai tu DB, khong lay ban dang nam trong persistence context
+    }
+
+    private void dung() {
+        luu("An", "IN", Instant.parse("2026-10-20T09:00:00Z"));
+        luu("Binh", "OUT", Instant.parse("2026-10-20T10:00:00Z"));
+        luu("Chi", "IN", Instant.parse("2026-10-20T11:00:00Z"));
+    }
+
+    @Test @DisplayName("access-events loc theo khoang thoi gian va huong")
+    void locTheoKhoangVaHuong() {
+        dung();
+        var kq = service().events(null, Instant.parse("2026-10-20T09:30:00Z"), Instant.parse("2026-10-20T11:30:00Z"), "in");
+        assertThat(kq).extracting("occurredAt").containsExactly(Instant.parse("2026-10-20T11:00:00Z"));
+    }
+
+    @Test @DisplayName("chi co from hoac chi co direction; moi nhat truoc; ket hop voi query")
+    void locTungPhan() {
+        dung();
+        assertThat(service().events(null, Instant.parse("2026-10-20T10:00:00Z"), null, null))
+                .extracting("subjectName").containsExactly("Chi", "Binh");
+        assertThat(service().events(null, null, null, "IN"))
+                .extracting("subjectName").containsExactly("Chi", "An");
+        assertThat(service().events("an", null, Instant.parse("2026-10-20T09:30:00Z"), null))
+                .extracting("subjectName").containsExactly("An");
+    }
+
+    @Test @DisplayName("trong khoang van toi da 100 ban ghi moi nhat")
+    void toiDa100() {
+        for (int i = 0; i < 105; i++) luu("N" + i, "IN", Instant.parse("2026-10-21T00:00:00Z").plusSeconds(i));
+        var kq = service().events(null, Instant.parse("2026-10-21T00:00:00Z"), null, null);
+        assertThat(kq).hasSize(100);
+        assertThat(kq.get(0).subjectName()).isEqualTo("N104");
+    }
+
+    @Test @DisplayName("direction la hoac from > to -> 400; khong tham so van chay nhu cu")
+    void khongHopLeVaMacDinh() {
+        assertThatThrownBy(() -> service().events(null, null, null, "SIDEWAYS"))
+                .isInstanceOfSatisfying(AccessApiException.class, e -> assertThat(e.getStatus().value()).isEqualTo(400));
+        Instant t = Instant.parse("2026-10-20T09:00:00Z");
+        assertThatThrownBy(() -> service().events(null, t.plusSeconds(1), t, null))
+                .isInstanceOfSatisfying(AccessApiException.class, e -> assertThat(e.getStatus().value()).isEqualTo(400));
+        dung();
+        assertThat(service().events(null)).hasSize(3);
+    }
+}

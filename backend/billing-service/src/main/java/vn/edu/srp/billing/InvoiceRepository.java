@@ -5,7 +5,10 @@ import java.util.Optional;
 import java.util.UUID;
 public interface InvoiceRepository extends JpaRepository<Invoice, UUID> {
     Page<Invoice> findAllBy(Pageable pageable);
+    Page<Invoice> findByStatusIn(java.util.Collection<String> statuses, Pageable pageable);
     long countByStatus(String status);
+    long countByPeriod(String period);
+    long countByPeriodAndStatus(String period, String status);
 
     /** Bao cao thu phi (P0-5): ky "YYYY-MM" so sanh theo chuoi dung thu tu thoi gian. */
     java.util.List<Invoice> findByPeriodBetweenOrderByPeriodAscCodeAsc(String from, String to);
@@ -65,6 +68,11 @@ public interface InvoiceRepository extends JpaRepository<Invoice, UUID> {
     @org.springframework.data.jpa.repository.Query(
             "select coalesce(sum(i.totalAmount), 0) from Invoice i where i.status <> 'CANCELLED'")
     long sumGiaTriHoaDonChuaHuy();
+
+    /** Nhu {@link #sumGiaTriHoaDonChuaHuy()} nhung chi trong mot ky "YYYY-MM". */
+    @org.springframework.data.jpa.repository.Query(
+            "select coalesce(sum(i.totalAmount), 0) from Invoice i where i.status <> 'CANCELLED' and i.period = :ky")
+    long sumGiaTriHoaDonChuaHuyTheoKy(@org.springframework.data.repository.query.Param("ky") String period);
 
     /** Tong tien cac hoa don chua thu duoc cua mot can ho. */
     @org.springframework.data.jpa.repository.Query(

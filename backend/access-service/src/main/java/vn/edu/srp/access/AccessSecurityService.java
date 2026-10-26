@@ -2,6 +2,7 @@ package vn.edu.srp.access;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
@@ -117,8 +118,26 @@ public class AccessSecurityService {
 
     @Transactional(readOnly = true)
     public List<AccessDto.AccessEventResponse> events(String query) {
+        return events(query, null, null, null);
+    }
+
+    /** from/to/direction tuy chon; van toi da 100 ban ghi moi nhat trong khoang. */
+    @Transactional(readOnly = true)
+    public List<AccessDto.AccessEventResponse> events(String query, Instant from, Instant to, String direction) {
+        String dir = clean(direction) == null ? null : upper(direction);
+        if (dir != null && !DIRECTIONS.contains(dir)) {
+            throw new AccessApiException(HttpStatus.BAD_REQUEST, "chiều ra vào không hợp lệ");
+        }
+        if (from != null && to != null && from.isAfter(to)) {
+            throw new AccessApiException(HttpStatus.BAD_REQUEST, "khoảng thời gian không hợp lệ");
+        }
         String normalized = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
-        return events.findTop100ByOrderByOccurredAtDesc().stream()
+        List<AccessEvent> source = from == null && to == null && dir == null
+                ? events.findTop100ByOrderByOccurredAtDesc()
+                : events.locTheoKhoang(from == null ? Instant.EPOCH : from,
+                        to == null ? Instant.parse("3000-01-01T00:00:00Z") : to,
+                        dir == null ? "" : dir, PageRequest.ofSize(100));
+        return source.stream()
                 .filter(event -> normalized.isBlank()
                         || event.getSubjectName().toLowerCase(Locale.ROOT).contains(normalized)
                         || event.getIdentifier().toLowerCase(Locale.ROOT).contains(normalized)

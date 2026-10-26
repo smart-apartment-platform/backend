@@ -34,6 +34,16 @@ public interface AccessEventRepository extends JpaRepository<AccessEvent, UUID> 
     List<AccessEvent> findTop100ByOrderByOccurredAtDesc();
 
     /**
+     * Loc theo khoang thoi gian [tu, den] va chieu ('' = moi chieu), moi nhat truoc; nguoi goi
+     * truyen Pageable.ofSize(100). Dung gia tri mac dinh thay vi tham so null de Postgres
+     * khong phai doan kieu.
+     */
+    @Query("select e from AccessEvent e where e.occurredAt >= :tu and e.occurredAt <= :den "
+         + "and (:chieu = '' or e.direction = :chieu) order by e.occurredAt desc")
+    List<AccessEvent> locTheoKhoang(@Param("tu") Instant tu, @Param("den") Instant den,
+                                    @Param("chieu") String chieu, org.springframework.data.domain.Pageable pageable);
+
+    /**
      * Xoa nhat ky ra vao qua han luu tru. Tra ve so dong da xoa.
      *
      * <p>XOA MOI access_method: FACE_SCAN, GATE_SCAN, luong verify cua bao ve — han luu
