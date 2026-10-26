@@ -57,7 +57,7 @@ public class AutoInvoiceService {
                 """, UUID.randomUUID(), p, trigger);
         if (claimed == 0) return java.util.Optional.empty();
         try {
-            GenerateResponse r = invoiceService.generate(new GenerateRequest(p, dueDate(period, dueDay), null));
+            GenerateResponse r = invoiceService.generate(new GenerateRequest(p, dueDate(period, dueDay, LocalDate.now(DueSoonJob.ZONE)), null));
             jdbc.update("UPDATE billing.auto_generate_run SET finished_at = now(), created_count = ?, skipped_count = ? "
                     + "WHERE period = ?", r.created(), r.skipped(), p);
             log.info("Tu tao hoa don ky {} ({}): tao {}, bo qua {}", p, trigger, r.created(), r.skipped());
@@ -74,9 +74,19 @@ public class AutoInvoiceService {
         return jdbc.query("SELECT * FROM billing.auto_generate_run ORDER BY period DESC LIMIT 12", (rs, i) -> map(rs));
     }
 
-    /** Han thanh toan = ngay due-day cua ky (thang ngan hon thi lay ngay cuoi thang). */
-    static LocalDate dueDate(YearMonth period, int dueDay) {
-        return period.atDay(Math.min(Math.max(dueDay, 1), period.lengthOfMonth()));
+    /** Cu dan luon co it nhat chung nay ngay de thanh toan, ke tu luc hoa don duoc tao. */
+    static final int SO_NGAY_TOI_THIEU = 7;
+
+    /**
+     * Han thanh toan = ngay due-day cua ky (thang ngan hon thi lay ngay cuoi thang), nhung KHONG som
+     * hon {@code today} + {@link #SO_NGAY_TOI_THIEU} ngay. Job chay ngay 1 nen thuong la ngay due-day;
+     * "Chay ngay" giua thang (vd ngay 26, sau due-day 15) ma giu ngay 15 thi hoa don qua han ngay
+     * luc vua tao va bi OverdueJob/nhac no keo theo.
+     */
+    static LocalDate dueDate(YearMonth period, int dueDay, LocalDate today) {
+        LocalDate theoKy = period.atDay(Math.min(Math.max(dueDay, 1), period.lengthOfMonth()));
+        LocalDate toiThieu = today.plusDays(SO_NGAY_TOI_THIEU);
+        return theoKy.isBefore(toiThieu) ? toiThieu : theoKy;
     }
 
     private AutoRunResponse find(String period) {

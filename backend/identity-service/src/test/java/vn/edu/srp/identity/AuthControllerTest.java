@@ -16,6 +16,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -85,6 +86,17 @@ class AuthControllerTest {
         mockMvc.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"username\":\"cudan01\",\"password\":\"x\"}"))
                 .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.remainingAttempts").value(3));
+                .andExpect(jsonPath("$.remainingAttempts").value(3))
+                .andExpect(header().string("X-Audit-Username", "cudan01"));
+    }
+
+    @Test
+    @DisplayName("login bi khoa van gan ten dang nhap cho nhat ky thao tac o gateway")
+    void loginLockedCoHeaderAudit() throws Exception {
+        when(authService.login(any())).thenThrow(new ApiException(HttpStatus.LOCKED, "Tài khoản tạm khóa"));
+        mockMvc.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\" baove01 \",\"password\":\"x\"}"))
+                .andExpect(status().isLocked())
+                .andExpect(header().string("X-Audit-Username", "baove01"));
     }
 }

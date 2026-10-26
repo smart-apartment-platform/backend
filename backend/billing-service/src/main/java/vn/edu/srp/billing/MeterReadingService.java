@@ -174,7 +174,7 @@ public class MeterReadingService {
             }
         } else {
             inv = new Invoice(invoiceService.generateCode(), apt, ym.toString(), "UNPAID", LocalDate.now(),
-                    AutoInvoiceService.dueDate(ym, dueDay), 0, null);
+                    AutoInvoiceService.dueDate(ym, dueDay, LocalDate.now(DueSoonJob.ZONE)), 0, null);
         }
         Set<String> types = new HashSet<>();
         for (Line l : ls) types.add(l.feeType());

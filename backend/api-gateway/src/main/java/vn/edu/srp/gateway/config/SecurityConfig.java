@@ -23,6 +23,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.web.server.context.NoOpServerSecurityContextRepository;
 import vn.edu.srp.gateway.ProblemResponse;
+import vn.edu.srp.gateway.audit.AuditWriter;
 
 /**
  * Xac thuc JWT tai bien (muc 9.1): Gateway verify chu ky mot lan cho ca he Java lan Python,
@@ -60,7 +61,7 @@ public class SecurityConfig {
     };
 
     @Bean
-    SecurityWebFilterChain securityWebFilterChain(ServerHttpSecurity http) {
+    SecurityWebFilterChain securityWebFilterChain(ServerHttpSecurity http, AuditWriter audit) {
         return http
                 // API thuan bearer token: khong cookie phien nen CSRF/basic/form deu thua.
                 .csrf(ServerHttpSecurity.CsrfSpec::disable)
@@ -261,9 +262,10 @@ public class SecurityConfig {
                         .authenticationEntryPoint((exchange, ex) -> ProblemResponse.write(
                                 exchange.getResponse(), HttpStatus.UNAUTHORIZED,
                                 "thieu hoac sai access token"))
-                        .accessDeniedHandler((exchange, ex) -> ProblemResponse.write(
-                                exchange.getResponse(), HttpStatus.FORBIDDEN,
-                                "khong du quyen truy cap tai nguyen nay")))
+                        // Bi chan quyen la su kien an ninh: ghi nhat ky thao tac (#6) roi moi tra 403.
+                        .accessDeniedHandler((exchange, ex) -> audit.ghiBiChan(exchange, 403)
+                                .then(ProblemResponse.write(exchange.getResponse(), HttpStatus.FORBIDDEN,
+                                        "khong du quyen truy cap tai nguyen nay"))))
                 .build();
     }
 

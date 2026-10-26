@@ -275,4 +275,19 @@ class AuditIntegrationTest {
                 .jsonPath("$[?(@ == 'Mở cửa')]").exists();
         verify(mongo, never()).insert(any(AuditEntry.class), anyString());
     }
+
+    @Test
+    @DisplayName("bi chan quyen 403 o tang phan quyen -> van ghi nhat ky kem nguoi dung")
+    void ghiKhiBiChanQuyen() {
+        client.get().uri("/api/v1/audit")
+                .header("Authorization", "Bearer quanly")
+                .exchange()
+                .expectStatus().isForbidden();
+        AuditEntry e = banGhiDuocGhi();
+        assertThat(e.username()).isEqualTo("quanly");
+        assertThat(e.userId()).isEqualTo("u-quanly");
+        assertThat(e.method()).isEqualTo("GET");
+        assertThat(e.path()).isEqualTo("/api/v1/audit");
+        assertThat(e.status()).isEqualTo(403);
+    }
 }

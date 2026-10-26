@@ -1,17 +1,11 @@
 package vn.edu.srp.gateway.audit;
 
-import java.net.InetSocketAddress;
 import java.time.Instant;
-import java.util.List;
 import java.util.Optional;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.core.Ordered;
-import org.springframework.data.mongodb.core.ReactiveMongoTemplate;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.server.reactive.ServerHttpRequest;
-import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ServerWebExchange;
@@ -20,7 +14,6 @@ import org.springframework.web.server.WebFilterChain;
 
 import reactor.core.publisher.Mono;
 import reactor.core.publisher.SignalType;
-import vn.edu.srp.gateway.config.PermissionCatalog;
 
 /**
  * Ghi nhat ky thao tac vao Mongo SAU khi co response, bat dong bo (#6 goi P1).
@@ -34,17 +27,24 @@ import vn.edu.srp.gateway.config.PermissionCatalog;
 @Component
 public class AuditLogFilter implements WebFilter, Ordered {
 
-    private static final Logger log = LoggerFactory.getLogger(AuditLogFilter.class);
-    private static final int UA_MAX = 300;
+    private final AuditWriter writer;
 
-    private final ReactiveMongoTemplate mongo;
-
-    public AuditLogFilter(ReactiveMongoTemplate mongo) {
-        this.mongo = mongo;
+    public AuditLogFilter(AuditWriter writer) {
+        this.writer = writer;
     }
 
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, WebFilterChain chain) {
+        // Header ten dang nhap cua identity chi danh cho nhat ky: luon go truoc khi response gui di,
+        // ke ca request khong duoc ghi.
+        exchange.getResponse().beforeCommit(() -> {
+            String ten = exchange.getResponse().getHeaders().getFirst(AuditWriter.AUDIT_USERNAME_HEADER);
+            if (ten != null) {
+                exchange.getAttributes().put(AuditWriter.ATTR_USERNAME, ten);
+                exchange.getResponse().getHeaders().remove(AuditWriter.AUDIT_USERNAME_HEADER);
+            }
+            return Mono.empty();
+        });
         return exchange.getPrincipal()
                 .ofType(JwtAuthenticationToken.class)
                 .map(auth -> Optional.of(auth.getToken()))
@@ -58,56 +58,12 @@ public class AuditLogFilter implements WebFilter, Ordered {
                     long batDau = System.nanoTime();
                     Instant at = Instant.now();
                     return chain.filter(exchange)
-                            .doFinally(sig -> ghi(exchange, jwt.orElse(null), path, at, batDau, sig));
+                            .doFinally(sig -> {
+                                HttpStatusCode code = exchange.getResponse().getStatusCode();
+                                int status = code != null ? code.value() : (sig == SignalType.ON_ERROR ? 500 : 200);
+                                writer.ghi(exchange, jwt.orElse(null), path, at, batDau, status);
+                            });
                 });
-    }
-
-    private void ghi(ServerWebExchange exchange, Jwt jwt, String path, Instant at, long batDau, SignalType sig) {
-        try {
-            ServerHttpRequest req = exchange.getRequest();
-            HttpStatusCode code = exchange.getResponse().getStatusCode();
-            int status = code != null ? code.value() : (sig == SignalType.ON_ERROR ? 500 : 200);
-            List<String> roles = jwt != null ? jwt.getClaimAsStringList("roles") : null;
-            List<String> perms = jwt == null ? List.of()
-                    : PermissionCatalog.hieuLuc(roles, jwt.getClaimAsStringList("perms")).stream()
-                            .map(PermissionCatalog.Quyen::code).toList();
-            AuditEntry entry = new AuditEntry(null, at,
-                    jwt != null ? jwt.getSubject() : null,
-                    jwt != null ? jwt.getClaimAsString("username") : null,
-                    roles != null ? roles : List.of(),
-                    perms,
-                    req.getMethod().name(),
-                    path,
-                    status,
-                    (System.nanoTime() - batDau) / 1_000_000,
-                    ip(req),
-                    userAgent(req),
-                    AuditRules.nhan(req.getMethod(), path));
-            mongo.insert(entry, AuditEntry.COLLECTION)
-                    .subscribe(ok -> { }, err -> log.warn("Khong ghi duoc nhat ky thao tac {} {}: {}",
-                            entry.method(), path, err.toString()));
-        } catch (RuntimeException e) {
-            log.warn("Loi dung ban ghi nhat ky thao tac {}: {}", path, e.toString());
-        }
-    }
-
-    /** Sau nginx/Vite proxy: lay IP dau cua X-Forwarded-For, roi X-Real-IP, roi dia chi ket noi. */
-    private static String ip(ServerHttpRequest req) {
-        String xff = req.getHeaders().getFirst("X-Forwarded-For");
-        if (xff != null && !xff.isBlank()) {
-            return xff.split(",")[0].trim();
-        }
-        String real = req.getHeaders().getFirst("X-Real-IP");
-        if (real != null && !real.isBlank()) {
-            return real.trim();
-        }
-        InetSocketAddress remote = req.getRemoteAddress();
-        return remote != null && remote.getAddress() != null ? remote.getAddress().getHostAddress() : null;
-    }
-
-    private static String userAgent(ServerHttpRequest req) {
-        String ua = req.getHeaders().getFirst("User-Agent");
-        return ua != null && ua.length() > UA_MAX ? ua.substring(0, UA_MAX) : ua;
     }
 
     @Override

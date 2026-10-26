@@ -161,7 +161,7 @@ class AutoInvoicePersistenceTest {
     @Test
     @DisplayName("han thanh toan = ngay due-day cua ky, thang ngan lay ngay cuoi")
     void dueDate() {
-        assertThat(AutoInvoiceService.dueDate(YearMonth.of(2026, 2), 31)).isEqualTo(LocalDate.of(2026, 2, 28));
-        assertThat(AutoInvoiceService.dueDate(YearMonth.of(2026, 3), 15)).isEqualTo(LocalDate.of(2026, 3, 15));
+        assertThat(AutoInvoiceService.dueDate(YearMonth.of(2026, 2), 31, LocalDate.of(2026, 2, 1))).isEqualTo(LocalDate.of(2026, 2, 28));
+        assertThat(AutoInvoiceService.dueDate(YearMonth.of(2026, 3), 15, LocalDate.of(2026, 3, 1))).isEqualTo(LocalDate.of(2026, 3, 15));
     }
 }

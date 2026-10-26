@@ -26,7 +26,7 @@ import org.springframework.web.util.pattern.PathPatternParser;
  */
 public final class AuditRules {
 
-    private static final String PREFIX = "/api/v1";
+    static final String PREFIX = "/api/v1";
     private static final Pattern UUID_RE = Pattern.compile(
             "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
     private static final Set<HttpMethod> GHI = Set.of(POST, PUT, PATCH, DELETE);
@@ -159,6 +159,11 @@ public final class AuditRules {
         m(GET, "/billing/invoices/toi/{id}/pdf", "Tải hóa đơn PDF");
         m(PUT, "/billing/fee-types/{code}", "Cập nhật đơn giá");
         m(GET, "/billing/meter-readings/import-template.xlsx", "Tải mẫu nhập chỉ số");
+        // GET thuong khong ghi; chi hien nhan khi bi chan quyen (bo xu ly 403 ghi moi GET).
+        m(GET, "/audit", "Xem nhật ký thao tác");
+        m(GET, "/audit/actions", "Xem nhật ký thao tác");
+        m(GET, "/identity/users", "Xem danh sách tài khoản");
+        m(GET, "/identity/permissions", "Xem danh mục quyền");
         m(POST, "/billing/meter-readings/import", "Nhập chỉ số điện nước");
         m(GET, "/billing/reports/revenue.xlsx", "Xuất báo cáo doanh thu");
 

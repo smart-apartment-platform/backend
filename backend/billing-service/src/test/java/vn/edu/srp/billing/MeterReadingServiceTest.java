@@ -109,13 +109,15 @@ class MeterReadingServiceTest {
         assertThat(unpaid.getItems().get(2).getAmount()).isEqualTo(75_000L); // 5 x 15000
         assertThat(unpaid.getTotalAmount()).isEqualTo(800_000L + 526_750L + 75_000L);
 
-        // A1-102: hoa don moi, han = ngay 15 cua ky, chi gom dong nuoc
+        // A1-102: hoa don moi, han = ngay 15 cua ky nhung khong som hon hom nay + 7, chi gom dong nuoc
         var captor = org.mockito.ArgumentCaptor.forClass(Invoice.class);
         verify(invoices, times(2)).save(captor.capture());
         Invoice moi = captor.getAllValues().stream().filter(i -> i.getApartmentCode().equals("A1-102")).findFirst().orElseThrow();
         assertThat(moi.getStatus()).isEqualTo("UNPAID");
         assertThat(moi.getPeriod()).isEqualTo("2026-10");
-        assertThat(moi.getDueDate()).isEqualTo(LocalDate.of(2026, 10, 15));
+        LocalDate toiThieu = LocalDate.now(DueSoonJob.ZONE).plusDays(7);
+        LocalDate ngay15 = LocalDate.of(2026, 10, 15);
+        assertThat(moi.getDueDate()).isEqualTo(ngay15.isBefore(toiThieu) ? toiThieu : ngay15);
         assertThat(moi.getItems()).singleElement().satisfies(it -> {
             assertThat(it.getFeeTypeCode()).isEqualTo("WATER");
             assertThat(it.getAmount()).isEqualTo(52_500L);          // 3.5 x 15000
