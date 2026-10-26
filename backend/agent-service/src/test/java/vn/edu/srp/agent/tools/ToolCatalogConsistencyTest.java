@@ -1,0 +1,52 @@
+package vn.edu.srp.agent.tools;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.Arrays;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.ai.tool.annotation.Tool;
+import vn.edu.srp.agent.action.WriteTools;
+import vn.edu.srp.agent.knowledge.KnowledgeTools;
+import vn.edu.srp.agent.web.RequestUser;
+
+/**
+ * Ten tool khai bao o HAI noi (luat quyen trong ToolCatalog.RULES va @Tool(name) trong tung lop).
+ * Go sai mot ben thi tool lang le bien mat khoi moi vai tro — test nay bat loi do.
+ */
+class ToolCatalogConsistencyTest {
+
+    private static Set<String> tenTrongCode() {
+        return Stream.of(ResidentTools.class, SecurityTools.class, ManagerTools.class, AdminTools.class,
+                        WriteTools.class, KnowledgeTools.class)
+                .flatMap(c -> Arrays.stream(c.getDeclaredMethods()))
+                .filter(m -> m.isAnnotationPresent(Tool.class))
+                .map(m -> m.getAnnotation(Tool.class).name())
+                .collect(Collectors.toSet());
+    }
+
+    private static Set<String> choPhep(Set<String> roles, Set<String> perms) {
+        return ToolCatalog.RULES.allowedNames(new RequestUser(UUID.randomUUID(), roles, perms, "Bearer x"));
+    }
+
+    @Test
+    void moiToolTrongCodeDeuCoLuatQuyenVaNguocLai() {
+        assertThat(ToolCatalog.RULES.map().keySet()).containsExactlyInAnyOrderElementsOf(tenTrongCode());
+        assertThat(tenTrongCode()).hasSize(29);
+    }
+
+    @Test
+    void soToolNapMoiLuotTheoVaiTro() {
+        assertThat(choPhep(Set.of("RESIDENT"), Set.of())).hasSize(12);
+        assertThat(choPhep(Set.of("SECURITY"), Set.of())).hasSize(8);
+        assertThat(choPhep(Set.of("MANAGER"), Set.of())).hasSize(14);
+        // Gateway mo rong ADMIN thanh ADMIN,MANAGER,SECURITY.
+        assertThat(choPhep(Set.of("ADMIN", "MANAGER", "SECURITY"), Set.of())).hasSize(18);
+        assertThat(choPhep(Set.of("SECURITY"), Set.of("REQUEST_MANAGE"))).hasSize(11);
+        assertThat(choPhep(Set.of("MANAGER"), Set.of("INCIDENT_HANDLE"))).hasSize(15);
+    }
+}
