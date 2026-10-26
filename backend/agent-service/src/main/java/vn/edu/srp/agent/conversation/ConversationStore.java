@@ -7,6 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
@@ -44,23 +45,56 @@ public class ConversationStore implements ActionResultSink {
                 List.copyOf(u.roles()), title, now, now, 0, 0));
     }
 
+    /**
+     * Bo nho cho LLM: {@code turns} luot gan nhat, dem theo tin USER. Bo luot bi tu choi (ngoai le, vuot quyen)
+     * va luot co cau he thong; ket qua xac nhan/huy the khong tinh luot, duoc gop vao tin tro ly lien truoc.
+     * Luon mo dau bang tin USER.
+     */
     public List<Message> history(String conversationId, int turns) {
-        var q = Query.query(Criteria.where("conversationId").is(conversationId).and("role").in("USER", "ASSISTANT"))
-                .with(Sort.by(Sort.Direction.DESC, "at")).limit(turns * 2);
-        List<MessageDoc> docs = new ArrayList<>(mongo.find(q, MessageDoc.class));
+        var q = Query.query(Criteria.where("conversationId").is(conversationId).and("role").in("USER", "ASSISTANT")
+                        .and("refused").is(null).and("kind").ne(MessageDoc.SYSTEM))
+                .with(Sort.by(Sort.Direction.DESC, "at"));
+        List<MessageDoc> docs = new ArrayList<>();
+        // Doc lui dan (con tro) toi khi du so luot: so tin ket qua the khong biet truoc nen khong dat limit.
+        try (Stream<MessageDoc> st = mongo.stream(q, MessageDoc.class)) {
+            var it = st.iterator();
+            int users = 0;
+            while (users < turns && it.hasNext()) {
+                MessageDoc d = it.next();
+                docs.add(d);
+                if ("USER".equals(d.role())) users++;
+            }
+        }
         docs.sort(Comparator.comparing(MessageDoc::at));
+        while (!docs.isEmpty() && !"USER".equals(docs.get(0).role())) docs.remove(0);
         List<Message> out = new ArrayList<>();
-        for (MessageDoc d : docs) out.add("USER".equals(d.role()) ? new UserMessage(d.content()) : new AssistantMessage(d.content()));
+        for (MessageDoc d : docs) {
+            if ("USER".equals(d.role())) {
+                out.add(new UserMessage(d.content()));
+            } else if (!out.isEmpty() && out.get(out.size() - 1) instanceof AssistantMessage truoc) {
+                out.set(out.size() - 1, new AssistantMessage(truoc.getText() + "\n" + d.content()));
+            } else {
+                out.add(new AssistantMessage(d.content()));
+            }
+        }
         return out;
     }
 
     public void appendExchange(String conversationId, String userText, String reply, List<ToolCallLog> tools,
                                List<ActionCard> cards, String refusedCategory, String model,
                                Integer tokensIn, Integer tokensOut, long latencyMs) {
+        appendExchange(conversationId, userText, reply, tools, cards, refusedCategory, model, tokensIn, tokensOut, latencyMs, false);
+    }
+
+    /** {@code systemReply} = cau tra loi la cau he thong (BAN, chua cau hinh): luu de xem, khong dua vao bo nho. */
+    public void appendExchange(String conversationId, String userText, String reply, List<ToolCallLog> tools,
+                               List<ActionCard> cards, String refusedCategory, String model,
+                               Integer tokensIn, Integer tokensOut, long latencyMs, boolean systemReply) {
         Instant now = Instant.now();
-        mongo.insert(new MessageDoc(null, conversationId, now, "USER", userText, null, null, refusedCategory, null, null, null, null));
+        String kind = systemReply ? MessageDoc.SYSTEM : null;
+        mongo.insert(new MessageDoc(null, conversationId, now, "USER", userText, null, null, refusedCategory, null, null, null, null, kind));
         mongo.insert(new MessageDoc(null, conversationId, now.plusMillis(1), "ASSISTANT", reply, tools, cards,
-                refusedCategory, model, tokensIn, tokensOut, latencyMs));
+                refusedCategory, model, tokensIn, tokensOut, latencyMs, kind));
         Update up = new Update().set("updatedAt", now).inc("messageCount", 2);
         if (refusedCategory != null) up.inc("refusedCount", 1);
         mongo.updateFirst(Query.query(Criteria.where("_id").is(conversationId)), up, ConversationDoc.class);
@@ -70,7 +104,8 @@ public class ConversationStore implements ActionResultSink {
     public void append(String conversationId, UUID userId, String text) { appendActionResult(conversationId, userId, text); }
 
     public void appendActionResult(String conversationId, UUID userId, String text) {
-        mongo.insert(new MessageDoc(null, conversationId, Instant.now(), "ASSISTANT", text, null, null, null, null, null, null, null));
+        mongo.insert(new MessageDoc(null, conversationId, Instant.now(), "ASSISTANT", text, null, null, null, null, null, null, null,
+                MessageDoc.ACTION));
         mongo.updateFirst(Query.query(Criteria.where("_id").is(conversationId).and("userId").is(userId)),
                 new Update().set("updatedAt", Instant.now()).inc("messageCount", 1), ConversationDoc.class);
     }
@@ -99,6 +134,7 @@ public class ConversationStore implements ActionResultSink {
         if (userId != null) and.add(Criteria.where("userId").is(userId));
         if (role != null && !role.isBlank()) and.add(Criteria.where("roles").is(role));
         if (Boolean.TRUE.equals(refused)) and.add(Criteria.where("refusedCount").gt(0));
+        if (Boolean.FALSE.equals(refused)) and.add(Criteria.where("refusedCount").is(0));
         if (from != null) and.add(Criteria.where("updatedAt").gte(from));
         if (to != null) and.add(Criteria.where("updatedAt").lte(to));
         if (!and.isEmpty()) c = new Criteria().andOperator(and.toArray(Criteria[]::new));
