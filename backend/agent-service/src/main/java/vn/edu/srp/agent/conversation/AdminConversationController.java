@@ -1,0 +1,42 @@
+package vn.edu.srp.agent.conversation;
+
+import java.time.Instant;
+import java.util.Map;
+import java.util.UUID;
+
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import vn.edu.srp.agent.web.AgentException;
+import vn.edu.srp.agent.web.RequestUser;
+
+/** Gateway da chan /agent/admin/** cho ADMIN; kiem them X-Roles o day (bao ve hai lop). */
+@RestController
+public class AdminConversationController {
+
+    private final ConversationStore store;
+
+    public AdminConversationController(ConversationStore store) { this.store = store; }
+
+    @GetMapping("/admin/conversations")
+    Map<String, Object> list(@RequestParam(required = false) UUID userId, @RequestParam(required = false) String role,
+                             @RequestParam(required = false) Boolean refused, @RequestParam(required = false) Instant from,
+                             @RequestParam(required = false) Instant to, @RequestParam(defaultValue = "0") int page,
+                             @RequestParam(defaultValue = "20") int size, HttpServletRequest req) {
+        admin(req);
+        return store.adminList(userId, role, refused, from, to, page, size);
+    }
+
+    @GetMapping("/admin/conversations/{id}")
+    Map<String, Object> detail(@PathVariable String id, HttpServletRequest req) {
+        admin(req);
+        return store.detail(id, null);
+    }
+
+    static void admin(HttpServletRequest req) {
+        if (!RequestUser.from(req).hasRole("ADMIN")) throw new AgentException(HttpStatus.FORBIDDEN, "Chỉ quản trị viên.");
+    }
+}

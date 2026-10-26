@@ -20,6 +20,7 @@ spring:
     default-schema: agent
   data:
     mongodb:
+      auto-index-creation: true
       uri: ${MONGO_URI:mongodb://localhost:27017/srp_logs}
     redis:
       host: ${REDIS_HOST:localhost}

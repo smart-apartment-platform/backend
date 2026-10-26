@@ -9,7 +9,7 @@ import vn.edu.srp.agent.config.AgentProperties;
 
 @SpringBootTest(properties = {
         "spring.datasource.url=${TEST_DB_URL:jdbc:postgresql://localhost:55432/srp_agent_test}?currentSchema=agent",
-        "spring.data.mongodb.uri=mongodb://localhost:27017/srp_agent_test"
+        "spring.data.mongodb.uri=mongodb://localhost:${MONGO_PORT:57017}/srp_agent_test"
 })
 class AgentServiceApplicationTests {
 
