@@ -4,18 +4,25 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import vn.edu.srp.common.event.Topics;
 
 import java.text.NumberFormat;
+import java.time.Clock;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 
 /**
- * Lang nghe billing.events de bao cu dan ve hoa don: phat hanh, sap den han, qua han.
+ * Lang nghe billing.events de bao cu dan ve hoa don: phat hanh, sap den han, qua han, nhac lai
+ * hoa don qua han (invoice.overdue_reminder, P1 #3 — billing phat moi 7 ngay, payload co them
+ * reminderNo; khoa chong trung "<eventType>:<invoiceId>:<reminderNo>", thieu reminderNo thi
+ * ":<ngay VN luc xu ly>" va tieu de bo chu "lan N").
+ * Email ban sao do NotificationEmailService lo (P1 #2), khong goi o day.
  * Thong bao gui ca can (PERSONAL, user_id NULL, apartment_code) — moi thanh vien co tai khoan deu thay.
  *
  * <p>Chong trung bang processed_event (V31), khoa "<eventType>:<invoiceId>" (payload outbox khong
@@ -30,17 +37,26 @@ import java.util.Locale;
 public class BillingEventListener {
 
     private static final Logger log = LoggerFactory.getLogger(BillingEventListener.class);
+    static final String OVERDUE_REMINDER = "invoice.overdue_reminder";
     private static final DateTimeFormatter NGAY = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
     private final ObjectMapper objectMapper;
     private final ResidentNotificationRepository notifications;
     private final ProcessedEventRepository processed;
+    private final Clock clock;
 
+    @Autowired
     public BillingEventListener(ObjectMapper objectMapper, ResidentNotificationRepository notifications,
                                 ProcessedEventRepository processed) {
+        this(objectMapper, notifications, processed, Clock.system(ZoneId.of("Asia/Ho_Chi_Minh")));
+    }
+
+    BillingEventListener(ObjectMapper objectMapper, ResidentNotificationRepository notifications,
+                         ProcessedEventRepository processed, Clock clock) {
         this.objectMapper = objectMapper;
         this.notifications = notifications;
         this.processed = processed;
+        this.clock = clock;
     }
 
     // earliest rieng cho listener nay: group residence-service chua co offset tren billing.events,
@@ -55,7 +71,7 @@ public class BillingEventListener {
             JsonNode node = objectMapper.readTree(payload);
             String eventType = node.path("eventType").asText("");
             if (!eventType.equals("invoice.issued") && !eventType.equals("invoice.due_soon")
-                    && !eventType.equals("invoice.overdue")) return;
+                    && !eventType.equals("invoice.overdue") && !eventType.equals(OVERDUE_REMINDER)) return;
 
             JsonNode data = node.path("data");
             String invoiceId = nonBlank(data.path("invoiceId").asText(null));
@@ -66,8 +82,10 @@ public class BillingEventListener {
             }
 
             String dueDate = nonBlank(data.path("dueDate").asText(null));
+            long lan = data.path("reminderNo").asLong(0);
             String eventId = eventType + ":" + invoiceId
-                    + ("invoice.due_soon".equals(eventType) && dueDate != null ? ":" + dueDate : "");
+                    + ("invoice.due_soon".equals(eventType) && dueDate != null ? ":" + dueDate : "")
+                    + (OVERDUE_REMINDER.equals(eventType) ? ":" + (lan > 0 ? String.valueOf(lan) : LocalDate.now(clock).toString()) : "");
             if (processed.existsById(eventId)) {
                 log.debug("Bo qua su kien billing lap {}", eventId);
                 return;
@@ -89,6 +107,12 @@ public class BillingEventListener {
                     title = "Hóa đơn kỳ " + ky + " sắp đến hạn";
                     content = "Hóa đơn kỳ " + ky + " của căn " + apartmentCode + " (" + tien + ") sắp đến hạn"
                             + (han == null ? "" : " vào ngày " + han) + ". Vui lòng thanh toán đúng hạn.";
+                }
+                case OVERDUE_REMINDER -> {
+                    title = (lan > 0 ? "Nhắc lần " + lan : "Nhắc") + ": hóa đơn kỳ " + ky + " quá hạn";
+                    content = "Hóa đơn kỳ " + ky + " của căn " + apartmentCode + " (" + tien + ") vẫn chưa được thanh toán"
+                            + (han == null ? "" : " dù đã quá hạn " + han) + "."
+                            + (lan > 0 ? " Đây là lần nhắc thứ " + lan + "," : "") + " Vui lòng thanh toán sớm.";
                 }
                 default -> {
                     title = "Hóa đơn kỳ " + ky + " đã quá hạn";

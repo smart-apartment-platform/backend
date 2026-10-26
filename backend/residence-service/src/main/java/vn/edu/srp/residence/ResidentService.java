@@ -11,6 +11,7 @@ import vn.edu.srp.common.web.PageResponse;
 import vn.edu.srp.residence.dto.CccdOcrResult;
 import vn.edu.srp.residence.dto.ConfirmCccdRequest;
 import vn.edu.srp.residence.dto.CreateResidentRequest;
+import vn.edu.srp.residence.dto.NotificationSettings;
 import vn.edu.srp.residence.dto.ResidentResponse;
 import vn.edu.srp.residence.dto.UpdateResidentRequest;
 
@@ -117,6 +118,43 @@ public class ResidentService {
         if (req.avatarUrl() != null) r.setAvatarUrl(blankToNull(req.avatarUrl()));
         outbox.record(ResidentEvent.updated(r));
         return toResponse(r);
+    }
+
+    // -------------------------------------------------------------------------
+    // P1 #2: cai dat nhan email thong bao — khong phai du lieu dong bo, khong phat su kien
+    // -------------------------------------------------------------------------
+
+    @Transactional(readOnly = true)
+    public NotificationSettings notificationSettings(UUID userId) {
+        return new NotificationSettings(hoSoCuaToi(userId).isEmailNotifications());
+    }
+
+    @Transactional
+    public NotificationSettings updateNotificationSettings(UUID userId, boolean emailEnabled) {
+        Resident r = hoSoCuaToi(userId);
+        r.setEmailNotifications(emailEnabled);
+        return new NotificationSettings(r.isEmailNotifications());
+    }
+
+    private Resident hoSoCuaToi(UUID userId) {
+        return residents.findByUserId(userId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Chua co ho so cu dan lien ket voi tai khoan nay"));
+    }
+
+    /**
+     * P1 #5 (nhap Excel): bo sung ngay sinh / que quan / dia chi thuong tru — cac truong CCCD
+     * khong nam trong Create/UpdateResidentRequest. Ho so da xac thuc CCCD thi chi dien o
+     * con trong, khong ghi de du lieu da doi chieu voi the. Truong null = giu nguyen.
+     * Giong confirmCccd: cac truong nay khong nam trong su kien dong bo nen khong phat outbox.
+     */
+    @Transactional
+    void applyCccdProfile(UUID id, java.time.LocalDate dateOfBirth, String hometown, String address) {
+        Resident r = residents.findById(id)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "khong tim thay cu dan"));
+        boolean verified = "VERIFIED".equals(r.getVerificationStatus());
+        if (dateOfBirth != null && (!verified || r.getDateOfBirth() == null)) r.setDateOfBirth(dateOfBirth);
+        if (hometown != null && (!verified || r.getHometown() == null)) r.setHometown(hometown);
+        if (address != null && (!verified || r.getAddress() == null)) r.setAddress(address);
     }
 
     // -------------------------------------------------------------------------

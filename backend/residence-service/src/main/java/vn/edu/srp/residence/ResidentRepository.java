@@ -24,6 +24,9 @@ public interface ResidentRepository extends JpaRepository<Resident, UUID> {
 
     Optional<Resident> findByIdCard(String idCard);
 
+    /** Khoa phu khi nhap Excel cu dan khong co CCCD (P1 #5): ho ten + ma can. */
+    List<Resident> findAllByFullNameIgnoreCaseAndApartmentCode(String fullName, String apartmentCode);
+
     boolean existsByIdCard(String idCard);
 
     /** Tim ban ghi cu dan theo tai khoan dang nhap (lien ket qua V5__resident_user_link.sql). */

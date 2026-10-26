@@ -39,12 +39,22 @@ spring:
       acks: all   # mục 5.5 — không được mất sự kiện
 
   # Anh toi da 10 MB (kiem trong FileController), video 50 MB -> max-file-size 50 MB, request lon hon chut cho phan dau multipart.
+  # P1 #2: email ban sao thong bao. Dev dung Mailpit (khong auth, khong TLS), xem thu o :8025.
+  mail:
+    host: ${MAIL_HOST:localhost}
+    port: ${MAIL_PORT:1025}
+    default-encoding: UTF-8
+
   servlet:
     multipart:
       max-file-size: 50MB
       max-request-size: 52MB
 
 management:
+  # Mailpit/SMTP tat khong duoc lam dich vu thanh DOWN: loi mail chi log (P1 #2).
+  health:
+    mail:
+      enabled: false
   endpoints:
     web:
       exposure:
@@ -69,6 +79,13 @@ ai:
     # de khong treo vo thoi han neu ai-service khong phan hoi. 5s (khong phai 2s) vi dang
     # ky toi da 5 anh, moi anh mot luot suy luan model.
     timeout-ms: ${AI_TIMEOUT_MS:5000}
+
+srp:
+  mail:
+    enabled: ${MAIL_ENABLED:true}
+    from: ${MAIL_FROM:SmartRes <no-reply@smartres.local>}
+  web:
+    base-url: ${WEB_BASE_URL:http://localhost:5173}
 
 # Bien nay giu tuong thich voi moi truong cu; AI Service tu luu tru khong can API key.
 fpt:
