@@ -1,0 +1,60 @@
+package vn.edu.srp.agent.gateway;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.util.Set;
+import java.util.UUID;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import okhttp3.mockwebserver.MockResponse;
+import okhttp3.mockwebserver.MockWebServer;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.web.client.RestClient;
+import vn.edu.srp.agent.config.AgentProperties;
+import vn.edu.srp.agent.web.RequestUser;
+
+class GatewayClientTest {
+
+    MockWebServer server;
+    GatewayClient client;
+    RequestUser u = new RequestUser(UUID.randomUUID(), Set.of("RESIDENT"), Set.of(), "Bearer tok-123");
+
+    @BeforeEach
+    void setUp() throws Exception {
+        server = new MockWebServer();
+        server.start();
+        var props = new AgentProperties(server.url("/").toString().replaceAll("/$", ""),
+                1000, 20, 200, 5, 30, 20, 10, 5, 0.55, "m", "");
+        client = new GatewayClient(RestClient.builder(), props, new ObjectMapper());
+    }
+
+    @AfterEach
+    void tearDown() throws Exception { server.shutdown(); }
+
+    @Test
+    void getGuiTokenNguoiDungVaTraJson() throws Exception {
+        server.enqueue(new MockResponse().setBody("{\"totalDue\":3500000}").addHeader("Content-Type", "application/json"));
+        var json = client.get(u, "/api/v1/billing/invoices/toi?status=UNPAID");
+        assertThat(json.path("totalDue").asLong()).isEqualTo(3_500_000L);
+        var req = server.takeRequest();
+        assertThat(req.getHeader("Authorization")).isEqualTo("Bearer tok-123");
+        assertThat(req.getPath()).isEqualTo("/api/v1/billing/invoices/toi?status=UNPAID");
+    }
+
+    @Test
+    void loi403ThanhGatewayCallExceptionCoDetail() {
+        server.enqueue(new MockResponse().setResponseCode(403)
+                .setBody("{\"status\":403,\"detail\":\"khong du quyen truy cap tai nguyen nay\"}")
+                .addHeader("Content-Type", "application/problem+json"));
+        assertThatThrownBy(() -> client.get(u, "/api/v1/billing/invoices/summary"))
+                .isInstanceOf(GatewayCallException.class)
+                .satisfies(e -> {
+                    var g = (GatewayCallException) e;
+                    assertThat(g.status()).isEqualTo(403);
+                    assertThat(g.detail()).contains("khong du quyen");
+                });
+    }
+}
