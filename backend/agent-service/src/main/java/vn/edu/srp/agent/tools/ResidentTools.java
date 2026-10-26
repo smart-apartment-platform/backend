@@ -67,7 +67,7 @@ public class ResidentTools {
         });
     }
 
-    static String blank(String s) {
+    public static String blank(String s) {
         return s == null || s.isBlank() ? null : s.trim();
     }
 }
