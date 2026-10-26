@@ -27,6 +27,7 @@
         <module>residence-service</module>
         <module>access-service</module>
         <module>billing-service</module>
+        <module>agent-service</module>
     </modules>
 
     <properties>
