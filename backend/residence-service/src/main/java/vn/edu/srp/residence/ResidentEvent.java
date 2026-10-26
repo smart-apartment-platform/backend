@@ -35,6 +35,19 @@ public record ResidentEvent(String aggregateId, String eventType, Object data) i
     }
 
     /**
+     * Email ho so cua cu dan CO tai khoan vua doi (khong phan biet hoa thuong/khoang trang) —
+     * identity-service dong bo sang email dang nhap. Su kien RIENG chu khong them email vao
+     * Summary: chi identity can email, cac consumer khac khong duoc thay no.
+     * {@code email} null nghia la ho so da xoa email.
+     */
+    public static ResidentEvent emailChanged(Resident r) {
+        return new ResidentEvent(r.getId().toString(), "resident.email_changed",
+                new EmailChanged(r.getId().toString(), r.getUserId().toString(), r.getEmail()));
+    }
+
+    private record EmailChanged(String residentId, String userId, String email) {}
+
+    /**
      * Chi gui truong ma consumer thuc su can — KHONG gui ca ban ghi.
      * Su kien la hop dong cong khai giua cac dich vu; gui du thi moi lan them cot la mot
      * lan doi hop dong, va CCCD/email lo ra nhung noi khong can den.

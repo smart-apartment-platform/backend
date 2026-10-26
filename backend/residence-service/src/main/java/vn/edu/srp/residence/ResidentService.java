@@ -114,9 +114,10 @@ public class ResidentService {
         }
         if (req.fullName() != null) r.setFullName(req.fullName().trim());
         if (req.phone() != null) r.setPhone(blankToNull(req.phone()));
-        if (req.email() != null) r.setEmail(blankToNull(req.email()));
+        boolean emailDoi = req.email() != null && doiEmail(r, req.email());
         if (req.avatarUrl() != null) r.setAvatarUrl(blankToNull(req.avatarUrl()));
         outbox.record(ResidentEvent.updated(r));
+        if (emailDoi) outbox.record(ResidentEvent.emailChanged(r));
         return toResponse(r);
     }
 
@@ -322,7 +323,7 @@ public class ResidentService {
             r.setApartmentCode(req.apartmentCode());
         }
         if (req.phone() != null) r.setPhone(blankToNull(req.phone()));
-        if (req.email() != null) r.setEmail(blankToNull(req.email()));
+        boolean emailDoi = req.email() != null && doiEmail(r, req.email());
         if (req.joinDate() != null) r.setJoinDate(req.joinDate());
         if (req.avatarUrl() != null) r.setAvatarUrl(blankToNull(req.avatarUrl()));
         if (req.gender() != null) {
@@ -359,6 +360,7 @@ public class ResidentService {
         } else {
             outbox.record(ResidentEvent.updated(r));
         }
+        if (emailDoi) outbox.record(ResidentEvent.emailChanged(r));
 
         // flush truoc khi dong bo, cung ly do nhu taoTuTaiKhoan.
         residents.flush();
@@ -400,6 +402,41 @@ public class ResidentService {
         if (!VALID_STATUSES.contains(v)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "trang thai khong hop le: " + v);
         }
+    }
+
+    /**
+     * Identity bao email tai khoan da doi: ap vao ho so qua {@link #update} (phat
+     * resident.updated nhu sua tay). Email giong (theo {@link #cungEmail}) hoac khong co ho so
+     * thi khong lam gi. resident.email_changed van phat tu update — identity thay bang nhau
+     * nen vong ve dung o do.
+     */
+    @Transactional
+    public void syncEmailFromAccount(UUID userId, String email) {
+        residents.findByUserId(userId)
+                .filter(r -> !cungEmail(r.getEmail(), email))
+                .ifPresent(r -> update(r.getId(), new UpdateResidentRequest(
+                        null, null, null, null, email == null ? "" : email, null, null, null, null)));
+    }
+
+    /**
+     * DUONG GHI EMAIL DUY NHAT (setEmail chi duoc goi o day): luu email da trim, tra ve true
+     * neu ho so co tai khoan va email thuc su doi — noi goi phai phat
+     * {@link ResidentEvent#emailChanged} SAU cac su kien khac cua cung lan sua. Moi duong sua
+     * ho so (ban quan ly, /me, nhap Excel, duyet de nghi doi thong tin, dong bo tu identity)
+     * deu di qua update/updateMe nen deu qua day.
+     */
+    private static boolean doiEmail(Resident r, String raw) {
+        String moi = raw == null || raw.isBlank() ? null : raw.trim();
+        boolean doi = !cungEmail(r.getEmail(), moi);
+        r.setEmail(moi);
+        return doi && r.getUserId() != null;
+    }
+
+    /** So email khong phan biet hoa thuong, bo khoang trang; null va "" coi nhu nhau. */
+    private static boolean cungEmail(String a, String b) {
+        String x = a == null ? "" : a.trim();
+        String y = b == null ? "" : b.trim();
+        return x.equalsIgnoreCase(y);
     }
 
     /** Chuoi rong luu thanh null de cot nullable khong chua "" lan lon voi "chua co". */

@@ -144,9 +144,11 @@ class ResidentChangeRequestServiceTest {
         assertThat(hoa.getDateOfBirth()).isEqualTo(LocalDate.of(1990, 3, 15));
         assertThat(hoa.getHometown()).isEqualTo("Nam Dinh");
         assertThat(hoa.getEmail()).isNull();
+        // Ho so co tai khoan va email bi xoa -> them resident.email_changed de identity dong bo.
         ArgumentCaptor<DomainEvent> ev = ArgumentCaptor.forClass(DomainEvent.class);
-        verify(outbox).record(ev.capture());
-        assertThat(ev.getValue().eventType()).isEqualTo("resident.updated");
+        verify(outbox, org.mockito.Mockito.times(2)).record(ev.capture());
+        assertThat(ev.getAllValues()).extracting(DomainEvent::eventType)
+                .containsExactlyInAnyOrder("resident.updated", "resident.email_changed");
         ArgumentCaptor<ResidentNotification> n = ArgumentCaptor.forClass(ResidentNotification.class);
         verify(notifications).save(n.capture());
         assertThat(n.getValue().getUserId()).isEqualTo(userId);
