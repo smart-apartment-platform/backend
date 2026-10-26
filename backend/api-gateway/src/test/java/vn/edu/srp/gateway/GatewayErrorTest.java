@@ -92,6 +92,14 @@ class GatewayErrorTest {
                 case "hop-le-cudan" -> Mono.just(jwt("cudan", List.of("RESIDENT")));
                 case "hop-le-baove" -> Mono.just(jwt("baove", List.of("SECURITY")));
                 case "hop-le-quanly" -> Mono.just(jwt("quanly", List.of("MANAGER")));
+                // Quyen chi tiet (claim perms) do ADMIN cap them.
+                case "hop-le-baove-yeucau" -> Mono.just(jwt("baove-yc", List.of("SECURITY"), List.of("REQUEST_MANAGE")));
+                case "hop-le-baove-tuantra" -> Mono.just(jwt("baove-tt", List.of("SECURITY"), List.of("PATROL_CONFIG")));
+                case "hop-le-quanly-cua" -> Mono.just(jwt("quanly-cua", List.of("MANAGER"), List.of("DOOR_CONTROL")));
+                case "hop-le-quanly-suco" -> Mono.just(jwt("quanly-sc", List.of("MANAGER"), List.of("INCIDENT_HANDLE")));
+                case "hop-le-quanly-camera" -> Mono.just(jwt("quanly-cam", List.of("MANAGER"), List.of("CAMERA_MANAGE")));
+                case "hop-le-quanly-la" -> Mono.just(jwt("quanly-la", List.of("MANAGER"), List.of("FOO", "ADMIN", "SECURITY")));
+                case "hop-le-cudan-cua" -> Mono.just(jwt("cudan-cua", List.of("RESIDENT"), List.of("DOOR_CONTROL", "PARCEL_HANDLE")));
                 default -> Mono.error(new BadJwtException("chu ky khong hop le"));
             };
         }
@@ -99,6 +107,12 @@ class GatewayErrorTest {
         @Bean
         ReactiveJwtAuthenticationConverter unusedConverter() {
             return new ReactiveJwtAuthenticationConverter();
+        }
+
+        private static Jwt jwt(String sub, List<String> roles, List<String> perms) {
+            return new Jwt("gia", Instant.now(), Instant.now().plusSeconds(900),
+                    Map.of("alg", "none"),
+                    Map.of("sub", sub, "roles", roles, "perms", perms, "jti", "jti-" + sub));
         }
 
         private static Jwt jwt(String sub, List<String> roles) {
@@ -404,7 +418,7 @@ class GatewayErrorTest {
     @Test
     @DisplayName("mo /security/today KHONG mo phan con lai cua access cho quan ly, va cu dan van bi chan")
     void todayExceptionStaysNarrow() {
-        client.get().uri("/api/v1/access/security/access-events")
+        client.get().uri("/api/v1/access/cameras")
                 .header("Authorization", "Bearer hop-le-quanly")
                 .exchange()
                 .expectStatus().isForbidden();
@@ -610,5 +624,222 @@ class GatewayErrorTest {
                 .header("Authorization", "Bearer hop-le-quanly")
                 .exchange()
                 .expectStatus().isForbidden();
+    }
+
+    // --- P0-1: ban quan ly XEM lich su ra vao / su co / canh bao AI (chi doc) -----------
+
+    private static final List<String> DUONG_XEM_AN_NINH = List.of(
+            "/api/v1/access/security/access-events",
+            "/api/v1/access/security/access-events/00000000-0000-0000-0000-000000000001",
+            "/api/v1/access/security/incidents",
+            "/api/v1/access/security/incidents/00000000-0000-0000-0000-000000000001",
+            "/api/v1/access/security/alerts",
+            "/api/v1/access/security/alerts/dem-moi");
+
+    @Test
+    @DisplayName("P0-1: quan ly GET lich su ra vao / su co / canh bao -> qua tang phan quyen")
+    void managerReadsSecurityHistory() {
+        for (String uri : DUONG_XEM_AN_NINH) {
+            client.get().uri(uri)
+                    .header("Authorization", "Bearer hop-le-quanly")
+                    .exchange()
+                    .expectStatus().value(status -> org.assertj.core.api.Assertions
+                            .assertThat(status).as(uri).isNotIn(401, 403));
+        }
+    }
+
+    @Test
+    @DisplayName("P0-1: quan ly KHONG ghi duoc su co / canh bao / ra vao; cu dan van bi chan")
+    void managerCannotWriteSecurity() {
+        for (String uri : List.of("/api/v1/access/security/incidents",
+                "/api/v1/access/security/access-events",
+                "/api/v1/access/security/alerts/00000000-0000-0000-0000-000000000001/xu-ly")) {
+            client.post().uri(uri)
+                    .header("Authorization", "Bearer hop-le-quanly")
+                    .contentType(org.springframework.http.MediaType.APPLICATION_JSON).bodyValue("{}")
+                    .exchange()
+                    .expectStatus().isForbidden();
+        }
+        for (String uri : List.of("/api/v1/access/security/incidents/00000000-0000-0000-0000-000000000001",
+                "/api/v1/access/security/alerts/00000000-0000-0000-0000-000000000001")) {
+            client.patch().uri(uri)
+                    .header("Authorization", "Bearer hop-le-quanly")
+                    .contentType(org.springframework.http.MediaType.APPLICATION_JSON).bodyValue("{}")
+                    .exchange()
+                    .expectStatus().isForbidden();
+        }
+        for (String uri : DUONG_XEM_AN_NINH) {
+            client.get().uri(uri)
+                    .header("Authorization", "Bearer hop-le-cudan")
+                    .exchange()
+                    .expectStatus().isForbidden();
+        }
+    }
+
+    // --- P0-1b: danh sach nhan vien de phan cong -------------------------------------
+
+    @Test
+    @DisplayName("P0-1b: quan ly va admin GET /identity/staff -> qua tang phan quyen")
+    void managerListsStaff() {
+        for (String token : List.of("hop-le-quanly", "hop-le-admin")) {
+            client.get().uri("/api/v1/identity/staff")
+                    .header("Authorization", "Bearer " + token)
+                    .exchange()
+                    .expectStatus().value(status -> org.assertj.core.api.Assertions
+                            .assertThat(status).isNotIn(401, 403));
+        }
+    }
+
+    @Test
+    @DisplayName("P0-1b: cu dan/bao ve khong xem duoc staff; quan ly van khong vao /identity/** khac")
+    void staffRuleStaysNarrow() {
+        for (String token : List.of("hop-le-cudan", "hop-le-baove")) {
+            client.get().uri("/api/v1/identity/staff")
+                    .header("Authorization", "Bearer " + token)
+                    .exchange()
+                    .expectStatus().isForbidden();
+        }
+        client.post().uri("/api/v1/identity/staff")
+                .header("Authorization", "Bearer hop-le-quanly")
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON).bodyValue("{}")
+                .exchange()
+                .expectStatus().isForbidden();
+        for (String uri : List.of("/api/v1/identity/users", "/api/v1/identity/staff/x",
+                "/api/v1/identity/users/00000000-0000-0000-0000-000000000001")) {
+            client.get().uri(uri)
+                    .header("Authorization", "Bearer hop-le-quanly")
+                    .exchange()
+                    .expectStatus().isForbidden();
+        }
+    }
+
+    // --- Phan quyen chi tiet: claim perms mo them dung duong cua quyen -----------------
+
+    private void quaPhanQuyen(org.springframework.test.web.reactive.server.WebTestClient.RequestHeadersSpec<?> req, String nhan) {
+        req.exchange().expectStatus().value(status -> org.assertj.core.api.Assertions
+                .assertThat(status).as(nhan).isNotIn(401, 403));
+    }
+
+    @Test
+    @DisplayName("perm: bao ve co REQUEST_MANAGE goi duoc /resident/admin/requests va GET /identity/staff, notifications van 403")
+    void permRequestManage() {
+        quaPhanQuyen(client.get().uri("/api/v1/residence/resident/admin/requests")
+                .header("Authorization", "Bearer hop-le-baove-yeucau"), "GET requests");
+        quaPhanQuyen(client.patch().uri("/api/v1/residence/resident/admin/requests/00000000-0000-0000-0000-000000000001/assignment")
+                .header("Authorization", "Bearer hop-le-baove-yeucau")
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON).bodyValue("{}"), "PATCH assignment");
+        quaPhanQuyen(client.get().uri("/api/v1/identity/staff")
+                .header("Authorization", "Bearer hop-le-baove-yeucau"), "GET staff");
+        client.get().uri("/api/v1/residence/resident/admin/notifications")
+                .header("Authorization", "Bearer hop-le-baove-yeucau")
+                .exchange().expectStatus().isForbidden();
+        client.post().uri("/api/v1/identity/staff")
+                .header("Authorization", "Bearer hop-le-baove-yeucau")
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON).bodyValue("{}")
+                .exchange().expectStatus().isForbidden();
+        // Khong co perm: bao ve van bi chan nhu cu.
+        client.get().uri("/api/v1/residence/resident/admin/requests")
+                .header("Authorization", "Bearer hop-le-baove")
+                .exchange().expectStatus().isForbidden();
+    }
+
+    @Test
+    @DisplayName("perm: quan ly co DOOR_CONTROL mo cua tu xa va xem cong; khong co thi 403; khong sua cong")
+    void permDoorControl() {
+        quaPhanQuyen(client.post().uri("/api/v1/access/security/doors/x/open")
+                .header("Authorization", "Bearer hop-le-quanly-cua"), "open");
+        quaPhanQuyen(client.get().uri("/api/v1/access/security/gates")
+                .header("Authorization", "Bearer hop-le-quanly-cua"), "GET gates");
+        client.post().uri("/api/v1/access/security/doors/x/open")
+                .header("Authorization", "Bearer hop-le-quanly")
+                .exchange().expectStatus().isForbidden();
+        client.put().uri("/api/v1/access/security/gates/1")
+                .header("Authorization", "Bearer hop-le-quanly-cua")
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON).bodyValue("{}")
+                .exchange().expectStatus().isForbidden();
+        // Mo cua KHONG mo phan con lai cua access.
+        client.get().uri("/api/v1/access/security/patrol/me/current")
+                .header("Authorization", "Bearer hop-le-quanly-cua")
+                .exchange().expectStatus().isForbidden();
+    }
+
+    @Test
+    @DisplayName("perm: quan ly co CAMERA_MANAGE sua camera va cong")
+    void permCameraManage() {
+        quaPhanQuyen(client.post().uri("/api/v1/access/security/cameras")
+                .header("Authorization", "Bearer hop-le-quanly-camera")
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON).bodyValue("{}"), "POST cameras");
+        quaPhanQuyen(client.put().uri("/api/v1/access/security/gates/1")
+                .header("Authorization", "Bearer hop-le-quanly-camera")
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON).bodyValue("{}"), "PUT gates");
+        client.post().uri("/api/v1/access/security/doors/x/open")
+                .header("Authorization", "Bearer hop-le-quanly-camera")
+                .exchange().expectStatus().isForbidden();
+    }
+
+    @Test
+    @DisplayName("perm: quan ly co INCIDENT_HANDLE POST su co / xu ly canh bao duoc; quan ly thuong van 403")
+    void permIncidentHandle() {
+        quaPhanQuyen(client.post().uri("/api/v1/access/security/incidents")
+                .header("Authorization", "Bearer hop-le-quanly-suco")
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON).bodyValue("{}"), "POST incidents");
+        quaPhanQuyen(client.patch().uri("/api/v1/access/security/alerts/00000000-0000-0000-0000-000000000001/xu-ly")
+                .header("Authorization", "Bearer hop-le-quanly-suco")
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON).bodyValue("{}"), "PATCH alerts");
+        client.post().uri("/api/v1/access/security/incidents")
+                .header("Authorization", "Bearer hop-le-quanly")
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON).bodyValue("{}")
+                .exchange().expectStatus().isForbidden();
+        client.post().uri("/api/v1/access/security/access-events")
+                .header("Authorization", "Bearer hop-le-quanly-suco")
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON).bodyValue("{}")
+                .exchange().expectStatus().isForbidden();
+    }
+
+    @Test
+    @DisplayName("perm: bao ve co PATROL_CONFIG ghi quan tri tuan tra")
+    void permPatrolConfig() {
+        quaPhanQuyen(client.post().uri("/api/v1/access/security/patrol/admin/zones")
+                .header("Authorization", "Bearer hop-le-baove-tuantra")
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON).bodyValue("{}"), "POST zones");
+        quaPhanQuyen(client.get().uri("/api/v1/access/security/patrol/admin/zones")
+                .header("Authorization", "Bearer hop-le-baove-tuantra"), "GET zones");
+    }
+
+    @Test
+    @DisplayName("perm la / ma vai tro trong perms / perm khong cap duoc cho vai tro -> khong mo gi")
+    void permLaKhongMoGi() {
+        for (String uri : List.of("/api/v1/access/security/doors/x/open", "/api/v1/access/security/incidents",
+                "/api/v1/identity/users", "/api/v1/access/security/patrol/admin/zones")) {
+            client.post().uri(uri)
+                    .header("Authorization", "Bearer hop-le-quanly-la")
+                    .contentType(org.springframework.http.MediaType.APPLICATION_JSON).bodyValue("{}")
+                    .exchange().expectStatus().isForbidden();
+        }
+        client.post().uri("/api/v1/access/security/doors/x/open")
+                .header("Authorization", "Bearer hop-le-cudan-cua")
+                .exchange().expectStatus().isForbidden();
+    }
+
+    @Test
+    @DisplayName("CAMERA_MANAGE doc duoc danh sach cua de gan cong nhung KHONG mo cua duoc")
+    void cameraManageReadsDoorsOnly() {
+        client.get().uri("/api/v1/access/security/doors")
+                .header("Authorization", "Bearer hop-le-quanly-camera")
+                .exchange()
+                .expectStatus().value(status -> org.assertj.core.api.Assertions.assertThat(status).isNotIn(401, 403));
+        client.post().uri("/api/v1/access/security/doors/x/open")
+                .header("Authorization", "Bearer hop-le-quanly-camera")
+                .exchange()
+                .expectStatus().isForbidden();
+    }
+
+    @Test
+    @DisplayName("PATROL_CONFIG doc duoc danh sach nhan vien de phan cong tuan tra")
+    void patrolConfigReadsStaff() {
+        client.get().uri("/api/v1/identity/staff")
+                .header("Authorization", "Bearer hop-le-baove-tuantra")
+                .exchange()
+                .expectStatus().value(status -> org.assertj.core.api.Assertions.assertThat(status).isNotIn(401, 403));
     }
 }

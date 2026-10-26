@@ -177,6 +177,14 @@ public class ResidentPortalController {
         return service.updateRequestStatus(id, req, userId, roles);
     }
 
+    @PatchMapping("/admin/requests/{id}/assignment")
+    ResidentPortalDto.AdminServiceRequest assignRequest(@RequestHeader("X-User-Id") UUID userId,
+                                                         @RequestHeader(value = "X-Roles", required = false) String roles,
+                                                         @PathVariable UUID id,
+                                                         @Valid @RequestBody ResidentPortalDto.AssignServiceRequest req) {
+        return service.assignRequest(id, req, userId, roles);
+    }
+
     @PostMapping("/admin/facilities")
     @ResponseStatus(HttpStatus.CREATED)
     ResidentPortalDto.Facility createFacility(@Valid @RequestBody ResidentPortalDto.CreateFacilityRequest req) {

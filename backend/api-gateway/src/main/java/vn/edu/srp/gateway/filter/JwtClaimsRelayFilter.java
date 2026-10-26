@@ -1,7 +1,9 @@
 package vn.edu.srp.gateway.filter;
 
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
 import org.springframework.cloud.gateway.filter.GlobalFilter;
@@ -16,6 +18,7 @@ import org.springframework.web.server.ServerWebExchange;
 
 import reactor.core.publisher.Mono;
 import vn.edu.srp.gateway.ProblemResponse;
+import vn.edu.srp.gateway.config.PermissionCatalog;
 import vn.edu.srp.gateway.config.VaiTro;
 
 /**
@@ -28,6 +31,8 @@ public class JwtClaimsRelayFilter implements GlobalFilter, Ordered {
 
     private static final String USER_ID_HEADER = "X-User-Id";
     private static final String ROLES_HEADER = "X-Roles";
+    /** Quyen chi tiet con hieu luc, cach nhau dau phay (xem PermissionCatalog). */
+    private static final String PERMS_HEADER = "X-Perms";
     /** Khoa thu hoi token khi dang xuat (muc 6.5). */
     private static final String BLACKLIST_PREFIX = "jwt:blacklist:";
 
@@ -40,7 +45,7 @@ public class JwtClaimsRelayFilter implements GlobalFilter, Ordered {
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
         // CHONG GIA MAO — diem bao mat quan trong nhat cua filter nay:
-        // luon XOA X-User-Id/X-Roles do client gui len, ke ca tren request KHONG co token.
+        // luon XOA X-User-Id/X-Roles/X-Perms do client gui len, ke ca tren request KHONG co token.
         // Dich vu phia sau tin tuyet doi hai header nay, nen neu khong xoa thi bat ky ai cung
         // tu xung ADMIN chi bang cach tu them header khi goi qua Gateway.
         ServerWebExchange sanitized = exchange.mutate()
@@ -61,6 +66,7 @@ public class JwtClaimsRelayFilter implements GlobalFilter, Ordered {
     private void removeClientClaims(HttpHeaders headers) {
         headers.remove(USER_ID_HEADER);
         headers.remove(ROLES_HEADER);
+        headers.remove(PERMS_HEADER);
     }
 
     /** Chu ky dung van chua du: token dang xuat roi thi jti nam trong blacklist Redis -> 401. */
@@ -73,11 +79,21 @@ public class JwtClaimsRelayFilter implements GlobalFilter, Ordered {
 
     private ServerWebExchange withClaimHeaders(Jwt jwt, ServerWebExchange exchange) {
         // Cung cach mo rong voi SecurityConfig: service phia sau thay ADMIN kem MANAGER,SECURITY.
-        List<String> roles = VaiTro.moRong(jwt.getClaimAsStringList("roles"));
+        List<String> goc = jwt.getClaimAsStringList("roles");
+        Set<String> roles = new LinkedHashSet<>(VaiTro.moRong(goc));
+        // Quyen chi tiet: CHI request khop duong cua quyen moi duoc them vai tro "dong vai" —
+        // khop cung kieu (PathPattern tren pathWithinApplication) voi luat cua SecurityConfig.
+        List<PermissionCatalog.Quyen> perms = PermissionCatalog.hieuLuc(goc, jwt.getClaimAsStringList("perms"));
+        var req = exchange.getRequest();
+        roles.addAll(PermissionCatalog.dongVai(perms, req.getMethod(), req.getPath().pathWithinApplication().value()));
         return exchange.mutate()
                 .request(r -> r.headers(headers -> {
                     headers.set(USER_ID_HEADER, jwt.getSubject());
                     headers.set(ROLES_HEADER, String.join(",", roles));
+                    if (!perms.isEmpty()) {
+                        headers.set(PERMS_HEADER, String.join(",",
+                                perms.stream().map(PermissionCatalog.Quyen::code).toList()));
+                    }
                 }))
                 .build();
     }

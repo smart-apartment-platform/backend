@@ -25,6 +25,11 @@ public class ResidentServiceRequest {
     @Column(name = "rating_comment") private String ratingComment;
     @Column(name = "rated_at") private Instant ratedAt;
 
+    @Column(name = "assignee_id") private UUID assigneeId;
+    @Column(name = "assignee_name") private String assigneeName;
+    @Column(nullable = false) private String priority = "NORMAL";
+    @Column(name = "due_at") private Instant dueAt;
+
     protected ResidentServiceRequest() {}
 
     public ResidentServiceRequest(UUID userId, String apartmentCode, String title, String category, String detail) {
@@ -44,6 +49,15 @@ public class ResidentServiceRequest {
     public Short getRating() { return rating; }
     public String getRatingComment() { return ratingComment; }
     public Instant getRatedAt() { return ratedAt; }
+    public UUID getAssigneeId() { return assigneeId; }
+    public String getAssigneeName() { return assigneeName; }
+    public String getPriority() { return priority; }
+    public Instant getDueAt() { return dueAt; }
+    /** assigneeId null = bo phan cong (xoa ca ten). */
+    void assign(UUID assigneeId, String assigneeName, String priority, Instant dueAt) {
+        this.assigneeId = assigneeId; this.assigneeName = assigneeId == null ? null : assigneeName;
+        this.priority = priority; this.dueAt = dueAt; this.updatedAt = Instant.now();
+    }
     void rate(int rating, String comment) { this.rating = (short) rating; this.ratingComment = comment; this.ratedAt = Instant.now(); }
     void setStatus(String status) { this.status = status; this.updatedAt = Instant.now(); }
 }

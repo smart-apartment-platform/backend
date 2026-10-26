@@ -108,9 +108,17 @@ public class ServiceRequestDetailService {
     @Transactional(readOnly = true)
     public List<ResidentPortalDto.AdminServiceRequest> toAdminDtos(List<ResidentServiceRequest> list) {
         Maps m = load(list);
+        java.time.Instant now = java.time.Instant.now();
         return list.stream().map(r -> new ResidentPortalDto.AdminServiceRequest(r.getId(), r.getTitle(), r.getCategory(),
                 r.getDetail(), r.getApartmentCode(), r.getCreatedAt(), r.getUpdatedAt(), r.getStatus(),
-                m.files(r.getId()), m.timeline(r.getId()), r.getRating(), r.getRatingComment(), r.getRatedAt())).toList();
+                m.files(r.getId()), m.timeline(r.getId()), r.getRating(), r.getRatingComment(), r.getRatedAt(),
+                r.getAssigneeId(), r.getAssigneeName(), r.getPriority(), r.getDueAt(), quaHan(r, now))).toList();
+    }
+
+    /** Qua han: co han, han da qua va yeu cau chua DONE/CANCELLED. */
+    static boolean quaHan(ResidentServiceRequest r, java.time.Instant now) {
+        return r.getDueAt() != null && r.getDueAt().isBefore(now)
+                && !"DONE".equals(r.getStatus()) && !"CANCELLED".equals(r.getStatus());
     }
 
     private Maps load(List<ResidentServiceRequest> list) {

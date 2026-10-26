@@ -34,6 +34,7 @@ class AuthServiceRegisterTest {
 
     @Mock AppUserRepository users;
     @Mock PasswordEncoder passwordEncoder;
+    @Mock UserPermissionRepository grants;
     @Mock JwtEncoder jwtEncoder;
     @Mock JwtDecoder jwtDecoder;
     @Mock StringRedisTemplate redis;
@@ -46,8 +47,8 @@ class AuthServiceRegisterTest {
     @BeforeEach
     void setUp() {
         JwtProperties props = new JwtProperties("srp-identity", Duration.ofMinutes(15), Duration.ofDays(7), "", "");
-        authService = new AuthService(users, passwordEncoder, jwtEncoder, jwtDecoder, redis, props, outbox, false);
-        moTuDo = new AuthService(users, passwordEncoder, jwtEncoder, jwtDecoder, redis, props, outbox, true);
+        authService = new AuthService(users, passwordEncoder, jwtEncoder, jwtDecoder, redis, props, outbox, grants, false);
+        moTuDo = new AuthService(users, passwordEncoder, jwtEncoder, jwtDecoder, redis, props, outbox, grants, true);
         when(passwordEncoder.encode(any())).thenReturn("$2a$hash");
         when(users.save(any(AppUser.class))).thenAnswer(i -> i.getArgument(0));
     }

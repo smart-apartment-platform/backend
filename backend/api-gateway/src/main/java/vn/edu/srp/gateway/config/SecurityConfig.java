@@ -1,5 +1,8 @@
 package vn.edu.srp.gateway.config;
 
+import java.util.List;
+import java.util.stream.Stream;
+
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.convert.converter.Converter;
@@ -79,6 +82,12 @@ public class SecurityConfig {
 
                         // Quan tri tai khoan va phan quyen: chi System Administrator.
                         // Dat truoc khi co endpoint that -> endpoint moi mac dinh DONG, khong ho.
+                        // P0-1b: danh sach nhan vien (MANAGER/SECURITY) de ban quan ly phan cong.
+                        // Chi GET, chi dung duong nay — phai dat TRUOC luat /identity/** ben duoi.
+                        // Quyen chi tiet REQUEST_MANAGE (phan cong yeu cau) va PATROL_CONFIG (phan cong tuan tra)
+                        // cung can danh sach nay.
+                        .pathMatchers(HttpMethod.GET, "/api/v1/identity/staff")
+                                .hasAnyAuthority("ROLE_ADMIN", "ROLE_MANAGER", "PERM_REQUEST_MANAGE", "PERM_PATROL_CONFIG")
                         .pathMatchers("/api/v1/identity/**").hasRole("ADMIN")
 
                         // Du lieu tai chinh: bao ve KHONG duoc xem. Day dung la dieu muc 8.2
@@ -99,12 +108,46 @@ public class SecurityConfig {
                         // Quan tri tuan tra (spec 2026-10-20): ADMIN cau hinh, MANAGER chi xem.
                         // Bao ve KHONG vao duoc — bao ve dung /security/patrol/me/** (sprint 2).
                         // Phai dat TRUOC luat /access/** ben duoi.
+                        // Quyen chi tiet PATROL_CONFIG (MANAGER/SECURITY) duoc ghi nhu ADMIN.
                         .pathMatchers(HttpMethod.GET, "/api/v1/access/security/patrol/admin/**")
-                                .hasAnyRole("ADMIN", "MANAGER")
-                        .pathMatchers("/api/v1/access/security/patrol/admin/**").hasRole("ADMIN")
+                                .hasAnyAuthority("ROLE_ADMIN", "ROLE_MANAGER", "PERM_PATROL_CONFIG")
+                        .pathMatchers("/api/v1/access/security/patrol/admin/**")
+                                .hasAnyAuthority("ROLE_ADMIN", "PERM_PATROL_CONFIG")
                         // Bao cao tuan tra: chi DOC; bao ve bi loc ve phan cong cua minh o service.
                         .pathMatchers(HttpMethod.GET, "/api/v1/access/security/patrol/reports/**")
                                 .hasAnyRole("ADMIN", "MANAGER", "SECURITY")
+                        // P0-1: ban quan ly XEM lich su ra vao, su co, canh bao AI. Chi GET;
+                        // moi phuong thuc ghi van chi SECURITY. Phai dat TRUOC luat /access/** ben duoi.
+                        .pathMatchers(HttpMethod.GET,
+                                      "/api/v1/access/security/access-events",
+                                      "/api/v1/access/security/access-events/**",
+                                      "/api/v1/access/security/incidents",
+                                      "/api/v1/access/security/incidents/**",
+                                      "/api/v1/access/security/alerts",
+                                      "/api/v1/access/security/alerts/**")
+                                .hasAnyRole("ADMIN", "MANAGER", "SECURITY")
+                        // --- Quyen chi tiet (PermissionCatalog): moi luat giu nguyen ai dang duoc
+                        // phep hom nay (SECURITY, qua luat /access/** ben duoi) + PERM_<ma>.
+                        // Phai dat SAU luat GET chi doc o tren (MANAGER van chi doc khi khong co
+                        // perm) va TRUOC luat /access/** ben duoi.
+                        .pathMatchers("/api/v1/access/security/alerts",
+                                      "/api/v1/access/security/alerts/**",
+                                      "/api/v1/access/security/incidents",
+                                      "/api/v1/access/security/incidents/**")
+                                .hasAnyAuthority("ROLE_SECURITY", "PERM_INCIDENT_HANDLE")
+                        // CAMERA_MANAGE chi DOC cua (chon cua trong gan khi tao/sua cong); mo cua la DOOR_CONTROL.
+                        .pathMatchers(HttpMethod.GET, "/api/v1/access/security/doors",
+                                      "/api/v1/access/security/doors/**")
+                                .hasAnyAuthority("ROLE_SECURITY", "PERM_DOOR_CONTROL", "PERM_CAMERA_MANAGE")
+                        .pathMatchers("/api/v1/access/security/doors", "/api/v1/access/security/doors/**")
+                                .hasAnyAuthority("ROLE_SECURITY", "PERM_DOOR_CONTROL")
+                        // DOOR_CONTROL chi DOC cong (chon cong de mo); sua cong la CAMERA_MANAGE.
+                        .pathMatchers(HttpMethod.GET, "/api/v1/access/security/gates",
+                                      "/api/v1/access/security/gates/**")
+                                .hasAnyAuthority("ROLE_SECURITY", "PERM_DOOR_CONTROL", "PERM_CAMERA_MANAGE")
+                        .pathMatchers("/api/v1/access/security/gates", "/api/v1/access/security/gates/**",
+                                      "/api/v1/access/security/cameras", "/api/v1/access/security/cameras/**")
+                                .hasAnyAuthority("ROLE_SECURITY", "PERM_CAMERA_MANAGE")
                         .pathMatchers("/api/v1/access/**").hasRole("SECURITY")
                         .pathMatchers("/ws/**").hasAnyRole("ADMIN", "MANAGER", "SECURITY")
 
@@ -134,8 +177,11 @@ public class SecurityConfig {
                         // Don hang ship (spec 2026-10-04 muc 4): bao ve ghi nhan/giao, cu dan xem
                         // va xac nhan lay don CUA MINH, quan ly xem. Loc theo ban ghi nam trong
                         // ParcelService. Phai dat TRUOC luat /residence/** tong quat.
+                        // PERM_PARCEL_HANDLE khong mo them ai o gateway (MANAGER da qua); no chi lam
+                        // JwtClaimsRelayFilter them SECURITY vao X-Roles cho ParcelService.
                         .pathMatchers("/api/v1/residence/parcels", "/api/v1/residence/parcels/**")
-                                .hasAnyRole("ADMIN", "MANAGER", "SECURITY", "RESIDENT")
+                                .hasAnyAuthority("ROLE_ADMIN", "ROLE_MANAGER", "ROLE_SECURITY", "ROLE_RESIDENT",
+                                                 "PERM_PARCEL_HANDLE")
                         // Khan cap (spec 2026-10-05 muc 5): bao ve + quan ly DOC bang ca dang mo/lich su,
                         // chi BAO VE tiep nhan va dong ca. Cu dan bao/huy qua /residence/resident/emergencies
                         // (luat /residence/resident/** ben duoi). Phai dat TRUOC luat GET /residence/**
@@ -156,6 +202,14 @@ public class SecurityConfig {
                                 .hasAnyRole("ADMIN", "MANAGER", "SECURITY", "RESIDENT")
                         // Không để client giả mạo lời gọi nội bộ giữa residence và access.
                         .pathMatchers("/api/v1/residence/resident/internal/**").denyAll()
+                        // Quyen chi tiet cho bao ve: xu ly yeu cau / gui thong bao. Phai dat TRUOC
+                        // luat /resident/admin/** ngay duoi.
+                        .pathMatchers("/api/v1/residence/resident/admin/requests",
+                                      "/api/v1/residence/resident/admin/requests/**")
+                                .hasAnyAuthority("ROLE_ADMIN", "ROLE_MANAGER", "PERM_REQUEST_MANAGE")
+                        .pathMatchers("/api/v1/residence/resident/admin/notifications",
+                                      "/api/v1/residence/resident/admin/notifications/**")
+                                .hasAnyAuthority("ROLE_ADMIN", "ROLE_MANAGER", "PERM_NOTIFICATION_SEND")
                         .pathMatchers("/api/v1/residence/resident/admin/**")
                                 .hasAnyRole("ADMIN", "MANAGER")
                         .pathMatchers("/api/v1/residence/resident",
@@ -236,13 +290,22 @@ public class SecurityConfig {
      *
      * <p>{@code hasRole("X")} doi authority ten {@code ROLE_X}, nen tien to phai la ROLE_.
      * ADMIN duoc mo rong them MANAGER va SECURITY (xem {@link VaiTro}).
+     *
+     * <p>Them {@code PERM_<ma>} cho moi quyen chi tiet con hieu luc (claim {@code perms}, loc qua
+     * {@link PermissionCatalog#hieuLuc}: ma la hoac khong cap duoc cho vai tro thi bo).
      */
     private static Converter<Jwt, Mono<AbstractAuthenticationToken>> rolesConverter() {
         // ADMIN mo rong thanh ADMIN + MANAGER + SECURITY (xem VaiTro) truoc khi gan tien to.
         JwtAuthenticationConverter converter = new JwtAuthenticationConverter();
-        converter.setJwtGrantedAuthoritiesConverter(jwt -> VaiTro.moRong(jwt.getClaimAsStringList("roles")).stream()
-                .<GrantedAuthority>map(r -> new SimpleGrantedAuthority("ROLE_" + r))
-                .toList());
+        converter.setJwtGrantedAuthoritiesConverter(jwt -> {
+            List<String> roles = jwt.getClaimAsStringList("roles");
+            return Stream.concat(
+                    VaiTro.moRong(roles).stream().map(r -> "ROLE_" + r),
+                    PermissionCatalog.hieuLuc(roles, jwt.getClaimAsStringList("perms")).stream()
+                            .map(q -> "PERM_" + q.code()))
+                    .<GrantedAuthority>map(SimpleGrantedAuthority::new)
+                    .toList();
+        });
         return new ReactiveJwtAuthenticationConverterAdapter(converter);
     }
 }

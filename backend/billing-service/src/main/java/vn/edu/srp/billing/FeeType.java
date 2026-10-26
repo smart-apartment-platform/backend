@@ -22,6 +22,11 @@ public class FeeType {
         this.code = code; this.name = name; this.unit = unit; this.unitPrice = unitPrice;
     }
 
+    /** P0-2: ban quan ly sua ten, don vi, don gia, bat/tat. Ma loai phi khong doi (hoa don cu tham chieu). */
+    public void update(String name, String unit, long unitPrice, boolean active) {
+        this.name = name; this.unit = unit; this.unitPrice = unitPrice; this.active = active;
+    }
+
     public String getCode() { return code; }
     public String getName() { return name; }
     public String getUnit() { return unit; }

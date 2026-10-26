@@ -9,6 +9,7 @@ import vn.edu.srp.common.web.Paging;
 import vn.edu.srp.common.web.PageResponse;
 import vn.edu.srp.identity.dto.CreateUserRequest;
 import vn.edu.srp.identity.dto.UpdateUserRequest;
+import vn.edu.srp.identity.dto.StaffMember;
 import vn.edu.srp.identity.dto.UserResponse;
 
 import java.util.LinkedHashSet;
@@ -33,18 +34,42 @@ public class UserService {
     private final AppUserRepository users;
     private final PasswordEncoder passwordEncoder;
     private final vn.edu.srp.common.outbox.OutboxRecorder outbox;
+    private final UserPermissionRepository grants;
 
-    UserService(AppUserRepository users, PasswordEncoder passwordEncoder, vn.edu.srp.common.outbox.OutboxRecorder outbox) {
+    UserService(AppUserRepository users, PasswordEncoder passwordEncoder,
+                vn.edu.srp.common.outbox.OutboxRecorder outbox, UserPermissionRepository grants) {
         this.users = users;
         this.passwordEncoder = passwordEncoder;
         this.outbox = outbox;
+        this.grants = grants;
     }
 
     @Transactional(readOnly = true)
     public PageResponse<UserResponse> list(Integer page, Integer size) {
-        return PageResponse.from(
-                users.findAllBy(Paging.read(page, size, Sort.by(Sort.Direction.DESC, "createdAt"))),
-                UserService::toResponse);
+        var result = users.findAllBy(Paging.read(page, size, Sort.by(Sort.Direction.DESC, "createdAt")));
+        // Nap quyen cho ca trang trong MOT truy van roi nhom theo user.
+        java.util.Map<UUID, List<String>> codesByUser = new java.util.HashMap<>();
+        grants.findByUserIdIn(result.getContent().stream().map(AppUser::getId).toList())
+                .forEach(g -> codesByUser.computeIfAbsent(g.getUserId(), k -> new java.util.ArrayList<>())
+                        .add(g.getPermissionCode()));
+        return PageResponse.from(result,
+                u -> toResponse(u, codesByUser.getOrDefault(u.getId(), List.of())));
+    }
+
+    private static final Set<String> STAFF_ROLES = Set.of("MANAGER", "SECURITY");
+
+    /** P0-1b: nhan vien dang bat co MANAGER/SECURITY, sap theo ho ten (tieng Viet) roi username. */
+    @Transactional(readOnly = true)
+    public List<StaffMember> listStaff() {
+        java.text.Collator vi = java.text.Collator.getInstance(java.util.Locale.forLanguageTag("vi"));
+        return users.findStaff(STAFF_ROLES).stream()
+                .map(u -> new StaffMember(u.getId(), u.getUsername(),
+                        u.getFullName() == null || u.getFullName().isBlank() ? null : u.getFullName(),
+                        u.getRoles().stream().sorted().toList()))
+                .sorted(java.util.Comparator
+                        .comparing((StaffMember s) -> s.fullName() != null ? s.fullName() : s.username(), vi)
+                        .thenComparing(StaffMember::username))
+                .toList();
     }
 
     @Transactional
@@ -75,7 +100,7 @@ public class UserService {
             ));
         }
         
-        return toResponse(user);
+        return toResponse(user, storedCodes(user));
     }
 
     @Transactional
@@ -115,7 +140,7 @@ public class UserService {
             }
             user.setEnabled(req.enabled());
         }
-        return toResponse(user);
+        return toResponse(user, storedCodes(user));
     }
 
     @Transactional
@@ -151,8 +176,14 @@ public class UserService {
         return result;
     }
 
-    private static UserResponse toResponse(AppUser u) {
+    private List<String> storedCodes(AppUser u) {
+        return grants.findByUserId(u.getId()).stream().map(UserPermission::getPermissionCode).toList();
+    }
+
+    /** Quyen da luu nhung khong con hop le voi vai tro hien tai chi bi LOC, khong bi xoa. */
+    private static UserResponse toResponse(AppUser u, List<String> storedCodes) {
         return new UserResponse(u.getId(), u.getUsername(), u.getFullName(), u.getEmail(),
-                List.copyOf(u.getRoles()), u.isEnabled(), u.getCreatedAt());
+                List.copyOf(u.getRoles()), u.isEnabled(), u.getCreatedAt(),
+                Permission.effective(storedCodes, u.getRoles()));
     }
 }
