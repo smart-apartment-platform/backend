@@ -40,23 +40,46 @@ class PendingActionStoreTest {
     @Test
     void takeChiDungMotLan() {
         var a = moi("c1");
-        store.save(a);
+        store.save(a, "t1");
         assertThat(store.take(a.id())).isPresent();
         assertThat(store.take(a.id())).isEmpty();
     }
 
     @Test
-    void theMoiCungHoiThoaiHuyTheCu() {
-        var cu = moi("c2");
-        store.save(cu);
-        store.save(moi("c2"));
-        assertThat(store.take(cu.id())).isEmpty();
+    void theLuotSauHuyMoiTheLuotTruoc() {
+        var cu1 = moi("c2");
+        var cu2 = moi("c2");
+        store.save(cu1, "luot-1");
+        store.save(cu2, "luot-1");
+        var moi = moi("c2");
+        store.save(moi, "luot-2");
+        assertThat(store.take(cu1.id())).isEmpty();
+        assertThat(store.take(cu2.id())).isEmpty();
+        assertThat(store.take(moi.id())).isPresent();
+    }
+
+    @Test
+    void haiTheCungLuotDeuXacNhanDuoc() {
+        var minh = moi("c4");
+        var lan = moi("c4");
+        store.save(minh, "luot-1");
+        store.save(lan, "luot-1");
+        assertThat(store.take(minh.id())).isPresent();
+        assertThat(store.take(lan.id())).isPresent();
+    }
+
+    @Test
+    void hoiThoaiKhacKhongAnhHuong() {
+        var a = moi("c5");
+        store.save(a, "luot-1");
+        store.save(moi("c6"), "luot-2");
+        assertThat(store.take(a.id())).isPresent();
     }
 
     @Test
     void coHanSuDung() {
         var a = moi("c3");
-        store.save(a);
+        store.save(a, "t3");
         assertThat(redis.getExpire("agent:action:" + a.id())).isBetween(1L, 600L);
     }
 }

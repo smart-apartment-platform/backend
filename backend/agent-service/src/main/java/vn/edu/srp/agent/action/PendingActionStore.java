@@ -2,6 +2,7 @@ package vn.edu.srp.agent.action;
 
 import java.time.Duration;
 import java.util.Optional;
+import java.util.Set;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -12,7 +13,9 @@ import vn.edu.srp.agent.config.AgentProperties;
 public class PendingActionStore {
 
     private static final String KEY = "agent:action:";
-    private static final String CONV = "agent:conv-action:";
+    /** Luot dang giu the cua hoi thoai, va tap id the cua luot do. */
+    private static final String CONV_TURN = "agent:conv-turn:";
+    private static final String CONV_CARDS = "agent:conv-cards:";
 
     private final StringRedisTemplate redis;
     private final ObjectMapper json;
@@ -24,13 +27,23 @@ public class PendingActionStore {
         this.ttl = Duration.ofMinutes(props.pendingTtlMinutes());
     }
 
-    /** Luu the moi; the cu cua cung hoi thoai bi huy (nguoi dung nhan sua thi agent soan the moi). */
-    public ActionCard save(PendingAction a) {
+    /**
+     * Luu the moi. The cua CUNG luot cung ton tai (vd "dang ky 2 khach" ra 2 the); the moi o luot sau
+     * thi huy moi the cua luot truoc trong hoi thoai (nguoi dung nhan sua thi agent soan lai).
+     */
+    public ActionCard save(PendingAction a, String turnId) {
         try {
-            String cu = redis.opsForValue().getAndSet(CONV + a.conversationId(), a.id());
-            if (cu != null) redis.delete(KEY + cu);
-            redis.expire(CONV + a.conversationId(), ttl);
+            String conv = a.conversationId();
+            String luotCu = redis.opsForValue().getAndSet(CONV_TURN + conv, turnId);
+            if (luotCu != null && !luotCu.equals(turnId)) {
+                Set<String> cu = redis.opsForSet().members(CONV_CARDS + conv);
+                if (cu != null && !cu.isEmpty()) redis.delete(cu.stream().map(id -> KEY + id).toList());
+                redis.delete(CONV_CARDS + conv);
+            }
             redis.opsForValue().set(KEY + a.id(), json.writeValueAsString(a), ttl);
+            redis.opsForSet().add(CONV_CARDS + conv, a.id());
+            redis.expire(CONV_TURN + conv, ttl);
+            redis.expire(CONV_CARDS + conv, ttl);
             return new ActionCard(a.id(), a.tieuDe(), a.dongMoTa(), a.createdAt().plus(ttl));
         } catch (Exception e) {
             throw new IllegalStateException("Khong luu duoc thao tac cho", e);

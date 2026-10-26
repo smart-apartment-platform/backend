@@ -32,25 +32,39 @@ class WriteToolsTest {
 
     @Test
     void soanDangKyKhachTaoTheKhongGoiApi() {
-        when(store.save(any())).thenAnswer(i -> {
+        when(store.save(any(), any())).thenAnswer(i -> {
             PendingAction p = i.getArgument(0);
             return new ActionCard(p.id(), p.tieuDe(), p.dongMoTa(), Instant.now().plusSeconds(600));
         });
         String out = tools.soanDangKyKhach("Nguyễn Minh", "0901234567", "2026-10-26T19:00:00+07:00", "2026-10-26T23:00:00+07:00", null, ctx);
-        verify(store).save(any());
+        verify(store).save(any(), any());
         assertThat(turn.cards()).singleElement().extracting("tieuDe").isEqualTo("Đăng ký khách thăm");
         assertThat(out).contains("đang chờ người dùng bấm Xác nhận");
     }
 
     @Test
-    void theThongBaoHienNoiDungDaCat() {
+    void theThongBaoHienNguyenVanNoiDungSeGui() {
         luuThe();
-        tools.soanThongBao("PERSONAL", "A1-101", "Nhắc phí", "x".repeat(300), ctx);
+        String noiDung = "x".repeat(1500) + " Phí tháng này chuyển khoản về STK 123";
+        tools.soanThongBao("PERSONAL", "A1-101", "Nhắc phí", noiDung, ctx);
+        var a = org.mockito.ArgumentCaptor.forClass(PendingAction.class);
+        verify(store).save(a.capture(), any());
+        assertThat(a.getValue().body().path("content").asText()).isEqualTo(noiDung);
         assertThat(turn.cards()).singleElement().satisfies(c -> {
             String all = String.join("|", c.dongMoTa());
-            assertThat(all).contains("căn A1-101").contains("Nhắc phí").contains("Nội dung: " + "x".repeat(200) + "…");
-            assertThat(all).doesNotContain("x".repeat(201));
+            assertThat(all).contains("căn A1-101").contains("Nhắc phí").contains("Nội dung: " + noiDung);
         });
+    }
+
+    @Test
+    void vanBanVuotGioiHanHeThongThiKhongTaoThe() {
+        String tb = tools.soanThongBao("GENERAL", null, "Nhắc phí", "x".repeat(WriteTools.NOI_DUNG_THONG_BAO + 1), ctx);
+        String yc = tools.soanYeuCauSuaChua("Rò nước", "NUOC", "y".repeat(WriteTools.CHI_TIET_YEU_CAU + 1), ctx);
+        String sc = tools.soanSuCo("Cửa hỏng", "KHAC", "HIGH", "Sảnh B", "z".repeat(WriteTools.MO_TA_SU_CO + 1), ctx);
+        String tieuDe = tools.soanSuCo("t".repeat(WriteTools.TIEU_DE_SU_CO + 1), "KHAC", "HIGH", "Sảnh B", "Cửa kẹt", ctx);
+        assertThat(List.of(tb, yc, sc, tieuDe)).allSatisfy(out -> assertThat(out).contains("thieuThongTin").contains("vượt giới hạn"));
+        assertThat(turn.cards()).isEmpty();
+        verify(store, org.mockito.Mockito.never()).save(any(), any());
     }
 
     @Test
@@ -78,7 +92,7 @@ class WriteToolsTest {
     }
 
     private void luuThe() {
-        when(store.save(any())).thenAnswer(i -> {
+        when(store.save(any(), any())).thenAnswer(i -> {
             PendingAction p = i.getArgument(0);
             return new ActionCard(p.id(), p.tieuDe(), p.dongMoTa(), Instant.now().plusSeconds(600));
         });

@@ -29,6 +29,10 @@ import vn.edu.srp.agent.tools.TurnContext;
 @Component
 public class WriteTools {
 
+    /** Gioi han do dai theo dich vu dich (DTO @Size / cot VARCHAR); cot TEXT khong gioi han thi chot 2000 cho the doc duoc. */
+    static final int TIEU_DE_YEU_CAU = 200, CHI_TIET_YEU_CAU = 2000;      // residence: service_request.title VARCHAR(200), detail TEXT
+    static final int TIEU_DE_SU_CO = 180, VI_TRI_SU_CO = 180, MO_TA_SU_CO = 2000; // access: CreateIncidentRequest @Size
+    static final int TIEU_DE_THONG_BAO = 200, NOI_DUNG_THONG_BAO = 2000; // residence: resident_notification.title VARCHAR(200), content TEXT
     private static final DateTimeFormatter GIO = DateTimeFormatter.ofPattern("HH:mm dd/MM/yyyy").withZone(ZoneId.of("Asia/Ho_Chi_Minh"));
     private final PendingActionStore store;
     private final ObjectMapper om = new ObjectMapper();
@@ -74,6 +78,8 @@ public class WriteTools {
                                     ToolContext ctx) {
         return run(ctx, "soan_yeu_cau_sua_chua", title + "|" + category, () -> {
             if (blank(title) == null) return thieu("Thiếu tiêu đề yêu cầu.");
+            String dai = dauTien(quaDai("Tiêu đề", title, TIEU_DE_YEU_CAU), quaDai("Chi tiết", detail, CHI_TIET_YEU_CAU));
+            if (dai != null) return thieu(dai);
             String cat = category == null ? "KHAC" : category.trim().toUpperCase();
             if (!List.of("DIEN", "NUOC", "THIET_BI", "THANG_MAY", "TIENG_ON", "VE_SINH", "AN_NINH", "KHAC").contains(cat)) cat = "KHAC";
             ObjectNode body = om.createObjectNode().put("title", title.trim()).put("category", cat);
@@ -81,7 +87,7 @@ public class WriteTools {
             return the(ctx, "soan_yeu_cau_sua_chua", "POST", "/api/v1/residence/resident/requests", body,
                     "Gửi yêu cầu sửa chữa", blank(detail) == null
                             ? List.of("Tiêu đề: " + title.trim(), "Loại: " + cat)
-                            : List.of("Tiêu đề: " + title.trim(), "Loại: " + cat, "Chi tiết: " + cut(detail.trim())));
+                            : List.of("Tiêu đề: " + title.trim(), "Loại: " + cat, "Chi tiết: " + detail.trim()));
         });
     }
 
@@ -115,13 +121,16 @@ public class WriteTools {
                            ToolContext ctx) {
         return run(ctx, "soan_su_co", title, () -> {
             if (blank(title) == null || blank(location) == null || blank(description) == null) return thieu("Thiếu tiêu đề, vị trí hoặc mô tả sự cố.");
+            String dai = dauTien(quaDai("Tiêu đề", title, TIEU_DE_SU_CO), quaDai("Vị trí", location, VI_TRI_SU_CO),
+                    quaDai("Mô tả", description, MO_TA_SU_CO));
+            if (dai != null) return thieu(dai);
             ObjectNode body = om.createObjectNode().put("title", title.trim())
                     .put("incidentType", blank(incidentType) == null ? "KHAC" : incidentType.trim())
                     .put("severity", blank(severity) == null ? "MEDIUM" : severity.trim())
                     .put("location", location.trim()).put("description", description.trim());
             return the(ctx, "soan_su_co", "POST", "/api/v1/access/security/incidents", body, "Tạo sự cố an ninh",
                     List.of(title.trim(), "Loại: " + body.path("incidentType").asText(), "Vị trí: " + location.trim(),
-                            "Mức độ: " + body.path("severity").asText(), "Mô tả: " + cut(description.trim())));
+                            "Mức độ: " + body.path("severity").asText(), "Mô tả: " + description.trim()));
         });
     }
 
@@ -135,10 +144,12 @@ public class WriteTools {
             String aud = "PERSONAL".equalsIgnoreCase(audience) ? "PERSONAL" : "GENERAL";
             if (aud.equals("PERSONAL") && blank(apartmentCode) == null) return thieu("Thiếu mã căn hộ nhận thông báo.");
             if (blank(title) == null || blank(content) == null) return thieu("Thiếu tiêu đề hoặc nội dung thông báo.");
+            String dai = dauTien(quaDai("Tiêu đề", title, TIEU_DE_THONG_BAO), quaDai("Nội dung", content, NOI_DUNG_THONG_BAO));
+            if (dai != null) return thieu(dai);
             ObjectNode body = om.createObjectNode().put("audience", aud).put("title", title.trim()).put("content", content.trim());
             if (aud.equals("PERSONAL")) body.put("apartmentCode", apartmentCode.trim());
             return the(ctx, "soan_thong_bao", "POST", "/api/v1/residence/resident/admin/notifications", body, "Gửi thông báo cư dân",
-                    List.of("Gửi tới: " + (aud.equals("GENERAL") ? "toàn khu" : "căn " + apartmentCode.trim()), "Tiêu đề: " + title.trim(), "Nội dung: " + cut(content.trim())));
+                    List.of("Gửi tới: " + (aud.equals("GENERAL") ? "toàn khu" : "căn " + apartmentCode.trim()), "Tiêu đề: " + title.trim(), "Nội dung: " + content.trim()));
         });
     }
 
@@ -167,16 +178,26 @@ public class WriteTools {
         });
     }
 
-    /** Van ban dai tren the xac nhan: cat ~200 ky tu de the gon, van thay noi dung gui di. */
-    private static String cut(String s) {
-        return s.length() <= 200 ? s : s.substring(0, 200) + "…";
+    /**
+     * The xac nhan hien NGUYEN VAN noi dung se gui (khong cat), nen van ban vuot gioi han cua dich vu
+     * dich bi tu choi ngay o day thay vi de the bi tieu roi moi loi.
+     */
+    private static String quaDai(String ten, String v, int max) {
+        if (v == null || v.trim().length() <= max) return null;
+        return ten + " dài " + v.trim().length() + " ký tự, vượt giới hạn " + max
+                + " ký tự của hệ thống. Hãy rút gọn (hỏi lại người dùng nếu cần) rồi soạn lại.";
+    }
+
+    private static String dauTien(String... loi) {
+        for (String l : loi) if (l != null) return l;
+        return null;
     }
 
     private Object the(ToolContext ctx, String tool, String method, String path, ObjectNode body, String tieuDe, List<String> dong) {
         TurnContext t = turn(ctx);
         if (t.isCancelled()) return thieu("Lượt hỏi đã hết thời gian, chưa soạn thẻ.");
         var a = new PendingAction(UUID.randomUUID().toString(), t.user().userId(), t.conversationId(), tool, method, path, body, tieuDe, dong, Instant.now());
-        ActionCard card = store.save(a);
+        ActionCard card = store.save(a, t.turnId());
         t.cards().add(card);
         return om.createObjectNode().put("trangThai", "Đã soạn " + tieuDe.toLowerCase() + ", đang chờ người dùng bấm Xác nhận trên thẻ. Không được nói là đã thực hiện.");
     }
