@@ -20,7 +20,9 @@ public class ResidentTools {
 
     @Tool(name = "hoa_don_cua_toi", description = "Hóa đơn phí của căn hộ người đang hỏi: tổng còn phải trả, từng hóa đơn (kỳ, hạn, trạng thái, số tiền VND, chi tiết điện nước).")
     public String hoaDonCuaToi(@ToolParam(description = "Lọc trạng thái: UNPAID, OVERDUE, PAID, PROCESSING; để trống = tất cả", required = false) String status, ToolContext ctx) {
-        URI uri = GatewayClient.uri("/api/v1/billing/invoices/toi", "status", blank(status), "size", "20");
+        // /invoices/toi loc dung nguyen chuoi: "unpaid" se ra rong ma khong bao loi.
+        String st = blank(status) == null ? null : status.trim().toUpperCase(java.util.Locale.ROOT);
+        URI uri = GatewayClient.uri("/api/v1/billing/invoices/toi", "status", st, "size", "20");
         return run(ctx, "hoa_don_cua_toi", uri.toString(), () -> gw.get(turn(ctx).user(), uri));
     }
 

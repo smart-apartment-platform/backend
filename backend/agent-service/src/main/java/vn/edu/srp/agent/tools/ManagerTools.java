@@ -6,7 +6,9 @@ import static vn.edu.srp.agent.tools.ToolSupport.turn;
 
 import java.net.URI;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
@@ -49,11 +51,20 @@ public class ManagerTools {
             var u = turn(ctx).user();
             var o = om.createObjectNode();
             o.set("khachChoDuyet", gw.get(u, "/api/v1/residence/visitors?status=CHO_DUYET&size=50"));
-            o.set("datTienIch", gw.get(u, "/api/v1/residence/resident/admin/bookings"));
+            // Hai API nay tra moi trang thai (khong co tham so loc): chi giu PENDING cho LLM.
+            o.set("datTienIch", choDuyet(gw.get(u, "/api/v1/residence/resident/admin/bookings")));
             o.set("doiThongTin", gw.get(u, "/api/v1/residence/resident/admin/change-requests?status=PENDING"));
-            o.set("phuongTien", gw.get(u, "/api/v1/residence/resident/admin/vehicles"));
+            o.set("phuongTien", choDuyet(gw.get(u, "/api/v1/residence/resident/admin/vehicles")));
             return o;
         });
+    }
+
+    private ArrayNode choDuyet(JsonNode list) {
+        ArrayNode out = om.createArrayNode();
+        if (list != null && list.isArray()) {
+            for (JsonNode n : list) if ("PENDING".equals(n.path("status").asText())) out.add(n);
+        }
+        return out;
     }
 
     @Tool(name = "hop_dong_sap_het_han", description = "Hợp đồng thuê đang hiệu lực sắp hết hạn trong số ngày cho trước.")

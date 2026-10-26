@@ -33,6 +33,22 @@ class MarkdownChunkerTest {
     }
 
     @Test
+    void dongThangTrongKhoiCodeKhongPhaiTieuDe() {
+        String md = "# Hướng dẫn\n## Wifi\n```sh\n# reset modem\nreboot\n```\nGọi BQL nếu lỗi.\n";
+        var chunks = MarkdownChunker.chunk(md);
+        assertThat(chunks).singleElement().satisfies(c -> {
+            assertThat(c.headingPath()).isEqualTo("Hướng dẫn › Wifi");
+            assertThat(c.content()).contains("# reset modem").contains("Gọi BQL nếu lỗi.");
+        });
+    }
+
+    @Test
+    void boBomDauFile() {
+        var chunks = MarkdownChunker.chunk("\uFEFF# Nội quy\n## Hồ bơi\nMở 6:00.\n");
+        assertThat(chunks).singleElement().extracting(Chunk::headingPath).isEqualTo("Nội quy › Hồ bơi");
+    }
+
+    @Test
     void boQuaMucRong() {
         assertThat(MarkdownChunker.chunk("# A\n\n## B\n")).isEmpty();
     }

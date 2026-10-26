@@ -23,6 +23,9 @@ class AgentExceptionHandlerTest {
         @GetMapping("/gw/{code}")
         String gw(@PathVariable int code) { throw new GatewayCallException(code, code == 403 ? "Ngoài ca trực" : "raw"); }
 
+        @GetMapping("/upload")
+        String upload() { throw new org.springframework.web.multipart.MaxUploadSizeExceededException(1_048_576); }
+
         @GetMapping("/rate")
         String rate() { throw new AgentException(HttpStatus.TOO_MANY_REQUESTS, "nhanh", Map.of("Retry-After", "42")); }
     }
@@ -46,6 +49,11 @@ class AgentExceptionHandlerTest {
             mvc.perform(get("/gw/" + c)).andExpect(status().isServiceUnavailable())
                     .andExpect(jsonPath("$.detail").value("Hệ thống đang bận, thử lại sau."));
         }
+    }
+
+    @Test
+    void fileQuaLonLa400KemLyDo() throws Exception {
+        mvc.perform(get("/upload")).andExpect(status().isBadRequest()).andExpect(jsonPath("$.detail").value("File tối đa 1 MB."));
     }
 
     @Test

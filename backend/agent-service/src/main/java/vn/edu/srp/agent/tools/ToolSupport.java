@@ -5,6 +5,7 @@ import java.util.function.Supplier;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.ai.chat.model.ToolContext;
 import vn.edu.srp.agent.gateway.GatewayCallException;
+import vn.edu.srp.agent.web.AgentException;
 
 /**
  * Boc moi loi goi tool: dem so lan (chan vuot gioi han), do thoi gian, ghi log cho lich su chat,
@@ -45,6 +46,10 @@ public final class ToolSupport {
                     : "Yêu cầu chưa hợp lệ: " + e.detail();
             turn.logs().add(new ToolCallLog(name, args, msg, ms(t0), "LOI"));
             return loi(msg);
+        } catch (AgentException e) {
+            // Cau tieng Viet viet san cho nguoi dung (vd chua cau hinh embedding).
+            turn.logs().add(new ToolCallLog(name, args, e.getMessage(), ms(t0), "LOI"));
+            return loi(e.getMessage());
         } catch (Exception e) {
             turn.logs().add(new ToolCallLog(name, args, e.getClass().getSimpleName(), ms(t0), "LOI"));
             return loi("Không lấy được dữ liệu.");

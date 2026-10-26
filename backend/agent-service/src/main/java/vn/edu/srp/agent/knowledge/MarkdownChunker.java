@@ -3,7 +3,10 @@ package vn.edu.srp.agent.knowledge;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Cat file .md theo tieu de #/##/###; doan dai cat tiep ~800 token (3.200 ky tu), chong lap 400. */
+/**
+ * Cat file .md theo tieu de #/##/###; doan dai cat tiep ~800 token (3.200 ky tu), chong lap 400.
+ * Bo BOM dau file; dong '#' nam trong khoi code ``` / ~~~ la noi dung, khong phai tieu de.
+ */
 public final class MarkdownChunker {
 
     static final int MAX = 3200;
@@ -15,7 +18,17 @@ public final class MarkdownChunker {
         List<Chunk> out = new ArrayList<>();
         String[] path = new String[3];
         StringBuilder buf = new StringBuilder();
-        for (String line : markdown.replace("\r\n", "\n").split("\n")) {
+        String md = markdown.startsWith("\uFEFF") ? markdown.substring(1) : markdown;
+        String rao = null;   // ``` hoac ~~~ dang mo
+        for (String line : md.replace("\r\n", "\n").split("\n")) {
+            String t = line.stripLeading();
+            if (rao != null || t.startsWith("```") || t.startsWith("~~~")) {
+                // Trong khoi code (ke ca dong rao): moi dong la noi dung.
+                if (rao == null) rao = t.substring(0, 3);
+                else if (t.startsWith(rao)) rao = null;
+                buf.append(line).append('\n');
+                continue;
+            }
             int level = line.startsWith("### ") ? 3 : line.startsWith("## ") ? 2 : line.startsWith("# ") ? 1 : 0;
             if (level > 0) {
                 flush(out, path, buf);

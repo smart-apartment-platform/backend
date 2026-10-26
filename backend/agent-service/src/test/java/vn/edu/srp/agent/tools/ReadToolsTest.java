@@ -35,6 +35,27 @@ class ReadToolsTest {
     }
 
     @Test
+    void hoaDonCuaToiVietHoaTrangThai() throws Exception {
+        when(gw.get(any(), any(URI.class))).thenReturn(om.readTree("{}"));
+        new ResidentTools(gw).hoaDonCuaToi(" unpaid ", ctx);
+        verify(gw).get(eq(cuDan), eq(URI.create("/api/v1/billing/invoices/toi?status=UNPAID&size=20")));
+    }
+
+    @Test
+    void viecChoDuyetChiGiuDatChoVaXeDangCho() throws Exception {
+        var ql = new RequestUser(UUID.randomUUID(), Set.of("MANAGER"), Set.of(), "Bearer q");
+        var c = new ToolContext(Map.of(ToolSupport.CONTEXT_KEY, new TurnContext(ql, "c5", 5)));
+        when(gw.get(any(), any(String.class))).thenReturn(om.readTree("[]"));
+        when(gw.get(any(), eq("/api/v1/residence/resident/admin/bookings"))).thenReturn(om.readTree(
+                "[{\"id\":\"b1\",\"status\":\"PENDING\"},{\"id\":\"b2\",\"status\":\"CONFIRMED\"}]"));
+        when(gw.get(any(), eq("/api/v1/residence/resident/admin/vehicles"))).thenReturn(om.readTree(
+                "[{\"id\":\"x1\",\"status\":\"APPROVED\"},{\"id\":\"x2\",\"status\":\"PENDING\"}]"));
+        var out = om.readTree(new ManagerTools(gw).viecChoDuyet(c));
+        assertThat(out.path("datTienIch").findValuesAsText("id")).containsExactly("b1");
+        assertThat(out.path("phuongTien").findValuesAsText("id")).containsExactly("x2");
+    }
+
+    @Test
     void lichSuRaVaoTruyenKhoangThoiGian() throws Exception {
         var baoVe = new RequestUser(UUID.randomUUID(), Set.of("SECURITY"), Set.of(), "Bearer y");
         var c = new ToolContext(Map.of(ToolSupport.CONTEXT_KEY, new TurnContext(baoVe, "c2", 5)));

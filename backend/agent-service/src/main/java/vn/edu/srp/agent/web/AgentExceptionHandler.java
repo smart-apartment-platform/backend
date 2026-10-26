@@ -5,6 +5,7 @@ import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import vn.edu.srp.agent.gateway.GatewayCallException;
 
 @RestControllerAdvice
@@ -15,6 +16,12 @@ public class AgentExceptionHandler {
         var b = ResponseEntity.status(e.status());
         e.headers().forEach(b::header);
         return b.body(ProblemDetail.forStatusAndDetail(e.status(), e.getMessage()));
+    }
+
+    /** Multipart vuot spring.servlet.multipart.max-file-size bi nem truoc controller; tra 400 kem ly do. */
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    ProblemDetail fileQuaLon(MaxUploadSizeExceededException e) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "File tối đa 1 MB.");
     }
 
     /** Loi tu gateway/dich vu khac: 401 giu nguyen de FE lam moi phien; 403 giu detail; con lai 503. */

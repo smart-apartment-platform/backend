@@ -20,7 +20,11 @@ class KnowledgeServiceNoKeyTest {
     }
 
     @Test
-    void timRongKhiThieuKhoa() {
-        assertThat(svc.search("hồ bơi")).isEmpty();
+    void timBao503KemLyDoKhiThieuKhoa() {
+        assertThatThrownBy(() -> svc.search("hồ bơi")).isInstanceOfSatisfying(AgentException.class, e -> {
+            assertThat(e.status().value()).isEqualTo(503);
+            assertThat(e.getMessage()).contains("khóa API embedding");
+        });
+        assertThat(svc.search(" ")).isEmpty();
     }
 }

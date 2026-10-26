@@ -40,6 +40,14 @@ class ToolSupportTest {
     }
 
     @Test
+    void loiNghiepVuTiengVietDuocBaoLaiChoLlm() {
+        String out = ToolSupport.run(ctx(5), "tra_noi_quy", "{}", () -> {
+            throw new vn.edu.srp.agent.web.AgentException(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE, "Chưa cấu hình khóa API embedding.");
+        });
+        assertThat(out).contains("Chưa cấu hình khóa API embedding.");
+    }
+
+    @Test
     void vuotSoLanGoiTool() {
         var c = ctx(1);
         ToolSupport.run(c, "a", "{}", () -> "ok");

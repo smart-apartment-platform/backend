@@ -75,9 +75,13 @@ public class KnowledgeService {
         return m;
     }
 
-    /** Chua co khoa embedding hoac cau hoi rong → rong (tool noi "noi quy khong de cap"). */
+    /** Cau hoi rong → rong. Chua co khoa embedding → 503 kem ly do (admin "Hoi thu" thay, tool bao lai). */
     public List<SearchHit> search(String q) {
-        if (!embeddingConfigured() || q == null || q.isBlank()) return List.of();
+        if (q == null || q.isBlank()) return List.of();
+        if (!embeddingConfigured()) {
+            throw new AgentException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Chưa cấu hình khóa API embedding, chưa tra được kho tri thức.");
+        }
         float[] v;
         try {
             v = embedder.embed(List.of(q)).get(0);
