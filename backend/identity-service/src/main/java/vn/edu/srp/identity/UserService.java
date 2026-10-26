@@ -75,6 +75,7 @@ public class UserService {
     @Transactional
     public UserResponse create(CreateUserRequest req) {
         Set<String> roles = validateRoles(req.roles());
+        PasswordPolicy.validate(req.username(), req.password());
         if (users.existsByUsername(req.username())) {
             throw new ApiException(HttpStatus.CONFLICT, "username da ton tai");
         }
@@ -119,6 +120,7 @@ public class UserService {
             user.setEmail(email);
         }
         if (req.password() != null) {
+            PasswordPolicy.validate(user.getUsername(), req.password());
             user.setPasswordHash(passwordEncoder.encode(req.password()));
         }
 
@@ -139,6 +141,9 @@ public class UserService {
                 throw new ApiException(HttpStatus.CONFLICT, "khong the tu khoa tai khoan cua chinh minh");
             }
             user.setEnabled(req.enabled());
+            // #7: "Go tam khoa dang nhap" gui enabled=true cho tai khoan VON DANG enabled, nen
+            // xoa khoa moi khi request co truong enabled — ke ca khi gia tri khong doi.
+            user.clearLoginFailures();
         }
         return toResponse(user, storedCodes(user));
     }
@@ -184,6 +189,7 @@ public class UserService {
     private static UserResponse toResponse(AppUser u, List<String> storedCodes) {
         return new UserResponse(u.getId(), u.getUsername(), u.getFullName(), u.getEmail(),
                 List.copyOf(u.getRoles()), u.isEnabled(), u.getCreatedAt(),
-                Permission.effective(storedCodes, u.getRoles()));
+                Permission.effective(storedCodes, u.getRoles()),
+                u.isLockedAt(java.time.Instant.now()) ? u.getLockedUntil() : null);
     }
 }

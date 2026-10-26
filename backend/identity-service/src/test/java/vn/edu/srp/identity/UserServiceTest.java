@@ -299,4 +299,59 @@ class UserServiceTest {
             verify(grants, never()).deleteAll(any());
         }
     }
+
+    @Nested
+    @DisplayName("Khoa dang nhap va chinh sach mat khau (#7)")
+    class LockoutAndPolicy {
+
+        @Test
+        @DisplayName("go tam khoa: enabled=true cho tai khoan VON DANG enabled -> van xoa locked_until va dem sai")
+        void unlockClearsLoginLock() {
+            assertThat(resident.isEnabled()).isTrue();
+            resident.recordFailedLogin(java.time.Instant.now(), 1, java.time.Duration.ofMinutes(15));
+            when(users.findById(resident.getId())).thenReturn(Optional.of(resident));
+
+            var result = userService.update(resident.getId(),
+                    new UpdateUserRequest(null, null, null, true, null), UUID.randomUUID());
+
+            assertThat(resident.getLockedUntil()).isNull();
+            assertThat(resident.getFailedLoginCount()).isZero();
+            assertThat(result.lockedUntil()).isNull();
+        }
+
+        @Test
+        @DisplayName("UserResponse mang lockedUntil khi dang bi khoa")
+        void responseCarriesLockedUntil() {
+            java.time.Instant now = java.time.Instant.now();
+            resident.recordFailedLogin(now, 1, java.time.Duration.ofMinutes(15));
+            when(users.findById(resident.getId())).thenReturn(Optional.of(resident));
+
+            var result = userService.update(resident.getId(),
+                    new UpdateUserRequest("Ten Moi", null, null, null, null), UUID.randomUUID());
+
+            assertThat(result.lockedUntil()).isEqualTo(now.plus(java.time.Duration.ofMinutes(15)));
+        }
+
+        @Test
+        @DisplayName("tao tai khoan voi mat khau khong co so -> 400, khong luu")
+        void createPolicy() {
+            assertThatThrownBy(() -> userService.create(new CreateUserRequest(
+                    "letan", "chiCoChuThoi", "Le Tan", null, List.of("MANAGER"), null, null, null, null)))
+                    .isInstanceOf(ApiException.class)
+                    .hasMessage("Mật khẩu phải có cả chữ và số");
+            verify(users, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("admin dat lai mat khau trung username -> 400")
+        void updatePolicy() {
+            AppUser u = new AppUser("cudan0123", "hash", "Nguyen Van B", null, Set.of("RESIDENT"));
+            when(users.findById(u.getId())).thenReturn(Optional.of(u));
+            assertThatThrownBy(() -> userService.update(u.getId(),
+                    new UpdateUserRequest(null, null, null, null, "CuDan0123"), UUID.randomUUID()))
+                    .isInstanceOf(ApiException.class)
+                    .hasMessage("Mật khẩu không được trùng tên đăng nhập");
+            assertThat(u.getPasswordHash()).isEqualTo("hash");
+        }
+    }
 }

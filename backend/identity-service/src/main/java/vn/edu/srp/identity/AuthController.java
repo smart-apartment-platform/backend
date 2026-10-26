@@ -26,8 +26,24 @@ public class AuthController {
 
     private final AuthService authService;
 
-    AuthController(AuthService authService) {
+    private final PasswordResetService passwordResetService;
+
+    AuthController(AuthService authService, PasswordResetService passwordResetService) {
         this.authService = authService;
+        this.passwordResetService = passwordResetService;
+    }
+
+    /** Goi P1 #1: LUON 202 body rong — khong lo tai khoan co ton tai / co email hay khong. */
+    @PostMapping("/forgot-password")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    void forgotPassword(@RequestBody vn.edu.srp.identity.dto.ForgotPasswordRequest req) {
+        passwordResetService.forgot(req.login());
+    }
+
+    @PostMapping("/reset-password")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void resetPassword(@RequestBody vn.edu.srp.identity.dto.ResetPasswordRequest req) {
+        passwordResetService.reset(req.token(), req.newPassword());
     }
 
     @PostMapping("/register")

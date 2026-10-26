@@ -18,6 +18,19 @@ public interface AppUserRepository extends JpaRepository<AppUser, UUID> {
 
     boolean existsByEmail(String email);
 
+    /** Quen mat khau nhap email: khong phan biet hoa thuong. */
+    Optional<AppUser> findFirstByEmailIgnoreCase(String email);
+
+    /**
+     * Ghi trang thai khoa dang nhap (#7) bang mot cau UPDATE rieng: dang nhap khong chay trong
+     * transaction, merge ca entity se de len thay doi dong thoi cua admin (vai tro, ho ten...).
+     */
+    @org.springframework.transaction.annotation.Transactional
+    @org.springframework.data.jpa.repository.Modifying
+    @Query("UPDATE AppUser u SET u.failedLoginCount = :count, u.lockedUntil = :lockedUntil WHERE u.id = :id")
+    int updateLoginState(@Param("id") UUID id, @Param("count") int count,
+                         @Param("lockedUntil") java.time.Instant lockedUntil);
+
     /**
      * Nap kem vai tro trong MOT truy van.
      *

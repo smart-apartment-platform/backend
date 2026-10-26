@@ -40,6 +40,12 @@ public class AuthService {
     private static final String REFRESH_KEY_PREFIX = "refresh:";
     private static final String BLACKLIST_KEY_PREFIX = "jwt:blacklist:";
 
+    // Goi P1 #7: 5 lan sai lien tiep -> tam khoa 15 phut.
+    static final int MAX_FAILED_LOGINS = 5;
+    static final Duration LOCK_DURATION = Duration.ofMinutes(15);
+    private static final java.time.format.DateTimeFormatter HH_MM = java.time.format.DateTimeFormatter
+            .ofPattern("HH:mm").withZone(java.time.ZoneId.of("Asia/Ho_Chi_Minh"));
+
     private final AppUserRepository users;
     private final PasswordEncoder passwordEncoder;
     private final JwtEncoder jwtEncoder;
@@ -50,6 +56,7 @@ public class AuthService {
     private final UserPermissionRepository grants;
     private final SecureRandom random = new SecureRandom();
     private final boolean openRegistration;
+    private final java.time.Clock clock;
 
     AuthService(AppUserRepository users, PasswordEncoder passwordEncoder, JwtEncoder jwtEncoder,
                 JwtDecoder jwtDecoder, StringRedisTemplate redis, JwtProperties jwtProps,
@@ -57,12 +64,22 @@ public class AuthService {
         this(users, passwordEncoder, jwtEncoder, jwtDecoder, redis, jwtProps, outbox, grants, false);
     }
 
+    AuthService(AppUserRepository users, PasswordEncoder passwordEncoder, JwtEncoder jwtEncoder,
+                JwtDecoder jwtDecoder, StringRedisTemplate redis, JwtProperties jwtProps,
+                vn.edu.srp.common.outbox.OutboxRecorder outbox, UserPermissionRepository grants,
+                boolean openRegistration) {
+        this(users, passwordEncoder, jwtEncoder, jwtDecoder, redis, jwtProps, outbox, grants, openRegistration,
+                java.time.Clock.systemUTC());
+    }
+
     @org.springframework.beans.factory.annotation.Autowired
     AuthService(AppUserRepository users, PasswordEncoder passwordEncoder, JwtEncoder jwtEncoder,
                 JwtDecoder jwtDecoder, StringRedisTemplate redis, JwtProperties jwtProps,
                 vn.edu.srp.common.outbox.OutboxRecorder outbox, UserPermissionRepository grants,
-                @org.springframework.beans.factory.annotation.Value("${identity.open-registration:false}") boolean openRegistration) {
+                @org.springframework.beans.factory.annotation.Value("${identity.open-registration:false}") boolean openRegistration,
+                java.time.Clock clock) {
         this.openRegistration = openRegistration;
+        this.clock = clock;
         this.users = users;
         this.passwordEncoder = passwordEncoder;
         this.jwtEncoder = jwtEncoder;
@@ -88,6 +105,7 @@ public class AuthService {
             // residence doi chieu voi ngay sinh trong so ho truoc khi lien ket.
             throw new ApiException(HttpStatus.BAD_REQUEST, "dang ky bang ma moi can nhap ngay sinh");
         }
+        PasswordPolicy.validate(req.username(), req.password());
         if (users.existsByUsername(req.username())) {
             throw new ApiException(HttpStatus.CONFLICT, "username da ton tai");
         }
@@ -117,11 +135,72 @@ public class AuthService {
         return new RegisterResponse(user.getId(), user.getUsername(), List.copyOf(user.getRoles()));
     }
 
+    /**
+     * Goi P1 #7: dang bi tam khoa thi tra 423 KE CA khi mat khau dung (khong thi ke do mat khau
+     * cu thu tiep sau khoa). Sai username / tai khoan bi vo hieu -> 401 nhu cu, khong lo gi them.
+     *
+     * <p>CO Y khong @Transactional: trang thai khoa phai duoc ghi ca khi ngay sau do nem 401/423.
+     */
     public TokenResponse login(LoginRequest req) {
         AppUser user = users.findByUsername(req.username())
-                .filter(u -> u.isEnabled() && passwordEncoder.matches(req.password(), u.getPasswordHash()))
-                .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "sai tai khoan hoac mat khau"));
+                .filter(AppUser::isEnabled)
+                .orElseThrow(AuthService::badCredentials);
+        java.time.Instant now = clock.instant();
+        if (user.isLockedAt(now)) {
+            throw locked(user.getLockedUntil());
+        }
+        if (!passwordEncoder.matches(req.password(), user.getPasswordHash())) {
+            boolean lockedNow = user.recordFailedLogin(now, MAX_FAILED_LOGINS, LOCK_DURATION);
+            users.updateLoginState(user.getId(), user.getFailedLoginCount(), user.getLockedUntil());
+            if (lockedNow) {
+                throw locked(user.getLockedUntil());
+            }
+            throw badCredentials().with("remainingAttempts", MAX_FAILED_LOGINS - user.getFailedLoginCount());
+        }
+        if (user.clearLoginFailures()) {
+            users.updateLoginState(user.getId(), 0, null);
+        }
         return issueTokenPair(user);
+    }
+
+    private static ApiException badCredentials() {
+        return new ApiException(HttpStatus.UNAUTHORIZED, "sai tai khoan hoac mat khau");
+    }
+
+    private static ApiException locked(java.time.Instant until) {
+        return new ApiException(HttpStatus.LOCKED, "Tài khoản tạm khóa do đăng nhập sai nhiều lần. Thử lại sau "
+                + HH_MM.format(until) + " hoặc dùng Quên mật khẩu.")
+                .with("lockedUntil", until.toString());
+    }
+
+    /**
+     * Thu hoi MOI refresh token cua mot user (dat lai mat khau). Refresh token chi la khoa
+     * {@code refresh:<token>} -> userId nen phai quet; dung SCAN (khong chan Redis nhu KEYS).
+     * Access token dang song van dung duoc toi khi het han (toi da 15 phut).
+     */
+    public void revokeAllRefreshTokens(UUID userId) {
+        String target = userId.toString();
+        java.util.List<String> keys = new java.util.ArrayList<>();
+        try (org.springframework.data.redis.core.Cursor<String> cursor = redis.scan(
+                org.springframework.data.redis.core.ScanOptions.scanOptions()
+                        .match(REFRESH_KEY_PREFIX + "*").count(500).build())) {
+            while (cursor.hasNext()) {
+                keys.add(cursor.next());
+            }
+        }
+        if (keys.isEmpty()) {
+            return;
+        }
+        java.util.List<String> owners = redis.opsForValue().multiGet(keys);
+        java.util.List<String> mine = new java.util.ArrayList<>();
+        for (int i = 0; i < keys.size(); i++) {
+            if (owners != null && target.equals(owners.get(i))) {
+                mine.add(keys.get(i));
+            }
+        }
+        if (!mine.isEmpty()) {
+            redis.delete(mine);
+        }
     }
 
     /** Muc 9.1: refresh token xoay vong — token cu bi xoa ngay, chi dung duoc mot lan. */
@@ -201,6 +280,7 @@ public class AuthService {
                     || !passwordEncoder.matches(req.currentPassword(), user.getPasswordHash())) {
                 throw new ApiException(HttpStatus.UNAUTHORIZED, "mat khau hien tai khong dung");
             }
+            PasswordPolicy.validate(user.getUsername(), req.newPassword());
             user.setPasswordHash(passwordEncoder.encode(req.newPassword()));
         }
 

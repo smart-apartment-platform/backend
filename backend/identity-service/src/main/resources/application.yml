@@ -29,6 +29,12 @@ spring:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
 
+  # Gói P1 #1: email đặt lại mật khẩu. Dev dùng Mailpit (SMTP 1025, xem thư ở :8025).
+  mail:
+    host: ${MAIL_HOST:localhost}
+    port: ${MAIL_PORT:1025}
+    default-encoding: UTF-8
+
   # RFC 7807 cho cả các lỗi do Spring tự sinh (404, 405, body sai định dạng…),
   # không chỉ các lỗi do ApiExceptionHandler bắt.
   mvc:
@@ -59,6 +65,11 @@ management:
       # muc 9.1) nen when-authorized o day = luon chi tra status. Muon xem chi tiet thi
       # chay truc tiep dich vu tu IDE (Cach 1 trong README).
       show-details: when-authorized
+  health:
+    # Gửi mail lỗi không được làm hỏng nghiệp vụ — cũng không được kéo /actuator/health
+    # xuống 503 khi SMTP tắt (giống access-service).
+    mail:
+      enabled: false
 
 # Mục 9.1: JWT ký RS256, access token 15 phút, refresh token 7 ngày (xoay vòng).
 srp:
@@ -71,6 +82,13 @@ srp:
     # hiệu lực sau mỗi lần restart). Demo/prod bắt buộc nạp từ secret (mục 6.6.7).
     private-key: ${JWT_PRIVATE_KEY:}
     public-key: ${JWT_PUBLIC_KEY:}
+  # Gói P1: email gửi bất đồng bộ sau commit; false thì bỏ qua (lỗi gửi chỉ ghi log).
+  mail:
+    enabled: ${MAIL_ENABLED:true}
+    from: ${MAIL_FROM:SmartRes <no-reply@smartres.local>}
+  # Địa chỉ web dùng trong link của email (vd <base-url>/dat-lai-mat-khau?token=...).
+  web:
+    base-url: ${WEB_BASE_URL:http://localhost:5173}
 
 # Moi dong log mang theo ma request do gateway sinh (RequestIdLogFilter dat vao MDC).
 logging:
