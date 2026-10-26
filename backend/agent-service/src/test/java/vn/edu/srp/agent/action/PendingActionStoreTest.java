@@ -17,7 +17,7 @@ import vn.edu.srp.agent.config.AgentProperties;
 
 @DataRedisTest
 @Import({PendingActionStore.class, PendingActionStoreTest.Cfg.class})
-@TestPropertySource(properties = "spring.data.redis.database=7")
+@TestPropertySource(properties = {"spring.data.redis.database=7", "spring.data.redis.port=${REDIS_PORT:56379}"})
 class PendingActionStoreTest {
 
     @org.springframework.boot.test.context.TestConfiguration
