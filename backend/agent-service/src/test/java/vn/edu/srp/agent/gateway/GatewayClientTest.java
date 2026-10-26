@@ -60,6 +60,28 @@ class GatewayClientTest {
     }
 
     @Test
+    void bodyKhongPhaiProblemDetailThiKhongChuyenTiep() {
+        server.enqueue(new MockResponse().setResponseCode(502).setBody("<html>Bad Gateway nginx/1.29</html>"));
+        assertThatThrownBy(() -> client.get(u, "/api/v1/x")).isInstanceOfSatisfying(GatewayCallException.class, e -> {
+            assertThat(e.status()).isEqualTo(502);
+            assertThat(e.detail()).isNull();
+        });
+        server.enqueue(new MockResponse().setResponseCode(400).setBody("{\"timestamp\":1,\"error\":\"Bad Request\",\"path\":\"/x\"}")
+                .addHeader("Content-Type", "application/json"));
+        assertThatThrownBy(() -> client.get(u, "/api/v1/x")).isInstanceOfSatisfying(GatewayCallException.class,
+                e -> assertThat(e.detail()).isNull());
+    }
+
+    @Test
+    void loiKetNoiKhongLoTenLop() throws Exception {
+        server.shutdown();
+        assertThatThrownBy(() -> client.get(u, "/api/v1/x")).isInstanceOfSatisfying(GatewayCallException.class, e -> {
+            assertThat(e.status()).isEqualTo(503);
+            assertThat(e.detail()).isEqualTo("Không gọi được hệ thống.");
+        });
+    }
+
+    @Test
     void uriMaHoaMotLanVaRestClientKhongMaHoaLai() throws Exception {
         server.enqueue(new MockResponse().setBody("[]").addHeader("Content-Type", "application/json"));
         URI uri = GatewayClient.uri("/api/v1/audit", "from", "2026-10-20T00:00:00+07:00", "query", "a&b", "username", "nguyễn", "skip", null);

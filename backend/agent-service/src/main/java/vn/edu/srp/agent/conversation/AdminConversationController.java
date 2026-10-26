@@ -10,16 +10,21 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import vn.edu.srp.agent.gateway.AiAccessChecker;
 import vn.edu.srp.agent.web.AgentException;
 import vn.edu.srp.agent.web.RequestUser;
 
-/** Gateway da chan /agent/admin/** cho ADMIN; kiem them X-Roles o day (bao ve hai lop). */
+/** Gateway da chan /agent/admin/** cho ADMIN; kiem them danh tinh (/auth/me) va X-Roles o day (bao ve hai lop). */
 @RestController
 public class AdminConversationController {
 
     private final ConversationStore store;
+    private final AiAccessChecker access;
 
-    public AdminConversationController(ConversationStore store) { this.store = store; }
+    public AdminConversationController(ConversationStore store, AiAccessChecker access) {
+        this.store = store;
+        this.access = access;
+    }
 
     @GetMapping("/admin/conversations")
     Map<String, Object> list(@RequestParam(required = false) UUID userId, @RequestParam(required = false) String role,
@@ -36,7 +41,9 @@ public class AdminConversationController {
         return store.detail(id, null);
     }
 
-    static void admin(HttpServletRequest req) {
-        if (!RequestUser.from(req).hasRole("ADMIN")) throw new AgentException(HttpStatus.FORBIDDEN, "Chỉ quản trị viên.");
+    private void admin(HttpServletRequest req) {
+        RequestUser u = RequestUser.from(req);
+        access.me(u);
+        if (!u.hasRole("ADMIN")) throw new AgentException(HttpStatus.FORBIDDEN, "Chỉ quản trị viên.");
     }
 }

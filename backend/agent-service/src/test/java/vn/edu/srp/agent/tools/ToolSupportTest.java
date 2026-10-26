@@ -33,6 +33,13 @@ class ToolSupportTest {
     }
 
     @Test
+    void loiCoKyTuDacBietVanLaJsonHopLe() throws Exception {
+        String out = ToolSupport.run(ctx(5), "x", "{}", () -> { throw new GatewayCallException(400, "sai \"ngay\" \\ dong\nmoi"); });
+        var n = new com.fasterxml.jackson.databind.ObjectMapper().readTree(out);
+        assertThat(n.path("loi").asText()).isEqualTo("Yêu cầu chưa hợp lệ: sai \"ngay\" \\ dong\nmoi");
+    }
+
+    @Test
     void vuotSoLanGoiTool() {
         var c = ctx(1);
         ToolSupport.run(c, "a", "{}", () -> "ok");

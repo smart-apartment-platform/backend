@@ -38,8 +38,10 @@ public final class ToolSupport {
             return out;
         } catch (GatewayCallException e) {
             String msg = e.status() == 403 ? "Bạn không có quyền xem thông tin này."
+                    : e.status() == 401 ? "Phiên đăng nhập đã hết hạn."
                     : e.status() == 404 ? "Không tìm thấy dữ liệu."
                     : e.status() >= 500 ? "Hệ thống đang bận, chưa lấy được dữ liệu."
+                    : e.detail() == null || e.detail().isBlank() ? "Yêu cầu chưa hợp lệ."
                     : "Yêu cầu chưa hợp lệ: " + e.detail();
             turn.logs().add(new ToolCallLog(name, args, msg, ms(t0), "LOI"));
             return loi(msg);
@@ -50,7 +52,7 @@ public final class ToolSupport {
     }
 
     private static String loi(String msg) {
-        return "{\"loi\":\"" + msg.replace("\"", "'") + "\"}";
+        return JSON.createObjectNode().put("loi", msg).toString();
     }
 
     private static String tomTat(String s) {

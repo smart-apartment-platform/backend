@@ -1,6 +1,6 @@
 package vn.edu.srp.agent.gateway;
 
-/** Gateway/dich vu tra 4xx/5xx. {@code detail} la cau ProblemDetail (neu co). */
+/** Gateway/dich vu tra 4xx/5xx. {@code detail} la cau ProblemDetail (neu co), co the null. */
 public class GatewayCallException extends RuntimeException {
     private final int status;
     private final String detail;

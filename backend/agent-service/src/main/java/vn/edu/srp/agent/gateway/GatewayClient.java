@@ -6,6 +6,8 @@ import java.util.LinkedHashMap;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
@@ -19,6 +21,8 @@ import vn.edu.srp.agent.web.RequestUser;
 /** Goi lai gateway bang CHINH token cua nguoi chat — AI khong bao gio co quyen hon nguoi dung. */
 @Component
 public class GatewayClient {
+
+    private static final Logger log = LoggerFactory.getLogger(GatewayClient.class);
 
     private final RestClient rest;
     private final ObjectMapper json;
@@ -71,16 +75,18 @@ public class GatewayClient {
         } catch (GatewayCallException e) {
             throw e;
         } catch (Exception e) {
-            throw new GatewayCallException(503, "Không gọi được hệ thống: " + e.getClass().getSimpleName());
+            log.warn("Goi gateway loi: {}", e.toString());
+            throw new GatewayCallException(503, "Không gọi được hệ thống.");
         }
     }
 
+    /** Chi lay truong detail cua ProblemDetail; body khac (HTML 502, JSON loi mac dinh) → null, khong chuyen tiep. */
     private String detail(String body) {
         try {
-            JsonNode n = json.readTree(body);
-            return n.path("detail").asText(body);
+            JsonNode d = json.readTree(body).path("detail");
+            return d.isTextual() && !d.asText().isBlank() ? d.asText() : null;
         } catch (Exception e) {
-            return body;
+            return null;
         }
     }
 }
