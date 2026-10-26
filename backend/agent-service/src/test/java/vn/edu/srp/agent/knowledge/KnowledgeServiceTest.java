@@ -1,0 +1,87 @@
+package vn.edu.srp.agent.knowledge;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.util.List;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
+import org.springframework.boot.test.autoconfigure.jdbc.JdbcTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.TestPropertySource;
+import vn.edu.srp.agent.config.AgentProperties;
+
+@JdbcTest
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@Import({KnowledgeService.class, KnowledgeServiceTest.Cfg.class})
+@TestPropertySource(properties = {
+        "spring.datasource.url=${TEST_DB_URL:jdbc:postgresql://localhost:55432/srp_agent_test}?currentSchema=agent",
+        "spring.datasource.username=agent_user", "spring.datasource.password=agent_dev",
+        "spring.flyway.schemas=agent", "spring.flyway.default-schema=agent",
+        "AGENT_EMBEDDING_API_KEY=test-key"})
+class KnowledgeServiceTest {
+
+    /** Vector gia: chieu 0 = co chu "bơi", chieu 1 = co chu "gym", con lai 0. Chu "LOI" → nem loi. */
+    @TestConfiguration
+    static class Cfg {
+        @Bean AgentProperties props() { return new AgentProperties("http://x", 1000, 20, 200, 5, 30, 20, 10, 5, 0.5, "m", ""); }
+        @Bean KnowledgeService.Embedder embedder() {
+            return texts -> texts.stream().map(t -> {
+                if (t.contains("LOI")) throw new IllegalStateException("embedding loi");
+                float[] v = new float[768];
+                v[0] = t.toLowerCase().contains("bơi") ? 1f : 0f;
+                v[1] = t.toLowerCase().contains("gym") ? 1f : 0f;
+                v[2] = 0.01f;
+                return v;
+            }).toList();
+        }
+    }
+
+    @Autowired KnowledgeService svc;
+    @Autowired JdbcTemplate jdbc;
+
+    @BeforeEach
+    void xoa() { jdbc.update("DELETE FROM knowledge_version"); }
+
+    @Test
+    void napThayTronGoiVaTim() {
+        svc.replace("v1.md", "# Nội quy\n## Hồ bơi\nMở 6:00.\n## Phòng gym\nMở 5:30.", "admin");
+        assertThat(svc.search("hồ bơi mấy giờ mở").get(0).headingPath()).endsWith("Hồ bơi");
+        svc.replace("v2.md", "# Nội quy mới\n## Phòng gym\nMở 7:00.", "admin");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM knowledge_version WHERE active", Integer.class)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM knowledge_chunk", Integer.class)).isEqualTo(1);
+        assertThat(svc.search("hồ bơi")).isEmpty();
+    }
+
+    @Test
+    void fileRongKhongMatKhoCu() {
+        svc.replace("v1.md", "# A\n## Hồ bơi\nMở 6:00.", "admin");
+        assertThatThrownBy(() -> svc.replace("trong.md", "   ", "admin")).isInstanceOf(RuntimeException.class);
+        assertThat(svc.search("bơi")).isNotEmpty();
+    }
+
+    @Test
+    void embeddingLoiKhongMatKhoCu() {
+        svc.replace("v1.md", "# A\n## Hồ bơi\nMở 6:00.", "admin");
+        assertThatThrownBy(() -> svc.replace("v2.md", "# B\n## Hồ bơi\nMở 6:00.\n## X\nLOI", "admin"))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM knowledge_version", Integer.class)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT file_name FROM knowledge_version WHERE active", String.class)).isEqualTo("v1.md");
+        assertThat(svc.search("bơi")).isNotEmpty();
+    }
+
+    @Test
+    void overviewLietKeHienTaiVaLichSu() {
+        svc.replace("v1.md", "# A\nx", "admin");
+        svc.replace("v2.md", "# A\ny", "admin");
+        var o = svc.overview();
+        assertThat((List<?>) o.get("current")).hasSize(1);
+        assertThat((List<?>) o.get("history")).hasSize(2);
+    }
+}

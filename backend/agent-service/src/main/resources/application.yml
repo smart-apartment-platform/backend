@@ -42,6 +42,7 @@ spring:
         embeddings-path: /embeddings
         options:
           model: ${AGENT_EMBEDDING_MODEL:text-embedding-004}
+          dimensions: 768
 
 management:
   endpoints:

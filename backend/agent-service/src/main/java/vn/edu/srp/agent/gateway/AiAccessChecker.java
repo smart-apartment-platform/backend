@@ -15,10 +15,15 @@ public class AiAccessChecker {
 
     public AiAccessChecker(GatewayClient gateway) { this.gateway = gateway; }
 
-    public MeInfo requireEnabled(RequestUser u) {
+    /** Thong tin nguoi dung hien tai, KHONG kiem co khoa AI (admin nap kho tri thuc dung cai nay). */
+    public MeInfo me(RequestUser u) {
         var me = gateway.get(u, "/api/v1/identity/auth/me");
-        var info = new MeInfo(UUID.fromString(me.path("userId").asText()), me.path("username").asText(),
+        return new MeInfo(UUID.fromString(me.path("userId").asText()), me.path("username").asText(),
                 me.path("fullName").asText(""), me.path("aiAgentEnabled").asBoolean(true));
+    }
+
+    public MeInfo requireEnabled(RequestUser u) {
+        var info = me(u);
         if (!info.aiAgentEnabled()) {
             throw new AgentException(HttpStatus.FORBIDDEN, "Tài khoản của bạn đã bị khóa trợ lý AI.");
         }
