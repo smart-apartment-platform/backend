@@ -15,6 +15,12 @@ public interface PaymentRepository extends JpaRepository<Payment, UUID> {
           + "where p.invoiceId = i.id and p.status = 'SUCCEEDED' and i.status <> 'CANCELLED'")
     long sumGiaoDichDaThuTrenHoaDonChuaHuy();
 
+    /** Nhu tren nhung chi hoa don cua mot ky "YYYY-MM". */
+    @org.springframework.data.jpa.repository.Query(
+            "select coalesce(sum(p.amount), 0) from Payment p, Invoice i "
+          + "where p.invoiceId = i.id and p.status = 'SUCCEEDED' and i.status <> 'CANCELLED' and i.period = :ky")
+    long sumGiaoDichDaThuTheoKy(@org.springframework.data.repository.query.Param("ky") String period);
+
     @org.springframework.data.jpa.repository.Query(
             "select p from Payment p where p.invoiceId = :invoiceId "
           + "and p.status = 'PENDING' and p.method = 'MOMO'")

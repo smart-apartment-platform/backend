@@ -42,13 +42,24 @@ class InvoiceControllerTest {
 
     @Test @DisplayName("GET summary voi MANAGER -> tra bao cao thu phi")
     void summary_manager_ok() throws Exception {
-        when(service.revenueSummary("MANAGER")).thenReturn(new vn.edu.srp.billing.dto.RevenueSummaryResponse(
+        when(service.revenueSummary("MANAGER", null)).thenReturn(new vn.edu.srp.billing.dto.RevenueSummaryResponse(
                 6, 2, 1, 1, 1, 1, 10_000_000, 7_000_000, 3_000_000));
 
         mockMvc.perform(get("/invoices/summary").header("X-Roles", "MANAGER"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalInvoices").value(6))
                 .andExpect(jsonPath("$.collectedAmount").value(7_000_000));
-        verify(service).revenueSummary("MANAGER");
+        verify(service).revenueSummary("MANAGER", null);
+    }
+
+    @Test @DisplayName("GET ?status=UNPAID,OVERDUE -> tach dau phay; summary?period chuyen xuong service")
+    void filterParams() throws Exception {
+        mockMvc.perform(get("/invoices").param("status", "UNPAID,OVERDUE").header("X-Roles", "MANAGER"))
+                .andExpect(status().isOk());
+        verify(service).list("MANAGER", java.util.List.of("UNPAID", "OVERDUE"), null, null);
+
+        mockMvc.perform(get("/invoices/summary").param("period", "2026-10").header("X-Roles", "MANAGER"))
+                .andExpect(status().isOk());
+        verify(service).revenueSummary("MANAGER", "2026-10");
     }
 }

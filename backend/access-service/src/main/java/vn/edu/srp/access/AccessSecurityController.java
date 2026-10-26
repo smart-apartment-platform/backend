@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -37,7 +38,12 @@ public class AccessSecurityController {
     }
 
     @GetMapping("/access-events")
-    List<AccessDto.AccessEventResponse> events(@RequestParam(required = false) String query) { return service.events(query); }
+    List<AccessDto.AccessEventResponse> events(@RequestParam(required = false) String query,
+                                                  @RequestParam(required = false) Instant from,
+                                                  @RequestParam(required = false) Instant to,
+                                                  @RequestParam(required = false) String direction) {
+        return service.events(query, from, to, direction);
+    }
 
     @GetMapping("/residents")
     List<AccessDto.ResidentLookup> residents(@RequestParam(required = false) String query) {
