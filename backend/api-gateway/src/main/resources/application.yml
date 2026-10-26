@@ -41,13 +41,6 @@ spring:
             - name: ServiceRateLimit
               args:
                 limit: ${SERVICE_RATE_LIMIT_RPS:100}
-            # Ngat mach khi dich vu phia sau hong. Khong co no thi mot dich vu treo se giu
-            # luong cua gateway den vo han va keo sap ca cong vao — moi request toi bat ky
-            # dich vu nao cung cho theo.
-            - name: CircuitBreaker
-              args:
-                name: mackhoDichVu
-                fallbackUri: forward:/fallback
           # Thoi gian cho toi da khi goi dich vu phia sau. Mac dinh cua Spring Cloud Gateway
           # la KHONG gioi han, tuc mot dich vu khong tra loi se giu ket noi mai mai.
           httpclient:
@@ -63,6 +56,10 @@ spring:
                 - Path=/api/v1/identity/**
               filters:
                 - StripPrefix=3
+                - name: CircuitBreaker
+                  args:
+                    name: mackhoDichVu
+                    fallbackUri: forward:/fallback
 
             - id: residence-service
               uri: ${SERVICE_RESIDENCE_URI:http://localhost:8082}
@@ -70,6 +67,10 @@ spring:
                 - Path=/api/v1/residence/**
               filters:
                 - StripPrefix=3
+                - name: CircuitBreaker
+                  args:
+                    name: mackhoDichVu
+                    fallbackUri: forward:/fallback
 
             - id: access-service
               uri: ${SERVICE_ACCESS_URI:http://localhost:8083}
@@ -77,6 +78,10 @@ spring:
                 - Path=/api/v1/access/**
               filters:
                 - StripPrefix=3
+                - name: CircuitBreaker
+                  args:
+                    name: mackhoDichVu
+                    fallbackUri: forward:/fallback
 
             - id: billing-service
               uri: ${SERVICE_BILLING_URI:http://localhost:8084}
@@ -84,6 +89,10 @@ spring:
                 - Path=/api/v1/billing/**
               filters:
                 - StripPrefix=3
+                - name: CircuitBreaker
+                  args:
+                    name: mackhoDichVu
+                    fallbackUri: forward:/fallback
 
             - id: ai-service
               uri: ${SERVICE_AI_URI:http://localhost:8000}
@@ -91,6 +100,26 @@ spring:
                 - Path=/api/v1/ai/**
               filters:
                 - StripPrefix=3
+                - name: CircuitBreaker
+                  args:
+                    name: mackhoDichVu
+                    fallbackUri: forward:/fallback
+
+            # AI Agent: LLM tra loi 5-30 s nen co circuit breaker + timeout RIENG; dung chung
+            # mackhoDichVu thi moi luot chat cham bi tinh la goi cham va ngat mach ca he thong.
+            - id: agent-service
+              uri: ${SERVICE_AGENT_URI:http://localhost:8085}
+              predicates:
+                - Path=/api/v1/agent/**
+              filters:
+                - StripPrefix=3
+                - name: CircuitBreaker
+                  args:
+                    name: mackhoAgent
+                    fallbackUri: forward:/fallback
+              metadata:
+                response-timeout: 35000
+                connect-timeout: 2000
 
             # WebSocket di qua Gateway toi access-service (muc 5.1).
             # Khong StripPrefix: dich vu dich lang nghe dung duong dan /ws.
@@ -115,10 +144,16 @@ resilience4j:
     instances:
       mackhoDichVu:
         baseConfig: default
+      mackhoAgent:
+        baseConfig: default
+        slowCallDurationThreshold: 30s
   timelimiter:
     configs:
       default:
         timeoutDuration: 10s
+    instances:
+      mackhoAgent:
+        timeoutDuration: 35s
 
 management:
   endpoints:

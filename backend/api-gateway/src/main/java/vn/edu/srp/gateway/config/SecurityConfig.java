@@ -95,6 +95,9 @@ public class SecurityConfig {
                         .pathMatchers("/api/v1/identity/**").hasRole("ADMIN")
                         // Nhat ky thao tac (#6 goi P1): AuditController ngay trong gateway, chi ADMIN.
                         .pathMatchers("/api/v1/audit", "/api/v1/audit/**").hasRole("ADMIN")
+                        // AI Agent: trang quan tri (kho tri thuc, lich su moi nguoi) chi ADMIN; phan
+                        // con lai cua /agent/** chi can dang nhap (roi vao anyExchange().authenticated()).
+                        .pathMatchers("/api/v1/agent/admin", "/api/v1/agent/admin/**").hasRole("ADMIN")
 
                         // Du lieu tai chinh: bao ve KHONG duoc xem. Day dung la dieu muc 8.2
                         // cam ket — nhan vien bao ve hoi doanh thu thi bi chan o tang RBAC,
