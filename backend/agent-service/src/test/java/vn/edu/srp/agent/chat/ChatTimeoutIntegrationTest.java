@@ -1,0 +1,66 @@
+package vn.edu.srp.agent.chat;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.io.IOException;
+
+import okhttp3.mockwebserver.MockWebServer;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+
+/** Ngan sach cua luot (srp.agent.timeout-seconds) het truoc khi LLM tra loi. */
+@SpringBootTest(properties = "srp.agent.timeout-seconds=1")
+@AutoConfigureMockMvc
+class ChatTimeoutIntegrationTest {
+
+    static MockWebServer llm = new MockWebServer();
+    static MockWebServer gateway = new MockWebServer();
+
+    @BeforeAll
+    static void start() throws IOException {
+        llm.start();
+        gateway.start();
+        ChatFailureTestSupport.wire(llm, gateway);
+    }
+
+    @AfterAll
+    static void stop() throws IOException { llm.shutdown(); gateway.shutdown(); }
+
+    @DynamicPropertySource
+    static void props(DynamicPropertyRegistry r) { ChatFailureTestSupport.props(r, llm, gateway); }
+
+    @Autowired MockMvc mvc;
+    @Autowired StringRedisTemplate redis;
+
+    @BeforeEach
+    void xoaDemLuot() {
+        var keys = redis.keys("agent:rate:" + ChatFailureTestSupport.USER_ID + ":*");
+        if (keys != null && !keys.isEmpty()) redis.delete(keys);
+    }
+
+    @Test
+    void hetGioThiTraCauBanNhanh() throws Exception {
+        long t = System.currentTimeMillis();
+        mvc.perform(post("/chat").contentType(MediaType.APPLICATION_JSON)
+                        .header("X-User-Id", ChatFailureTestSupport.USER_ID).header("X-Roles", "RESIDENT")
+                        .header("Authorization", "Bearer tok")
+                        .content("{\"message\":\"CHAM tôi còn nợ bao nhiêu\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.reply").value(ChatService.BAN))
+                .andExpect(jsonPath("$.refused").value(false));
+        assertThat(System.currentTimeMillis() - t).isLessThan(2_500);
+    }
+}

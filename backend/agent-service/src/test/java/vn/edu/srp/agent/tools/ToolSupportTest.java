@@ -40,4 +40,13 @@ class ToolSupportTest {
         assertThat(out).contains("vượt giới hạn");
         assertThat(ToolSupport.turn(c).logs()).extracting("status").containsExactly("OK", "TU_CHOI");
     }
+
+    @Test
+    void luotDaHuyThiKhongChayTool() {
+        var c = ctx(5);
+        ToolSupport.turn(c).cancel();
+        String out = ToolSupport.run(c, "hoa_don_cua_toi", "{}", () -> { throw new AssertionError("khong duoc goi"); });
+        assertThat(out).contains("hết thời gian");
+        assertThat(ToolSupport.turn(c).logs()).isEmpty();
+    }
 }

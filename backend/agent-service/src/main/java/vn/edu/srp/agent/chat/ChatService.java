@@ -38,6 +38,8 @@ public class ChatService {
     private static final ZoneId VN = ZoneId.of("Asia/Ho_Chi_Minh");
     /** Goi LLM la I/O chan lau; dung virtual thread thay vi common ForkJoinPool (it luong). */
     private static final ExecutorService LLM_POOL = Executors.newVirtualThreadPerTaskExecutor();
+    /** Phan loai chu de chi duoc dung toi da chung nay trong ngan sach cua luot; qua gio thi cho qua. */
+    private static final long CLASSIFY_MAX_MS = 5_000;
 
     private final ChatClient chat;
     private final AgentProperties props;
@@ -60,6 +62,9 @@ public class ChatService {
     }
 
     public ChatReply chat(RequestUser u, ChatRequest req) {
+        // Ngan sach timeoutSeconds tinh tu luc nhan request (gateway cat o 35 s).
+        long t0 = System.currentTimeMillis();
+        long deadline = t0 + props.timeoutSeconds() * 1000L;
         MeInfo me = access.requireEnabled(u);
         guard.checkLength(req.message());
         guard.checkRate(u.userId());
@@ -68,14 +73,13 @@ public class ChatService {
             conversations.appendExchange(conv.id(), req.message(), CHUA_CAU_HINH, List.of(), List.of(), null, null, null, null, 0);
             return new ChatReply(conv.id(), CHUA_CAU_HINH, List.of(), List.of(), List.of(), false);
         }
-        Classification cls = guard.classify(req.message());
+        Classification cls = classify(req.message(), deadline);
         if (!cls.inScope()) {
             conversations.appendExchange(conv.id(), req.message(), AbuseGuard.TU_CHOI, List.of(), List.of(),
                     cls.category() == null ? "NGOAI_LE" : cls.category(), null, null, null, 0);
             return new ChatReply(conv.id(), AbuseGuard.TU_CHOI, List.of(), List.of(), List.of(), true);
         }
         TurnContext turn = new TurnContext(u, conv.id(), props.maxToolCalls());
-        long t0 = System.currentTimeMillis();
         String reply;
         Integer tin = null, tout = null;
         CompletableFuture<ChatResponse> call = null;
@@ -88,7 +92,7 @@ public class ChatService {
                     .toolCallbacks(catalog.callbacksFor(u))
                     .toolContext(Map.of(ToolSupport.CONTEXT_KEY, turn))
                     .call().chatResponse(), LLM_POOL);
-            ChatResponse resp = call.get(props.timeoutSeconds(), TimeUnit.SECONDS);
+            ChatResponse resp = call.get(Math.max(0, deadline - System.currentTimeMillis()), TimeUnit.MILLISECONDS);
             reply = resp == null || resp.getResult() == null ? BAN : resp.getResult().getOutput().getText();
             if (resp != null && resp.getMetadata() != null && resp.getMetadata().getUsage() != null) {
                 tin = resp.getMetadata().getUsage().getPromptTokens();
@@ -96,6 +100,7 @@ public class ChatService {
             }
         } catch (Exception e) {
             if (e instanceof InterruptedException) Thread.currentThread().interrupt();
+            turn.cancel();
             if (call != null) call.cancel(true);
             log.warn("Luot chat loi: {}", e.toString());
             reply = BAN;
@@ -107,5 +112,19 @@ public class ChatService {
                 System.currentTimeMillis() - t0);
         List<String> used = logs.stream().map(ToolCallLog::name).distinct().toList();
         return new ChatReply(conv.id(), reply, List.copyOf(turn.cards()), List.copyOf(turn.citations()), used, false);
+    }
+
+    /** Phan loai co han gio; loi hoac qua gio thi coi la trong pham vi (nhu AbuseGuard.classify khi loi). */
+    private Classification classify(String msg, long deadline) {
+        long wait = Math.min(CLASSIFY_MAX_MS, deadline - System.currentTimeMillis());
+        CompletableFuture<Classification> f = CompletableFuture.supplyAsync(() -> guard.classify(msg), LLM_POOL);
+        try {
+            return f.get(Math.max(0, wait), TimeUnit.MILLISECONDS);
+        } catch (Exception e) {
+            if (e instanceof InterruptedException) Thread.currentThread().interrupt();
+            f.cancel(true);
+            log.warn("Phan loai chu de qua gio/loi, cho qua: {}", e.toString());
+            return new Classification(true, null);
+        }
     }
 }

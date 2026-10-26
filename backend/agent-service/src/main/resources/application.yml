@@ -25,7 +25,19 @@ spring:
     redis:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
+  http:
+    client:
+      # RestClient.Builder tu cau hinh (Spring AI goi LLM/embedding); GatewayClient tu dat timeout rieng.
+      connect-timeout: 3s
+      read-timeout: 25s
   ai:
+    retry:
+      # Mac dinh 10 lan, lui 2s→10s→50s… vuot xa 35 s cua gateway.
+      max-attempts: 2
+      backoff:
+        initial-interval: 500ms
+        multiplier: 2
+        max-interval: 1s
     openai:
       # Chat: Gemini hoac Grok qua API tuong thich OpenAI (doi bang bien moi truong).
       base-url: ${AGENT_LLM_BASE_URL:https://generativelanguage.googleapis.com/v1beta/openai}

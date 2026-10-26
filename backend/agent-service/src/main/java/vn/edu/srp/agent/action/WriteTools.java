@@ -164,6 +164,7 @@ public class WriteTools {
 
     private Object the(ToolContext ctx, String tool, String method, String path, ObjectNode body, String tieuDe, List<String> dong) {
         TurnContext t = turn(ctx);
+        if (t.isCancelled()) return thieu("Lượt hỏi đã hết thời gian, chưa soạn thẻ.");
         var a = new PendingAction(UUID.randomUUID().toString(), t.user().userId(), t.conversationId(), tool, method, path, body, tieuDe, dong, Instant.now());
         ActionCard card = store.save(a);
         t.cards().add(card);

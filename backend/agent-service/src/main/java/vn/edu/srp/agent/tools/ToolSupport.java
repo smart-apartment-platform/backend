@@ -23,6 +23,9 @@ public final class ToolSupport {
 
     public static String run(ToolContext ctx, String name, String args, Supplier<Object> body) {
         TurnContext turn = turn(ctx);
+        if (turn.isCancelled()) {
+            return loi("Lượt hỏi đã hết thời gian, không tra cứu thêm.");
+        }
         if (!turn.tryCount()) {
             turn.logs().add(new ToolCallLog(name, args, "vượt giới hạn", 0, "TU_CHOI"));
             return loi("Đã vượt giới hạn số lần tra cứu trong một câu hỏi. Hãy trả lời bằng thông tin đã có.");
