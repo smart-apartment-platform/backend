@@ -4,14 +4,13 @@ import static vn.edu.srp.agent.tools.ResidentTools.blank;
 import static vn.edu.srp.agent.tools.ToolSupport.run;
 import static vn.edu.srp.agent.tools.ToolSupport.turn;
 
-import java.util.Optional;
+import java.net.URI;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
 import org.springframework.stereotype.Component;
-import org.springframework.web.util.UriComponentsBuilder;
 import vn.edu.srp.agent.gateway.GatewayClient;
 
 @Component
@@ -39,13 +38,9 @@ public class SecurityTools {
                               @ToolParam(description = "Đến thời điểm, ISO-8601 có múi giờ", required = false) String to,
                               @ToolParam(description = "IN (vào) hoặc OUT (ra)", required = false) String direction,
                               ToolContext ctx) {
-        String path = UriComponentsBuilder.fromPath("/api/v1/access/security/access-events")
-                .queryParamIfPresent("query", Optional.ofNullable(blank(query)))
-                .queryParamIfPresent("from", Optional.ofNullable(blank(from)))
-                .queryParamIfPresent("to", Optional.ofNullable(blank(to)))
-                .queryParamIfPresent("direction", Optional.ofNullable(blank(direction)))
-                .build().toUriString();
-        return run(ctx, "lich_su_ra_vao", path, () -> gw.get(turn(ctx).user(), path));
+        URI uri = GatewayClient.uri("/api/v1/access/security/access-events",
+                "query", blank(query), "from", blank(from), "to", blank(to), "direction", blank(direction));
+        return run(ctx, "lich_su_ra_vao", uri.toString(), () -> gw.get(turn(ctx).user(), uri));
     }
 
     @Tool(name = "su_kien_an_ninh", description = "Cảnh báo AI tại cổng (mới và đã xử lý) và các sự cố an ninh gần nhất, để phân tích tình hình an ninh.")
@@ -65,12 +60,9 @@ public class SecurityTools {
                                @ToolParam(description = "Từ thời điểm ISO-8601", required = false) String from,
                                @ToolParam(description = "Đến thời điểm ISO-8601", required = false) String to,
                                ToolContext ctx) {
-        String path = UriComponentsBuilder.fromPath("/api/v1/residence/visitors")
-                .queryParamIfPresent("apartmentCode", Optional.ofNullable(blank(apartmentCode)))
-                .queryParamIfPresent("from", Optional.ofNullable(blank(from)))
-                .queryParamIfPresent("to", Optional.ofNullable(blank(to)))
-                .queryParam("size", 50).build().toUriString();
-        return run(ctx, "khach_theo_can", path, () -> gw.get(turn(ctx).user(), path));
+        URI uri = GatewayClient.uri("/api/v1/residence/visitors",
+                "apartmentCode", blank(apartmentCode), "from", blank(from), "to", blank(to), "size", "50");
+        return run(ctx, "khach_theo_can", uri.toString(), () -> gw.get(turn(ctx).user(), uri));
     }
 
     @Tool(name = "don_hang_cho_giao", description = "Đơn hàng/bưu kiện đang chờ cư dân lấy hoặc đã yêu cầu mang lên.")
@@ -81,12 +73,13 @@ public class SecurityTools {
 
     @Tool(name = "tra_cuu_cu_dan", description = "Tra cứu cư dân hoặc phương tiện theo tên, số điện thoại, mã căn hoặc biển số.")
     public String traCuuCuDan(@ToolParam(description = "Từ khóa tra cứu") String query, ToolContext ctx) {
-        String q = UriComponentsBuilder.fromPath("").queryParam("query", query).build().toUriString();
-        return run(ctx, "tra_cuu_cu_dan", q, () -> {
+        URI residents = GatewayClient.uri("/api/v1/access/security/residents", "query", query);
+        URI vehicles = GatewayClient.uri("/api/v1/access/security/vehicles", "query", query);
+        return run(ctx, "tra_cuu_cu_dan", residents.getRawQuery(), () -> {
             var u = turn(ctx).user();
             var o = om.createObjectNode();
-            o.set("cuDan", gw.get(u, "/api/v1/access/security/residents" + q));
-            o.set("phuongTien", gw.get(u, "/api/v1/access/security/vehicles" + q));
+            o.set("cuDan", gw.get(u, residents));
+            o.set("phuongTien", gw.get(u, vehicles));
             return o;
         });
     }

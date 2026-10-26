@@ -50,7 +50,7 @@ class ActionServiceTest {
     void khacNguoiLa403VaKhongGoiApi() {
         when(store.peek("a1")).thenReturn(Optional.of(a(UUID.randomUUID())));
         assertThatThrownBy(() -> svc.confirm(u, "a1")).isInstanceOf(AgentException.class).extracting("status").hasToString("403 FORBIDDEN");
-        verify(gw, never()).send(any(), any(), any(), any());
+        verify(gw, never()).send(any(), any(), any(String.class), any());
     }
 
     @Test
@@ -63,7 +63,7 @@ class ActionServiceTest {
     void apiLoiTraOkFalseKemCauDeHieu() {
         when(store.peek("a1")).thenReturn(Optional.of(a(chu)));
         when(store.take("a1")).thenReturn(Optional.of(a(chu)));
-        when(gw.send(any(), any(), any(), any())).thenThrow(new GatewayCallException(409, "khung gio nay da co nguoi dat"));
+        when(gw.send(any(), any(), any(String.class), any())).thenThrow(new GatewayCallException(409, "khung gio nay da co nguoi dat"));
         var r = svc.confirm(u, "a1");
         assertThat(r.ok()).isFalse();
         assertThat(r.message()).contains("khung gio nay da co nguoi dat");

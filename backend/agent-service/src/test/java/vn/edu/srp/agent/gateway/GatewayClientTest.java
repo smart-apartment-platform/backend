@@ -3,6 +3,7 @@ package vn.edu.srp.agent.gateway;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.net.URI;
 import java.util.Set;
 import java.util.UUID;
 
@@ -56,5 +57,14 @@ class GatewayClientTest {
                     assertThat(g.status()).isEqualTo(403);
                     assertThat(g.detail()).contains("khong du quyen");
                 });
+    }
+
+    @Test
+    void uriMaHoaMotLanVaRestClientKhongMaHoaLai() throws Exception {
+        server.enqueue(new MockResponse().setBody("[]").addHeader("Content-Type", "application/json"));
+        URI uri = GatewayClient.uri("/api/v1/audit", "from", "2026-10-20T00:00:00+07:00", "query", "a&b", "username", "nguyễn", "skip", null);
+        client.get(u, uri);
+        assertThat(server.takeRequest().getPath())
+                .isEqualTo("/api/v1/audit?from=2026-10-20T00%3A00%3A00%2B07%3A00&query=a%26b&username=nguy%E1%BB%85n");
     }
 }

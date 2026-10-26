@@ -1,6 +1,8 @@
 package vn.edu.srp.agent.gateway;
 
+import java.net.URI;
 import java.time.Duration;
+import java.util.LinkedHashMap;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -10,6 +12,7 @@ import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
+import org.springframework.web.util.UriComponentsBuilder;
 import vn.edu.srp.agent.config.AgentProperties;
 import vn.edu.srp.agent.web.RequestUser;
 
@@ -32,9 +35,33 @@ public class GatewayClient {
         return send(u, HttpMethod.GET, pathAndQuery, null);
     }
 
+    public JsonNode get(RequestUser u, URI uri) {
+        return send(u, HttpMethod.GET, uri, null);
+    }
+
+    /** Dung URI da ma hoa san (khong bi RestClient ma hoa lai); gia tri null/rong bi bo qua. */
+    public static URI uri(String path, String... nameValue) {
+        var b = UriComponentsBuilder.fromPath(path);
+        var vars = new LinkedHashMap<String, Object>();
+        for (int i = 0; i + 1 < nameValue.length; i += 2) {
+            if (nameValue[i + 1] == null) continue;
+            b.queryParam(nameValue[i], "{" + nameValue[i] + "}");
+            vars.put(nameValue[i], nameValue[i + 1]);
+        }
+        return b.encode().buildAndExpand(vars).toUri();
+    }
+
     public JsonNode send(RequestUser u, HttpMethod method, String path, Object body) {
+        return exec(u, method, rest.method(method).uri(path), body);
+    }
+
+    public JsonNode send(RequestUser u, HttpMethod method, URI uri, Object body) {
+        return exec(u, method, rest.method(method).uri(uri), body);
+    }
+
+    private JsonNode exec(RequestUser u, HttpMethod method, RestClient.RequestBodySpec base, Object body) {
         try {
-            var spec = rest.method(method).uri(path).header("Authorization", u.bearer())
+            var spec = base.header("Authorization", u.bearer())
                     .accept(MediaType.APPLICATION_JSON);
             if (body != null) spec = spec.contentType(MediaType.APPLICATION_JSON).body(body);
             String raw = spec.retrieve().body(String.class);

@@ -4,14 +4,13 @@ import static vn.edu.srp.agent.tools.ResidentTools.blank;
 import static vn.edu.srp.agent.tools.ToolSupport.run;
 import static vn.edu.srp.agent.tools.ToolSupport.turn;
 
-import java.util.Optional;
+import java.net.URI;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
 import org.springframework.stereotype.Component;
-import org.springframework.web.util.UriComponentsBuilder;
 import vn.edu.srp.agent.gateway.GatewayClient;
 
 @Component
@@ -30,9 +29,8 @@ public class ManagerTools {
 
     @Tool(name = "doanh_thu", description = "Tổng hợp thu phí: tổng phát hành, đã thu, còn nợ, số hóa đơn theo trạng thái. Có thể lọc theo một kỳ YYYY-MM.")
     public String doanhThu(@ToolParam(description = "Kỳ YYYY-MM, vd 2026-10; để trống = toàn thời gian", required = false) String period, ToolContext ctx) {
-        String path = UriComponentsBuilder.fromPath("/api/v1/billing/invoices/summary")
-                .queryParamIfPresent("period", Optional.ofNullable(blank(period))).build().toUriString();
-        return run(ctx, "doanh_thu", path, () -> gw.get(turn(ctx).user(), path));
+        URI uri = GatewayClient.uri("/api/v1/billing/invoices/summary", "period", blank(period));
+        return run(ctx, "doanh_thu", uri.toString(), () -> gw.get(turn(ctx).user(), uri));
     }
 
     @Tool(name = "yeu_cau_dang_mo", description = "Yêu cầu dịch vụ của cư dân kèm người phụ trách, mức ưu tiên, hạn xử lý và cờ quá hạn.")

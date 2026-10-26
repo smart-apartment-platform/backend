@@ -12,12 +12,14 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
 import org.springframework.stereotype.Component;
+import vn.edu.srp.agent.gateway.GatewayClient;
 import vn.edu.srp.agent.tools.TurnContext;
 
 /**
@@ -31,7 +33,17 @@ public class WriteTools {
     private final PendingActionStore store;
     private final ObjectMapper om = new ObjectMapper();
 
-    public WriteTools(PendingActionStore store) { this.store = store; }
+    private final GatewayClient gw;
+
+    public WriteTools(PendingActionStore store, GatewayClient gw) { this.store = store; this.gw = gw; }
+
+    /** Tim phan tu trong mang JSON theo id (so sanh UUID chuan hoa). */
+    private static JsonNode findById(JsonNode list, UUID id) {
+        if (list != null && list.isArray()) {
+            for (JsonNode n : list) if (id.toString().equalsIgnoreCase(n.path("id").asText())) return n;
+        }
+        return null;
+    }
 
     @Tool(name = "soan_dang_ky_khach", description = "Soạn đăng ký khách thăm cho căn hộ của người đang hỏi. Chỉ tạo thẻ chờ xác nhận, chưa đăng ký thật.")
     public String soanDangKyKhach(@ToolParam(description = "Họ tên khách (bắt buộc)") String fullName,
@@ -72,17 +84,22 @@ public class WriteTools {
 
     @Tool(name = "soan_dat_tien_ich", description = "Soạn đặt một tiện ích (id lấy từ tool tien_ich) vào ngày và khung giờ trong giờ mở cửa. Chỉ tạo thẻ chờ xác nhận.")
     public String soanDatTienIch(@ToolParam(description = "facilityId (UUID) lấy từ tool tien_ich") String facilityId,
-                                 @ToolParam(description = "Tên tiện ích để hiển thị") String tenTienIch,
                                  @ToolParam(description = "Ngày YYYY-MM-DD") String date,
                                  @ToolParam(description = "Giờ bắt đầu HH:mm") String startTime,
                                  @ToolParam(description = "Giờ kết thúc HH:mm") String endTime,
                                  ToolContext ctx) {
         return run(ctx, "soan_dat_tien_ich", facilityId + "|" + date, () -> {
-            try { UUID.fromString(facilityId); } catch (Exception e) { return thieu("Thiếu mã tiện ích hợp lệ — gọi tool tien_ich trước."); }
+            UUID fid;
+            try { fid = UUID.fromString(facilityId); } catch (Exception e) { return thieu("Thiếu mã tiện ích hợp lệ — gọi tool tien_ich trước."); }
             if (blank(date) == null || blank(startTime) == null || blank(endTime) == null) return thieu("Thiếu ngày hoặc giờ đặt.");
+            JsonNode f = findById(gw.get(turn(ctx).user(), "/api/v1/residence/resident/facilities"), fid);
+            if (f == null || !f.path("active").asBoolean(true)) return thieu("Không tìm thấy tiện ích này trong hệ thống — gọi tool tien_ich để lấy mã đúng.");
+            String ten = f.path("name").asText();
+            String gioMo = f.hasNonNull("openTime") && f.hasNonNull("closeTime")
+                    ? " (mở cửa " + f.path("openTime").asText() + "–" + f.path("closeTime").asText() + ")" : "";
             ObjectNode body = om.createObjectNode().put("date", date.trim()).put("startTime", startTime.trim()).put("endTime", endTime.trim());
-            return the(ctx, "soan_dat_tien_ich", "POST", "/api/v1/residence/resident/facilities/" + facilityId + "/book", body,
-                    "Đặt tiện ích", List.of("Tiện ích: " + tenTienIch, "Ngày " + date + ", " + startTime + "–" + endTime));
+            return the(ctx, "soan_dat_tien_ich", "POST", "/api/v1/residence/resident/facilities/" + fid + "/book", body,
+                    "Đặt tiện ích", List.of("Tiện ích: " + ten + gioMo, "Ngày " + date + ", " + startTime + "–" + endTime));
         });
     }
 
@@ -124,18 +141,24 @@ public class WriteTools {
     @Tool(name = "soan_phan_cong", description = "Soạn phân công một yêu cầu dịch vụ (id từ yeu_cau_dang_mo) cho nhân viên (id từ danh_sach_nhan_vien). Chỉ tạo thẻ chờ xác nhận.")
     public String soanPhanCong(@ToolParam(description = "id yêu cầu") String requestId,
                                @ToolParam(description = "id nhân viên") String assigneeId,
-                               @ToolParam(description = "Tên nhân viên để hiển thị") String assigneeName,
                                @ToolParam(description = "LOW, NORMAL, HIGH, URGENT", required = false) String priority,
                                @ToolParam(description = "Hạn xử lý ISO-8601", required = false) String dueAt,
                                ToolContext ctx) {
         return run(ctx, "soan_phan_cong", requestId + "|" + assigneeId, () -> {
-            try { UUID.fromString(requestId); UUID.fromString(assigneeId); } catch (Exception e) { return thieu("Thiếu id yêu cầu hoặc id nhân viên hợp lệ."); }
-            ObjectNode body = om.createObjectNode().put("assigneeId", assigneeId).put("assigneeName", assigneeName)
+            UUID rid, aid;
+            try { rid = UUID.fromString(requestId); aid = UUID.fromString(assigneeId); } catch (Exception e) { return thieu("Thiếu id yêu cầu hoặc id nhân viên hợp lệ."); }
+            var u = turn(ctx).user();
+            JsonNode nv = findById(gw.get(u, "/api/v1/identity/staff"), aid);
+            if (nv == null || blank(nv.path("fullName").asText(null)) == null) return thieu("Không tìm thấy nhân viên này — gọi tool danh_sach_nhan_vien để lấy id đúng.");
+            JsonNode yc = findById(gw.get(u, "/api/v1/residence/resident/admin/requests"), rid);
+            if (yc == null) return thieu("Không tìm thấy yêu cầu này — gọi tool yeu_cau_dang_mo để lấy id đúng.");
+            String assigneeName = nv.path("fullName").asText();
+            ObjectNode body = om.createObjectNode().put("assigneeId", aid.toString()).put("assigneeName", assigneeName)
                     .put("priority", blank(priority) == null ? "NORMAL" : priority.trim().toUpperCase());
             Instant han = parse(dueAt);
             if (han != null) body.put("dueAt", han.toString());
-            return the(ctx, "soan_phan_cong", "PATCH", "/api/v1/residence/resident/admin/requests/" + requestId + "/assignment", body,
-                    "Phân công yêu cầu", List.of("Người phụ trách: " + assigneeName, "Ưu tiên: " + body.path("priority").asText()));
+            return the(ctx, "soan_phan_cong", "PATCH", "/api/v1/residence/resident/admin/requests/" + rid + "/assignment", body,
+                    "Phân công yêu cầu", List.of("Yêu cầu: " + yc.path("title").asText() + " (căn " + yc.path("apartmentCode").asText("?") + ")", "Người phụ trách: " + assigneeName, "Ưu tiên: " + body.path("priority").asText()));
         });
     }
 

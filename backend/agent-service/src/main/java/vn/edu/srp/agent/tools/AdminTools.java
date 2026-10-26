@@ -4,13 +4,12 @@ import static vn.edu.srp.agent.tools.ResidentTools.blank;
 import static vn.edu.srp.agent.tools.ToolSupport.run;
 import static vn.edu.srp.agent.tools.ToolSupport.turn;
 
-import java.util.Optional;
+import java.net.URI;
 
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
 import org.springframework.stereotype.Component;
-import org.springframework.web.util.UriComponentsBuilder;
 import vn.edu.srp.agent.gateway.GatewayClient;
 
 @Component
@@ -31,12 +30,8 @@ public class AdminTools {
                             @ToolParam(description = "Tên đăng nhập (chứa)", required = false) String username,
                             @ToolParam(description = "Từ khóa tìm trong hành động/đường dẫn", required = false) String q,
                             ToolContext ctx) {
-        String path = UriComponentsBuilder.fromPath("/api/v1/audit")
-                .queryParamIfPresent("from", Optional.ofNullable(blank(from)))
-                .queryParamIfPresent("to", Optional.ofNullable(blank(to)))
-                .queryParamIfPresent("username", Optional.ofNullable(blank(username)))
-                .queryParamIfPresent("q", Optional.ofNullable(blank(q)))
-                .queryParam("size", 50).encode().build().toUriString();
-        return run(ctx, "tra_nhat_ky", path, () -> gw.get(turn(ctx).user(), path));
+        URI uri = GatewayClient.uri("/api/v1/audit", "from", blank(from), "to", blank(to),
+                "username", blank(username), "q", blank(q), "size", "50");
+        return run(ctx, "tra_nhat_ky", uri.toString(), () -> gw.get(turn(ctx).user(), uri));
     }
 }

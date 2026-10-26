@@ -3,11 +3,12 @@ package vn.edu.srp.agent.tools;
 import static vn.edu.srp.agent.tools.ToolSupport.run;
 import static vn.edu.srp.agent.tools.ToolSupport.turn;
 
+import java.net.URI;
+
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
 import org.springframework.stereotype.Component;
-import org.springframework.web.util.UriComponentsBuilder;
 import vn.edu.srp.agent.gateway.GatewayClient;
 
 @Component
@@ -19,10 +20,8 @@ public class ResidentTools {
 
     @Tool(name = "hoa_don_cua_toi", description = "Hóa đơn phí của căn hộ người đang hỏi: tổng còn phải trả, từng hóa đơn (kỳ, hạn, trạng thái, số tiền VND, chi tiết điện nước).")
     public String hoaDonCuaToi(@ToolParam(description = "Lọc trạng thái: UNPAID, OVERDUE, PAID, PROCESSING; để trống = tất cả", required = false) String status, ToolContext ctx) {
-        String path = UriComponentsBuilder.fromPath("/api/v1/billing/invoices/toi")
-                .queryParamIfPresent("status", java.util.Optional.ofNullable(blank(status)))
-                .queryParam("size", 20).build().toUriString();
-        return run(ctx, "hoa_don_cua_toi", "{\"status\":\"" + status + "\"}", () -> gw.get(turn(ctx).user(), path));
+        URI uri = GatewayClient.uri("/api/v1/billing/invoices/toi", "status", blank(status), "size", "20");
+        return run(ctx, "hoa_don_cua_toi", uri.toString(), () -> gw.get(turn(ctx).user(), uri));
     }
 
     @Tool(name = "can_ho_cua_toi", description = "Thông tin căn hộ của người đang hỏi: mã căn, diện tích, phí quản lý, thành viên hộ, phương tiện đã đăng ký.")

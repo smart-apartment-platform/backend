@@ -2,6 +2,7 @@ package vn.edu.srp.agent.action;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -12,8 +13,10 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.model.ToolContext;
+import vn.edu.srp.agent.gateway.GatewayClient;
 import vn.edu.srp.agent.tools.ToolSupport;
 import vn.edu.srp.agent.tools.TurnContext;
 import vn.edu.srp.agent.web.RequestUser;
@@ -21,7 +24,9 @@ import vn.edu.srp.agent.web.RequestUser;
 class WriteToolsTest {
 
     PendingActionStore store = mock(PendingActionStore.class);
-    WriteTools tools = new WriteTools(store);
+    GatewayClient gw = mock(GatewayClient.class);
+    ObjectMapper om = new ObjectMapper();
+    WriteTools tools = new WriteTools(store, gw);
     TurnContext turn = new TurnContext(new RequestUser(UUID.randomUUID(), Set.of("RESIDENT"), Set.of(), "Bearer x"), "c1", 5);
     ToolContext ctx = new ToolContext(Map.of(ToolSupport.CONTEXT_KEY, turn));
 
@@ -41,6 +46,53 @@ class WriteToolsTest {
     void thieuTenKhachHoiLai() {
         String out = tools.soanDangKyKhach(" ", null, "2026-10-26T19:00:00+07:00", "2026-10-26T23:00:00+07:00", null, ctx);
         assertThat(out).contains("Thiếu");
+        assertThat(turn.cards()).isEmpty();
+    }
+
+    private void luuThe() {
+        when(store.save(any())).thenAnswer(i -> {
+            PendingAction p = i.getArgument(0);
+            return new ActionCard(p.id(), p.tieuDe(), p.dongMoTa(), Instant.now().plusSeconds(600));
+        });
+    }
+
+    @Test
+    void datTienIchIdLaKhongTaoThe() throws Exception {
+        when(gw.get(any(), eq("/api/v1/residence/resident/facilities"))).thenReturn(om.readTree("[]"));
+        String out = tools.soanDatTienIch(UUID.randomUUID().toString(), "2026-10-27", "18:00", "19:00", ctx);
+        assertThat(out).contains("thieuThongTin");
+        assertThat(turn.cards()).isEmpty();
+    }
+
+    @Test
+    void datTienIchLayTenTuHeThong() throws Exception {
+        UUID id = UUID.randomUUID();
+        when(gw.get(any(), eq("/api/v1/residence/resident/facilities"))).thenReturn(om.readTree(
+                "[{\"id\":\"" + id + "\",\"name\":\"Hồ bơi\",\"openTime\":\"06:00:00\",\"closeTime\":\"21:00:00\",\"active\":true}]"));
+        luuThe();
+        tools.soanDatTienIch(id.toString(), "2026-10-27", "18:00", "19:00", ctx);
+        assertThat(turn.cards()).singleElement().satisfies(c -> assertThat(c.dongMoTa().get(0)).startsWith("Tiện ích: Hồ bơi"));
+    }
+
+    @Test
+    void phanCongLayTenNhanVienVaYeuCauTuHeThong() throws Exception {
+        UUID rid = UUID.randomUUID(), aid = UUID.randomUUID();
+        when(gw.get(any(), eq("/api/v1/identity/staff"))).thenReturn(om.readTree(
+                "[{\"id\":\"" + aid + "\",\"fullName\":\"Trần Văn B\"}]"));
+        when(gw.get(any(), eq("/api/v1/residence/resident/admin/requests"))).thenReturn(om.readTree(
+                "[{\"id\":\"" + rid + "\",\"title\":\"Rò nước\",\"apartmentCode\":\"C3-210\"}]"));
+        luuThe();
+        tools.soanPhanCong(rid.toString(), aid.toString(), null, null, ctx);
+        assertThat(turn.cards()).singleElement().satisfies(c ->
+                assertThat(String.join("|", c.dongMoTa())).contains("Rò nước").contains("C3-210").contains("Trần Văn B"));
+    }
+
+    @Test
+    void phanCongNhanVienLaKhongTaoThe() throws Exception {
+        UUID rid = UUID.randomUUID();
+        when(gw.get(any(), eq("/api/v1/identity/staff"))).thenReturn(om.readTree("[]"));
+        String out = tools.soanPhanCong(rid.toString(), UUID.randomUUID().toString(), null, null, ctx);
+        assertThat(out).contains("thieuThongTin");
         assertThat(turn.cards()).isEmpty();
     }
 }
