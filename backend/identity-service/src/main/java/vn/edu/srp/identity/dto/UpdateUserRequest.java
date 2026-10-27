@@ -17,5 +17,6 @@ public record UpdateUserRequest(
         @Email @Size(max = 150) String email,
         List<String> roles,
         Boolean enabled,
-        @Size(min = 8) String password) {
+        @Size(min = 8) String password,
+        Boolean aiAgentEnabled) {
 }

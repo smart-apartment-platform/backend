@@ -30,6 +30,9 @@ class AuditRulesTest {
             "GET,    /api/v1/billing/reports/revenue.xlsx,                true,  true",
             "GET,    /api/v1/billing/invoices/" + UUID + "/pdf,            true,  true",
             "GET,    /api/v1/access/security/face/pending,                true,  true",
+            "GET,    /api/v1/agent/admin/conversations,                   true,  true",
+            "GET,    /api/v1/agent/admin/conversations/" + UUID + ",       true,  true",
+            "GET,    /api/v1/agent/conversations,                         true,  false",
             // Dang nhap / quen / dat lai mat khau: ghi ca khi khong co token
             "POST,   /api/v1/identity/auth/login,                         false, true",
             "POST,   /api/v1/identity/auth/forgot-password,               false, true",
@@ -87,5 +90,17 @@ class AuditRulesTest {
         assertThat(AuditRules.tatCaNhan())
                 .doesNotHaveDuplicates()
                 .contains("Đăng nhập", "Tạo cư dân", "Xóa cư dân", "Cấp quyền", "Mở cửa", "Tạo hóa đơn");
+    }
+
+    @Test
+    void nhanAgent() {
+        assertThat(AuditRules.nhan(HttpMethod.POST, "/api/v1/agent/chat")).isEqualTo("Chat với trợ lý AI");
+        assertThat(AuditRules.nhan(HttpMethod.POST, "/api/v1/agent/actions/3f2b8c1e-9a4d-4e5f-8b6a-1c2d3e4f5a6b/confirm"))
+                .isEqualTo("Xác nhận thao tác trợ lý AI");
+        assertThat(AuditRules.nhan(HttpMethod.POST, "/api/v1/agent/admin/knowledge")).isEqualTo("Nạp kho tri thức AI");
+        assertThat(AuditRules.nhan(HttpMethod.GET, "/api/v1/agent/admin/conversations/3f2b8c1e-9a4d-4e5f-8b6a-1c2d3e4f5a6b"))
+                .isEqualTo("Xem hội thoại trợ lý AI");
+        assertThat(AuditRules.nhan(HttpMethod.GET, "/api/v1/agent/admin/conversations"))
+                .isEqualTo("Xem danh sách hội thoại trợ lý AI");
     }
 }

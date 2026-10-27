@@ -17,14 +17,16 @@ public class InvoiceController {
 
     @GetMapping
     PageResponse<InvoiceResponse> list(@RequestHeader("X-Roles") String roles,
+                                @RequestParam(required = false) String status,
                                 @RequestParam(required = false) Integer page,
                                 @RequestParam(required = false) Integer size) {
-        return service.list(roles, page, size);
+        return service.list(roles, status == null ? null : java.util.Arrays.asList(status.split(",")), page, size);
     }
 
     @GetMapping("/summary")
-    RevenueSummaryResponse summary(@RequestHeader("X-Roles") String roles) {
-        return service.revenueSummary(roles);
+    RevenueSummaryResponse summary(@RequestHeader("X-Roles") String roles,
+                                   @RequestParam(required = false) String period) {
+        return service.revenueSummary(roles, period);
     }
 
     @GetMapping("/{id}")

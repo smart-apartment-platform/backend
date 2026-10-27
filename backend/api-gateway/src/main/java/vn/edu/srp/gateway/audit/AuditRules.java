@@ -205,6 +205,14 @@ public final class AuditRules {
         m(POST, "/access/security/patrol/me/assignments/{id}/handover", "Bàn giao ca tuần tra");
         m(POST, "/access/security/patrol/me/handovers/{id}/receive", "Nhận bàn giao ca tuần tra");
         m(GET, "/access/security/patrol/reports/export.xlsx", "Xuất báo cáo tuần tra");
+
+        // --- agent: tro ly AI -------------------------------------------------------------
+        m(POST, "/agent/chat", "Chat với trợ lý AI");
+        m(POST, "/agent/actions/{id}/confirm", "Xác nhận thao tác trợ lý AI");
+        m(POST, "/agent/actions/{id}/cancel", "Hủy thao tác trợ lý AI");
+        m(POST, "/agent/admin/knowledge", "Nạp kho tri thức AI");
+        m(GET, "/agent/admin/conversations", "Xem danh sách hội thoại trợ lý AI");
+        m(GET, "/agent/admin/conversations/{id}", "Xem hội thoại trợ lý AI");
     }
 
     private static final List<String> TAT_CA_NHAN = List.copyOf(
@@ -231,6 +239,8 @@ public final class AuditRules {
             return true;
         }
         return GET.equals(method) && (path.startsWith("/api/v1/residence/files/")
+                || path.equals("/api/v1/agent/admin/conversations")
+                || path.startsWith("/api/v1/agent/admin/conversations/")
                 || path.endsWith(".xlsx")
                 || path.endsWith("/pdf")
                 || path.startsWith("/api/v1/access/security/face/"));

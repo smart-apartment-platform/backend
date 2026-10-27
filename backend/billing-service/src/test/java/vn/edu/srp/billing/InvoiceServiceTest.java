@@ -73,7 +73,7 @@ class InvoiceServiceTest {
 
     @Test @DisplayName("list: RESIDENT khong duoc xem -> 403")
     void list_blocksResident() {
-        assertThatThrownBy(() -> service.list("RESIDENT", 0, 20))
+        assertThatThrownBy(() -> service.list("RESIDENT", null, 0, 20))
                 .isInstanceOf(ApiException.class)
                 .satisfies(e -> assertThat(((ApiException) e).getStatus()).isEqualTo(HttpStatus.FORBIDDEN));
     }
@@ -98,7 +98,7 @@ class InvoiceServiceTest {
         when(invoices.countByStatus("OVERDUE")).thenReturn(1L);
         when(invoices.countByStatus("CANCELLED")).thenReturn(1L);
 
-        RevenueSummaryResponse r = service.revenueSummary("MANAGER");
+        RevenueSummaryResponse r = service.revenueSummary("MANAGER", null);
 
         assertThat(r.totalInvoices()).isEqualTo(6L);
         assertThat(r.paidInvoices()).isEqualTo(2L);
@@ -113,7 +113,7 @@ class InvoiceServiceTest {
 
     @Test @DisplayName("bao cao thu phi: RESIDENT khong duoc xem")
     void bao_cao_chan_resident() {
-        assertThatThrownBy(() -> service.revenueSummary("RESIDENT"))
+        assertThatThrownBy(() -> service.revenueSummary("RESIDENT", null))
                 .isInstanceOf(ApiException.class)
                 .satisfies(e -> assertThat(((ApiException) e).getStatus()).isEqualTo(HttpStatus.FORBIDDEN));
         verifyNoInteractions(invoices, payments);

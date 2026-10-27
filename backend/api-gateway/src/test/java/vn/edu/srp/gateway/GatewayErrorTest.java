@@ -41,6 +41,7 @@ import java.util.Map;
         "SERVICE_IDENTITY_URI=http://localhost:59999",
         "SERVICE_RESIDENCE_URI=http://localhost:59999",
         "SERVICE_BILLING_URI=http://localhost:59999",
+        "SERVICE_AGENT_URI=http://localhost:59999",
         "SERVICE_ACCESS_URI=http://localhost:59999",
         // Neu luat chan /api/v1/ai/** hong, request lot sang day (503) thay vi toi mot
         // ai-service that dang chay o localhost:8000 tren may dev.
@@ -852,5 +853,23 @@ class GatewayErrorTest {
                 .header("Authorization", "Bearer hop-le-baove-tuantra")
                 .exchange()
                 .expectStatus().value(status -> org.assertj.core.api.Assertions.assertThat(status).isNotIn(401, 403));
+    }
+
+    @Test
+    @DisplayName("agent: moi nguoi dang nhap vao duoc /agent/chat; /agent/admin/** chi ADMIN")
+    void agentRoutesQuyen() {
+        client.post().uri("/api/v1/agent/chat")
+                .header("Authorization", "Bearer hop-le-cudan")
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON).bodyValue("{\"message\":\"hi\"}")
+                .exchange()
+                .expectStatus().value(s -> org.assertj.core.api.Assertions.assertThat(s).isNotIn(401, 403));
+        client.get().uri("/api/v1/agent/admin/conversations")
+                .header("Authorization", "Bearer hop-le-quanly")
+                .exchange()
+                .expectStatus().isForbidden();
+        client.get().uri("/api/v1/agent/admin/conversations")
+                .header("Authorization", "Bearer hop-le-admin")
+                .exchange()
+                .expectStatus().value(s -> org.assertj.core.api.Assertions.assertThat(s).isNotIn(401, 403));
     }
 }

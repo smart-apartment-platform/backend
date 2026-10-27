@@ -46,6 +46,10 @@ public class AppUser {
     @Column(name = "locked_until")
     private Instant lockedUntil;
 
+    // Admin bat/tat tro ly AI theo tai khoan (V6).
+    @Column(name = "ai_agent_enabled", nullable = false)
+    private boolean aiAgentEnabled = true;
+
     // Muc 9.2 chi co 4 vai tro co dinh nen luu thang ma vai tro; khong can entity
     // `Role` rieng. EAGER vi moi lan doc user (dang nhap, refresh) deu can vai tro
     // de dua vao claim `roles`.
@@ -103,6 +107,10 @@ public class AppUser {
         return failedLoginCount;
     }
 
+    public boolean isAiAgentEnabled() {
+        return aiAgentEnabled;
+    }
+
     public Instant getLockedUntil() {
         return lockedUntil;
     }
@@ -147,6 +155,10 @@ public class AppUser {
 
     void setEnabled(boolean enabled) {
         this.enabled = enabled;
+    }
+
+    void setAiAgentEnabled(boolean aiAgentEnabled) {
+        this.aiAgentEnabled = aiAgentEnabled;
     }
 
     void setPasswordHash(String passwordHash) {

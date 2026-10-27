@@ -18,6 +18,8 @@ import java.util.*;
 public class InvoiceService {
 
     private static final Set<String> INVOICE_VIEWER_ROLES = Set.of("ADMIN", "MANAGER");
+    private static final Set<String> INVOICE_STATUSES = Set.of("PAID", "UNPAID", "PROCESSING", "OVERDUE", "CANCELLED");
+    private static final java.util.regex.Pattern KY = java.util.regex.Pattern.compile("\\d{4}-(0[1-9]|1[0-2])");
     private static final Set<String> METER_FEE_TYPES = Set.of("ELECTRIC", "WATER");
     // Gioi han tren de soLuong x donGia luon nam trong long; vuot -> 400 thay vi tran so (500).
     static final long DON_GIA_TOI_DA = 10_000_000L;
@@ -39,11 +41,17 @@ public class InvoiceService {
     }
 
     @Transactional(readOnly = true)
-    public PageResponse<InvoiceResponse> list(String roles, Integer page, Integer size) {
+    public PageResponse<InvoiceResponse> list(String roles, List<String> statuses, Integer page, Integer size) {
         if (parseRoles(roles).stream().noneMatch(INVOICE_VIEWER_ROLES::contains)) {
             throw new ApiException(HttpStatus.FORBIDDEN, "khong du quyen xem hoa don");
         }
-        var invoicePage = invoices.findAllBy(Paging.read(page, size, Sort.by(Sort.Direction.DESC, "createdAt")));
+        var pageable = Paging.read(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
+        List<String> wanted = statuses == null ? List.of() : statuses.stream()
+                .map(String::trim).filter(v -> !v.isEmpty()).map(v -> v.toUpperCase(java.util.Locale.ROOT)).distinct().toList();
+        if (!wanted.stream().allMatch(INVOICE_STATUSES::contains)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "trang thai hoa don khong hop le");
+        }
+        var invoicePage = wanted.isEmpty() ? invoices.findAllBy(pageable) : invoices.findByStatusIn(wanted, pageable);
         return PageResponse.from(invoicePage, this::toResponse);
     }
 
@@ -61,21 +69,27 @@ public class InvoiceService {
      * SUCCEEDED du tong hoa don.
      */
     @Transactional(readOnly = true)
-    public RevenueSummaryResponse revenueSummary(String roles) {
+    public RevenueSummaryResponse revenueSummary(String roles, String period) {
         if (parseRoles(roles).stream().noneMatch(INVOICE_VIEWER_ROLES::contains)) {
             throw new ApiException(HttpStatus.FORBIDDEN, "khong du quyen xem bao cao thu phi");
         }
 
-        long totalInvoices = invoices.count();
-        long billedAmount = invoices.sumGiaTriHoaDonChuaHuy();
-        long collectedAmount = payments.sumGiaoDichDaThuTrenHoaDonChuaHuy();
+        String ky = period == null || period.isBlank() ? null : period.trim();
+        if (ky != null && !KY.matcher(ky).matches()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "ky phai co dang YYYY-MM");
+        }
+        java.util.function.ToLongFunction<String> dem = st -> ky == null
+                ? invoices.countByStatus(st) : invoices.countByPeriodAndStatus(ky, st);
+        long totalInvoices = ky == null ? invoices.count() : invoices.countByPeriod(ky);
+        long billedAmount = ky == null ? invoices.sumGiaTriHoaDonChuaHuy() : invoices.sumGiaTriHoaDonChuaHuyTheoKy(ky);
+        long collectedAmount = ky == null ? payments.sumGiaoDichDaThuTrenHoaDonChuaHuy() : payments.sumGiaoDichDaThuTheoKy(ky);
         return new RevenueSummaryResponse(
                 totalInvoices,
-                invoices.countByStatus("PAID"),
-                invoices.countByStatus("UNPAID"),
-                invoices.countByStatus("PROCESSING"),
-                invoices.countByStatus("OVERDUE"),
-                invoices.countByStatus("CANCELLED"),
+                dem.applyAsLong("PAID"),
+                dem.applyAsLong("UNPAID"),
+                dem.applyAsLong("PROCESSING"),
+                dem.applyAsLong("OVERDUE"),
+                dem.applyAsLong("CANCELLED"),
                 billedAmount,
                 collectedAmount,
                 Math.max(0, billedAmount - collectedAmount));

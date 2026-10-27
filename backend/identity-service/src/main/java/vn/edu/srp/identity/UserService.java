@@ -146,6 +146,9 @@ public class UserService {
             // xoa khoa moi khi request co truong enabled — ke ca khi gia tri khong doi.
             user.clearLoginFailures();
         }
+        if (req.aiAgentEnabled() != null) {
+            user.setAiAgentEnabled(req.aiAgentEnabled());
+        }
         return toResponse(user, storedCodes(user));
     }
 
@@ -191,6 +194,7 @@ public class UserService {
         return new UserResponse(u.getId(), u.getUsername(), u.getFullName(), u.getEmail(),
                 List.copyOf(u.getRoles()), u.isEnabled(), u.getCreatedAt(),
                 Permission.effective(storedCodes, u.getRoles()),
-                u.isLockedAt(java.time.Instant.now()) ? u.getLockedUntil() : null);
+                u.isLockedAt(java.time.Instant.now()) ? u.getLockedUntil() : null,
+                u.isAiAgentEnabled());
     }
 }

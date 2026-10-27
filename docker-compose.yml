@@ -41,6 +41,7 @@ services:
       SERVICE_BILLING_URI: http://billing-service:8084
       SERVICE_AI_URI: http://ai-service:8000
       SERVICE_ACCESS_WS_URI: ws://access-service:8083
+      SERVICE_AGENT_URI: http://agent-service:8085
     depends_on:
       redis:
         condition: service_healthy
@@ -161,6 +162,43 @@ services:
       redis:
         condition: service_healthy
       kafka:
+        condition: service_healthy
+    networks: [srp-net]
+
+  # --- Tro ly AI (agent-service, cong 8085) -----------------------------------
+  # KHONG publish 8085: service tin X-User-Id/X-Roles do gateway dat; chi gateway goi duoc qua srp-net.
+  # Khoa de trong thi van khoi dong, chat tra "Tro ly AI chua duoc cau hinh".
+  agent-service:
+    build:
+      context: ./backend            # context la backend/ vi Maven multi-module can POM cha
+      dockerfile: agent-service/Dockerfile
+    container_name: srp-agent-service
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: srp
+      DB_USER: agent_user
+      DB_PASSWORD: agent_dev           # DEV ONLY
+      MONGO_URI: mongodb://mongo:27017/srp_logs
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      # Tool goi lai gateway bang token cua nguoi chat.
+      AGENT_GATEWAY_URL: http://api-gateway:8080
+      AGENT_LLM_API_KEY: ${AGENT_LLM_API_KEY:-}
+      AGENT_EMBEDDING_API_KEY: ${AGENT_EMBEDDING_API_KEY:-}
+      # Bien rong se de len mac dinh trong application.yml, nen o day lap lai dung mac dinh do.
+      AGENT_LLM_BASE_URL: ${AGENT_LLM_BASE_URL:-https://generativelanguage.googleapis.com/v1beta/openai}
+      AGENT_LLM_COMPLETIONS_PATH: ${AGENT_LLM_COMPLETIONS_PATH:-/chat/completions}
+      AGENT_LLM_MODEL: ${AGENT_LLM_MODEL:-gemini-2.5-flash}
+      AGENT_CLASSIFIER_MODEL: ${AGENT_CLASSIFIER_MODEL:-gemini-2.5-flash-lite}
+      AGENT_EMBEDDING_BASE_URL: ${AGENT_EMBEDDING_BASE_URL:-https://generativelanguage.googleapis.com/v1beta/openai}
+      AGENT_EMBEDDING_MODEL: ${AGENT_EMBEDDING_MODEL:-gemini-embedding-001}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mongo:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     networks: [srp-net]
 
