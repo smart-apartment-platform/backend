@@ -103,4 +103,18 @@ class AuditRulesTest {
         assertThat(AuditRules.nhan(HttpMethod.GET, "/api/v1/agent/admin/conversations"))
                 .isEqualTo("Xem danh sách hội thoại trợ lý AI");
     }
+
+    @Test
+    void nhanHanMucAi() {
+        String u = "/api/v1/identity/users/" + UUID;
+        assertThat(AuditRules.nhan(HttpMethod.POST, u + "/ai/lock")).isEqualTo("Khóa trợ lý AI");
+        assertThat(AuditRules.nhan(HttpMethod.POST, u + "/ai/unlock")).isEqualTo("Mở trợ lý AI");
+        assertThat(AuditRules.nhan(HttpMethod.PUT, u + "/ai/quota")).isEqualTo("Đặt hạn mức trợ lý AI");
+        assertThat(AuditRules.nhan(HttpMethod.GET, u)).isEqualTo("Xem tài khoản");
+        assertThat(AuditRules.nhan(HttpMethod.GET, "/api/v1/agent/admin/usage")).isEqualTo("Xem mức dùng trợ lý AI");
+        assertThat(AuditRules.nhan(HttpMethod.GET, "/api/v1/agent/admin/usage/" + UUID))
+                .isEqualTo("Xem mức dùng trợ lý AI");
+        assertThat(AuditRules.canGhi(HttpMethod.POST, u + "/ai/lock", true)).isTrue();
+        assertThat(AuditRules.canGhi(HttpMethod.PUT, u + "/ai/quota", true)).isTrue();
+    }
 }

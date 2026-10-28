@@ -7,6 +7,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.edu.srp.common.web.Paging;
 import vn.edu.srp.common.web.PageResponse;
+import vn.edu.srp.identity.dto.AiQuotaRequest;
 import vn.edu.srp.identity.dto.CreateUserRequest;
 import vn.edu.srp.identity.dto.UpdateUserRequest;
 import vn.edu.srp.identity.dto.StaffMember;
@@ -146,9 +147,32 @@ public class UserService {
             // xoa khoa moi khi request co truong enabled — ke ca khi gia tri khong doi.
             user.clearLoginFailures();
         }
-        if (req.aiAgentEnabled() != null) {
-            user.setAiAgentEnabled(req.aiAgentEnabled());
+        return toResponse(user, storedCodes(user));
+    }
+
+    @Transactional(readOnly = true)
+    public UserResponse get(UUID id) {
+        AppUser user = users.findById(id)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "khong tim thay tai khoan"));
+        return toResponse(user, storedCodes(user));
+    }
+
+    @Transactional
+    public void setAiEnabled(UUID id, boolean enabled) {
+        AppUser user = users.findById(id)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "khong tim thay tai khoan"));
+        user.setAiAgentEnabled(enabled);
+    }
+
+    @Transactional
+    public UserResponse setAiQuota(UUID id, AiQuotaRequest req) {
+        AppUser user = users.findById(id)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "khong tim thay tai khoan"));
+        if ((req.aiDailyMessageLimit() != null && req.aiDailyMessageLimit() < 1)
+                || (req.aiDailyTokenLimit() != null && req.aiDailyTokenLimit() < 1)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Hạn mức phải là số nguyên dương hoặc để trống.");
         }
+        user.setAiQuota(req.aiDailyMessageLimit(), req.aiDailyTokenLimit());
         return toResponse(user, storedCodes(user));
     }
 
@@ -195,6 +219,6 @@ public class UserService {
                 List.copyOf(u.getRoles()), u.isEnabled(), u.getCreatedAt(),
                 Permission.effective(storedCodes, u.getRoles()),
                 u.isLockedAt(java.time.Instant.now()) ? u.getLockedUntil() : null,
-                u.isAiAgentEnabled());
+                u.isAiAgentEnabled(), u.getAiDailyMessageLimit(), u.getAiDailyTokenLimit());
     }
 }

@@ -7,6 +7,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -14,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import vn.edu.srp.common.web.PageResponse;
+import vn.edu.srp.identity.dto.AiQuotaRequest;
 import vn.edu.srp.identity.dto.CreateUserRequest;
 import vn.edu.srp.identity.dto.UpdateUserRequest;
 import vn.edu.srp.identity.dto.UserResponse;
@@ -44,6 +46,28 @@ public class UserController {
     PageResponse<UserResponse> list(@RequestParam(required = false) Integer page,
                              @RequestParam(required = false) Integer size) {
         return userService.list(page, size);
+    }
+
+    @GetMapping("/{id}")
+    UserResponse get(@PathVariable UUID id) {
+        return userService.get(id);
+    }
+
+    @PostMapping("/{id}/ai/lock")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void lockAi(@PathVariable UUID id) {
+        userService.setAiEnabled(id, false);
+    }
+
+    @PostMapping("/{id}/ai/unlock")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void unlockAi(@PathVariable UUID id) {
+        userService.setAiEnabled(id, true);
+    }
+
+    @PutMapping("/{id}/ai/quota")
+    UserResponse setAiQuota(@PathVariable UUID id, @RequestBody AiQuotaRequest req) {
+        return userService.setAiQuota(id, req);
     }
 
     @PostMapping
