@@ -17,8 +17,16 @@ import vn.edu.srp.agent.tools.ToolCallLog;
 public record MessageDoc(@Id String id, @Indexed String conversationId, @Indexed(expireAfter = "180d") Instant at,
                          String role, String content, List<ToolCallLog> toolCalls, List<ActionCard> cards,
                          String refused, String model, Integer tokensIn, Integer tokensOut, Long latencyMs,
-                         String kind) {
+                         String kind, String feedback, String feedbackComment, Instant feedbackAt) {
     public static final String COLLECTION = "agent_message";
     public static final String ACTION = "ACTION";
     public static final String SYSTEM = "SYSTEM";
+
+    /** Chua co danh gia (cac noi tao tin khong biet toi feedback). */
+    public MessageDoc(String id, String conversationId, Instant at, String role, String content, List<ToolCallLog> toolCalls,
+                      List<ActionCard> cards, String refused, String model, Integer tokensIn, Integer tokensOut,
+                      Long latencyMs, String kind) {
+        this(id, conversationId, at, role, content, toolCalls, cards, refused, model, tokensIn, tokensOut, latencyMs, kind,
+                null, null, null);
+    }
 }
