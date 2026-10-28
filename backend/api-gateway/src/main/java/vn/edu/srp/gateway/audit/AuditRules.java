@@ -212,6 +212,8 @@ public final class AuditRules {
 
         // --- agent: tro ly AI -------------------------------------------------------------
         m(POST, "/agent/chat", "Chat với trợ lý AI");
+        m(POST, "/agent/chat/stream", "Chat với trợ lý AI");
+        m(POST, "/agent/messages/{id}/feedback", "Đánh giá câu trả lời trợ lý AI");
         m(POST, "/agent/actions/{id}/confirm", "Xác nhận thao tác trợ lý AI");
         m(POST, "/agent/actions/{id}/cancel", "Hủy thao tác trợ lý AI");
         m(POST, "/agent/admin/knowledge", "Nạp kho tri thức AI");
@@ -219,6 +221,9 @@ public final class AuditRules {
         m(GET, "/agent/admin/conversations/{id}", "Xem hội thoại trợ lý AI");
         m(GET, "/agent/admin/usage", "Xem mức dùng trợ lý AI");
         m(GET, "/agent/admin/usage/**", "Xem mức dùng trợ lý AI");
+        m(GET, "/agent/admin/stats", "Xem thống kê trợ lý AI");
+        m(PUT, "/agent/admin/quota-defaults", "Đặt hạn mức mặc định trợ lý AI");
+        m(GET, "/agent/admin/quota-defaults", "Xem hạn mức mặc định trợ lý AI");
     }
 
     private static final List<String> TAT_CA_NHAN = List.copyOf(

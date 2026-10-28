@@ -85,4 +85,39 @@ class ReadToolsTest {
         verify(gw).get(eq(admin), cap.capture());
         assertThat(cap.getValue().getRawQuery()).isEqualTo("username=nguy%E1%BB%85n&size=50");
     }
+
+    @Test
+    void traBienSoChuanHoaVaMacDinhHomNay() throws Exception {
+        var baoVe = new RequestUser(UUID.randomUUID(), Set.of("SECURITY"), Set.of(), "Bearer y");
+        var c = new ToolContext(Map.of(ToolSupport.CONTEXT_KEY, new TurnContext(baoVe, "c5", 5)));
+        when(gw.get(any(), any(URI.class))).thenReturn(om.readTree("[]"));
+        new SecurityTools(gw).traBienSo(" 51a-123.45 ", null, null, c);
+        var cap = ArgumentCaptor.forClass(URI.class);
+        verify(gw).get(eq(baoVe), cap.capture());
+        assertThat(cap.getValue().getPath()).isEqualTo("/api/v1/access/security/access-events");
+        assertThat(cap.getValue().getRawQuery())
+                .matches("query=51A12345&from=\\d{4}-\\d\\d-\\d\\dT00%3A00%3A00%2B07%3A00&to=\\d{4}-\\d\\d-\\d\\dT00%3A00%3A00%2B07%3A00");
+    }
+
+    @Test
+    void traBienSoGiuKhoangNguoiDungTruyen() throws Exception {
+        var baoVe = new RequestUser(UUID.randomUUID(), Set.of("SECURITY"), Set.of(), "Bearer y");
+        var c = new ToolContext(Map.of(ToolSupport.CONTEXT_KEY, new TurnContext(baoVe, "c6", 5)));
+        when(gw.get(any(), any(URI.class))).thenReturn(om.readTree("[]"));
+        new SecurityTools(gw).traBienSo("30H 999.99", "2026-10-20T00:00:00+07:00", "2026-10-21T00:00:00+07:00", c);
+        verify(gw).get(eq(baoVe), eq(URI.create("/api/v1/access/security/access-events?query=30H99999&from=2026-10-20T00%3A00%3A00%2B07%3A00&to=2026-10-21T00%3A00%3A00%2B07%3A00")));
+    }
+
+    @Test
+    void luotBiTuChoiLocDeniedVaMethod() throws Exception {
+        var baoVe = new RequestUser(UUID.randomUUID(), Set.of("SECURITY"), Set.of(), "Bearer y");
+        var c = new ToolContext(Map.of(ToolSupport.CONTEXT_KEY, new TurnContext(baoVe, "c7", 5)));
+        when(gw.get(any(), any(URI.class))).thenReturn(om.readTree("[]"));
+        new SecurityTools(gw).luotBiTuChoi("2026-10-20T00:00:00+07:00", "2026-10-21T00:00:00+07:00", "face_scan", c);
+        verify(gw).get(eq(baoVe), eq(URI.create("/api/v1/access/security/access-events?decision=DENIED&from=2026-10-20T00%3A00%3A00%2B07%3A00&to=2026-10-21T00%3A00%3A00%2B07%3A00&method=FACE_SCAN")));
+        new SecurityTools(gw).luotBiTuChoi(null, null, null, c);
+        var cap = ArgumentCaptor.forClass(URI.class);
+        verify(gw, org.mockito.Mockito.times(2)).get(eq(baoVe), cap.capture());
+        assertThat(cap.getValue().getRawQuery()).startsWith("decision=DENIED&from=").doesNotContain("method");
+    }
 }

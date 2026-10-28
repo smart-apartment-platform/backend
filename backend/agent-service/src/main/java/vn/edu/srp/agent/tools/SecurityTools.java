@@ -5,6 +5,9 @@ import static vn.edu.srp.agent.tools.ToolSupport.run;
 import static vn.edu.srp.agent.tools.ToolSupport.turn;
 
 import java.net.URI;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.Locale;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.ai.chat.model.ToolContext;
@@ -19,7 +22,19 @@ public class SecurityTools {
     private final GatewayClient gw;
     private final ObjectMapper om = new ObjectMapper();
 
+    private static final ZoneId VN = ZoneId.of("Asia/Ho_Chi_Minh");
+
     public SecurityTools(GatewayClient gw) { this.gw = gw; }
+
+    /** Dau ngay (00:00 +07:00) cua ngay d, dang ISO-8601. */
+    static String dauNgay(LocalDate d) {
+        return java.time.format.DateTimeFormatter.ISO_OFFSET_DATE_TIME.format(d.atStartOfDay(VN));
+    }
+
+    /** Bo dau cach/cham/gach, in hoa: "51a-123.45" -> "51A12345". */
+    static String chuanHoaBienSo(String s) {
+        return s == null ? "" : s.replaceAll("[\\s.\\-]", "").toUpperCase(Locale.ROOT);
+    }
 
     @Tool(name = "dang_co_mat", description = "Số lượt vào/ra hôm nay và số khách đang ở trong tòa nhà; với bảo vệ kèm danh sách khách đang ở trong.")
     public String dangCoMat(ToolContext ctx) {
@@ -82,5 +97,33 @@ public class SecurityTools {
             o.set("phuongTien", gw.get(u, vehicles));
             return o;
         });
+    }
+
+    @Tool(name = "tra_bien_so", description = "Lượt ra/vào của một biển số xe trong khoảng thời gian (mặc định hôm nay theo giờ Việt Nam): giờ, hướng vào/ra, cho phép hay từ chối, ghi chú.")
+    public String traBienSo(@ToolParam(description = "Biển số xe, vd 51A-123.45 (có hoặc không dấu cách, chấm, gạch)") String bienSo,
+                            @ToolParam(description = "Từ thời điểm ISO-8601 có múi giờ; bỏ trống = đầu ngày hôm nay", required = false) String from,
+                            @ToolParam(description = "Đến thời điểm ISO-8601 có múi giờ; bỏ trống = hết ngày hôm nay", required = false) String to,
+                            ToolContext ctx) {
+        String plate = chuanHoaBienSo(bienSo);
+        LocalDate today = LocalDate.now(VN);
+        URI uri = GatewayClient.uri("/api/v1/access/security/access-events",
+                "query", plate,
+                "from", blank(from) == null ? dauNgay(today) : blank(from),
+                "to", blank(to) == null ? dauNgay(today.plusDays(1)) : blank(to));
+        return run(ctx, "tra_bien_so", uri.toString(), () -> gw.get(turn(ctx).user(), uri));
+    }
+
+    @Tool(name = "luot_bi_tu_choi", description = "Các lượt ra/vào bị từ chối (người lạ, mặt không khớp, biển số lạ, mã hết hạn...) trong khoảng thời gian, mặc định hôm nay theo giờ Việt Nam. Có thể lọc theo phương thức nhận diện.")
+    public String luotBiTuChoi(@ToolParam(description = "Từ thời điểm ISO-8601 có múi giờ; bỏ trống = đầu ngày hôm nay", required = false) String from,
+                               @ToolParam(description = "Đến thời điểm ISO-8601 có múi giờ; bỏ trống = hết ngày hôm nay", required = false) String to,
+                               @ToolParam(description = "Phương thức: FACE_SCAN (khuôn mặt), GATE_SCAN (mã khách), MANUAL_OPEN (mở cửa tay)...", required = false) String method,
+                               ToolContext ctx) {
+        LocalDate today = LocalDate.now(VN);
+        URI uri = GatewayClient.uri("/api/v1/access/security/access-events",
+                "decision", "DENIED",
+                "from", blank(from) == null ? dauNgay(today) : blank(from),
+                "to", blank(to) == null ? dauNgay(today.plusDays(1)) : blank(to),
+                "method", blank(method) == null ? null : blank(method).toUpperCase(Locale.ROOT));
+        return run(ctx, "luot_bi_tu_choi", uri.toString(), () -> gw.get(turn(ctx).user(), uri));
     }
 }

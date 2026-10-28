@@ -37,6 +37,7 @@ public class ToolCatalog {
             Map.entry("dang_co_mat", r("SECURITY", "MANAGER")), Map.entry("lich_su_ra_vao", r("SECURITY", "MANAGER")),
             Map.entry("su_kien_an_ninh", r("SECURITY", "MANAGER")), Map.entry("khach_theo_can", r("SECURITY", "MANAGER")),
             Map.entry("don_hang_cho_giao", r("SECURITY", "MANAGER")), Map.entry("tra_cuu_cu_dan", r("SECURITY")),
+            Map.entry("tra_bien_so", r("SECURITY", "MANAGER")), Map.entry("luot_bi_tu_choi", r("SECURITY", "MANAGER")),
             Map.entry("soan_su_co", new Rule(Set.of("SECURITY"), Set.of("INCIDENT_HANDLE"))),
             Map.entry("can_ho_chua_thanh_toan", r("MANAGER")), Map.entry("doanh_thu", r("MANAGER")),
             Map.entry("yeu_cau_dang_mo", new Rule(Set.of("MANAGER"), Set.of("REQUEST_MANAGE"))),

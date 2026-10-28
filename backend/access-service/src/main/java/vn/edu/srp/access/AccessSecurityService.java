@@ -124,6 +124,18 @@ public class AccessSecurityService {
     /** from/to/direction tuy chon; van toi da 100 ban ghi moi nhat trong khoang. */
     @Transactional(readOnly = true)
     public List<AccessDto.AccessEventResponse> events(String query, Instant from, Instant to, String direction) {
+        return events(query, from, to, direction, null, null);
+    }
+
+    /** decision (ALLOWED|DENIED) va method (access_method, vd FACE_SCAN) tuy chon; method khong hop le thi khong co dong nao. */
+    @Transactional(readOnly = true)
+    public List<AccessDto.AccessEventResponse> events(String query, Instant from, Instant to, String direction,
+                                                      String decision, String method) {
+        String dec = clean(decision) == null ? null : upper(decision);
+        if (dec != null && !DECISIONS.contains(dec)) {
+            throw new AccessApiException(HttpStatus.BAD_REQUEST, "quyết định truy cập không hợp lệ");
+        }
+        String meth = clean(method) == null ? null : upper(method);
         String dir = clean(direction) == null ? null : upper(direction);
         if (dir != null && !DIRECTIONS.contains(dir)) {
             throw new AccessApiException(HttpStatus.BAD_REQUEST, "chiều ra vào không hợp lệ");
@@ -132,15 +144,23 @@ public class AccessSecurityService {
             throw new AccessApiException(HttpStatus.BAD_REQUEST, "khoảng thời gian không hợp lệ");
         }
         String normalized = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
-        if (from == null && to == null && dir == null && normalized.isBlank()) {
+        if (from == null && to == null && dir == null && dec == null && meth == null && normalized.isBlank()) {
             return events.findTop100ByOrderByOccurredAtDesc().stream().map(this::eventDto).toList();
         }
         // Loc query trong SQL de gioi han 100 ap dung SAU khi loc.
         String mau = "%" + normalized.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
         return events.locTheoKhoang(from == null ? Instant.EPOCH : from,
                         to == null ? Instant.parse("3000-01-01T00:00:00Z") : to,
-                        dir == null ? "" : dir, mau, PageRequest.ofSize(100))
+                        dir == null ? "" : dir, dec == null ? "" : dec, meth == null ? "" : meth, mau,
+                        bienSo(normalized), PageRequest.ofSize(100))
                 .stream().map(this::eventDto).toList();
+    }
+
+    /** Mau so khop biển số bo dau cach/cham/gach: '51A-123.45' khop '51a12345'. Rong thi mau khong khop gi. */
+    private static String bienSo(String normalized) {
+        String gon = normalized.replaceAll("[\\s.\\-]", "");
+        if (gon.isEmpty()) return "!";
+        return "%" + gon.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
     }
 
     @Transactional(readOnly = true)
