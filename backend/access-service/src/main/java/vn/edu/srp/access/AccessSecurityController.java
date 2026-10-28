@@ -41,8 +41,10 @@ public class AccessSecurityController {
     List<AccessDto.AccessEventResponse> events(@RequestParam(required = false) String query,
                                                   @RequestParam(required = false) Instant from,
                                                   @RequestParam(required = false) Instant to,
-                                                  @RequestParam(required = false) String direction) {
-        return service.events(query, from, to, direction);
+                                                  @RequestParam(required = false) String direction,
+                                                  @RequestParam(required = false) String decision,
+                                                  @RequestParam(required = false) String method) {
+        return service.events(query, from, to, direction, decision, method);
     }
 
     @GetMapping("/residents")
