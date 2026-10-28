@@ -36,17 +36,17 @@ class ToolCatalogConsistencyTest {
     @Test
     void moiToolTrongCodeDeuCoLuatQuyenVaNguocLai() {
         assertThat(ToolCatalog.RULES.map().keySet()).containsExactlyInAnyOrderElementsOf(tenTrongCode());
-        assertThat(tenTrongCode()).hasSize(29);
+        assertThat(tenTrongCode()).hasSize(31);
     }
 
     @Test
     void soToolNapMoiLuotTheoVaiTro() {
         assertThat(choPhep(Set.of("RESIDENT"), Set.of())).hasSize(12);
-        assertThat(choPhep(Set.of("SECURITY"), Set.of())).hasSize(8);
-        assertThat(choPhep(Set.of("MANAGER"), Set.of())).hasSize(14);
+        assertThat(choPhep(Set.of("SECURITY"), Set.of())).hasSize(10);
+        assertThat(choPhep(Set.of("MANAGER"), Set.of())).hasSize(16);
         // Gateway mo rong ADMIN thanh ADMIN,MANAGER,SECURITY.
-        assertThat(choPhep(Set.of("ADMIN", "MANAGER", "SECURITY"), Set.of())).hasSize(18);
-        assertThat(choPhep(Set.of("SECURITY"), Set.of("REQUEST_MANAGE"))).hasSize(11);
-        assertThat(choPhep(Set.of("MANAGER"), Set.of("INCIDENT_HANDLE"))).hasSize(15);
+        assertThat(choPhep(Set.of("ADMIN", "MANAGER", "SECURITY"), Set.of())).hasSize(20);
+        assertThat(choPhep(Set.of("SECURITY"), Set.of("REQUEST_MANAGE"))).hasSize(13);
+        assertThat(choPhep(Set.of("MANAGER"), Set.of("INCIDENT_HANDLE"))).hasSize(17);
     }
 }
