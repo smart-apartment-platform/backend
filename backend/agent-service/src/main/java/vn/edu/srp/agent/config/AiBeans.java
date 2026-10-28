@@ -33,7 +33,7 @@ public class AiBeans {
         ChatClient client = ChatClient.builder(chatModel).build();
         return (lastAssistant, msg) -> client.prompt().system(PROMPT).user(userText(lastAssistant, msg))
                 .options(OpenAiChatOptions.builder().model(props.classifierModel()).temperature(0.0).build())
-                .call().content();
+                .call().chatResponse();
     }
 
     static String userText(String lastAssistant, String msg) {

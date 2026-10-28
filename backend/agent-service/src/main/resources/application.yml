@@ -69,8 +69,6 @@ srp:
   agent:
     gateway-url: ${AGENT_GATEWAY_URL:http://localhost:8080}
     max-message-chars: 1000
-    rate-per5-min: 20
-    rate-per-day: 200
     max-tool-calls: 5
     timeout-seconds: 30
     memory-turns: 20
@@ -79,3 +77,12 @@ srp:
     knowledge-min-score: 0.55
     classifier-model: ${AGENT_CLASSIFIER_MODEL:gemini-2.5-flash-lite}
     llm-api-key: ${AGENT_LLM_API_KEY:}
+    quota:
+      resident:
+        per5-min: 10
+        per-day: 50
+        tokens-per-day: 50000
+      staff:
+        per5-min: 20
+        per-day: 200
+        tokens-per-day: 200000

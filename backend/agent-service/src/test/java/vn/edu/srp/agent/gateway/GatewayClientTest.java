@@ -28,7 +28,7 @@ class GatewayClientTest {
         server = new MockWebServer();
         server.start();
         var props = new AgentProperties(server.url("/").toString().replaceAll("/$", ""),
-                1000, 20, 200, 5, 30, 20, 10, 5, 0.55, "m", "");
+                1000, 5, 30, 20, 10, 5, 0.55, "m", "");
         client = new GatewayClient(RestClient.builder(), props, new ObjectMapper());
     }
 

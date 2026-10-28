@@ -30,7 +30,7 @@ class KnowledgeServiceTest {
     /** Vector gia: chieu 0 = co chu "bơi", chieu 1 = co chu "gym", con lai 0. Chu "LOI" → nem loi. */
     @TestConfiguration
     static class Cfg {
-        @Bean AgentProperties props() { return new AgentProperties("http://x", 1000, 20, 200, 5, 30, 20, 10, 5, 0.5, "m", ""); }
+        @Bean AgentProperties props() { return new AgentProperties("http://x", 1000, 5, 30, 20, 10, 5, 0.5, "m", ""); }
         @Bean KnowledgeService.Embedder embedder() {
             return texts -> texts.stream().map(t -> {
                 if (t.contains("LOI")) throw new IllegalStateException("embedding loi");

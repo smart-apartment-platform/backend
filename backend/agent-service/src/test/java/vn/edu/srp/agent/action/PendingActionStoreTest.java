@@ -23,7 +23,7 @@ class PendingActionStoreTest {
     @org.springframework.boot.test.context.TestConfiguration
     static class Cfg {
         @org.springframework.context.annotation.Bean
-        AgentProperties props() { return new AgentProperties("http://x", 1000, 20, 200, 5, 30, 20, 10, 5, 0.55, "m", ""); }
+        AgentProperties props() { return new AgentProperties("http://x", 1000, 5, 30, 20, 10, 5, 0.55, "m", ""); }
         @org.springframework.context.annotation.Bean
         ObjectMapper om() { return new ObjectMapper().findAndRegisterModules(); }
     }

@@ -7,8 +7,6 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 public record AgentProperties(
         String gatewayUrl,
         int maxMessageChars,
-        int ratePer5Min,
-        int ratePerDay,
         int maxToolCalls,
         int timeoutSeconds,
         int memoryTurns,

@@ -57,4 +57,14 @@ class AiAccessCheckerTest {
         assertThat(admin.roles()).containsExactlyInAnyOrder("ADMIN", "MANAGER", "SECURITY");
         assertThat(admin.hasPerm("REQUEST_MANAGE")).isTrue();
     }
+
+    @Test
+    void docGhiDeHanMucTuAuthMe() throws Exception {
+        me("{\"userId\":\"" + u.userId() + "\",\"aiDailyMessageLimit\":7,\"aiDailyTokenLimit\":null}");
+        var info = checker.me(u);
+        assertThat(info.aiDailyMessageLimit()).isEqualTo(7);
+        assertThat(info.aiDailyTokenLimit()).isNull();
+        me("{\"userId\":\"" + u.userId() + "\"}");
+        assertThat(checker.me(u).aiDailyMessageLimit()).isNull();
+    }
 }

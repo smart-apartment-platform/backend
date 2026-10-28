@@ -27,6 +27,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import vn.edu.srp.agent.action.ActionCard;
 import vn.edu.srp.agent.config.AgentProperties;
+import vn.edu.srp.agent.config.QuotaProperties;
+import vn.edu.srp.agent.config.QuotaProperties.Quota;
 import vn.edu.srp.agent.conversation.ConversationDoc;
 import vn.edu.srp.agent.conversation.ConversationStore;
 import vn.edu.srp.agent.gateway.AiAccessChecker;
@@ -60,10 +62,11 @@ public class ChatService {
     private final AbuseGuard guard;
     private final ToolCatalog catalog;
     private final ConversationStore conversations;
+    private final QuotaProperties quotas;
     private final String model;
 
     public ChatService(ChatModel chatModel, ToolCallingManager toolCalling, AgentProperties props, AiAccessChecker access,
-                       AbuseGuard guard, ToolCatalog catalog, ConversationStore conversations,
+                       AbuseGuard guard, ToolCatalog catalog, ConversationStore conversations, QuotaProperties quotas,
                        @Value("${spring.ai.openai.chat.options.model:}") String model) {
         this.chatModel = chatModel;
         this.toolCalling = toolCalling;
@@ -72,14 +75,20 @@ public class ChatService {
         this.guard = guard;
         this.catalog = catalog;
         this.conversations = conversations;
+        this.quotas = quotas;
         this.model = model;
     }
 
-    /** Tong token cua moi lan goi LLM trong luot (null neu nha cung cap khong tra usage). */
+    /**
+     * Tong token cua moi lan goi LLM trong luot (null neu nha cung cap khong tra usage). Dong bo vi khi het gio
+     * luong chinh doc phan da thay trong luc luong LLM co the van cong them.
+     */
     private static final class Usage {
         Integer in, out;
 
-        void add(ChatResponse r) {
+        synchronized long total() { return (in == null ? 0 : in) + (out == null ? 0 : out); }
+
+        synchronized void add(ChatResponse r) {
             if (r == null || r.getMetadata() == null || r.getMetadata().getUsage() == null) return;
             var usage = r.getMetadata().getUsage();
             if (usage.getPromptTokens() != null) in = (in == null ? 0 : in) + usage.getPromptTokens();
@@ -96,19 +105,22 @@ public class ChatService {
         long deadline = t0 + props.timeoutSeconds() * 1000L;
         MeInfo me = access.requireEnabled(header);
         RequestUser u = header.verified(me);   // vai tro/quyen tu /auth/me, khong tu X-Roles
+        Quota quota = quotas.effective(me.roles(), me.aiDailyMessageLimit(), me.aiDailyTokenLimit());
         guard.checkLength(req.message());
-        guard.checkRate(u.userId());
+        guard.checkTokens(u.userId(), quota);   // truoc checkRate: het token thi khong ton them luot
+        guard.checkRate(u.userId(), quota);
         ConversationDoc conv = conversations.open(u, me.username(), req.conversationId(), req.message());
         if (!props.llmConfigured()) {
             conversations.appendExchange(conv.id(), req.message(), CHUA_CAU_HINH, List.of(), List.of(), null, null, null, null, 0, true);
-            return new ChatReply(conv.id(), CHUA_CAU_HINH, List.of(), List.of(), List.of(), false);
+            return new ChatReply(conv.id(), CHUA_CAU_HINH, List.of(), List.of(), List.of(), false, guard.usage(u.userId(), quota));
         }
         List<Message> history = conversations.history(conv.id(), props.memoryTurns());
         Classification cls = classify(lastAssistant(history), req.message(), deadline);
+        guard.addTokens(u.userId(), cls.tokens());
         if (!cls.inScope()) {
             conversations.appendExchange(conv.id(), req.message(), AbuseGuard.TU_CHOI, List.of(), List.of(),
                     cls.category() == null ? "NGOAI_LE" : cls.category(), null, null, null, 0);
-            return new ChatReply(conv.id(), AbuseGuard.TU_CHOI, List.of(), List.of(), List.of(), true);
+            return new ChatReply(conv.id(), AbuseGuard.TU_CHOI, List.of(), List.of(), List.of(), true, guard.usage(u.userId(), quota));
         }
         TurnContext turn = new TurnContext(u, conv.id(), props.maxToolCalls());
         List<Message> msgs = new ArrayList<>();
@@ -118,9 +130,10 @@ public class ChatService {
         String reply;
         Integer tin = null, tout = null;
         Future<LoopResult> call = null;
+        Usage usage = new Usage();   // tao ngoai de van dem duoc token da thay khi luot het gio/loi
         try {
             // submit (khong phai CompletableFuture) de cancel(true) ngat duoc luong ao khi het gio.
-            call = LLM_POOL.submit(() -> loop(msgs, turn));
+            call = LLM_POOL.submit(() -> loop(msgs, turn, usage));
             LoopResult r = call.get(Math.max(0, deadline - System.currentTimeMillis()), TimeUnit.MILLISECONDS);
             ChatResponse resp = r.last();
             reply = resp == null || resp.getResult() == null || resp.hasToolCalls() ? null : resp.getResult().getOutput().getText();
@@ -133,6 +146,7 @@ public class ChatService {
             log.warn("Luot chat loi: {}", e.toString());
             reply = null;
         }
+        guard.addTokens(u.userId(), usage.total());
         // Ban sao: neu luot da timeout, luong LLM con chay co the van ghi them vao turn.
         List<ToolCallLog> logs = List.copyOf(turn.logs());
         List<ActionCard> cards = List.copyOf(turn.cards());
@@ -147,7 +161,7 @@ public class ChatService {
         conversations.appendExchange(conv.id(), req.message(), reply, logs, cards, null, model, tin, tout,
                 System.currentTimeMillis() - t0, ban);
         List<String> used = logs.stream().map(ToolCallLog::name).distinct().toList();
-        return new ChatReply(conv.id(), reply, cards, List.copyOf(turn.citations()), used, false);
+        return new ChatReply(conv.id(), reply, cards, List.copyOf(turn.citations()), used, false, guard.usage(u.userId(), quota));
     }
 
     /**
@@ -155,7 +169,7 @@ public class ChatService {
      * toi da maxToolCalls vong chay tool, them mot lan cuoi KHONG tool neu het vong ma LLM van xin tool,
      * nen moi luot goi LLM toi da maxToolCalls + 2 lan. Dung som khi luot da het gio; lan cuoi loi → BAN.
      */
-    private LoopResult loop(List<Message> msgs, TurnContext turn) {
+    private LoopResult loop(List<Message> msgs, TurnContext turn, Usage usage) {
         var tools = catalog.callbacksFor(turn.user());
         ToolCallingChatOptions opts = ToolCallingChatOptions.builder()
                 .toolCallbacks(tools)
@@ -163,7 +177,6 @@ public class ChatService {
                 .internalToolExecutionEnabled(false)
                 .build();
         Prompt prompt = new Prompt(msgs, opts);
-        Usage usage = new Usage();
         ChatResponse resp = chatModel.call(prompt);
         usage.add(resp);
         for (int vong = 0; resp != null && resp.hasToolCalls(); vong++) {
@@ -205,8 +218,9 @@ public class ChatService {
         } catch (Exception e) {
             if (e instanceof InterruptedException) Thread.currentThread().interrupt();
             f.cancel(true);
+            // Qua gio thi khong biet usage (phan hoi chua ve) → khong cong token phan loai cho luot nay.
             log.warn("Phan loai chu de qua gio/loi, cho qua: {}", e.toString());
-            return new Classification(true, null);
+            return new Classification(true, null, 0);
         }
     }
 }

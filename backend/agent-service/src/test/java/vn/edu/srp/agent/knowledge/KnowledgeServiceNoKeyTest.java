@@ -11,7 +11,7 @@ class KnowledgeServiceNoKeyTest {
 
     private final KnowledgeService svc = new KnowledgeService(null,
             texts -> { throw new AssertionError("khong duoc goi embedding"); },
-            new AgentProperties("http://x", 1000, 20, 200, 5, 30, 20, 10, 5, 0.5, "m", ""), "");
+            new AgentProperties("http://x", 1000, 5, 30, 20, 10, 5, 0.5, "m", ""), "");
 
     @Test
     void napBao503KhiThieuKhoa() {
