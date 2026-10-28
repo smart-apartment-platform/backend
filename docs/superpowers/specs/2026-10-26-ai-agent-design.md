@@ -91,7 +91,7 @@ Mỗi tool khai báo trong `ToolCatalog`: tên, mô tả tiếng Việt cho LLM,
 
 1. `POST /agent/chat {conversationId?, message}`.
 2. `AiAccessChecker`: `aiAgentEnabled = false` ⇒ 403, không gọi LLM.
-3. `AbuseGuard` lớp 1: quá 1.000 ký tự ⇒ 400; vượt 20 tin/5 phút hoặc 200 tin/ngày ⇒ 429 kèm thời điểm thử lại.
+3. `AbuseGuard` lớp 1: quá 1.000 ký tự ⇒ 400; vượt hạn mức tin/5 phút, tin/ngày hoặc token/ngày theo vai trò (cư dân 10/5 phút, 50 tin, 50.000 token; nhân viên 20/5 phút, 200 tin, 200.000 token; admin đặt riêng từng tài khoản; khóa/mở/đặt hạn mức ghi nhật ký "Khóa trợ lý AI"/"Mở trợ lý AI"/"Đặt hạn mức trợ lý AI") ⇒ 429 kèm thời điểm thử lại.
 4. `AbuseGuard` phân loại chủ đề bằng `gemini-2.5-flash-lite`, trả JSON `{trongPhamVi: boolean, loai: "NGOAI_LE"|"VUOT_QUYEN"|"SPAM"|null}`. Ngoài phạm vi ⇒ trả câu từ chối cố định, ghi lịch sử với cờ từ chối, dừng.
 5. Dựng `ChatClient` với chỉ dẫn hệ thống (vai trò người hỏi, ngày giờ hiện tại, quy tắc mục 7), bộ nhớ 20 lượt gần nhất, **tập tool đã lọc theo vai trò/quyền**.
 6. LLM gọi tool (tối đa 5 lần/lượt, tổng 30 giây). Tool đọc gọi gateway; tool ghi lưu thao tác chờ; tool nội quy tìm pgvector.
@@ -112,7 +112,7 @@ Chỉ dẫn hệ thống (cốt lõi): chỉ trả lời việc của chung cư 
 
 | Lớp | Cách làm | Mặc định (cấu hình được) |
 |---|---|---|
-| 1. Chặn trước | Độ dài, đếm lượt (Redis, theo userId) | 1.000 ký tự; 20 tin/5 phút; 200 tin/ngày |
+| 1. Chặn trước | Độ dài, đếm lượt (Redis, theo userId) | 1.000 ký tự; cư dân 10 tin/5 phút, 50 tin + 50.000 token/ngày; nhân viên 20/5 phút, 200 tin + 200.000 token/ngày; admin đặt riêng từng tài khoản |
 | 2. Khóa tài khoản | `aiAgentEnabled` | false ⇒ 403 |
 | 3. Phân loại chủ đề | LLM rẻ trả JSON | ngoài phạm vi ⇒ câu từ chối cố định |
 | 4. Giới hạn agent | Số lần gọi tool, thời gian, độ dài bộ nhớ | 5 tool/lượt; 30 s; 20 lượt |

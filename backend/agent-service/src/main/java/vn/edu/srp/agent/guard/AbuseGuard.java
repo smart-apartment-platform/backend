@@ -55,13 +55,16 @@ public class AbuseGuard {
     }
 
     public void checkRate(UUID userId, Quota q) {
-        long window = System.currentTimeMillis() / 300_000;
-        if (dem("agent:rate:" + userId + ":5m:" + window, Duration.ofMinutes(5)) > q.per5Min()) {
+        String key5 = "agent:rate:" + userId + ":5m:" + (System.currentTimeMillis() / 300_000);
+        if (dem(key5, Duration.ofMinutes(5)) > q.per5Min()) {
+            redis.opsForValue().decrement(key5); // luot bi chan khong duoc tinh vao han muc
             long conLai = 300 - (System.currentTimeMillis() / 1000 % 300);
             throw new AgentException(HttpStatus.TOO_MANY_REQUESTS, "Bạn hỏi nhanh quá, thử lại sau ít phút.",
                     Map.of("Retry-After", String.valueOf(conLai)));
         }
         if (dem(dayKey(userId), Duration.ofDays(1)) > q.perDay()) {
+            redis.opsForValue().decrement(dayKey(userId));
+            redis.opsForValue().decrement(key5);
             throw new AgentException(HttpStatus.TOO_MANY_REQUESTS, "Bạn đã dùng hết lượt hỏi hôm nay.",
                     Map.of("Retry-After", String.valueOf(giayToiNuaDem())));
         }

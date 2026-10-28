@@ -55,6 +55,14 @@ class AbuseGuardTest {
     }
 
     @Test
+    void luotBiChan5PhutKhongTangBoDem() {
+        UUID u = UUID.randomUUID();
+        guard.checkRate(u, Q); guard.checkRate(u, Q); guard.checkRate(u, Q);
+        for (int i = 0; i < 3; i++) assertThatThrownBy(() -> guard.checkRate(u, Q)).isInstanceOf(AgentException.class);
+        assertThat(guard.usage(u, Q).messagesToday()).isEqualTo(3);
+    }
+
+    @Test
     void tra429KemRetryAfter() {
         UUID u = UUID.randomUUID();
         guard.checkRate(u, Q); guard.checkRate(u, Q); guard.checkRate(u, Q);
@@ -82,7 +90,8 @@ class AbuseGuardTest {
         Quota ngay2 = new Quota(10, 2, 100, "ACCOUNT");
         guard.checkRate(u, ngay2); guard.checkRate(u, ngay2);
         assertThatThrownBy(() -> guard.checkRate(u, ngay2)).isInstanceOf(AgentException.class).hasMessage("Bạn đã dùng hết lượt hỏi hôm nay.");
-        assertThat(guard.usage(u, ngay2).messagesToday()).isEqualTo(3);
+        assertThatThrownBy(() -> guard.checkRate(u, ngay2)).isInstanceOf(AgentException.class);
+        assertThat(guard.usage(u, ngay2).messagesToday()).isEqualTo(2);
     }
 
     @Test

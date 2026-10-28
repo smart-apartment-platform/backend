@@ -168,12 +168,15 @@ public class UserService {
     public UserResponse setAiQuota(UUID id, AiQuotaRequest req) {
         AppUser user = users.findById(id)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "khong tim thay tai khoan"));
-        if ((req.aiDailyMessageLimit() != null && req.aiDailyMessageLimit() < 1)
-                || (req.aiDailyTokenLimit() != null && req.aiDailyTokenLimit() < 1)) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Hạn mức phải là số nguyên dương hoặc để trống.");
+        if (!hanMucHopLe(req.aiDailyMessageLimit()) || !hanMucHopLe(req.aiDailyTokenLimit())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Hạn mức phải là số nguyên dương, không quá 1.000.000.000, hoặc để trống.");
         }
         user.setAiQuota(req.aiDailyMessageLimit(), req.aiDailyTokenLimit());
         return toResponse(user, storedCodes(user));
+    }
+
+    private static boolean hanMucHopLe(Integer v) {
+        return v == null || (v >= 1 && v <= 1_000_000_000);
     }
 
     @Transactional

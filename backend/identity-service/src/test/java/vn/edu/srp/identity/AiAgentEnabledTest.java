@@ -81,11 +81,12 @@ class AiAgentEnabledTest {
     }
 
     @Test
-    @DisplayName("han muc < 1 tra 400 va khong ghi")
+    @DisplayName("han muc < 1 hoac > 1 ty tra 400 va khong ghi")
     void hanMucKhongHopLe() {
         AppUser u = nguoiDung();
         for (AiQuotaRequest bad : new AiQuotaRequest[] {
-                new AiQuotaRequest(0, null), new AiQuotaRequest(null, -5), new AiQuotaRequest(10, 0)}) {
+                new AiQuotaRequest(0, null), new AiQuotaRequest(null, -5), new AiQuotaRequest(10, 0),
+                new AiQuotaRequest(1_000_000_001, null), new AiQuotaRequest(null, 2_000_000_000)}) {
             assertThatThrownBy(() -> userService.setAiQuota(u.getId(), bad))
                     .isInstanceOfSatisfying(ApiException.class,
                             e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST));
