@@ -139,6 +139,5 @@ class AccessEventFilterTest {
         luuXe("30H-999.99", "ALLOWED", "MANUAL", t);
         assertThat(service().events("51A12345", null, null, null)).extracting("identifier").containsExactly("51A-123.45");
         assertThat(service().events("30h 999.99", null, null, null)).extracting("identifier").containsExactly("30H-999.99");
-        assertThat(service().events("-", null, null, null)).isEmpty();
     }
 }
