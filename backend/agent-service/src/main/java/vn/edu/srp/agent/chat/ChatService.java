@@ -147,14 +147,14 @@ public class ChatService {
         l.onStart(conv.id());
         if (!props.llmConfigured()) {
             String id = conversations.appendExchange(conv.id(), message, CHUA_CAU_HINH, List.of(), List.of(), null, null, null, null, 0, true);
-            return done(l, new ChatReply(conv.id(), id, CHUA_CAU_HINH, List.of(), List.of(), List.of(), false, guard.usage(u.userId(), quota)));
+            return done(l, new ChatReply(conv.id(), null, CHUA_CAU_HINH, List.of(), List.of(), List.of(), false, guard.usage(u.userId(), quota)));
         }
         List<Message> history = conversations.history(conv.id(), props.memoryTurns());
         Classification cls = classify(lastAssistant(history), message, deadline);
         guard.addTokens(u.userId(), cls.tokens());
         if (!cls.inScope()) {
             String id = conversations.appendExchange(conv.id(), message, AbuseGuard.TU_CHOI, List.of(), List.of(),
-                    cls.category() == null ? "NGOAI_LE" : cls.category(), null, null, null, 0);
+                    cls.category() == null ? "NGOAI_LE" : cls.category(), null, (int) cls.tokens(), 0, 0);
             return done(l, new ChatReply(conv.id(), id, AbuseGuard.TU_CHOI, List.of(), List.of(), List.of(), true, guard.usage(u.userId(), quota)));
         }
         TurnContext turn = new TurnContext(u, conv.id(), props.maxToolCalls());
@@ -196,7 +196,7 @@ public class ChatService {
         String id = conversations.appendExchange(conv.id(), message, reply, logs, cards, null, model, tin, tout,
                 System.currentTimeMillis() - t0, ban);
         List<String> used = logs.stream().map(ToolCallLog::name).distinct().toList();
-        ChatReply out = new ChatReply(conv.id(), id, reply, cards, List.copyOf(turn.citations()), used, false, guard.usage(u.userId(), quota));
+        ChatReply out = new ChatReply(conv.id(), ban ? null : id, reply, cards, List.copyOf(turn.citations()), used, false, guard.usage(u.userId(), quota));
         if (ban) l.onError(503, BAN);
         else l.onDone(out);
         return out;

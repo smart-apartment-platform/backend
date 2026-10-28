@@ -56,6 +56,15 @@ class ReadToolsTest {
     }
 
     @Test
+    void traBienSoRongKhongGoiApi() {
+        var baoVe = new RequestUser(UUID.randomUUID(), Set.of("SECURITY"), Set.of(), "Bearer y");
+        var c = new ToolContext(Map.of(ToolSupport.CONTEXT_KEY, new TurnContext(baoVe, "c9", 5)));
+        String out = new SecurityTools(gw).traBienSo(" - . ", null, null, c);
+        assertThat(out).contains("thieuThongTin");
+        org.mockito.Mockito.verifyNoInteractions(gw);
+    }
+
+    @Test
     void lichSuRaVaoTruyenKhoangThoiGian() throws Exception {
         var baoVe = new RequestUser(UUID.randomUUID(), Set.of("SECURITY"), Set.of(), "Bearer y");
         var c = new ToolContext(Map.of(ToolSupport.CONTEXT_KEY, new TurnContext(baoVe, "c2", 5)));

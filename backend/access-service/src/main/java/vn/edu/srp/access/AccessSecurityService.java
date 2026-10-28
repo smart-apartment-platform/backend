@@ -159,7 +159,7 @@ public class AccessSecurityService {
     /** Mau so khop biển số bo dau cach/cham/gach: '51A-123.45' khop '51a12345'. Rong thi mau khong khop gi. */
     private static String bienSo(String normalized) {
         String gon = normalized.replaceAll("[\\s.\\-]", "");
-        if (gon.isEmpty()) return "!";
+        if (gon.isEmpty()) return "!!";   // '!!' = dau '!' nguyen van, hop le va khong khop bien so nao ('!' le la loi LIKE)
         return "%" + gon.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
     }
 

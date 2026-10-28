@@ -26,6 +26,8 @@ import vn.edu.srp.agent.tools.ToolCallLog;
 /**
  * Thong ke tro ly AI theo ngay VN. Lay tin ASSISTANT thuong (kind null) trong khoang roi cong gop bang Java:
  * khoang toi da 92 ngay, moi tai khoan bi chan 5 phut/ngay/token nen so tin nho; chi doc cac truong can.
+ * avgLatencyMs bo qua luot bi tu choi/do tre 0. Token luot bi tu choi chi gom bo phan loai (luu tong o tokensIn);
+ * token luot het gio/loi (BAN) khong luu duoc nen tong tokensIn/Out van co the nho hon tokensToday cua han muc.
  */
 @Service
 public class StatsService {
@@ -43,7 +45,7 @@ public class StatsService {
         Query q = Query.query(Criteria.where("role").is("ASSISTANT").and("kind").is(null).and("at").gte(start).lt(end))
                 .with(Sort.by("at"));
         q.fields().include("conversationId", "at", "refused", "tokensIn", "tokensOut", "latencyMs", "toolCalls",
-                "feedback", "feedbackComment", "content");
+                "feedback", "feedbackComment");
         List<MessageDoc> msgs = mongo.find(q, MessageDoc.class);
 
         Set<String> convIds = msgs.stream().map(MessageDoc::conversationId).collect(Collectors.toSet());
@@ -71,7 +73,7 @@ public class StatsService {
             int out = m.tokensOut() == null ? 0 : m.tokensOut();
             tokensIn += in;
             tokensOut += out;
-            if (m.latencyMs() != null) { latSum += m.latencyMs(); latN++; }
+            if (m.latencyMs() != null && m.latencyMs() > 0 && m.refused() == null) { latSum += m.latencyMs(); latN++; }
             long[] day = days.get(m.at().atZone(VN).toLocalDate());
             if (day != null) { day[0]++; day[1] += in + out; }
             if (m.refused() != null) {
@@ -119,12 +121,18 @@ public class StatsService {
         out.put("tools", tools.entrySet().stream().sorted((a, b) -> Double.compare(b.getValue()[0], a.getValue()[0]))
                 .map(e -> Map.of("name", e.getKey(), "calls", (long) e.getValue()[0], "errors", (long) e.getValue()[1],
                         "avgMs", Math.round(e.getValue()[2] / e.getValue()[0]))).toList());
-        out.put("recentDown", downs.stream().sorted(Comparator.comparing(MessageDoc::at).reversed()).limit(10)
-                .map(m -> recent(m, convs.get(m.conversationId()))).toList());
+        List<MessageDoc> top = downs.stream().sorted(Comparator.comparing(MessageDoc::at).reversed()).limit(10).toList();
+        // Noi dung chi doc cho <= 10 tin bi danh gia thap (khong nap content cua moi tin trong khoang).
+        Map<String, String> contents = new HashMap<>();
+        if (!top.isEmpty()) {
+            mongo.find(Query.query(Criteria.where("_id").in(top.stream().map(MessageDoc::id).toList())), MessageDoc.class)
+                    .forEach(f -> contents.put(f.id(), f.content()));
+        }
+        out.put("recentDown", top.stream().map(m -> recent(m, convs.get(m.conversationId()), contents.get(m.id()))).toList());
         return out;
     }
 
-    private Map<String, Object> recent(MessageDoc m, ConversationDoc c) {
+    private Map<String, Object> recent(MessageDoc m, ConversationDoc c, String content) {
         MessageDoc question = mongo.findOne(Query.query(Criteria.where("conversationId").is(m.conversationId())
                 .and("role").is("USER").and("at").lte(m.at())).with(Sort.by(Sort.Direction.DESC, "at")), MessageDoc.class);
         Map<String, Object> r = new LinkedHashMap<>();
@@ -133,7 +141,7 @@ public class StatsService {
         r.put("username", c == null ? null : c.username());
         r.put("at", m.at().toString());
         r.put("question", cat(question == null ? null : question.content()));
-        r.put("answer", cat(m.content()));
+        r.put("answer", cat(content));
         r.put("comment", m.feedbackComment());
         return r;
     }

@@ -1,6 +1,7 @@
 package vn.edu.srp.agent.chat;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -27,9 +28,11 @@ public class ChatController {
 
     /** Kiem tra truoc luot loi → HTTP loi thuong (chua mo stream); sau do start/tool/delta…/done|error. */
     @PostMapping("/chat/stream")
-    SseEmitter stream(@Valid @RequestBody ChatRequest req, HttpServletRequest http) {
+    SseEmitter stream(@Valid @RequestBody ChatRequest req, HttpServletRequest http, HttpServletResponse res) {
         ChatService.Prepared p = service.prepare(RequestUser.from(http), req);
         // Ngan sach luot da tu dong luot; han emitter rong hon de khong cat truoc su kien done/error.
+        res.setHeader("X-Accel-Buffering", "no");   // nginx khong dem stream
+        res.setHeader("Cache-Control", "no-cache");
         SseEmitter emitter = new SseEmitter(props.timeoutSeconds() * 1000L + 10_000);
         service.stream(p, new SseTurnListener(emitter));
         return emitter;

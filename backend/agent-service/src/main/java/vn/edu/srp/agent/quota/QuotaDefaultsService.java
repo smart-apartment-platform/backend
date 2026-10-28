@@ -4,6 +4,9 @@ import java.time.OffsetDateTime;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -17,6 +20,8 @@ import vn.edu.srp.agent.web.AgentException;
  */
 @Service
 public class QuotaDefaultsService {
+
+    private static final Logger log = LoggerFactory.getLogger(QuotaDefaultsService.class);
 
     public static final String RESIDENT = "RESIDENT";
     public static final String STAFF = "STAFF";
@@ -54,11 +59,18 @@ public class QuotaDefaultsService {
         Map<String, Entry> m = new LinkedHashMap<>();
         m.put(RESIDENT, fromConfig(props.configured(false)));
         m.put(STAFF, fromConfig(props.configured(true)));
-        jdbc.query("SELECT role_group, per5_min, daily_messages, daily_tokens, updated_by, updated_at FROM quota_default", rs -> {
-            m.put(rs.getString("role_group"), new Entry(rs.getInt("per5_min"), rs.getInt("daily_messages"),
-                    rs.getInt("daily_tokens"), "DB", rs.getString("updated_by"),
-                    rs.getObject("updated_at", OffsetDateTime.class)));
-        });
+        try {
+            jdbc.query("SELECT role_group, per5_min, daily_messages, daily_tokens, updated_by, updated_at FROM quota_default", rs -> {
+                m.put(rs.getString("role_group"), new Entry(rs.getInt("per5_min"), rs.getInt("daily_messages"),
+                        rs.getInt("daily_tokens"), "DB", rs.getString("updated_by"),
+                        rs.getObject("updated_at", OffsetDateTime.class)));
+            });
+        } catch (DataAccessException e) {
+            // Postgres loi khong duoc chan chat: dung gia tri yml, van dem vao cache (log mot lan moi cua so TTL).
+            log.warn("Khong doc duoc quota_default, dung mac dinh yml {} s: {}", TTL_MS / 1000, e.toString());
+            m.put(RESIDENT, fromConfig(props.configured(false)));
+            m.put(STAFF, fromConfig(props.configured(true)));
+        }
         return m;
     }
 

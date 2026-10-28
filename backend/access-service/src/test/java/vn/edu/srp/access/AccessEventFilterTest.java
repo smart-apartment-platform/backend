@@ -100,6 +100,13 @@ class AccessEventFilterTest {
         assertThat(service().events(null)).hasSize(3);
     }
 
+    @Test @DisplayName("query chi gom dau phan cach: khong loi LIKE tren Postgres")
+    void queryToanDauPhanCach() {
+        dung();
+        assertThat(service().events("-", null, null, null)).hasSize(3);   // khop "ID-..." qua identifier, khong 500
+        assertThat(service().events(" . ", null, null, null)).isEmpty();
+    }
+
     @Test @DisplayName("query + khoang: khop cu nhat nam sau 100 dong moi hon van duoc tra ve")
     void queryAppDungTruocGioiHan() {
         luu("Zed", "IN", Instant.parse("2026-10-21T00:00:00Z"));

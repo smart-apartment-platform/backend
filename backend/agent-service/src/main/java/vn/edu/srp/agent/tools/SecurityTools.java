@@ -105,6 +105,8 @@ public class SecurityTools {
                             @ToolParam(description = "Đến thời điểm ISO-8601 có múi giờ; bỏ trống = hết ngày hôm nay", required = false) String to,
                             ToolContext ctx) {
         String plate = chuanHoaBienSo(bienSo);
+        if (plate == null || plate.isBlank())
+            return "{\"thieuThongTin\":\"Cần biển số xe để tra lượt ra/vào. Hãy hỏi người dùng biển số.\"}";
         LocalDate today = LocalDate.now(VN);
         URI uri = GatewayClient.uri("/api/v1/access/security/access-events",
                 "query", plate,

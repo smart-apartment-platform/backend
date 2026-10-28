@@ -160,7 +160,7 @@ class FeedbackStatsQuotaIntegrationTest {
         assertThat(j.path("conversations").asInt()).isEqualTo(2);
         assertThat(j.path("tokensIn").asInt()).isEqualTo(14);
         assertThat(j.path("tokensOut").asInt()).isEqualTo(7);
-        assertThat(j.path("avgLatencyMs").asInt()).isEqualTo(750);
+        assertThat(j.path("avgLatencyMs").asInt()).isEqualTo(1000);   // luot bi tu choi (500 ms) khong tinh
         assertThat(j.path("refused").path("total").asInt()).isEqualTo(1);
         assertThat(j.path("refused").path("NGOAI_LE").asInt()).isEqualTo(1);
         assertThat(j.path("refused").path("VUOT_QUYEN").asInt()).isZero();

@@ -145,6 +145,8 @@ class ChatStreamIntegrationTest {
         HttpResponse<String> res = post(port, "Bearer tok", "tôi còn nợ bao nhiêu");
         assertThat(res.statusCode()).isEqualTo(200);
         assertThat(res.headers().firstValue("Content-Type").orElse("")).startsWith("text/event-stream");
+        assertThat(res.headers().firstValue("X-Accel-Buffering")).contains("no");
+        assertThat(res.headers().firstValue("Cache-Control").orElse("")).contains("no-cache");
         List<Event> ev = parse(res.body());
         assertThat(ev).extracting(Event::name).containsExactly("start", "tool", "delta", "delta", "done");
         String conv = ev.get(0).data().path("conversationId").asText();
