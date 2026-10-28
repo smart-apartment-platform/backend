@@ -47,7 +47,7 @@ class ChatTimeoutIntegrationTest {
 
     @BeforeEach
     void xoaDemLuot() {
-        var keys = redis.keys("agent:rate:" + ChatFailureTestSupport.USER_ID + ":*");
+        var keys = redis.keys("agent:*" + ChatFailureTestSupport.USER_ID + "*");
         if (keys != null && !keys.isEmpty()) redis.delete(keys);
     }
 
@@ -75,6 +75,8 @@ class ChatTimeoutIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.cards.length()").value(1))
                 .andExpect(jsonPath("$.reply").value("Đã soạn thẻ chờ bạn bấm Xác nhận: Đăng ký khách thăm."))
+                // Het gio van cong token da thay: phan loai 15 + lan goi soan the 15.
+                .andExpect(jsonPath("$.usage.tokensToday").value(30))
                 .andReturn().getResponse().getContentAsString();
         String conv = new com.fasterxml.jackson.databind.ObjectMapper().readTree(out).path("conversationId").asText();
         assertThat(conversations.history(conv, 20)).extracting(m -> m.getText())

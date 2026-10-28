@@ -30,9 +30,10 @@ public class AdminConversationController {
     Map<String, Object> list(@RequestParam(required = false) UUID userId, @RequestParam(required = false) String role,
                              @RequestParam(required = false) Boolean refused, @RequestParam(required = false) Instant from,
                              @RequestParam(required = false) Instant to, @RequestParam(defaultValue = "0") int page,
-                             @RequestParam(defaultValue = "20") int size, HttpServletRequest req) {
+                             @RequestParam(defaultValue = "20") int size, @RequestParam(required = false) String feedback,
+                             HttpServletRequest req) {
         admin(req);
-        return store.adminList(userId, role, refused, from, to, page, size);
+        return store.adminList(userId, role, refused, from, to, page, size, feedback);
     }
 
     @GetMapping("/admin/conversations/{id}")

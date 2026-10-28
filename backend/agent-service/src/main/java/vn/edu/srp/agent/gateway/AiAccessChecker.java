@@ -39,8 +39,16 @@ public class AiAccessChecker {
             throw new AgentException(HttpStatus.UNAUTHORIZED, "Phiên đăng nhập không hợp lệ, vui lòng đăng nhập lại.");
         }
         return new MeInfo(id, me.path("username").asText(), me.path("fullName").asText(""),
-                me.path("aiAgentEnabled").asBoolean(true), moRong(chuoi(me.path("roles"))), chuoi(me.path("permissions")));
+                me.path("aiAgentEnabled").asBoolean(true), moRong(chuoi(me.path("roles"))), chuoi(me.path("permissions")),
+                soDuong(me.path("aiDailyMessageLimit")), soDuong(me.path("aiDailyTokenLimit")));
     }
+
+    /** Ghi de han muc: so nguyen ≥ 1, con lai (null, thieu, sai kieu) → null = theo vai tro. */
+    public static Integer soDuong(JsonNode n) {
+        return n.canConvertToInt() && n.isIntegralNumber() && n.asInt() >= 1 ? n.asInt() : null;
+    }
+
+    public static Set<String> roles(JsonNode arr) { return chuoi(arr); }
 
     private static Set<String> chuoi(JsonNode arr) {
         Set<String> out = new LinkedHashSet<>();

@@ -21,7 +21,7 @@ class AiBeansTest {
             nhan.add(p);
             return new ChatResponse(List.of(new Generation(new AssistantMessage("{\"trongPhamVi\":true,\"loai\":null}"))));
         };
-        var props = new AgentProperties("http://x", 1000, 20, 200, 5, 30, 20, 10, 5, 0.55, "m", "");
+        var props = new AgentProperties("http://x", 1000, 5, 30, 20, 10, 5, 0.55, "m", "");
         var call = new AiBeans().llmClassifier(fake, props);
         call.call("Tên khách và giờ đến?", "Nguyễn Văn A, 7h tối nay");
         call.call(null, "hóa đơn tháng này");

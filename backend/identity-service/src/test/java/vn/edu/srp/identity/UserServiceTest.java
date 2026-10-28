@@ -168,7 +168,7 @@ class UserServiceTest {
             when(users.countActiveAdmins(admin.getId())).thenReturn(0L);
 
             assertThatThrownBy(() -> userService.update(admin.getId(),
-                    new UpdateUserRequest(null, null, List.of("MANAGER"), null, null, null), UUID.randomUUID()))
+                    new UpdateUserRequest(null, null, List.of("MANAGER"), null, null), UUID.randomUUID()))
                     .isInstanceOf(ApiException.class)
                     .hasMessageContaining("quan tri vien duy nhat");
 
@@ -195,7 +195,7 @@ class UserServiceTest {
             when(users.countActiveAdmins(admin.getId())).thenReturn(1L);
 
             var result = userService.update(admin.getId(),
-                    new UpdateUserRequest(null, null, List.of("MANAGER"), null, null, null), UUID.randomUUID());
+                    new UpdateUserRequest(null, null, List.of("MANAGER"), null, null), UUID.randomUUID());
 
             assertThat(result.roles()).containsExactly("MANAGER");
         }
@@ -225,7 +225,7 @@ class UserServiceTest {
     }
 
     private static UpdateUserRequest disableRequest() {
-        return new UpdateUserRequest(null, null, null, false, null, null);
+        return new UpdateUserRequest(null, null, null, false, null);
     }
 
     @Nested
@@ -293,7 +293,7 @@ class UserServiceTest {
                     new UserPermission(quanLy.getId(), "PATROL_CONFIG", adminId)));
 
             var result = userService.update(quanLy.getId(),
-                    new UpdateUserRequest(null, null, List.of("SECURITY"), null, null, null), UUID.randomUUID());
+                    new UpdateUserRequest(null, null, List.of("SECURITY"), null, null), UUID.randomUUID());
 
             assertThat(result.permissions()).containsExactly("PATROL_CONFIG");
             verify(grants, never()).deleteAll(any());
@@ -312,7 +312,7 @@ class UserServiceTest {
             when(users.findById(resident.getId())).thenReturn(Optional.of(resident));
 
             var result = userService.update(resident.getId(),
-                    new UpdateUserRequest(null, null, null, true, null, null), UUID.randomUUID());
+                    new UpdateUserRequest(null, null, null, true, null), UUID.randomUUID());
 
             assertThat(resident.getLockedUntil()).isNull();
             assertThat(resident.getFailedLoginCount()).isZero();
@@ -327,7 +327,7 @@ class UserServiceTest {
             when(users.findById(resident.getId())).thenReturn(Optional.of(resident));
 
             var result = userService.update(resident.getId(),
-                    new UpdateUserRequest("Ten Moi", null, null, null, null, null), UUID.randomUUID());
+                    new UpdateUserRequest("Ten Moi", null, null, null, null), UUID.randomUUID());
 
             assertThat(result.lockedUntil()).isEqualTo(now.plus(java.time.Duration.ofMinutes(15)));
         }
@@ -348,7 +348,7 @@ class UserServiceTest {
             AppUser u = new AppUser("cudan0123", "hash", "Nguyen Van B", null, Set.of("RESIDENT"));
             when(users.findById(u.getId())).thenReturn(Optional.of(u));
             assertThatThrownBy(() -> userService.update(u.getId(),
-                    new UpdateUserRequest(null, null, null, null, "CuDan0123", null), UUID.randomUUID()))
+                    new UpdateUserRequest(null, null, null, null, "CuDan0123"), UUID.randomUUID()))
                     .isInstanceOf(ApiException.class)
                     .hasMessage("Mật khẩu không được trùng tên đăng nhập");
             assertThat(u.getPasswordHash()).isEqualTo("hash");

@@ -57,6 +57,10 @@ public final class AuditRules {
         m(PUT, "/identity/users/{id}/permissions", "Cấp quyền");
         m(PATCH, "/identity/users/{id}", "Cập nhật tài khoản");
         m(DELETE, "/identity/users/{id}", "Xóa tài khoản");
+        m(POST, "/identity/users/{id}/ai/lock", "Khóa trợ lý AI");
+        m(POST, "/identity/users/{id}/ai/unlock", "Mở trợ lý AI");
+        m(PUT, "/identity/users/{id}/ai/quota", "Đặt hạn mức trợ lý AI");
+        m(GET, "/identity/users/{id}", "Xem tài khoản");
 
         // --- residence: cu dan ----------------------------------------------------------
         m(POST, "/residence/residents", "Tạo cư dân");
@@ -208,11 +212,18 @@ public final class AuditRules {
 
         // --- agent: tro ly AI -------------------------------------------------------------
         m(POST, "/agent/chat", "Chat với trợ lý AI");
+        m(POST, "/agent/chat/stream", "Chat với trợ lý AI");
+        m(POST, "/agent/messages/{id}/feedback", "Đánh giá câu trả lời trợ lý AI");
         m(POST, "/agent/actions/{id}/confirm", "Xác nhận thao tác trợ lý AI");
         m(POST, "/agent/actions/{id}/cancel", "Hủy thao tác trợ lý AI");
         m(POST, "/agent/admin/knowledge", "Nạp kho tri thức AI");
         m(GET, "/agent/admin/conversations", "Xem danh sách hội thoại trợ lý AI");
         m(GET, "/agent/admin/conversations/{id}", "Xem hội thoại trợ lý AI");
+        m(GET, "/agent/admin/usage", "Xem mức dùng trợ lý AI");
+        m(GET, "/agent/admin/usage/**", "Xem mức dùng trợ lý AI");
+        m(GET, "/agent/admin/stats", "Xem thống kê trợ lý AI");
+        m(PUT, "/agent/admin/quota-defaults", "Đặt hạn mức mặc định trợ lý AI");
+        m(GET, "/agent/admin/quota-defaults", "Xem hạn mức mặc định trợ lý AI");
     }
 
     private static final List<String> TAT_CA_NHAN = List.copyOf(

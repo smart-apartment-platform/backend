@@ -100,7 +100,8 @@ class ChatFlowIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.reply").value("Bạn còn phải trả 3.500.000đ."))
                 .andExpect(jsonPath("$.toolsUsed[0]").value("hoa_don_cua_toi"))
-                .andExpect(jsonPath("$.refused").value(false));
+                .andExpect(jsonPath("$.refused").value(false))
+                .andExpect(jsonPath("$.messageId").isNotEmpty());
 
         RecordedRequest phanLoai = llm.takeRequest(1, TimeUnit.SECONDS);
         RecordedRequest goiTool = llm.takeRequest(1, TimeUnit.SECONDS);

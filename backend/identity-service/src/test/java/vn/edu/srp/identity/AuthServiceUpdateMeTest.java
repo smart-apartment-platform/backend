@@ -73,6 +73,18 @@ class AuthServiceUpdateMeTest {
     }
 
     @Test
+    @DisplayName("/auth/me tra co AI va han muc ghi de (null neu theo vai tro)")
+    void meCoHanMucAi() {
+        var r = authService.me(id(), "RESIDENT");
+        assertThat(r.aiAgentEnabled()).isTrue();
+        assertThat(r.aiDailyMessageLimit()).isNull();
+        user.setAiQuota(30, 90000);
+        r = authService.me(id(), "RESIDENT");
+        assertThat(r.aiDailyMessageLimit()).isEqualTo(30);
+        assertThat(r.aiDailyTokenLimit()).isEqualTo(90000);
+    }
+
+    @Test
     @DisplayName("doi mat khau MA KHONG gui mat khau hien tai -> 401, khong ghi gi")
     void changePasswordMissingConfirm() {
         assertThatThrownBy(() -> authService.updateMe(id(), "RESIDENT",

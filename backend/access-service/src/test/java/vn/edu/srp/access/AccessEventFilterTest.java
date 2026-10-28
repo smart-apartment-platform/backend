@@ -100,6 +100,13 @@ class AccessEventFilterTest {
         assertThat(service().events(null)).hasSize(3);
     }
 
+    @Test @DisplayName("query chi gom dau phan cach: khong loi LIKE tren Postgres")
+    void queryToanDauPhanCach() {
+        dung();
+        assertThat(service().events("-", null, null, null)).hasSize(3);   // khop "ID-..." qua identifier, khong 500
+        assertThat(service().events(" . ", null, null, null)).isEmpty();
+    }
+
     @Test @DisplayName("query + khoang: khop cu nhat nam sau 100 dong moi hon van duoc tra ve")
     void queryAppDungTruocGioiHan() {
         luu("Zed", "IN", Instant.parse("2026-10-21T00:00:00Z"));
@@ -107,5 +114,37 @@ class AccessEventFilterTest {
         var kq = service().events("zed", Instant.parse("2026-10-21T00:00:00Z"), Instant.parse("2026-10-22T00:00:00Z"), null);
         assertThat(kq).extracting("subjectName").containsExactly("Zed");
         assertThat(service().events("100%", Instant.parse("2026-10-21T00:00:00Z"), null, null)).isEmpty();
+    }
+
+    private void luuXe(String bienSo, String quyetDinh, String phuongThuc, Instant luc) {
+        AccessEvent e = events.saveAndFlush(new AccessEvent("VEHICLE", "Xe " + bienSo, bienSo, "A1-101",
+                phuongThuc, "IN", quyetDinh, null, UUID.randomUUID()));
+        jdbc.update("update access.access_event set occurred_at = ? where id = ?",
+                java.sql.Timestamp.from(luc), e.getId());
+        em.clear();
+    }
+
+    @Test @DisplayName("loc decision va method; ket hop voi khoang; 400 khi decision la")
+    void locQuyetDinhVaPhuongThuc() {
+        Instant t = Instant.parse("2026-10-22T09:00:00Z");
+        luuXe("51A-123.45", "ALLOWED", "MANUAL", t);
+        luuXe("30H-999.99", "DENIED", "MANUAL", t.plusSeconds(1));
+        luuXe("30H-999.99", "DENIED", "FACE_SCAN", t.plusSeconds(2));
+        assertThat(service().events(null, null, null, null, "denied", null)).hasSize(2);
+        assertThat(service().events(null, null, null, null, null, "face_scan")).hasSize(1);
+        assertThat(service().events(null, t, null, null, "DENIED", "MANUAL"))
+                .extracting("occurredAt").containsExactly(t.plusSeconds(1));
+        assertThat(service().events(null, null, null, null, null, "NOPE")).isEmpty();
+        assertThatThrownBy(() -> service().events(null, null, null, null, "MAYBE", null))
+                .isInstanceOfSatisfying(AccessApiException.class, e -> assertThat(e.getStatus().value()).isEqualTo(400));
+    }
+
+    @Test @DisplayName("query bien so khop bat ke dau cach/cham/gach")
+    void queryBienSoBoDauPhanCach() {
+        Instant t = Instant.parse("2026-10-22T09:00:00Z");
+        luuXe("51A-123.45", "ALLOWED", "MANUAL", t);
+        luuXe("30H-999.99", "ALLOWED", "MANUAL", t);
+        assertThat(service().events("51A12345", null, null, null)).extracting("identifier").containsExactly("51A-123.45");
+        assertThat(service().events("30h 999.99", null, null, null)).extracting("identifier").containsExactly("30H-999.99");
     }
 }

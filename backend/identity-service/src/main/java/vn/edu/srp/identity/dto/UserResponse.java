@@ -22,5 +22,7 @@ public record UserResponse(
         List<String> permissions,
         /** Goi P1 #7: thoi diem het tam khoa dang nhap; null neu khong bi khoa. */
         Instant lockedUntil,
-        boolean aiAgentEnabled) {
+        boolean aiAgentEnabled,
+        Integer aiDailyMessageLimit,
+        Integer aiDailyTokenLimit) {
 }

@@ -103,4 +103,34 @@ class AuditRulesTest {
         assertThat(AuditRules.nhan(HttpMethod.GET, "/api/v1/agent/admin/conversations"))
                 .isEqualTo("Xem danh sách hội thoại trợ lý AI");
     }
+
+    @Test
+    void nhanHanMucAi() {
+        String u = "/api/v1/identity/users/" + UUID;
+        assertThat(AuditRules.nhan(HttpMethod.POST, u + "/ai/lock")).isEqualTo("Khóa trợ lý AI");
+        assertThat(AuditRules.nhan(HttpMethod.POST, u + "/ai/unlock")).isEqualTo("Mở trợ lý AI");
+        assertThat(AuditRules.nhan(HttpMethod.PUT, u + "/ai/quota")).isEqualTo("Đặt hạn mức trợ lý AI");
+        assertThat(AuditRules.nhan(HttpMethod.GET, u)).isEqualTo("Xem tài khoản");
+        assertThat(AuditRules.nhan(HttpMethod.GET, "/api/v1/agent/admin/usage")).isEqualTo("Xem mức dùng trợ lý AI");
+        assertThat(AuditRules.nhan(HttpMethod.GET, "/api/v1/agent/admin/usage/" + UUID))
+                .isEqualTo("Xem mức dùng trợ lý AI");
+        assertThat(AuditRules.canGhi(HttpMethod.POST, u + "/ai/lock", true)).isTrue();
+        assertThat(AuditRules.canGhi(HttpMethod.PUT, u + "/ai/quota", true)).isTrue();
+    }
+
+    @Test
+    void nhanAgentV2() {
+        String a = "/api/v1/agent";
+        assertThat(AuditRules.nhan(HttpMethod.POST, a + "/chat/stream")).isEqualTo("Chat với trợ lý AI");
+        assertThat(AuditRules.nhan(HttpMethod.POST, a + "/messages/" + UUID + "/feedback"))
+                .isEqualTo("Đánh giá câu trả lời trợ lý AI");
+        assertThat(AuditRules.nhan(HttpMethod.GET, a + "/admin/stats")).isEqualTo("Xem thống kê trợ lý AI");
+        assertThat(AuditRules.nhan(HttpMethod.PUT, a + "/admin/quota-defaults"))
+                .isEqualTo("Đặt hạn mức mặc định trợ lý AI");
+        assertThat(AuditRules.nhan(HttpMethod.GET, a + "/admin/quota-defaults"))
+                .isEqualTo("Xem hạn mức mặc định trợ lý AI");
+        assertThat(AuditRules.canGhi(HttpMethod.POST, a + "/chat/stream", true)).isTrue();
+        assertThat(AuditRules.canGhi(HttpMethod.POST, a + "/messages/" + UUID + "/feedback", true)).isTrue();
+        assertThat(AuditRules.canGhi(HttpMethod.PUT, a + "/admin/quota-defaults", true)).isTrue();
+    }
 }

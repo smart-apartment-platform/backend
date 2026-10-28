@@ -28,12 +28,13 @@ final class ChatFailureTestSupport {
                 String body = r.getBody().readUtf8();
                 if (body.contains("bộ phân loại"))
                     return ChatFlowIntegrationTest.json(ChatFlowIntegrationTest.chat("{\\\"trongPhamVi\\\":true,\\\"loai\\\":null}"));
-                // Soan the ngay, roi lan goi sau khi chay tool thi treo (het gio luot).
+                // Soan the ngay (kem usage 10+5), roi lan goi sau khi chay tool thi treo (het gio luot).
                 if (body.contains("THE_CHAM") && !body.contains("\"role\":\"tool\""))
                     return ChatFlowIntegrationTest.json("{\"id\":\"t\",\"object\":\"chat.completion\",\"created\":1,\"model\":\"m\",\"choices\":[{\"index\":0,"
                             + "\"message\":{\"role\":\"assistant\",\"content\":null,\"tool_calls\":[{\"id\":\"c1\",\"type\":\"function\",\"function\":"
                             + "{\"name\":\"soan_dang_ky_khach\",\"arguments\":\"{\\\"fullName\\\":\\\"Minh\\\",\\\"validFrom\\\":\\\"2026-10-27T18:00:00+07:00\\\","
-                            + "\\\"validTo\\\":\\\"2026-10-27T20:00:00+07:00\\\"}\"}}]},\"finish_reason\":\"tool_calls\"}]}");
+                            + "\\\"validTo\\\":\\\"2026-10-27T20:00:00+07:00\\\"}\"}}]},\"finish_reason\":\"tool_calls\"}],"
+                            + "\"usage\":{\"prompt_tokens\":10,\"completion_tokens\":5,\"total_tokens\":15}}");
                 if (body.contains("LOI500")) return new MockResponse().setResponseCode(500).setBody("{\"error\":\"boom\"}");
                 return ChatFlowIntegrationTest.json(ChatFlowIntegrationTest.chat("Trả lời muộn."))
                         .setHeadersDelay(3, TimeUnit.SECONDS);
