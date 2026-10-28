@@ -17,7 +17,10 @@ import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.SystemMessage;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.chat.metadata.ChatResponseMetadata;
+import org.springframework.ai.chat.metadata.DefaultUsage;
 import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.model.tool.ToolCallingChatOptions;
 import org.springframework.ai.model.tool.ToolCallingManager;
@@ -99,7 +102,27 @@ public class ChatService {
     /** Ket qua vong goi LLM: phan hoi cuoi va token cong don. */
     private record LoopResult(ChatResponse last, Usage usage) {}
 
+    /** Ket qua kiem tra truoc luot (xac thuc, khoa AI, do dai, han muc, hoi thoai): loi o day la HTTP loi thuong. */
+    public record Prepared(long t0, long deadline, MeInfo me, RequestUser user, Quota quota, ConversationDoc conv,
+                           String message) {}
+
     public ChatReply chat(RequestUser header, ChatRequest req) {
+        return run(prepare(header, req), TurnListener.NONE, false);
+    }
+
+    /** Chay luot tren luong ao, gui su kien cho listener (ket thuc bang onDone hoac onError). */
+    public void stream(Prepared p, TurnListener l) {
+        LLM_POOL.submit(() -> {
+            try {
+                run(p, l, true);
+            } catch (Exception e) {
+                log.warn("Luot chat stream loi: {}", e.toString());
+                l.onError(503, BAN);
+            }
+        });
+    }
+
+    public Prepared prepare(RequestUser header, ChatRequest req) {
         // Ngan sach timeoutSeconds tinh tu luc nhan request (gateway cat o 35 s).
         long t0 = System.currentTimeMillis();
         long deadline = t0 + props.timeoutSeconds() * 1000L;
@@ -110,30 +133,42 @@ public class ChatService {
         guard.checkTokens(u.userId(), quota);   // truoc checkRate: het token thi khong ton them luot
         guard.checkRate(u.userId(), quota);
         ConversationDoc conv = conversations.open(u, me.username(), req.conversationId(), req.message());
+        return new Prepared(t0, deadline, me, u, quota, conv, req.message());
+    }
+
+    /** {@code streaming}: goi LLM dang stream de day delta; /chat giu call() nhu cu. */
+    private ChatReply run(Prepared p, TurnListener l, boolean streaming) {
+        long t0 = p.t0(), deadline = p.deadline();
+        MeInfo me = p.me();
+        RequestUser u = p.user();
+        Quota quota = p.quota();
+        ConversationDoc conv = p.conv();
+        String message = p.message();
+        l.onStart(conv.id());
         if (!props.llmConfigured()) {
-            conversations.appendExchange(conv.id(), req.message(), CHUA_CAU_HINH, List.of(), List.of(), null, null, null, null, 0, true);
-            return new ChatReply(conv.id(), CHUA_CAU_HINH, List.of(), List.of(), List.of(), false, guard.usage(u.userId(), quota));
+            String id = conversations.appendExchange(conv.id(), message, CHUA_CAU_HINH, List.of(), List.of(), null, null, null, null, 0, true);
+            return done(l, new ChatReply(conv.id(), id, CHUA_CAU_HINH, List.of(), List.of(), List.of(), false, guard.usage(u.userId(), quota)));
         }
         List<Message> history = conversations.history(conv.id(), props.memoryTurns());
-        Classification cls = classify(lastAssistant(history), req.message(), deadline);
+        Classification cls = classify(lastAssistant(history), message, deadline);
         guard.addTokens(u.userId(), cls.tokens());
         if (!cls.inScope()) {
-            conversations.appendExchange(conv.id(), req.message(), AbuseGuard.TU_CHOI, List.of(), List.of(),
+            String id = conversations.appendExchange(conv.id(), message, AbuseGuard.TU_CHOI, List.of(), List.of(),
                     cls.category() == null ? "NGOAI_LE" : cls.category(), null, null, null, 0);
-            return new ChatReply(conv.id(), AbuseGuard.TU_CHOI, List.of(), List.of(), List.of(), true, guard.usage(u.userId(), quota));
+            return done(l, new ChatReply(conv.id(), id, AbuseGuard.TU_CHOI, List.of(), List.of(), List.of(), true, guard.usage(u.userId(), quota)));
         }
         TurnContext turn = new TurnContext(u, conv.id(), props.maxToolCalls());
         List<Message> msgs = new ArrayList<>();
         msgs.add(new SystemMessage(SystemPrompt.build(me, u, ZonedDateTime.now(VN))));
         msgs.addAll(history);
-        msgs.add(new UserMessage(req.message()));
+        msgs.add(new UserMessage(message));
         String reply;
         Integer tin = null, tout = null;
         Future<LoopResult> call = null;
         Usage usage = new Usage();   // tao ngoai de van dem duoc token da thay khi luot het gio/loi
         try {
             // submit (khong phai CompletableFuture) de cancel(true) ngat duoc luong ao khi het gio.
-            call = LLM_POOL.submit(() -> loop(msgs, turn, usage));
+            call = LLM_POOL.submit(() -> loop(msgs, turn, usage, streaming ? l : null));
             LoopResult r = call.get(Math.max(0, deadline - System.currentTimeMillis()), TimeUnit.MILLISECONDS);
             ChatResponse resp = r.last();
             reply = resp == null || resp.getResult() == null || resp.hasToolCalls() ? null : resp.getResult().getOutput().getText();
@@ -158,10 +193,20 @@ public class ChatService {
             ban = false;
         }
         if (ban) reply = BAN;
-        conversations.appendExchange(conv.id(), req.message(), reply, logs, cards, null, model, tin, tout,
+        String id = conversations.appendExchange(conv.id(), message, reply, logs, cards, null, model, tin, tout,
                 System.currentTimeMillis() - t0, ban);
         List<String> used = logs.stream().map(ToolCallLog::name).distinct().toList();
-        return new ChatReply(conv.id(), reply, cards, List.copyOf(turn.citations()), used, false, guard.usage(u.userId(), quota));
+        ChatReply out = new ChatReply(conv.id(), id, reply, cards, List.copyOf(turn.citations()), used, false, guard.usage(u.userId(), quota));
+        if (ban) l.onError(503, BAN);
+        else l.onDone(out);
+        return out;
+    }
+
+    /** Cau tu choi / chua cau hinh: mot delta toan van roi done. */
+    private static ChatReply done(TurnListener l, ChatReply reply) {
+        l.onDelta(reply.reply());
+        l.onDone(reply);
+        return reply;
     }
 
     /**
@@ -169,25 +214,34 @@ public class ChatService {
      * toi da maxToolCalls vong chay tool, them mot lan cuoi KHONG tool neu het vong ma LLM van xin tool,
      * nen moi luot goi LLM toi da maxToolCalls + 2 lan. Dung som khi luot da het gio; lan cuoi loi → BAN.
      */
-    private LoopResult loop(List<Message> msgs, TurnContext turn, Usage usage) {
+    private LoopResult loop(List<Message> msgs, TurnContext turn, Usage usage, TurnListener stream) {
         var tools = catalog.callbacksFor(turn.user());
-        ToolCallingChatOptions opts = ToolCallingChatOptions.builder()
-                .toolCallbacks(tools)
-                .toolContext(Map.of(ToolSupport.CONTEXT_KEY, turn))
-                .internalToolExecutionEnabled(false)
-                .build();
+        // Stream: OpenAiChatOptions de bat stream_options.include_usage (van dem token).
+        ToolCallingChatOptions opts = stream == null
+                ? ToolCallingChatOptions.builder()
+                        .toolCallbacks(tools)
+                        .toolContext(Map.of(ToolSupport.CONTEXT_KEY, turn))
+                        .internalToolExecutionEnabled(false)
+                        .build()
+                : OpenAiChatOptions.builder()
+                        .toolCallbacks(tools)
+                        .toolContext(Map.of(ToolSupport.CONTEXT_KEY, turn))
+                        .internalToolExecutionEnabled(false)
+                        .streamUsage(true)
+                        .build();
         Prompt prompt = new Prompt(msgs, opts);
-        ChatResponse resp = chatModel.call(prompt);
+        ChatResponse resp = ask(prompt, stream);
         usage.add(resp);
         for (int vong = 0; resp != null && resp.hasToolCalls(); vong++) {
             if (turn.isCancelled() || vong >= props.maxToolCalls()) {
                 log.warn("Dung vong tool sau {} vong (het gio: {})", vong, turn.isCancelled());
                 break;
             }
+            if (stream != null) resp.getResult().getOutput().getToolCalls().forEach(c -> stream.onTool(c.name()));
             ToolExecutionResult r = toolCalling.executeToolCalls(prompt, resp);
             if (turn.isCancelled()) break;
             prompt = new Prompt(r.conversationHistory(), opts);
-            resp = chatModel.call(prompt);
+            resp = ask(prompt, stream);
             usage.add(resp);
         }
         if (resp != null && resp.hasToolCalls() && !turn.isCancelled()) {
@@ -198,11 +252,46 @@ public class ChatService {
             cuoi.add(new SystemMessage(HET_LUOT_TRA_CUU));
             OpenAiChatOptions khongTool = OpenAiChatOptions.builder().toolCallbacks(tools)
                     .toolContext(Map.of(ToolSupport.CONTEXT_KEY, turn)).internalToolExecutionEnabled(false)
-                    .toolChoice("none").build();
-            resp = chatModel.call(new Prompt(cuoi, khongTool));
+                    .toolChoice("none").streamUsage(stream != null).build();
+            resp = ask(new Prompt(cuoi, khongTool), stream);
             usage.add(resp);
         }
         return new LoopResult(resp, usage);
+    }
+
+    /** {@code stream == null}: call() nhu cu; nguoc lai stream, day tung doan chu va gop lai thanh mot phan hoi. */
+    private ChatResponse ask(Prompt prompt, TurnListener stream) {
+        if (stream == null) return chatModel.call(prompt);
+        StringBuilder text = new StringBuilder();
+        List<AssistantMessage.ToolCall> calls = new ArrayList<>();
+        Integer[] tokens = {null, null};
+        // blockLast: bi ngat (het gio, cancel(true)) thi huy subscription → dong ket noi LLM.
+        chatModel.stream(prompt).doOnNext(r -> {
+            for (Generation g : r.getResults()) {
+                if (g.getOutput() == null) continue;
+                String t = g.getOutput().getText();
+                if (t != null && !t.isEmpty()) {
+                    text.append(t);
+                    stream.onDelta(t);
+                }
+                calls.addAll(g.getOutput().getToolCalls());
+            }
+            // include_usage: usage nam o chunk cuoi (choices rong); chunk khac usage rong/0 → giu ban cuoi khac 0.
+            var meta = r.getMetadata();
+            if (meta != null && meta.getUsage() != null) {
+                var us = meta.getUsage();
+                int total = (us.getPromptTokens() == null ? 0 : us.getPromptTokens())
+                        + (us.getCompletionTokens() == null ? 0 : us.getCompletionTokens());
+                if (total > 0) {
+                    tokens[0] = us.getPromptTokens();
+                    tokens[1] = us.getCompletionTokens();
+                }
+            }
+        }).blockLast();
+        AssistantMessage msg = AssistantMessage.builder().content(text.toString()).toolCalls(calls).build();
+        var meta = tokens[0] == null && tokens[1] == null ? ChatResponseMetadata.builder().build()
+                : ChatResponseMetadata.builder().usage(new DefaultUsage(tokens[0], tokens[1])).build();
+        return new ChatResponse(List.of(new Generation(msg)), meta);
     }
 
     private static String lastAssistant(List<Message> history) {

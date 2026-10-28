@@ -80,24 +80,28 @@ public class ConversationStore implements ActionResultSink {
         return out;
     }
 
-    public void appendExchange(String conversationId, String userText, String reply, List<ToolCallLog> tools,
+    public String appendExchange(String conversationId, String userText, String reply, List<ToolCallLog> tools,
                                List<ActionCard> cards, String refusedCategory, String model,
                                Integer tokensIn, Integer tokensOut, long latencyMs) {
-        appendExchange(conversationId, userText, reply, tools, cards, refusedCategory, model, tokensIn, tokensOut, latencyMs, false);
+        return appendExchange(conversationId, userText, reply, tools, cards, refusedCategory, model, tokensIn, tokensOut, latencyMs, false);
     }
 
-    /** {@code systemReply} = cau tra loi la cau he thong (BAN, chua cau hinh): luu de xem, khong dua vao bo nho. */
-    public void appendExchange(String conversationId, String userText, String reply, List<ToolCallLog> tools,
+    /**
+     * {@code systemReply} = cau tra loi la cau he thong (BAN, chua cau hinh): luu de xem, khong dua vao bo nho.
+     * Tra ve id tin ASSISTANT vua luu.
+     */
+    public String appendExchange(String conversationId, String userText, String reply, List<ToolCallLog> tools,
                                List<ActionCard> cards, String refusedCategory, String model,
                                Integer tokensIn, Integer tokensOut, long latencyMs, boolean systemReply) {
         Instant now = Instant.now();
         String kind = systemReply ? MessageDoc.SYSTEM : null;
         mongo.insert(new MessageDoc(null, conversationId, now, "USER", userText, null, null, refusedCategory, null, null, null, null, kind));
-        mongo.insert(new MessageDoc(null, conversationId, now.plusMillis(1), "ASSISTANT", reply, tools, cards,
+        MessageDoc assistant = mongo.insert(new MessageDoc(null, conversationId, now.plusMillis(1), "ASSISTANT", reply, tools, cards,
                 refusedCategory, model, tokensIn, tokensOut, latencyMs, kind));
         Update up = new Update().set("updatedAt", now).inc("messageCount", 2);
         if (refusedCategory != null) up.inc("refusedCount", 1);
         mongo.updateFirst(Query.query(Criteria.where("_id").is(conversationId)), up, ConversationDoc.class);
+        return assistant.id();
     }
 
     @Override
