@@ -70,11 +70,15 @@ class CameraWorker(threading.Thread):
     noi, dong ho, ham cho) deu truyen vao de test khong can RTSP that."""
 
     def __init__(self, camera_id: str, rtsp_url: str, *, nhan_dang, phat, bao_ket_noi,
-                 fps: float = 2.0, nguong_chuyen_dong: float = 2.0,
+                 fps: float = 2.0, nguong_chuyen_dong: float = 2.0, doc_tu: str | None = None,
                  mo_capture=mo_capture_rtsp, dong_ho=time.monotonic, cho=None):
         super().__init__(name=f"camera-{camera_id}", daemon=True)
         self.camera_id = camera_id
-        self.rtsp_url = rtsp_url
+        self.rtsp_url = rtsp_url             # URL camera — CameraManager so sanh de biet camera doi URL
+        # Doc khung tu day thay vi tu camera (luong phat lai cua go2rtc): camera re nhu Tapo chi
+        # cho vai ket noi RTSP, ai-service + go2rtc + app dien thoai cung noi thang thi camera
+        # tu choi (DESCRIBE 404 / Connection refused), hinh tren web va nhan dang chap chon.
+        self._doc_tu = doc_tu
         self._nhan_dang = nhan_dang          # bytes JPEG -> list[dict] (face_routes.nhan_dang_anh)
         self._phat = phat                    # (key, payload) -> gui Kafka
         self._bao_ket_noi = bao_ket_noi      # (camera_id, online, lastFrameAt) -> C2
@@ -95,7 +99,7 @@ class CameraWorker(threading.Thread):
 
     def run(self) -> None:
         while not self._dung.is_set():
-            cap = self._mo_capture(self.rtsp_url)
+            cap = self._mo_capture(self._doc_tu or self.rtsp_url)
             try:
                 if cap is not None and cap.isOpened():
                     cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
@@ -349,6 +353,8 @@ def tao_quan_ly_tu_env() -> CameraManager:
 
     access_url = os.getenv("ACCESS_INTERNAL_URL", "http://localhost:8083").rstrip("/")
     go2rtc_url = os.getenv("GO2RTC_URL", "").strip()
+    # VD rtsp://go2rtc:8554 — worker doc <GO2RTC_RTSP>/<cameraId> (cung ten luong da dang ky).
+    go2rtc_rtsp = os.getenv("GO2RTC_RTSP", "").strip().rstrip("/")
     fps = float(os.getenv("CAMERA_FPS", "2"))
     nguong = float(os.getenv("CAMERA_NGUONG_CHUYEN_DONG", "2.0"))
     chu_ky = float(os.getenv("CAMERA_SYNC_GIAY", "15"))
@@ -368,14 +374,15 @@ def tao_quan_ly_tu_env() -> CameraManager:
         return CameraWorker(
             cam["id"], cam["rtspUrl"], nhan_dang=nhan_dang, phat=kafka.phat,
             bao_ket_noi=lambda cid, online, ts: bao_ket_noi(access_url, http, cid, online, ts),
-            fps=fps, nguong_chuyen_dong=nguong)
+            fps=fps, nguong_chuyen_dong=nguong,
+            doc_tu=f"{go2rtc_rtsp}/{cam['id']}" if go2rtc_rtsp and go2rtc_url else None)
 
     def don_dep() -> None:
         producer.flush(2)
         http.close()
 
-    logger.info("Bat camera worker: access=%s, go2rtc=%s, fps=%s",
-                access_url, go2rtc_url or "(tat)", fps)
+    logger.info("Bat camera worker: access=%s, go2rtc=%s, doc qua=%s, fps=%s",
+                access_url, go2rtc_url or "(tat)", go2rtc_rtsp or "(noi thang camera)", fps)
     return CameraManager(
         lay_danh_sach=lambda: lay_camera(access_url, http),
         tao_worker=tao_worker,
