@@ -14,9 +14,11 @@ quyet dinh mo cua. Khong ghi anh ra dia, khong gui anh hay vector len Kafka.
 import json
 import logging
 import os
+import re
 import threading
 import time
 from datetime import datetime, timezone
+from urllib.parse import quote, unquote
 
 import cv2
 import httpx
@@ -270,10 +272,26 @@ class CameraManager:
 
 # --- Ket noi ra ngoai: access-service (C1, C2), go2rtc (C7), Kafka (C3) ---
 
+# Mat khau = tu dau ':' sau ten dang nhap toi dau '@' CUOI CUNG (cung quy uoc RtspUrls.java).
+_RTSP_CO_TAI_KHOAN = re.compile(r"^(rtsp://)([^:/@]+):(.*)@([^@]*)$")
+
+
+def ma_hoa_tai_khoan_rtsp(url: str | None) -> str | None:
+    """access-service luu tai khoan/mat khau NGUYEN VAN trong URL. Mat khau co '?', '#',
+    '/'... thi ffmpeg va go2rtc cat URL sai cho ("Port missing in uri") -> camera khong
+    bao gio ket noi. Percent-encode lai; unquote truoc de URL da ma hoa khong bi ma hoa hai lan."""
+    m = _RTSP_CO_TAI_KHOAN.match(url or "")
+    if not m:
+        return url
+    def ma(s: str) -> str:
+        return quote(unquote(s), safe="")
+    return f"{m[1]}{ma(m[2])}:{ma(m[3])}@{m[4]}"
+
+
 def lay_camera(base_url: str, client: httpx.Client) -> list[dict]:
     r = client.get(f"{base_url}/internal/cameras", params={"type": "RTSP"})
     r.raise_for_status()
-    return r.json()
+    return [{**c, "rtspUrl": ma_hoa_tai_khoan_rtsp(c.get("rtspUrl"))} for c in r.json()]
 
 
 def bao_ket_noi(base_url: str, client: httpx.Client, camera_id: str,

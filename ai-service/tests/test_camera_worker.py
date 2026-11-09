@@ -358,6 +358,21 @@ def test_lay_camera_goi_c1_loc_rtsp():
     assert str(yeu_cau[0].url) == "http://access:8083/internal/cameras?type=RTSP"
 
 
+def test_lay_camera_ma_hoa_mat_khau_co_ky_tu_dac_biet():
+    goc = {"id": "a", "rtspUrl": "rtsp://cam:ab?c@d#e@192.168.1.5:554/stream2", "gate": "G", "direction": "IN"}
+
+    ds = cw.lay_camera("http://access:8083", client_gia(lambda req: httpx.Response(200, json=[goc])))
+
+    assert ds[0]["rtspUrl"] == "rtsp://cam:ab%3Fc%40d%23e@192.168.1.5:554/stream2"
+
+
+def test_ma_hoa_tai_khoan_rtsp_khong_ma_hoa_hai_lan_va_bo_qua_url_khong_tai_khoan():
+    da_ma_hoa = "rtsp://cam:ab%3Fc@192.168.1.5:554/stream2"
+    assert cw.ma_hoa_tai_khoan_rtsp(da_ma_hoa) == da_ma_hoa
+    assert cw.ma_hoa_tai_khoan_rtsp("rtsp://mediamtx:8554/ham-xe") == "rtsp://mediamtx:8554/ham-xe"
+    assert cw.ma_hoa_tai_khoan_rtsp(None) is None
+
+
 def test_bao_ket_noi_gui_c2():
     yeu_cau = []
 
