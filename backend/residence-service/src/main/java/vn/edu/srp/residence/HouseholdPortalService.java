@@ -174,7 +174,17 @@ public class HouseholdPortalService {
      * transaction de loi ai-service khong de lai thay doi nao.
      */
     public void loaiKhoiSoHo(Resident r) {
-        faces.xoaEmbedding(r.getId());
+        if (r.getFaceEnrolledCount() > 0) {
+            faces.xoaEmbedding(r.getId());
+        } else {
+            // DB ghi chua dang ky mat: van don vector phong khi lech (ai-service luu xong ma DB
+            // rollback), nhung ai-service chet thi KHONG duoc chan viec xoa nguoi khoi so ho.
+            try {
+                faces.xoaEmbedding(r.getId());
+            } catch (ApiException e) {
+                log.warn("Bo qua xoa vector ho so {} (chua dang ky mat): {}", r.getId(), e.getMessage());
+            }
+        }
         boolean dangO = !"MOVED_OUT".equals(r.getStatus());
         r.setStatus("MOVED_OUT");
         r.setFaceEnrolled(0, null);

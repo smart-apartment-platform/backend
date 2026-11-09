@@ -8,8 +8,7 @@ import java.time.Instant;
 /**
  * Su kien chuyen trang thai ca khan cap, day len {@code emergency.events}.
  *
- * <p>Chua co consumer: day la cho noi san cho WebSocket/access-service sau nay (spec muc 4.6),
- * de luc do khong phai sua lai nghiep vu ghi.
+ * <p>Consumer: access-service {@code EmergencyRelay} day len WebSocket bao ve/QL (spec muc 4.6).
  */
 public record EmergencyEvent(String aggregateId, String eventType, Object data) implements DomainEvent {
 

@@ -245,6 +245,7 @@ class HouseholdPortalServiceTest {
     @Test
     void ai_service_loi_khi_xoa_thanh_vien_thi_503_va_khong_doi_db() {
         Resident con = cuDan("Nguyen Van Be", "A1-101", null);
+        con.setFaceEnrolled(3, java.time.Instant.now());
         HouseholdMember m = thanhVien(ho, con, false, "CHILD");
         doThrow(new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "ai chet")).when(faces).xoaEmbedding(con.getId());
 
@@ -253,6 +254,19 @@ class HouseholdPortalServiceTest {
         assertThat(con.getStatus()).isEqualTo("ACTIVE");
         assertThat(ho.getMembers()).contains(m);
         verify(residents, never()).save(any());
+    }
+
+    @Test
+    void ai_service_loi_nhung_thanh_vien_chua_dang_ky_mat_thi_van_xoa_duoc() {
+        Resident con = cuDan("Nguyen Van Be", "A1-101", null);
+        HouseholdMember m = thanhVien(ho, con, false, "CHILD");
+        doThrow(new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "ai chet")).when(faces).xoaEmbedding(con.getId());
+
+        service.xoaThanhVien(chuHoUserId, m.getId());
+
+        assertThat(con.getStatus()).isEqualTo("MOVED_OUT");
+        assertThat(ho.getMembers()).extracting(HouseholdMember::getId).doesNotContain(m.getId());
+        verify(outbox).record(any());
     }
 
     // --- IDOR / quyen / trang thai -------------------------------------------------
