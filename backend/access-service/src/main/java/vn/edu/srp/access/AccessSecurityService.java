@@ -302,7 +302,7 @@ public class AccessSecurityService {
         CameraValues values = normalizeCamera(request);
         ensureCameraAvailable(values.name(), values.ipAddress(), null);
         SecurityCamera camera = new SecurityCamera(values.name(), values.location(), values.status(),
-                values.ipAddress(), values.resolution(), values.brand());
+                values.ipAddress(), values.resolution(), values.brand(), rtspLuu(values.rtspUrl(), null));
         return cameraDto(cameras.save(camera));
     }
 
@@ -313,7 +313,7 @@ public class AccessSecurityService {
         CameraValues values = normalizeCamera(request);
         ensureCameraAvailable(values.name(), values.ipAddress(), id);
         camera.update(values.name(), values.location(), values.status(), values.ipAddress(),
-                values.resolution(), values.brand());
+                values.resolution(), values.brand(), rtspLuu(values.rtspUrl(), camera.getRtspUrl()));
         return cameraDto(cameras.save(camera));
     }
 
@@ -339,7 +339,7 @@ public class AccessSecurityService {
 
     private AccessDto.CameraResponse cameraDto(SecurityCamera camera) {
         return new AccessDto.CameraResponse(camera.getId(), camera.getName(), camera.getLocation(), camera.getStatus(),
-                camera.getIpAddress(), camera.getResolution(), camera.getBrand(),
+                camera.getIpAddress(), camera.getResolution(), camera.getBrand(), RtspUrls.che(camera.getRtspUrl()),
                 camera.getCreatedAt(), camera.getUpdatedAt());
     }
 
@@ -350,13 +350,24 @@ public class AccessSecurityService {
         String ipAddress = required(request.ipAddress(), "địa chỉ IP camera");
         String resolution = upper(request.resolution());
         String brand = required(request.brand(), "hãng camera");
+        String rtspUrl = clean(request.rtspUrl());
+        if (rtspUrl != null && !rtspUrl.startsWith("rtsp://")) {
+            throw new AccessApiException(HttpStatus.BAD_REQUEST, "URL xem trực tiếp phải bắt đầu bằng rtsp://");
+        }
         if (!CAMERA_STATUSES.contains(status)) {
             throw new AccessApiException(HttpStatus.BAD_REQUEST, "trạng thái camera không hợp lệ");
         }
         if (!CAMERA_RESOLUTIONS.contains(resolution)) {
             throw new AccessApiException(HttpStatus.BAD_REQUEST, "độ phân giải camera không hợp lệ");
         }
-        return new CameraValues(name, location, status, ipAddress, resolution, brand);
+        return new CameraValues(name, location, status, ipAddress, resolution, brand, rtspUrl);
+    }
+
+    /** URL co *** thi lay lai mat khau cu cua chinh camera nay; khong co mat khau cu thi 400. */
+    private static String rtspLuu(String url, String urlCu) {
+        String luu = RtspUrls.giuMatKhau(url, urlCu);
+        if (RtspUrls.conChe(luu)) throw new AccessApiException(HttpStatus.BAD_REQUEST, "cần nhập mật khẩu trong URL RTSP");
+        return luu;
     }
 
     private void ensureCameraAvailable(String name, String ipAddress, UUID currentId) {
@@ -377,7 +388,7 @@ public class AccessSecurityService {
     }
 
     private record CameraValues(String name, String location, String status, String ipAddress,
-                                String resolution, String brand) { }
+                                String resolution, String brand, String rtspUrl) { }
 
     private String upper(String value) { return value.trim().toUpperCase(Locale.ROOT); }
     private String clean(String value) { return value == null || value.isBlank() ? null : value.trim(); }

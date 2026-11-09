@@ -123,6 +123,7 @@ services:
       REDIS_PORT: 6379
       RESIDENCE_SERVICE_URI: http://residence-service:8082
       AI_SERVICE_URI: http://ai-service:8000
+      GO2RTC_URL: http://go2rtc:1984
       # Dat IP ESP32 qua bien moi truong khi chay that; co the ghi de khi IP thay doi.
       ESP32_DOOR_URL: ${ESP32_DOOR_URL:-http://172.20.10.2}
       # Goc cong khai de dung link /xem-anh trong bao cao tuan tra (Excel).

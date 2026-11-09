@@ -42,4 +42,13 @@ class RtspUrlsTest {
         assertThat(RtspUrls.conChe("rtsp://h:554/s")).isFalse();
         assertThat(RtspUrls.conChe(null)).isFalse();
     }
+
+    @Test
+    void maHoaTaiKhoanKhiMatKhauCoKyTuDacBiet() {
+        assertThat(RtspUrls.maHoaTaiKhoan("rtsp://admin:a?b#c@d+e f@10.0.0.5:554/s?x=1"))
+                .isEqualTo("rtsp://admin:a%3Fb%23c%40d%2Be%20f@10.0.0.5:554/s?x=1");
+        // Da ma hoa san thi khong ma hoa hai lan; khong co tai khoan thi giu nguyen.
+        assertThat(RtspUrls.maHoaTaiKhoan("rtsp://admin:a%3Fb@h/s")).isEqualTo("rtsp://admin:a%3Fb@h/s");
+        assertThat(RtspUrls.maHoaTaiKhoan("rtsp://h:554/s")).isEqualTo("rtsp://h:554/s");
+    }
 }

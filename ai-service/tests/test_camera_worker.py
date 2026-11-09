@@ -86,6 +86,7 @@ class Ban:
             mo_capture=self._mo, dong_ho=self.dong_ho, cho=self._cho, **kw)
 
     def _mo(self, url):
+        self.url_da_mo = url
         if not self.cac_capture:
             return CaptureGia([], self.dong_ho, mo_duoc=False)
         cap = self.cac_capture.pop(0)
@@ -114,6 +115,19 @@ class Ban:
 
 MAT = {"bbox": [1.0, 2.0, 3.0, 4.0], "resident_id": "r-1", "similarity": 0.82,
        "liveness": 0.91, "quality": 0.7}
+
+
+def test_worker_doc_qua_go2rtc_khi_co_doc_tu_nhung_giu_url_camera_de_so_sanh():
+    ban = Ban([], doc_tu="rtsp://go2rtc:8554/cam-1").chay()
+
+    assert ban.url_da_mo == "rtsp://go2rtc:8554/cam-1"
+    assert ban.worker.rtsp_url == "rtsp://u:p@cam/stream2"
+
+
+def test_worker_khong_co_doc_tu_thi_noi_thang_camera():
+    ban = Ban([]).chay()
+
+    assert ban.url_da_mo == "rtsp://u:p@cam/stream2"
 
 
 def test_worker_chi_xu_ly_khung_moi_nhat_theo_fps():
@@ -356,6 +370,21 @@ def test_lay_camera_goi_c1_loc_rtsp():
     assert ds == [cam("a")]
     assert yeu_cau[0].method == "GET"
     assert str(yeu_cau[0].url) == "http://access:8083/internal/cameras?type=RTSP"
+
+
+def test_lay_camera_ma_hoa_mat_khau_co_ky_tu_dac_biet():
+    goc = {"id": "a", "rtspUrl": "rtsp://cam:ab?c@d#e@192.168.1.5:554/stream2", "gate": "G", "direction": "IN"}
+
+    ds = cw.lay_camera("http://access:8083", client_gia(lambda req: httpx.Response(200, json=[goc])))
+
+    assert ds[0]["rtspUrl"] == "rtsp://cam:ab%3Fc%40d%23e@192.168.1.5:554/stream2"
+
+
+def test_ma_hoa_tai_khoan_rtsp_khong_ma_hoa_hai_lan_va_bo_qua_url_khong_tai_khoan():
+    da_ma_hoa = "rtsp://cam:ab%3Fc@192.168.1.5:554/stream2"
+    assert cw.ma_hoa_tai_khoan_rtsp(da_ma_hoa) == da_ma_hoa
+    assert cw.ma_hoa_tai_khoan_rtsp("rtsp://mediamtx:8554/ham-xe") == "rtsp://mediamtx:8554/ham-xe"
+    assert cw.ma_hoa_tai_khoan_rtsp(None) is None
 
 
 def test_bao_ket_noi_gui_c2():

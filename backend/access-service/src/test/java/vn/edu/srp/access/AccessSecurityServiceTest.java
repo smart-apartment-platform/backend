@@ -38,7 +38,7 @@ class AccessSecurityServiceTest {
         when(cameras.save(any(SecurityCamera.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         AccessDto.CameraResponse result = service.createCamera(new AccessDto.CameraRequest(
-                " Cam Sảnh A ", " Sảnh A ", "online", "192.168.1.10", "1080p", " Hikvision "));
+                " Cam Sảnh A ", " Sảnh A ", "online", "192.168.1.10", "1080p", " Hikvision ", null));
 
         assertThat(result.name()).isEqualTo("Cam Sảnh A");
         assertThat(result.status()).isEqualTo("ONLINE");
@@ -52,7 +52,7 @@ class AccessSecurityServiceTest {
         when(cameras.existsByNameIgnoreCase("Cam Sảnh A")).thenReturn(true);
 
         assertThatThrownBy(() -> service.createCamera(new AccessDto.CameraRequest(
-                "Cam Sảnh A", "Sảnh A", "ONLINE", "192.168.1.10", "1080p", "Hikvision")))
+                "Cam Sảnh A", "Sảnh A", "ONLINE", "192.168.1.10", "1080p", "Hikvision", null)))
                 .isInstanceOf(AccessApiException.class)
                 .hasMessage("tên camera đã tồn tại");
         verify(cameras, never()).save(any(SecurityCamera.class));
@@ -62,11 +62,11 @@ class AccessSecurityServiceTest {
     void updateCameraAllowsSameValuesButRejectsUnknownCamera() {
         UUID id = UUID.randomUUID();
         SecurityCamera existing = new SecurityCamera("Cam Sảnh A", "Sảnh A", "ONLINE",
-                "192.168.1.10", "1080P", "Hikvision");
+                "192.168.1.10", "1080P", "Hikvision", null);
         when(cameras.findById(id)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.updateCamera(id, new AccessDto.CameraRequest(
-                "Cam Sảnh A", "Sảnh A", "ONLINE", "192.168.1.10", "1080p", "Hikvision")))
+                "Cam Sảnh A", "Sảnh A", "ONLINE", "192.168.1.10", "1080p", "Hikvision", null)))
                 .isInstanceOf(AccessApiException.class)
                 .hasMessage("không tìm thấy camera");
 
@@ -77,7 +77,7 @@ class AccessSecurityServiceTest {
     @Test
     void invalidCameraStatusIsRejectedBeforeDatabaseAccess() {
         assertThatThrownBy(() -> service.createCamera(new AccessDto.CameraRequest(
-                "Cam Sảnh A", "Sảnh A", "UNKNOWN", "192.168.1.10", "1080p", "Hikvision")))
+                "Cam Sảnh A", "Sảnh A", "UNKNOWN", "192.168.1.10", "1080p", "Hikvision", null)))
                 .isInstanceOf(AccessApiException.class)
                 .hasMessage("trạng thái camera không hợp lệ");
         verify(cameras, never()).existsByNameIgnoreCase(any(String.class));

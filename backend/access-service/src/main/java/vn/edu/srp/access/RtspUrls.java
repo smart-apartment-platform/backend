@@ -1,5 +1,8 @@
 package vn.edu.srp.access;
 
+import java.net.URLDecoder;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -10,7 +13,26 @@ final class RtspUrls {
     // Mat khau = moi thu tu dau ':' sau ten dang nhap toi dau '@' CUOI CUNG: mat khau co '@' van che du.
     private static final Pattern URL = Pattern.compile("^(rtsp://[^:/@]+):(.*)@([^@]*)$");
 
+    private static final Pattern TAI_KHOAN = Pattern.compile("^(rtsp://)([^:/@]+):(.*)@([^@]*)$");
+
     private RtspUrls() { }
+
+    /**
+     * Tai khoan/mat khau duoc luu NGUYEN VAN; mat khau co '?', '#', '/'... thi go2rtc/ffmpeg cat
+     * URL sai cho. Percent-encode lai (giong ma_hoa_tai_khoan_rtsp ben ai-service); decode truoc
+     * de URL da ma hoa san khong bi ma hoa hai lan.
+     */
+    static String maHoaTaiKhoan(String url) {
+        if (url == null) return null;
+        Matcher m = TAI_KHOAN.matcher(url);
+        return m.matches() ? m.group(1) + ma(m.group(2)) + ":" + ma(m.group(3)) + "@" + m.group(4) : url;
+    }
+
+    private static String ma(String s) {
+        // URLDecoder doi '+' thanh dau cach, URLEncoder doi dau cach thanh '+': giu nguyen nghia '+' va ' '.
+        String goc = URLDecoder.decode(s.replace("+", "%2B"), StandardCharsets.UTF_8);
+        return URLEncoder.encode(goc, StandardCharsets.UTF_8).replace("+", "%20");
+    }
 
     static String che(String url) {
         if (url == null) return null;
