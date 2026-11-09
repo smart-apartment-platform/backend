@@ -102,6 +102,12 @@ public class PaymentService {
         if (cannotCollect(inv)) {
             throw new ApiException(HttpStatus.CONFLICT, "hoa don khong o trang thai thu duoc");
         }
+        // Thu vuot phan con no thi hoa don van chot PAID va doanh thu bi doi len so tien thua.
+        long conNo = inv.getTotalAmount() - totalCollected(invoiceId);
+        if (req.amount() > conNo) {
+            throw new ApiException(HttpStatus.BAD_REQUEST,
+                    "so tien thu (" + req.amount() + ") vuot phan con no cua hoa don (" + conNo + ")");
+        }
         if (pendingMomoOrder != null) pendingMomoOrder.setStatus("FAILED");
         // Don MoMo vua chet la mot loi ra khoi PROCESSING: neu so thu tay chua du thi
         // settleInvoiceIfFullyPaid ben duoi khong dung toi trang thai, hoa don se ket PROCESSING.

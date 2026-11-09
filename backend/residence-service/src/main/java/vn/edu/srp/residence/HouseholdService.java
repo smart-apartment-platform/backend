@@ -101,6 +101,9 @@ public class HouseholdService {
             validateHead(req.members());
             loaiHoSoBiBo(h, req.members());
             h.clearMembers();
+            // Hibernate chay INSERT truoc DELETE trong cung mot flush: chu ho moi dap vao unique
+            // "mot chu ho/ho" (V18) khi chu ho cu chua bi xoa -> 409. Xoa het truoc roi moi them.
+            householdRepository.flush();
             for (HouseholdMemberDto dto : req.members()) {
                 HouseholdMember member = new HouseholdMember(dto.name(), dto.isHead(), dto.relation(), dto.dob(), dto.phone(), dto.job());
                 member.setResidentId(dto.residentId());

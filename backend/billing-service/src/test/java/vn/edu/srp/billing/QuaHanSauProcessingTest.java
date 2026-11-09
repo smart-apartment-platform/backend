@@ -61,9 +61,12 @@ class QuaHanSauProcessingTest {
     void thuTienMatDu_khongBaoQuaHan() {
         Invoice inv = processing(LocalDate.now().minusDays(1));
         when(payments.findPendingMoMoForUpdate(inv.getId())).thenReturn(Optional.empty());
-        when(payments.save(any(Payment.class))).thenAnswer(a -> a.getArgument(0));
-        when(payments.findByInvoiceIdAndStatus(inv.getId(), "SUCCEEDED"))
-                .thenReturn(List.of(new Payment(inv.getId(), 500_000, "MANUAL", "SUCCEEDED", null)));
+        when(payments.findByInvoiceIdAndStatus(inv.getId(), "SUCCEEDED")).thenReturn(List.of());
+        when(payments.save(any(Payment.class))).thenAnswer(a -> {
+            Payment p = a.getArgument(0);
+            when(payments.findByInvoiceIdAndStatus(inv.getId(), "SUCCEEDED")).thenReturn(List.of(p));
+            return p;
+        });
 
         service.recordManual(inv.getId(), new RecordPaymentRequest(500_000));
 

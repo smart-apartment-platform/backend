@@ -73,6 +73,22 @@ class PaymentServiceTest {
         verify(outbox).record(any(BillingEvent.class));
     }
 
+    @Test @DisplayName("recordManual: thu vuot phan con no -> 400, khong luu payment")
+    void recordManual_vuotPhanConNo_returns400() {
+        Invoice inv = unpaid(646_750);
+        Payment daThu = new Payment(inv.getId(), 200_000, "MANUAL", "SUCCEEDED", null);
+        when(invoices.findByIdForUpdate(inv.getId())).thenReturn(Optional.of(inv));
+        when(payments.findByInvoiceIdAndStatus(inv.getId(), "SUCCEEDED")).thenReturn(List.of(daThu));
+
+        assertThatThrownBy(() -> service.recordManual(inv.getId(), new RecordPaymentRequest(446_751)))
+                .isInstanceOf(ApiException.class)
+                .satisfies(e -> assertThat(((ApiException) e).getStatus()).isEqualTo(HttpStatus.BAD_REQUEST));
+
+        verify(payments, never()).save(any());
+        verifyNoInteractions(outbox);
+        assertThat(inv.getStatus()).isEqualTo("UNPAID");
+    }
+
     @Test @DisplayName("recordManual: hoa don da CANCELLED -> 409, khong luu payment, khong phat outbox")
     void recordManual_cancelledInvoice_returns409() {
         Invoice inv = new Invoice("INV-2026-0001", "A1-101", "2026-09", "CANCELLED",
