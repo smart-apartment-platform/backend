@@ -102,6 +102,8 @@ public final class AccessDto {
 
     public record CameraResponse(UUID id, String name, String location, String status,
                                  String ipAddress, String resolution, String brand,
+                                 /** Da che mat khau; null = chua cau hinh xem truc tiep. */
+                                 String rtspUrl,
                                  Instant createdAt, Instant updatedAt) { }
 
     public record CameraRequest(
@@ -110,7 +112,9 @@ public final class AccessDto {
             @NotBlank @Size(max = 20) String status,
             @NotBlank @Size(max = 120) String ipAddress,
             @NotBlank @Size(max = 20) String resolution,
-            @NotBlank @Size(max = 80) String brand) { }
+            @NotBlank @Size(max = 80) String brand,
+            /** Khong bat buoc. Gui lai URL co *** = giu mat khau cu (nhu camera cong). */
+            @Size(max = 300) String rtspUrl) { }
 
     /** Mot cong ra vao: toi da mot bo cua va mot camera quet mat (V11). null = chua co. */
     public record GateResponse(UUID id, String ten, String ma, DoorResponse door, GateCameraResponse camera) { }

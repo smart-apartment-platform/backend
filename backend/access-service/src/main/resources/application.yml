@@ -5,6 +5,10 @@ services:
   residence-uri: ${RESIDENCE_SERVICE_URI:http://localhost:8082}
   ai-uri: ${AI_SERVICE_URI:http://localhost:8000}
 
+# go2rtc phat lai camera an ninh co URL RTSP cho giao dien (CameraAnNinhGo2rtc).
+go2rtc:
+  url: ${GO2RTC_URL:http://localhost:1984}
+
 # Dia chi ESP32 dieu khien relay. De trong thi chi ghi nhat ky, khong tac dong thiet bi.
 # Khi chay that: ESP32_DOOR_URL=http://172.20.10.2
 door:

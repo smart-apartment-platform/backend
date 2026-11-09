@@ -21,13 +21,15 @@ public class SecurityCamera {
     @Column(name = "ip_address", nullable = false, length = 120) private String ipAddress;
     @Column(nullable = false, length = 20) private String resolution;
     @Column(nullable = false, length = 80) private String brand;
+    /** URL day du co mat khau — API cong khai chi tra ban da che (RtspUrls.che). */
+    @Column(name = "rtsp_url", length = 300) private String rtspUrl;
     @Column(name = "created_at", nullable = false) private Instant createdAt;
     @Column(name = "updated_at", nullable = false) private Instant updatedAt;
 
     protected SecurityCamera() { }
 
     public SecurityCamera(String name, String location, String status, String ipAddress,
-                           String resolution, String brand) {
+                           String resolution, String brand, String rtspUrl) {
         this.id = UUID.randomUUID();
         this.name = name;
         this.location = location;
@@ -35,18 +37,20 @@ public class SecurityCamera {
         this.ipAddress = ipAddress;
         this.resolution = resolution;
         this.brand = brand;
+        this.rtspUrl = rtspUrl;
         this.createdAt = Instant.now();
         this.updatedAt = this.createdAt;
     }
 
     public void update(String name, String location, String status, String ipAddress,
-                       String resolution, String brand) {
+                       String resolution, String brand, String rtspUrl) {
         this.name = name;
         this.location = location;
         this.status = status;
         this.ipAddress = ipAddress;
         this.resolution = resolution;
         this.brand = brand;
+        this.rtspUrl = rtspUrl;
         this.updatedAt = Instant.now();
     }
 
@@ -57,6 +61,7 @@ public class SecurityCamera {
     public String getIpAddress() { return ipAddress; }
     public String getResolution() { return resolution; }
     public String getBrand() { return brand; }
+    public String getRtspUrl() { return rtspUrl; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
 }
