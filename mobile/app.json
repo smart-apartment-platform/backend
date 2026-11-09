@@ -1,0 +1,60 @@
+{
+  "expo": {
+    "name": "SmartRes",
+    "slug": "smartres-mobile",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "vn.smartres.mobile",
+      "infoPlist": {
+        "NSAppTransportSecurity": {
+          "NSAllowsLocalNetworking": true
+        }
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#E6F4FE",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "package": "vn.smartres.mobile"
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Cho phép chọn ảnh đính kèm phản ánh, ảnh CCCD và ảnh tiện ích.",
+          "cameraPermission": "Cho phép dùng camera để quét khuôn mặt, quét mã QR và chụp ảnh giấy tờ."
+        }
+      ],
+      "expo-web-browser",
+      "expo-font",
+      "expo-sharing",
+      "expo-video",
+      "expo-audio",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Cho phép dùng camera để quét khuôn mặt, quét mã QR và chụp ảnh giấy tờ.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ]
+    ],
+    "scheme": "smartres",
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}
