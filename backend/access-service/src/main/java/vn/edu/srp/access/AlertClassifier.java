@@ -17,6 +17,8 @@ public class AlertClassifier {
     public record PhanLoai(String loai, String mucDo) { }
 
     static final PhanLoai NGUOI_LA = new PhanLoai("NGUOI_LA", "CAO");
+    /** Gio anh/man hinh truoc camera: co y gia mao, du la mat cu dan that. */
+    static final PhanLoai ANH_GIA = new PhanLoai("ANH_GIA", "CAO");
     static final PhanLoai XE_CHUA_DANG_KY = new PhanLoai("XE_CHUA_DANG_KY", "TRUNG_BINH");
     static final PhanLoai KHONG_DU_QUYEN = new PhanLoai("KHONG_DU_QUYEN", "TRUNG_BINH");
 
@@ -25,6 +27,9 @@ public class AlertClassifier {
 
         if (AccessEvent.ACCESS_METHOD_FACE_SCAN.equals(e.getAccessMethod())) {
             if (e.getOperatorId() != null) return Optional.empty();
+            if (e.getNote() != null && e.getNote().startsWith(FaceDecision.LY_DO_NGHI_NGO_ANH_GIA)) {
+                return Optional.of(ANH_GIA);
+            }
             return Optional.of(AccessEvent.IDENTIFIER_UNKNOWN.equals(e.getIdentifier()) ? NGUOI_LA : KHONG_DU_QUYEN);
         }
         if (AccessEvent.ACCESS_METHOD_GATE_SCAN.equals(e.getAccessMethod())) return Optional.of(KHONG_DU_QUYEN);

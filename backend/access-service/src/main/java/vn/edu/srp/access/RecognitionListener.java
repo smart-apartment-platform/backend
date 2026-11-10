@@ -116,7 +116,7 @@ public class RecognitionListener {
             publisher.publishEvent(new FacePending(new AccessDto.FacePendingResponse(
                     r.pendingId(), cam.getId(), cam.getTen(), gate, cam.getDirection(),
                     r.subjectName(), r.apartmentCode(), r.residentStatus(),
-                    r.similarity(), r.liveness(), now)));
+                    r.similarity(), r.liveness(), now, r.reason())));
         }
     }
 }

@@ -56,17 +56,17 @@ public class FaceScanService {
     /** Trang thai cho bao ve chot, giu trong bo nho. hoSo co the null neu tra that bai. */
     private record ChoXacNhan(String residentId, String gate, String direction,
                               double similarity, double liveness, Instant taoLuc,
-                              AccessDto.ResidentLookup hoSo, UUID cameraId) { }
+                              AccessDto.ResidentLookup hoSo, UUID cameraId, String lyDo) { }
 
-    /** Mot luot cho con han do camera RTSP sinh ra. */
+    /** Mot luot cho con han do camera RTSP sinh ra. lyDo: vi sao phai hoi bao ve (vd nguy co anh gia). */
     public record LuotChoCamera(UUID pendingId, UUID cameraId, String gate, String direction,
                                 String subjectName, String apartmentCode, String residentStatus,
-                                double similarity, double liveness, Instant taoLuc) {
+                                double similarity, double liveness, Instant taoLuc, String lyDo) {
         /** Ten camera nam o GateCamera, nguoi goi tu tra roi gan vao. */
         public AccessDto.FacePendingResponse voiTenCamera(String cameraName) {
             return new AccessDto.FacePendingResponse(pendingId.toString(), cameraId, cameraName,
                     gate, direction, subjectName, apartmentCode, residentStatus,
-                    similarity, liveness, taoLuc);
+                    similarity, liveness, taoLuc, lyDo);
         }
     }
 
@@ -148,6 +148,11 @@ public class FaceScanService {
     /** Da cho vao (va mo cua) thi cung nguoi/cong/chieu khong ghi, khong mo lai trong chung nay giay. */
     @Value("${face.allow-cooldown-seconds:60}")
     private long nghiSauChoPhepGiay;
+    /** Cong vua co anh gia thi trong chung nay giay khong tu cho qua, dua bao ve chot (FaceDecision). */
+    @Value("${face.spoof-guard-seconds:30}")
+    private long canhGiacAnhGiaGiay;
+    /** gate -> lan cuoi phat hien anh gia (liveness duoi nguong). Song trong bo nho nhu luotGanNhat. */
+    private final Map<String, Instant> anhGiaGanNhat = new ConcurrentHashMap<>();
     @Value("${face.pending-ttl-seconds:120}")
     private long ttlChoXacNhanGiay;
     @Value("${residence.lookup-cache-ttl-seconds:60}")
@@ -198,8 +203,14 @@ public class FaceScanService {
 
         List<AccessDto.FaceResult> ra = new ArrayList<>();
         for (MatNhanDuoc m : mats) {
-            FaceDecision.KetLuan kl =
-                    FaceDecision.quyetDinh(m.residentId(), m.similarity(), m.liveness(), nguong);
+            if (FaceDecision.laAnhGia(m.liveness(), nguong)) {
+                anhGiaGanNhat.put(gate, Instant.now());
+            }
+            Instant anhGiaLuc = anhGiaGanNhat.get(gate);
+            boolean vuaCoAnhGia = anhGiaLuc != null
+                    && anhGiaLuc.isAfter(Instant.now().minusSeconds(canhGiacAnhGiaGiay));
+            FaceDecision.KetLuan kl = FaceDecision.quyetDinh(m.residentId(), m.similarity(),
+                    m.liveness(), nguong, vuaCoAnhGia);
 
             String pendingId = null;
             String decision;
@@ -236,7 +247,7 @@ public class FaceScanService {
                     // BUOC 2 + 3: dung lai luot cho con hieu luc cua cung nguoi/cong/chieu,
                     // khong co thi moi mo luot moi.
                     UUID khoa = moHoacDungLaiLuotCho(m.residentId(), gate, direction,
-                            m.similarity(), m.liveness(), hoSo, cameraId);
+                            m.similarity(), m.liveness(), hoSo, cameraId, lyDo);
                     // Muc cho la nguon su that: dung lai thi tra ho so DA LUU cua no.
                     ChoXacNhan luot = dangCho.get(khoa);
                     if (luot != null) {
@@ -302,7 +313,7 @@ public class FaceScanService {
                         hs == null ? null : hs.fullName(),
                         hs == null ? null : hs.apartmentCode(),
                         hs == null ? null : hs.status(),
-                        lamTron(c.similarity()), lamTron(c.liveness()), c.taoLuc()));
+                        lamTron(c.similarity()), lamTron(c.liveness()), c.taoLuc(), c.lyDo()));
             }
         });
         ra.sort(Comparator.comparing(LuotChoCamera::taoLuc));
@@ -539,7 +550,7 @@ public class FaceScanService {
      */
     private UUID moHoacDungLaiLuotCho(String residentId, String gate, String direction,
                                       double similarity, double liveness,
-                                      AccessDto.ResidentLookup hoSo, UUID cameraId) {
+                                      AccessDto.ResidentLookup hoSo, UUID cameraId, String lyDo) {
         return chiMucDangCho.compute(khoaGop(residentId, gate, direction), (k, cu) -> {
             ChoXacNhan luotCu = cu == null ? null : dangCho.get(cu);
             // Con trong dangCho VA con han thi dung lai. Da chot (xacNhan da remove) hoac
@@ -549,7 +560,7 @@ public class FaceScanService {
             }
             UUID moi = UUID.randomUUID();
             dangCho.put(moi, new ChoXacNhan(residentId, gate, direction,
-                    similarity, liveness, Instant.now(), hoSo, cameraId));
+                    similarity, liveness, Instant.now(), hoSo, cameraId, lyDo));
             return moi;
         });
     }

@@ -36,9 +36,9 @@ class FaceScanControllerTest {
         UUID mat = UUID.randomUUID();   // camera da bi xoa: van tra luot cho, ten null
         when(service.dangChoTuCamera()).thenReturn(List.of(
                 new FaceScanService.LuotChoCamera(pid, cam.getId(), "SANH_A", "IN", "Nguyen Van A",
-                        "A1-1203", "MOVED_OUT", 0.47, 0.91, Instant.parse("2026-10-19T09:12:03Z")),
+                        "A1-1203", "MOVED_OUT", 0.47, 0.91, Instant.parse("2026-10-19T09:12:03Z"), null),
                 new FaceScanService.LuotChoCamera(UUID.randomUUID(), mat, "SANH_B", "OUT", null,
-                        null, null, 0.42, 0.88, Instant.parse("2026-10-19T09:12:04Z"))));
+                        null, null, 0.42, 0.88, Instant.parse("2026-10-19T09:12:04Z"), null)));
         when(cameras.findAllById(org.mockito.ArgumentMatchers.anyIterable())).thenReturn(List.of(cam));
 
         mvc.perform(get("/security/face/pending"))

@@ -160,6 +160,21 @@ class FaceScanServiceTest {
         verify(events, never()).saveAndFlush(any());
     }
 
+    @Test
+    @DisplayName("cong vua co anh gia: khung qua nguong ngay sau chuyen PENDING kem 'nguy co anh gia', khong mo cua")
+    void vua_co_anh_gia_thi_khung_sau_PENDING() {
+        ReflectionTestUtils.setField(service, "canhGiacAnhGiaGiay", 30L);
+        service.xuLy(List.of(mat(MA_CU_DAN, 0.99, 0.01)), "CONG_CHINH", "IN");   // anh in: tu choi
+
+        var kq = service.xuLy(List.of(mat(MA_CU_DAN, 0.99, 0.95)), "CONG_CHINH", "IN");
+
+        assertThat(kq.get(0).decision()).isEqualTo("PENDING");
+        assertThat(kq.get(0).reason()).startsWith(FaceDecision.LY_DO_NGUY_CO_ANH_GIA);
+        // Cong khac khong bi anh huong.
+        assertThat(service.xuLy(List.of(mat(MA_CU_DAN, 0.99, 0.95)), "CONG_KHAC", "IN").get(0).decision())
+                .isEqualTo("ALLOWED");
+    }
+
     // --- duoi nguong ------------------------------------------------------
 
     @Test

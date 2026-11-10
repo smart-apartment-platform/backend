@@ -48,6 +48,21 @@ class FaceDecisionTest {
     }
 
     @Test
+    @DisplayName("cong vua co anh gia: khung qua nguong KHONG tu cho qua, chuyen bao ve chot kem canh bao")
+    void vua_co_anh_gia_thi_hoi_bao_ve() {
+        FaceDecision.KetLuan kl = FaceDecision.quyetDinh(AI_DO, 0.99, 0.95, NGUONG, true);
+
+        assertThat(kl.ketQua()).isEqualTo(FaceDecision.KetQua.HOI_BAO_VE);
+        assertThat(kl.lyDo()).startsWith(FaceDecision.LY_DO_NGUY_CO_ANH_GIA);
+        // Khong co anh gia gan day thi van tu cho qua nhu cu.
+        assertThat(FaceDecision.quyetDinh(AI_DO, 0.99, 0.95, NGUONG, false).ketQua())
+                .isEqualTo(FaceDecision.KetQua.CHO_PHEP);
+        // Chinh khung anh gia van bi tu choi.
+        assertThat(FaceDecision.quyetDinh(AI_DO, 0.99, 0.05, NGUONG, true).ketQua())
+                .isEqualTo(FaceDecision.KetQua.TU_CHOI);
+    }
+
+    @Test
     void khong_nhan_ra_ai_thi_tu_choi_du_liveness_cao() {
         FaceDecision.KetLuan kl = FaceDecision.quyetDinh(null, 0.0, 0.99, NGUONG);
 
