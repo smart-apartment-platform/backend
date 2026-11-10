@@ -40,14 +40,14 @@ public interface AccessEventRepository extends JpaRepository<AccessEvent, UUID> 
      */
     @Query("select e from AccessEvent e where e.occurredAt >= :tu and e.occurredAt <= :den "
          + "and (:chieu = '' or e.direction = :chieu) and (:qd = '' or e.decision = :qd) "
-         + "and (:pt = '' or e.accessMethod = :pt) "
+         + "and (:pt = '' or e.accessMethod = :pt) and (:cong = '' or e.gate = :cong) "
          + "and (lower(e.subjectName) like :mau escape '!' or lower(e.identifier) like :mau escape '!' "
          + "or replace(replace(replace(lower(e.identifier), ' ', ''), '.', ''), '-', '') like :bienSo escape '!' "
          + "or lower(coalesce(e.apartmentCode, '')) like :mau escape '!') order by e.occurredAt desc")
     List<AccessEvent> locTheoKhoang(@Param("tu") Instant tu, @Param("den") Instant den,
                                     @Param("chieu") String chieu, @Param("qd") String quyetDinh,
                                     @Param("pt") String phuongThuc, @Param("mau") String mau,
-                                    @Param("bienSo") String bienSo,
+                                    @Param("bienSo") String bienSo, @Param("cong") String cong,
                                     org.springframework.data.domain.Pageable pageable);
 
     /**

@@ -20,7 +20,7 @@ public final class AccessDto {
 
     public record AccessEventResponse(UUID id, String subjectType, String subjectName, String identifier,
                                       String apartmentCode, String accessMethod, String direction,
-                                      String decision, String note, Instant occurredAt) { }
+                                      String decision, String note, Instant occurredAt, String gate) { }
 
     public record ResidentLookup(UUID id, String fullName, String idCard, String block,
                                  String apartmentCode, String phone, String status,

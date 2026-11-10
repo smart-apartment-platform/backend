@@ -50,3 +50,6 @@ tools/cua-gia/.venv/
 
 # Anh upload luc chay residence-service local (FileController) — du lieu runtime, khong commit.
 backend/residence-service/uploads/
+
+# Cau hinh WiFi rieng tung mach ESP32
+firmware/door-esp32/cau_hinh_rieng.h

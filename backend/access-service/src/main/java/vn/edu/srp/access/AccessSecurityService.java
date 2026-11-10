@@ -131,6 +131,14 @@ public class AccessSecurityService {
     @Transactional(readOnly = true)
     public List<AccessDto.AccessEventResponse> events(String query, Instant from, Instant to, String direction,
                                                       String decision, String method) {
+        return events(query, from, to, direction, decision, method, null);
+    }
+
+    /** gate (ma cong, vd CONG_123) tuy chon: chi lay su kien cua cong do. */
+    @Transactional(readOnly = true)
+    public List<AccessDto.AccessEventResponse> events(String query, Instant from, Instant to, String direction,
+                                                      String decision, String method, String gate) {
+        String cong = clean(gate);
         String dec = clean(decision) == null ? null : upper(decision);
         if (dec != null && !DECISIONS.contains(dec)) {
             throw new AccessApiException(HttpStatus.BAD_REQUEST, "quyết định truy cập không hợp lệ");
@@ -144,7 +152,7 @@ public class AccessSecurityService {
             throw new AccessApiException(HttpStatus.BAD_REQUEST, "khoảng thời gian không hợp lệ");
         }
         String normalized = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
-        if (from == null && to == null && dir == null && dec == null && meth == null && normalized.isBlank()) {
+        if (from == null && to == null && dir == null && dec == null && meth == null && cong == null && normalized.isBlank()) {
             return events.findTop100ByOrderByOccurredAtDesc().stream().map(this::eventDto).toList();
         }
         // Loc query trong SQL de gioi han 100 ap dung SAU khi loc.
@@ -152,7 +160,7 @@ public class AccessSecurityService {
         return events.locTheoKhoang(from == null ? Instant.EPOCH : from,
                         to == null ? Instant.parse("3000-01-01T00:00:00Z") : to,
                         dir == null ? "" : dir, dec == null ? "" : dec, meth == null ? "" : meth, mau,
-                        bienSo(normalized), PageRequest.ofSize(100))
+                        bienSo(normalized), cong == null ? "" : cong, PageRequest.ofSize(100))
                 .stream().map(this::eventDto).toList();
     }
 
@@ -328,7 +336,7 @@ public class AccessSecurityService {
     private AccessDto.AccessEventResponse eventDto(AccessEvent event) {
         return new AccessDto.AccessEventResponse(event.getId(), event.getSubjectType(), event.getSubjectName(),
                 event.getIdentifier(), event.getApartmentCode(), event.getAccessMethod(), event.getDirection(),
-                event.getDecision(), event.getNote(), event.getOccurredAt());
+                event.getDecision(), event.getNote(), event.getOccurredAt(), event.getGate());
     }
 
     private AccessDto.IncidentResponse incidentDto(SecurityIncident incident) {

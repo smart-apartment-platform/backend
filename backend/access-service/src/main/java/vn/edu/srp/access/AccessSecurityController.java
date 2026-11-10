@@ -43,8 +43,9 @@ public class AccessSecurityController {
                                                   @RequestParam(required = false) Instant to,
                                                   @RequestParam(required = false) String direction,
                                                   @RequestParam(required = false) String decision,
-                                                  @RequestParam(required = false) String method) {
-        return service.events(query, from, to, direction, decision, method);
+                                                  @RequestParam(required = false) String method,
+                                                  @RequestParam(required = false) String gate) {
+        return service.events(query, from, to, direction, decision, method, gate);
     }
 
     @GetMapping("/residents")
