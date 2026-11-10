@@ -123,7 +123,9 @@ export async function seed(admin, ctx) {
     if (ca) caTheoTen[c.ten] = ca;
   }
 
-  const tenBaoVe = { 'seed.baove1': 'Lê Văn Bảo', 'seed.baove2': 'Phạm Minh Vệ' };
+  // Ten lay tu identity: tai khoan da ton tai truoc seed co the mang ten khac TAI_KHOAN trong core.mjs.
+  const staff = await admin.get('/identity/staff');
+  const tenTheoId = Object.fromEntries(staff.map(x => [x.id, x.fullName]));
   const lich = await admin.get(`/access/security/patrol/admin/assignments?from=${ngayVN(TU_NGAY)}&to=${ngayVN(DEN_NGAY)}`);
   let soMoi = 0;
   for (let off = TU_NGAY; off <= DEN_NGAY; off++) {
@@ -132,13 +134,18 @@ export async function seed(admin, ctx) {
     for (const p of LICH[soNgay % 2]) {
       const ca = caTheoTen[p.ca], khu = khuTheoTen[p.khu], baoVeId = ctx.userIds[p.user];
       if (!ca || !khu || !baoVeId) continue;
-      if (lich.some(x => x.ngay === ngayPc && x.caTrucId === ca.id && x.baoVeId === baoVeId)) continue;
+      const ten = tenTheoId[baoVeId];
+      if (!ten) continue;
+      const cu = lich.find(x => x.ngay === ngayPc && x.caTrucId === ca.id && x.baoVeId === baoVeId);
+      if (cu && cu.baoVeTen === ten) continue;
+      // Luot cu ghi sai ten (seed truoc ghi cung): xoa roi tao lai; luot da co ket qua tuan tra thi giu nguyen.
+      if (cu && !(await step(`xóa lượt sai tên ${p.user} ${ngayPc}`, () => admin.del(`/access/security/patrol/admin/assignments/${cu.id}`).then(() => true)))) continue;
       const ok = await step(`phân công ${p.user} ${ngayPc} ${p.ca}`, () => admin.post('/access/security/patrol/admin/assignments',
-        { ngay: ngayPc, caTrucId: ca.id, khuVucId: khu.id, baoVeId, baoVeTen: tenBaoVe[p.user] }));
+        { ngay: ngayPc, caTrucId: ca.id, khuVucId: khu.id, baoVeId, baoVeTen: ten }));
       if (ok) soMoi++;
     }
   }
-  log(`+ ${soMoi} lượt phân công (${ngayVN(TU_NGAY)} → ${ngayVN(DEN_NGAY)})`);
+  log(`+ ${soMoi} lượt phân công tạo/sửa tên (${ngayVN(TU_NGAY)} → ${ngayVN(DEN_NGAY)})`);
 
   // --- Sự cố (một đang mở, một đã xử lý) -----------------------------------------
   const incidents = await admin.get('/access/security/incidents');
