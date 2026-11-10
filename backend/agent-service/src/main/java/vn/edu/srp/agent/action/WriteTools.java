@@ -33,7 +33,7 @@ public class WriteTools {
     static final int TIEU_DE_YEU_CAU = 200, CHI_TIET_YEU_CAU = 2000;      // residence: service_request.title VARCHAR(200), detail TEXT
     static final int TIEU_DE_SU_CO = 180, VI_TRI_SU_CO = 180, MO_TA_SU_CO = 2000; // access: CreateIncidentRequest @Size
     static final int TIEU_DE_THONG_BAO = 200, NOI_DUNG_THONG_BAO = 2000; // residence: resident_notification.title VARCHAR(200), content TEXT
-    private static final DateTimeFormatter GIO = DateTimeFormatter.ofPattern("HH:mm dd/MM/yyyy").withZone(ZoneId.of("Asia/Ho_Chi_Minh"));
+    static final DateTimeFormatter GIO = DateTimeFormatter.ofPattern("HH:mm dd/MM/yyyy").withZone(ZoneId.of("Asia/Ho_Chi_Minh"));
     private final PendingActionStore store;
     private final ObjectMapper om = new ObjectMapper();
 
@@ -42,7 +42,7 @@ public class WriteTools {
     public WriteTools(PendingActionStore store, GatewayClient gw) { this.store = store; this.gw = gw; }
 
     /** Tim phan tu trong mang JSON theo id (so sanh UUID chuan hoa). */
-    private static JsonNode findById(JsonNode list, UUID id) {
+    static JsonNode findById(JsonNode list, UUID id) {
         if (list != null && list.isArray()) {
             for (JsonNode n : list) if (id.toString().equalsIgnoreCase(n.path("id").asText())) return n;
         }
@@ -182,31 +182,38 @@ public class WriteTools {
      * The xac nhan hien NGUYEN VAN noi dung se gui (khong cat), nen van ban vuot gioi han cua dich vu
      * dich bi tu choi ngay o day thay vi de the bi tieu roi moi loi.
      */
-    private static String quaDai(String ten, String v, int max) {
+    static String quaDai(String ten, String v, int max) {
         if (v == null || v.trim().length() <= max) return null;
         return ten + " dài " + v.trim().length() + " ký tự, vượt giới hạn " + max
                 + " ký tự của hệ thống. Hãy rút gọn (hỏi lại người dùng nếu cần) rồi soạn lại.";
     }
 
-    private static String dauTien(String... loi) {
+    static String dauTien(String... loi) {
         for (String l : loi) if (l != null) return l;
         return null;
     }
 
     private Object the(ToolContext ctx, String tool, String method, String path, ObjectNode body, String tieuDe, List<String> dong) {
-        TurnContext t = turn(ctx);
-        if (t.isCancelled()) return thieu("Lượt hỏi đã hết thời gian, chưa soạn thẻ.");
-        var a = new PendingAction(UUID.randomUUID().toString(), t.user().userId(), t.conversationId(), tool, method, path, body, tieuDe, dong, Instant.now());
-        ActionCard card = store.save(a, t.startedAt());
-        t.cards().add(card);
-        return om.createObjectNode().put("trangThai", "Đã soạn " + tieuDe.toLowerCase() + ", đang chờ người dùng bấm Xác nhận trên thẻ. Không được nói là đã thực hiện.");
+        return taoThe(store, ctx, tool, method, path, body, tieuDe, dong, null);
     }
 
-    private static Object thieu(String msg) {
+    /** Luu PendingAction va gan the vao luot; {@code loat} khac null = the gom nhieu lenh goi. */
+    static Object taoThe(PendingActionStore store, ToolContext ctx, String tool, String method, String path, JsonNode body,
+                         String tieuDe, List<String> dong, List<PendingAction.Goi> loat) {
+        TurnContext t = turn(ctx);
+        if (t.isCancelled()) return thieu("Lượt hỏi đã hết thời gian, chưa soạn thẻ.");
+        var a = new PendingAction(UUID.randomUUID().toString(), t.user().userId(), t.conversationId(), tool, method, path, body,
+                tieuDe, dong, Instant.now(), loat);
+        ActionCard card = store.save(a, t.startedAt());
+        t.cards().add(card);
+        return new ObjectMapper().createObjectNode().put("trangThai", "Đã soạn " + tieuDe.toLowerCase() + ", đang chờ người dùng bấm Xác nhận trên thẻ. Không được nói là đã thực hiện.");
+    }
+
+    static Object thieu(String msg) {
         return new ObjectMapper().createObjectNode().put("thieuThongTin", msg);
     }
 
-    private static Instant parse(String iso) {
+    static Instant parse(String iso) {
         if (iso == null || iso.isBlank()) return null;
         try { return OffsetDateTime.parse(iso.trim()).toInstant(); } catch (Exception e) {
             try { return Instant.parse(iso.trim()); } catch (Exception e2) { return null; }

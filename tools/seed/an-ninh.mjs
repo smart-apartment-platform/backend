@@ -1,4 +1,4 @@
-// Seed mảng an ninh: cổng + camera, khu tuần tra "Tòa S", ca trực/phân công cho bảo vệ, sự cố.
+// Seed mảng an ninh: cổng + camera, khu tuần tra Tòa S + Hầm xe B1, 3 ca trực + lịch 2 tuần cho bảo vệ, sự cố.
 // Idempotent: mọi thứ tìm theo tên (hoặc ngày + ca + bảo vệ) trước khi tạo.
 import { all, ensure, log, ngay, step } from './lib.mjs';
 
@@ -16,15 +16,45 @@ const CAMERA = [
   { name: 'Camera hầm xe B1', location: 'Lối xuống hầm B1', status: 'ONLINE', ipAddress: '192.168.10.22', resolution: '2K', brand: 'Dahua' },
 ];
 
-const KHU = { ten: 'Tòa S', moTa: 'Tuần tra hai tòa S1, S2 và khuôn viên quanh tòa' };
-const DIEM = [
-  { ten: 'Sảnh Tòa S1', huongDan: 'Kiểm tra cửa kính, đèn sảnh, khách lạ', thuTu: 1 },
-  { ten: 'Sảnh Tòa S2', huongDan: 'Kiểm tra cửa kính, đèn sảnh, khách lạ', thuTu: 2 },
-  { ten: 'Phòng kỹ thuật điện', huongDan: 'Cửa khóa, không mùi khét, tủ điện đóng', thuTu: 3 },
-  { ten: 'Lối thoát hiểm tầng 1', huongDan: 'Cửa thoát hiểm không bị chặn, đèn exit sáng', thuTu: 4 },
+const KHU = [
+  { ten: 'Tòa S', moTa: 'Tuần tra hai tòa S1, S2 và khuôn viên quanh tòa', diem: [
+    { ten: 'Sảnh Tòa S1', huongDan: 'Kiểm tra cửa kính, đèn sảnh, khách lạ', thuTu: 1 },
+    { ten: 'Sảnh Tòa S2', huongDan: 'Kiểm tra cửa kính, đèn sảnh, khách lạ', thuTu: 2 },
+    { ten: 'Phòng kỹ thuật điện', huongDan: 'Cửa khóa, không mùi khét, tủ điện đóng', thuTu: 3 },
+    { ten: 'Lối thoát hiểm tầng 1', huongDan: 'Cửa thoát hiểm không bị chặn, đèn exit sáng', thuTu: 4 },
+  ] },
+  { ten: 'Hầm xe B1', moTa: 'Tuần tra hầm gửi xe, phòng bơm và lối lên sảnh', diem: [
+    { ten: 'Lối xuống hầm', huongDan: 'Barie hoạt động, không xe đỗ chắn lối', thuTu: 1 },
+    { ten: 'Phòng bơm', huongDan: 'Không rò nước, máy bơm không kêu lạ', thuTu: 2 },
+    { ten: 'Khu sạc xe điện', huongDan: 'Không mùi khét, dây sạc gọn, bình chữa cháy đủ', thuTu: 3 },
+  ] },
 ];
-// Một ca rộng bao trùm giờ làm việc để seed.baove1 thao tác được trong ngày.
-const CA = { ten: 'Ca ngày (seed)', gioBatDau: '06:00:00', gioKetThuc: '22:00:00' };
+// Ba ca 8 tiếng nối nhau phủ 24h (ca đêm qua nửa đêm).
+const CA = [
+  { ten: 'Ca sáng (seed)', gioBatDau: '06:00:00', gioKetThuc: '14:00:00' },
+  { ten: 'Ca chiều (seed)', gioBatDau: '14:00:00', gioKetThuc: '22:00:00' },
+  { ten: 'Ca đêm (seed)', gioBatDau: '22:00:00', gioKetThuc: '06:00:00' },
+];
+// Lịch xoay vòng theo ngày (chẵn/lẻ): mỗi bảo vệ trực sáng + chiều (06–22) mỗi ngày nên luôn
+// thao tác được trong giờ demo; đổi khu giữa ca để có bàn giao giữa hai người, ca đêm luân phiên.
+const LICH = [
+  [ // ngày chẵn
+    { ca: 'Ca sáng (seed)', khu: 'Tòa S', user: 'seed.baove1' },
+    { ca: 'Ca sáng (seed)', khu: 'Hầm xe B1', user: 'seed.baove2' },
+    { ca: 'Ca chiều (seed)', khu: 'Tòa S', user: 'seed.baove2' },
+    { ca: 'Ca chiều (seed)', khu: 'Hầm xe B1', user: 'seed.baove1' },
+    { ca: 'Ca đêm (seed)', khu: 'Tòa S', user: 'seed.baove2' },
+  ],
+  [ // ngày lẻ
+    { ca: 'Ca sáng (seed)', khu: 'Tòa S', user: 'seed.baove2' },
+    { ca: 'Ca sáng (seed)', khu: 'Hầm xe B1', user: 'seed.baove1' },
+    { ca: 'Ca chiều (seed)', khu: 'Tòa S', user: 'seed.baove1' },
+    { ca: 'Ca chiều (seed)', khu: 'Hầm xe B1', user: 'seed.baove2' },
+    { ca: 'Ca đêm (seed)', khu: 'Tòa S', user: 'seed.baove1' },
+  ],
+];
+/** Lịch từ hôm qua (ca đêm đang chạy) tới hết 13 ngày tới. */
+const TU_NGAY = -1, DEN_NGAY = 13;
 
 const SU_CO = [
   { title: 'Cửa thoát hiểm tầng 1 Tòa S2 bị chặn bởi xe đạp', incidentType: 'FIRE_SAFETY', severity: 'MEDIUM',
@@ -72,35 +102,43 @@ export async function seed(admin, ctx) {
 
   // --- Tuần tra: khu, checkpoint, ca, phân công -----------------------------------
   const zones = await admin.get('/access/security/patrol/admin/zones');
-  const khu = await step(`khu ${KHU.ten}`, () => ensure(`khu ${KHU.ten}`, zones, x => x.ten === KHU.ten,
-    () => admin.post('/access/security/patrol/admin/zones', KHU)));
-  if (khu) {
+  const khuTheoTen = {};
+  for (const k of KHU) {
+    const { diem: dsDiem, ...body } = k;
+    const khu = await step(`khu ${k.ten}`, () => ensure(`khu ${k.ten}`, zones, x => x.ten === k.ten,
+      () => admin.post('/access/security/patrol/admin/zones', body)));
+    if (!khu) continue;
+    khuTheoTen[k.ten] = khu;
     const diem = await admin.get(`/access/security/patrol/admin/zones/${khu.id}/checkpoints`);
-    for (const d of DIEM) {
+    for (const d of dsDiem) {
       await step(`checkpoint ${d.ten}`, () => ensure(`checkpoint ${d.ten}`, diem, x => x.ten === d.ten,
         () => admin.post(`/access/security/patrol/admin/zones/${khu.id}/checkpoints`, d)));
     }
   }
   const shifts = await admin.get('/access/security/patrol/admin/shifts');
-  const ca = await step(`ca ${CA.ten}`, () => ensure(`ca ${CA.ten}`, shifts, x => x.ten === CA.ten,
-    () => admin.post('/access/security/patrol/admin/shifts', CA)));
+  const caTheoTen = {};
+  for (const c of CA) {
+    const ca = await step(`ca ${c.ten}`, () => ensure(`ca ${c.ten}`, shifts, x => x.ten === c.ten,
+      () => admin.post('/access/security/patrol/admin/shifts', c)));
+    if (ca) caTheoTen[c.ten] = ca;
+  }
 
-  if (khu && ca) {
-    const homNay = ngayVN(0), homQua = ngayVN(-1);
-    const lich = await admin.get(`/access/security/patrol/admin/assignments?from=${homQua}&to=${homNay}`);
-    const phanCong = [
-      { ngay: homNay, user: 'seed.baove1', ten: 'Lê Văn Bảo' },   // đang trong ca hôm nay
-      { ngay: homQua, user: 'seed.baove2', ten: 'Phạm Minh Vệ' }, // chỉ có ca hôm qua -> hôm nay ngoài ca
-    ];
-    for (const p of phanCong) {
-      const baoVeId = ctx.userIds[p.user];
-      if (!baoVeId) continue;
-      await step(`phân công ${p.user} ${p.ngay}`, () => ensure(`phân công ${p.user} ${p.ngay}`, lich,
-        x => x.ngay === p.ngay && x.caTrucId === ca.id && x.baoVeId === baoVeId,
-        () => admin.post('/access/security/patrol/admin/assignments',
-          { ngay: p.ngay, caTrucId: ca.id, khuVucId: khu.id, baoVeId, baoVeTen: p.ten })));
+  const tenBaoVe = { 'seed.baove1': 'Lê Văn Bảo', 'seed.baove2': 'Phạm Minh Vệ' };
+  const lich = await admin.get(`/access/security/patrol/admin/assignments?from=${ngayVN(TU_NGAY)}&to=${ngayVN(DEN_NGAY)}`);
+  let soMoi = 0;
+  for (let off = TU_NGAY; off <= DEN_NGAY; off++) {
+    const ngayPc = ngayVN(off);
+    const soNgay = Math.round(Date.parse(ngayPc) / 86400000);
+    for (const p of LICH[soNgay % 2]) {
+      const ca = caTheoTen[p.ca], khu = khuTheoTen[p.khu], baoVeId = ctx.userIds[p.user];
+      if (!ca || !khu || !baoVeId) continue;
+      if (lich.some(x => x.ngay === ngayPc && x.caTrucId === ca.id && x.baoVeId === baoVeId)) continue;
+      const ok = await step(`phân công ${p.user} ${ngayPc} ${p.ca}`, () => admin.post('/access/security/patrol/admin/assignments',
+        { ngay: ngayPc, caTrucId: ca.id, khuVucId: khu.id, baoVeId, baoVeTen: tenBaoVe[p.user] }));
+      if (ok) soMoi++;
     }
   }
+  log(`+ ${soMoi} lượt phân công (${ngayVN(TU_NGAY)} → ${ngayVN(DEN_NGAY)})`);
 
   // --- Sự cố (một đang mở, một đã xử lý) -----------------------------------------
   const incidents = await admin.get('/access/security/incidents');

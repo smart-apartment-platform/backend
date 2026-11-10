@@ -8,7 +8,7 @@ class ToolLabelsTest {
 
     @Test
     void moiToolCoNhanRiengKhongPhaiMacDinh() {
-        assertThat(ToolCatalog.RULES.map().keySet()).hasSize(31)
+        assertThat(ToolCatalog.RULES.map().keySet()).hasSize(42)
                 .allSatisfy(n -> assertThat(ToolLabels.of(n)).isNotBlank().isNotEqualTo(ToolLabels.GENERIC));
     }
 
