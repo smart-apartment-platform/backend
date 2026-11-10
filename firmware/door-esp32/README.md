@@ -26,8 +26,10 @@ Mạch DOIT 30 chân không có chân ghi "5V": dùng chân **VIN**. Khi cắm U
 |---|---|
 | Relay `VCC` | `VIN` |
 | Relay `GND` | `GND` |
-| Relay `IN` | `D26` (GPIO26) |
-| MC-38 dây 1 | `D27` (GPIO27) |
+| Relay `IN` | `D4` (GPIO4) |
+| Còi (+) | `D5` (GPIO5) — bíp ngắn khi mở cửa |
+| LCD 16x2 I2C `SDA` / `SCL` | `D21` / `D22`, `VCC` → `VIN`, địa chỉ `0x27` (không lên chữ thì đổi `0x3F`) |
+| MC-38 dây 1 | `D27` (GPIO27) — tùy chọn, lắp rồi thì đặt `CO_CAM_BIEN = true` |
 | MC-38 dây 2 | `GND` |
 
 Mạch khóa: `+12V` adapter → relay `COM`; relay `NO` → dây đỏ khóa; dây đen khóa → `GND` adapter. MC-38 dùng điện trở kéo lên trong chip: nam châm sát (cửa đóng) = `LOW`.
@@ -37,7 +39,7 @@ Mạch khóa: `+12V` adapter → relay `COM`; relay `NO` → dây đỏ khóa; d
 1. Cài Arduino IDE 2.x. Nếu máy không nhận cổng COM: cài driver CP2102 hoặc CH340 (tùy chip USB trên mạch).
 2. *File → Preferences → Additional boards manager URLs*: `https://espressif.github.io/arduino-esp32/package_esp32_index.json`
 3. *Boards Manager*: cài **esp32 by Espressif Systems** bản 3.x. Chọn board **DOIT ESP32 DEVKIT V1**.
-4. *Library Manager*: cài **WiFiManager** (tzapu), **PubSubClient** (Nick O'Leary), **ArduinoJson** (Benoit Blanchon, bản 7.x).
+4. *Library Manager*: cài **WiFiManager** (tzapu), **PubSubClient** (Nick O'Leary), **ArduinoJson** (Benoit Blanchon, bản 7.x), **LiquidCrystal I2C** (Frank de Brabander).
 
 ## Nạp firmware
 
