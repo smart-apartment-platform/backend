@@ -124,6 +124,16 @@ class AccessEventFilterTest {
         em.clear();
     }
 
+    @Test @DisplayName("loc theo ma cong; tra ve gate trong ket qua")
+    void locTheoCong() {
+        events.saveAndFlush(AccessEvent.moTay("ESP32-AAA", "Cua A", "CONG_A", "mo tay", UUID.randomUUID()));
+        events.saveAndFlush(AccessEvent.moTay("ESP32-BBB", "Cua B", "CONG_B", "mo tay", UUID.randomUUID()));
+        em.clear();
+        assertThat(service().events(null, null, null, null, null, null, "CONG_A"))
+                .extracting("identifier", "gate").containsExactly(org.assertj.core.groups.Tuple.tuple("ESP32-AAA", "CONG_A"));
+        assertThat(service().events(null, null, null, null, null, null, "KHONG_CO")).isEmpty();
+    }
+
     @Test @DisplayName("loc decision va method; ket hop voi khoang; 400 khi decision la")
     void locQuyetDinhVaPhuongThuc() {
         Instant t = Instant.parse("2026-10-22T09:00:00Z");
