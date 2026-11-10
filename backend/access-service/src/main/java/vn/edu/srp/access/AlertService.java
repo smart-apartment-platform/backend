@@ -36,6 +36,7 @@ public class AlertService {
             SecurityAlert.DA_CHUYEN_SU_CO);
     private static final Map<String, String> TIEU_DE = Map.of(
             "NGUOI_LA", "Người lạ tại cổng",
+            "ANH_GIA", "Nghi ngờ ảnh giả tại cổng",
             "XE_CHUA_DANG_KY", "Xe chưa đăng ký",
             "KHONG_DU_QUYEN", "Không đủ quyền truy cập",
             "CUA_MAT_KET_NOI", "Cửa tự động mất kết nối");

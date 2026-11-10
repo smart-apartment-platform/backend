@@ -92,7 +92,9 @@ public final class AccessDto {
     public record FacePendingResponse(String pendingId, UUID cameraId, String cameraName,
                                       String gate, String direction, String subjectName,
                                       String apartmentCode, String residentStatus,
-                                      double similarity, double liveness, Instant taoLuc) { }
+                                      double similarity, double liveness, Instant taoLuc,
+                                      /** Vi sao phai hoi bao ve; bat dau "nguy co anh gia" = cong vua co anh gia. */
+                                      String lyDo) { }
 
     /** GET /internal/cameras (contract C1): URL RTSP DAY DU — chi ai-service goi, gateway chan. */
     public record InternalCamera(UUID id, String rtspUrl, String gate, String direction) { }

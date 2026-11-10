@@ -30,6 +30,9 @@ face:
   allow-cooldown-seconds: 10
   # Nguoi la bao dong lai sau 5 giay, sau khi coi 3 giay da ket thuc.
   unknown-dedupe-window-seconds: 5
+  # Liveness cham tung khung: cung mot anh in luc bi bat luc lot. Cong vua phat hien anh gia
+  # thi trong chung nay giay khong tu cho qua, dua bao ve chot kem canh bao "nguy co anh gia".
+  spoof-guard-seconds: 30
   ai-timeout-ms: 2000
   pending-ttl-seconds: 120
   rtsp:

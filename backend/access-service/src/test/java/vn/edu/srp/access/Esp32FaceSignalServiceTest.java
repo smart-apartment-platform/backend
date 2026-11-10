@@ -40,6 +40,17 @@ class Esp32FaceSignalServiceTest {
     }
 
     @Test
+    void anhGiaCungBaoDong() {
+        DoorDevice cua = new DoorDevice("ESP32-220258", Instant.now());
+        when(gates.findByMa("CONG_123")).thenReturn(Optional.of(new Gate("cổng 123", "CONG_123", cua.getId(), Instant.now())));
+        when(doors.findById(cua.getId())).thenReturn(Optional.of(cua));
+
+        service.khiPhatHienNguoiLa(canhBao(AlertChanged.MOI, "ANH_GIA", "CONG_123"));
+
+        verify(actuator, timeout(1000)).alarm(cua, Duration.ofSeconds(3));
+    }
+
+    @Test
     void khongPhaiNguoiLaHoacCongKhongCoCuaThiBoQua() {
         when(gates.findByMa("CONG_X")).thenReturn(Optional.of(new Gate("X", "CONG_X", null, Instant.now())));
 

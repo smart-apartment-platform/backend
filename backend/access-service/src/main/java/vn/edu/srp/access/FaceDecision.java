@@ -21,13 +21,41 @@ final class FaceDecision {
 
     private FaceDecision() { }
 
+    /** Tien to ly do khi cong vua phat hien anh gia — giao dien bat chu nay de hien canh bao. */
+    static final String LY_DO_NGUY_CO_ANH_GIA = "nguy co anh gia";
+    /** Tien to ly do khi chinh khung nay bi cham la anh gia — AlertClassifier dua vao day. */
+    static final String LY_DO_NGHI_NGO_ANH_GIA = "nghi ngo anh gia";
+
+    static boolean laAnhGia(double liveness, Nguong nguong) {
+        return liveness < nguong.liveness();
+    }
+
     static KetLuan quyetDinh(String residentId, double similarity, double liveness, Nguong nguong) {
+        return quyetDinh(residentId, similarity, liveness, nguong, false);
+    }
+
+    /**
+     * @param vuaCoAnhGia cong nay vua phat hien anh gia: liveness cham TUNG KHUNG nen cung mot
+     *        tam anh in luc bi bat luc lot (do thuc te 0.0019 roi 7 giay sau qua 0.60). Trong
+     *        khoang do khong tu cho qua — dua bao ve doi chieu.
+     */
+    static KetLuan quyetDinh(String residentId, double similarity, double liveness, Nguong nguong,
+                             boolean vuaCoAnhGia) {
+        KetLuan kl = quyetDinhKhung(residentId, similarity, liveness, nguong);
+        if (vuaCoAnhGia && kl.ketQua() == KetQua.CHO_PHEP) {
+            return new KetLuan(KetQua.HOI_BAO_VE,
+                    LY_DO_NGUY_CO_ANH_GIA + ": cong vua phat hien anh gia, bao ve doi chieu truoc khi cho vao");
+        }
+        return kl;
+    }
+
+    private static KetLuan quyetDinhKhung(String residentId, double similarity, double liveness, Nguong nguong) {
         // Liveness kiem TRUOC similarity. Mot anh in cua cu dan that se cho
         // similarity rat cao, nen xet similarity truoc la lam buoc chong gia
         // thanh vo nghia.
-        if (liveness < nguong.liveness()) {
+        if (laAnhGia(liveness, nguong)) {
             return new KetLuan(KetQua.TU_CHOI,
-                    "nghi ngo anh gia (liveness " + lamTron(liveness) + ")");
+                    LY_DO_NGHI_NGO_ANH_GIA + " (liveness " + lamTron(liveness) + ")");
         }
         if (residentId == null) {
             return new KetLuan(KetQua.TU_CHOI, "khong nhan ra khuon mat nay");

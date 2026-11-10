@@ -25,6 +25,15 @@ class AlertClassifierTest {
     }
 
     @Test
+    void tuChoiViAnhGiaLaCanhBaoAnhGiaMucCao() {
+        String lyDo = FaceDecision.LY_DO_NGHI_NGO_ANH_GIA + " (liveness 0.0106)";
+        AccessEvent cuDan = AccessEvent.faceScan("r1", "A", "A1-101", "IN", "DENIED", lyDo, 0.9f, "G", null);
+        AccessEvent khongRo = AccessEvent.faceScan(null, null, null, "IN", "DENIED", lyDo, 0.1f, "G", null);
+        assertThat(classifier.phanLoai(cuDan)).contains(new AlertClassifier.PhanLoai("ANH_GIA", "CAO"));
+        assertThat(classifier.phanLoai(khongRo)).contains(new AlertClassifier.PhanLoai("ANH_GIA", "CAO"));
+    }
+
+    @Test
     void matCuDanDaBietBiTuChoiLaKhongDuQuyen() {
         AccessEvent e = AccessEvent.faceScan("r1", "A", "A1-101", "IN", "DENIED", "het hieu luc", 0.9f, "G", null);
         assertThat(classifier.phanLoai(e)).contains(new AlertClassifier.PhanLoai("KHONG_DU_QUYEN", "TRUNG_BINH"));

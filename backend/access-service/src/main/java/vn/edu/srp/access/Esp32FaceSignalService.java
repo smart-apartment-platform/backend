@@ -25,7 +25,8 @@ import java.util.concurrent.Executors;
 class Esp32FaceSignalService {
 
     private static final Logger log = LoggerFactory.getLogger(Esp32FaceSignalService.class);
-    private static final String CANH_BAO_NGUOI_LA = "NGUOI_LA";
+    /** Canh bao lam coi keu: nguoi la va anh gia (co y gia mao) — ca hai muc CAO. */
+    private static final java.util.Set<String> CANH_BAO_KEU_COI = java.util.Set.of("NGUOI_LA", "ANH_GIA");
 
     /** Coi keu bao lau moi lan bao nguoi la (ma nap cu cung keu 3 giay). */
     static final Duration THOI_GIAN_BAO_DONG = Duration.ofSeconds(3);
@@ -59,7 +60,7 @@ class Esp32FaceSignalService {
     void khiPhatHienNguoiLa(AlertChanged event) {
         if (!AlertChanged.MOI.equals(event.type())
                 || event.data() == null
-                || !CANH_BAO_NGUOI_LA.equals(event.data().loai())) {
+                || !CANH_BAO_KEU_COI.contains(event.data().loai())) {
             return;
         }
 

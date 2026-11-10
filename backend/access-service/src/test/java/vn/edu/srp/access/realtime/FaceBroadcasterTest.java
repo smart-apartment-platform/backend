@@ -38,7 +38,7 @@ class FaceBroadcasterTest {
     void facePending() throws Exception {
         UUID cam = UUID.randomUUID();
         b.phat(new FacePending(new AccessDto.FacePendingResponse("p1", cam, "Cam A", "SANH_A", "IN",
-                "Nguyen Van A", "A1-1203", "ACTIVE", 0.47, 0.91, Instant.parse("2026-10-19T09:12:03Z"))));
+                "Nguyen Van A", "A1-1203", "ACTIVE", 0.47, 0.91, Instant.parse("2026-10-19T09:12:03Z"), null)));
 
         JsonNode n = daGui();
         assertThat(n.path("type").asText()).isEqualTo("face.pending");
