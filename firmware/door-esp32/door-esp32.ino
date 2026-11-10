@@ -134,7 +134,7 @@ void moKhoa(long holdMs) {
   moLuc = millis();       // lenh moi khi dang mo -> tinh lai tu luc nay
   giuMoMs = holdMs;
   Serial.printf("MO cua %ld ms (cmdId %s)\n", holdMs, cmdIdCuoi.c_str());
-  hienThi("Moi vao", "");
+  hienThi("Moi vao :)))))", "");
   batCoi(COI_MO_MS);
   dangBaoDong = false;
   baoTrangThai();
