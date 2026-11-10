@@ -99,6 +99,41 @@ class ActionServiceTest {
         verify(sink, never()).append(any(), any(), any());
     }
 
+    private PendingAction gom(String... ngay) {
+        var loat = java.util.Arrays.stream(ngay).map(n -> new PendingAction.Goi("POST", "/api/v1/x/" + n, om.createObjectNode(), n)).toList();
+        return new PendingAction("a1", chu, "c1", "soan_phan_cong_ca_truc", null, null, null, "Phân công ca trực", List.of(), Instant.now(), loat);
+    }
+
+    @Test
+    void theGomChayTungLenhLoiMotDongVanChayTiep() {
+        when(store.peek("a1")).thenReturn(Optional.of(gom("d1", "d2", "d3")));
+        when(store.take("a1")).thenReturn(Optional.of(gom("d1", "d2", "d3")));
+        when(gw.send(any(), eq(HttpMethod.POST), eq("/api/v1/x/d2"), any())).thenThrow(new GatewayCallException(409, "bao ve da duoc phan cong"));
+        var r = svc.confirm(u, "a1");
+        verify(gw).send(any(), any(), eq("/api/v1/x/d3"), any());
+        assertThat(r.ok()).isFalse();
+        assertThat(r.message()).contains("2/3 thành công").contains("d2: bao ve da duoc phan cong");
+    }
+
+    @Test
+    void theGomBi403ThiDungLuon() {
+        when(store.peek("a1")).thenReturn(Optional.of(gom("d1", "d2", "d3")));
+        when(store.take("a1")).thenReturn(Optional.of(gom("d1", "d2", "d3")));
+        when(gw.send(any(), any(), eq("/api/v1/x/d1"), any())).thenThrow(new GatewayCallException(403, null));
+        var r = svc.confirm(u, "a1");
+        verify(gw, never()).send(any(), any(), eq("/api/v1/x/d2"), any());
+        assertThat(r.message()).startsWith("Chưa thực hiện được").contains("2 thao tác còn lại chưa chạy");
+    }
+
+    @Test
+    void theGomThanhCongBaoSoThaoTac() {
+        when(store.peek("a1")).thenReturn(Optional.of(gom("d1", "d2")));
+        when(store.take("a1")).thenReturn(Optional.of(gom("d1", "d2")));
+        var r = svc.confirm(u, "a1");
+        assertThat(r.ok()).isTrue();
+        assertThat(r.message()).isEqualTo("Đã thực hiện: Phân công ca trực (2 thao tác).");
+    }
+
     @Test
     void huyLayTheNguyenTuRoiGhiDaHuy() {
         when(store.peek("a1")).thenReturn(Optional.of(a(chu)));

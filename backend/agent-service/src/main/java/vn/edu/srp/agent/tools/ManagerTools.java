@@ -5,6 +5,9 @@ import static vn.edu.srp.agent.tools.ToolSupport.run;
 import static vn.edu.srp.agent.tools.ToolSupport.turn;
 
 import java.net.URI;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -17,6 +20,9 @@ import vn.edu.srp.agent.gateway.GatewayClient;
 
 @Component
 public class ManagerTools {
+
+    private static final String PATROL = "/api/v1/access/security/patrol/admin";
+    private static final ZoneId VN = ZoneId.of("Asia/Ho_Chi_Minh");
 
     private final GatewayClient gw;
     private final ObjectMapper om = new ObjectMapper();
@@ -65,6 +71,54 @@ public class ManagerTools {
             for (JsonNode n : list) if ("PENDING".equals(n.path("status").asText())) out.add(n);
         }
         return out;
+    }
+
+    @Tool(name = "cau_hinh_tuan_tra", description = "Khu vực tuần tra (số điểm kiểm tra) và các ca trực (giờ, qua đêm, đang dùng) — để biết tên/id khi phân công ca.")
+    public String cauHinhTuanTra(ToolContext ctx) {
+        return run(ctx, "cau_hinh_tuan_tra", "{}", () -> {
+            var u = turn(ctx).user();
+            var o = om.createObjectNode();
+            o.set("khuVuc", gw.get(u, PATROL + "/zones"));
+            o.set("caTruc", gw.get(u, PATROL + "/shifts"));
+            return o;
+        });
+    }
+
+    @Tool(name = "lich_truc", description = "Lịch phân công bảo vệ trực theo ngày (ngày, ca, khu vực, bảo vệ, id lượt). Mặc định từ hôm nay tới 6 ngày sau; tối đa 31 ngày.")
+    public String lichTruc(@ToolParam(description = "Từ ngày YYYY-MM-DD; để trống = hôm nay", required = false) String tuNgay,
+                           @ToolParam(description = "Đến ngày YYYY-MM-DD; để trống = từ ngày + 6", required = false) String denNgay,
+                           ToolContext ctx) {
+        LocalDate[] k = khoang(tuNgay, denNgay, 6, ctx);
+        String path = PATROL + "/assignments?from=" + k[0] + "&to=" + k[1];
+        return run(ctx, "lich_truc", path, () -> gw.get(turn(ctx).user(), path));
+    }
+
+    @Tool(name = "bao_cao_tuan_tra", description = "Báo cáo tuần tra: tổng hợp số điểm đã kiểm/bỏ sót/có vấn đề theo ca, khu, bảo vệ. Mặc định 7 ngày gần nhất; tối đa 31 ngày.")
+    public String baoCaoTuanTra(@ToolParam(description = "Từ ngày YYYY-MM-DD; để trống = 6 ngày trước", required = false) String tuNgay,
+                                @ToolParam(description = "Đến ngày YYYY-MM-DD; để trống = hôm nay", required = false) String denNgay,
+                                ToolContext ctx) {
+        LocalDate homNay = homNay(ctx);
+        LocalDate[] k = blank(tuNgay) == null && blank(denNgay) == null
+                ? new LocalDate[] {homNay.minusDays(6), homNay} : khoang(tuNgay, denNgay, 6, ctx);
+        String path = "/api/v1/access/security/patrol/reports?from=" + k[0] + "&to=" + k[1];
+        return run(ctx, "bao_cao_tuan_tra", path, () -> gw.get(turn(ctx).user(), path));
+    }
+
+    private static LocalDate homNay(ToolContext ctx) {
+        return Instant.ofEpochMilli(turn(ctx).startedAt()).atZone(VN).toLocalDate();
+    }
+
+    /** [tu, den] tu tham so; sai dinh dang thi ve mac dinh; den - tu bi chan o 30 ngay. */
+    private static LocalDate[] khoang(String tu, String den, int macDinh, ToolContext ctx) {
+        LocalDate a = ngay(tu), b = ngay(den);
+        if (a == null) a = b != null ? b.minusDays(macDinh) : homNay(ctx);
+        if (b == null || b.isBefore(a)) b = a.plusDays(macDinh);
+        if (b.isAfter(a.plusDays(30))) b = a.plusDays(30);
+        return new LocalDate[] {a, b};
+    }
+
+    private static LocalDate ngay(String s) {
+        try { return blank(s) == null ? null : LocalDate.parse(s.trim()); } catch (Exception e) { return null; }
     }
 
     @Tool(name = "hop_dong_sap_het_han", description = "Hợp đồng thuê đang hiệu lực sắp hết hạn trong số ngày cho trước.")

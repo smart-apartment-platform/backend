@@ -41,10 +41,20 @@ public class ToolCatalog {
             Map.entry("soan_su_co", new Rule(Set.of("SECURITY"), Set.of("INCIDENT_HANDLE"))),
             Map.entry("can_ho_chua_thanh_toan", r("MANAGER")), Map.entry("doanh_thu", r("MANAGER")),
             Map.entry("yeu_cau_dang_mo", new Rule(Set.of("MANAGER"), Set.of("REQUEST_MANAGE"))),
-            Map.entry("danh_sach_nhan_vien", new Rule(Set.of("MANAGER"), Set.of("REQUEST_MANAGE"))),
+            Map.entry("danh_sach_nhan_vien", new Rule(Set.of("MANAGER"), Set.of("REQUEST_MANAGE", "PATROL_CONFIG"))),
             Map.entry("soan_phan_cong", new Rule(Set.of("MANAGER"), Set.of("REQUEST_MANAGE"))),
             Map.entry("viec_cho_duyet", r("MANAGER")), Map.entry("hop_dong_sap_het_han", r("MANAGER")),
             Map.entry("soan_thong_bao", new Rule(Set.of("MANAGER"), Set.of("NOTIFICATION_SEND"))),
+            // Tuan tra: MANAGER chi xem; ghi can ADMIN hoac quyen PATROL_CONFIG (giong luat gateway).
+            Map.entry("cau_hinh_tuan_tra", new Rule(Set.of("MANAGER"), Set.of("PATROL_CONFIG"))),
+            Map.entry("lich_truc", new Rule(Set.of("MANAGER"), Set.of("PATROL_CONFIG"))),
+            Map.entry("bao_cao_tuan_tra", r("MANAGER")),
+            Map.entry("soan_phan_cong_ca_truc", new Rule(Set.of("ADMIN"), Set.of("PATROL_CONFIG"))),
+            Map.entry("soan_huy_phan_cong_ca", new Rule(Set.of("ADMIN"), Set.of("PATROL_CONFIG"))),
+            Map.entry("soan_tao_ca_truc", new Rule(Set.of("ADMIN"), Set.of("PATROL_CONFIG"))),
+            Map.entry("soan_duyet_khach", r("MANAGER")), Map.entry("soan_duyet_dat_tien_ich", r("MANAGER")),
+            Map.entry("soan_duyet_doi_thong_tin", r("MANAGER")), Map.entry("soan_lich_bao_tri", r("MANAGER")),
+            Map.entry("soan_cap_nhat_su_co", new Rule(Set.of("SECURITY"), Set.of("INCIDENT_HANDLE"))),
             Map.entry("thong_ke_tai_khoan", r("ADMIN")), Map.entry("tra_nhat_ky", r("ADMIN")),
             Map.entry("tra_noi_quy", r("RESIDENT", "SECURITY", "MANAGER", "ADMIN"))));
 
@@ -62,9 +72,10 @@ public class ToolCatalog {
     private final List<ToolCallback> all;
 
     public ToolCatalog(ResidentTools resident, SecurityTools security, ManagerTools manager, AdminTools admin,
-                       vn.edu.srp.agent.action.WriteTools write, vn.edu.srp.agent.knowledge.KnowledgeTools knowledge) {
+                       vn.edu.srp.agent.action.WriteTools write, vn.edu.srp.agent.action.QuanLyTools quanLy,
+                       vn.edu.srp.agent.knowledge.KnowledgeTools knowledge) {
         // ToolCallbacks.from nem loi neu doi tuong chua co method @Tool (vd KnowledgeTools giu cho Task 10).
-        Object[] coTool = Stream.of(resident, security, manager, admin, write, knowledge)
+        Object[] coTool = Stream.of(resident, security, manager, admin, write, quanLy, knowledge)
                 .filter(o -> Arrays.stream(AopUtils.getTargetClass(o).getMethods())
                         .anyMatch(m -> m.isAnnotationPresent(Tool.class)))
                 .toArray();
