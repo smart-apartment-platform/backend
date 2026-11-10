@@ -47,6 +47,19 @@ class MqttDoorActuatorTest {
     }
 
     @Test
+    void lenhBaoDongTopicRiengKhongPhaiCmd() throws Exception {
+        long truoc = Instant.now().getEpochSecond();
+        actuator.alarm(new DoorDevice("ESP32-AAAAAA", Instant.now()), Duration.ofMillis(3000));
+
+        ArgumentCaptor<byte[]> body = ArgumentCaptor.forClass(byte[].class);
+        verify(client).publish(eq("srp/door/ESP32-AAAAAA/alarm"), body.capture(), eq(1), eq(false));
+        JsonNode n = new ObjectMapper().readTree(body.getValue());
+        assertThat(n.get("holdMs").asLong()).isEqualTo(3000);
+        assertThat(n.get("expiresAt").asLong()).isBetween(truoc + 4, truoc + 6);
+        assertThat(UUID.fromString(n.get("cmdId").asText())).isNotNull();
+    }
+
+    @Test
     void mqttLoiThi503() throws Exception {
         doThrow(new MqttException(MqttException.REASON_CODE_CLIENT_NOT_CONNECTED)).when(client)
                 .publish(anyString(), any(byte[].class), anyInt(), anyBoolean());

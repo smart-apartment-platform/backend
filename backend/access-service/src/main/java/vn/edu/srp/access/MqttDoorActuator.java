@@ -98,6 +98,21 @@ class MqttDoorActuator implements DoorActuator, MqttCallback {
         }
     }
 
+    /** Topic rieng .../alarm: firmware cu chi nghe .../cmd nen khong bao gio hieu nham thanh lenh mo. */
+    @Override
+    public void alarm(DoorDevice door, Duration duration) {
+        try {
+            byte[] body = json.writeValueAsBytes(Map.of(
+                    "cmdId", UUID.randomUUID().toString(),
+                    "holdMs", duration.toMillis(),
+                    "expiresAt", Instant.now().getEpochSecond() + HAN_LENH_GIAY));
+            client.publish("srp/door/" + door.getDeviceId() + "/alarm", body, 1, false);
+            log.info("Da gui lenh bao dong {} ({} ms)", door.getDeviceId(), duration.toMillis());
+        } catch (MqttException | JsonProcessingException e) {
+            throw new AccessApiException(HttpStatus.SERVICE_UNAVAILABLE, "Không gửi được lệnh báo động tới cửa: " + e.getMessage());
+        }
+    }
+
     @Override
     public void messageArrived(String topic, MqttMessage message) {
         // Nem trong callback la Paho cat ket noi — moi loi deu phai nuot o day.

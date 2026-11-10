@@ -6,4 +6,5 @@ topic read $SYS/#
 
 # Moi thiet bi (tai khoan chung srp-door, clientId = deviceId) chi doc lenh va ghi trang thai CUA CHINH NO.
 pattern read srp/door/%c/cmd
+pattern read srp/door/%c/alarm
 pattern write srp/door/%c/state

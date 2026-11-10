@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
+import java.time.Duration;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -26,16 +27,26 @@ class Esp32FaceSignalService {
     private static final Logger log = LoggerFactory.getLogger(Esp32FaceSignalService.class);
     private static final String CANH_BAO_NGUOI_LA = "NGUOI_LA";
 
+    /** Coi keu bao lau moi lan bao nguoi la (ma nap cu cung keu 3 giay). */
+    static final Duration THOI_GIAN_BAO_DONG = Duration.ofSeconds(3);
+
     private final RestClient client;
     private final String esp32Url;
+    private final GateRepository gates;
+    private final DoorDeviceRepository doors;
+    private final DoorActuator actuator;
     private final ExecutorService executor = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "esp32-face-alarm");
         t.setDaemon(true);
         return t;
     });
 
-    Esp32FaceSignalService(@Value("${door.esp32-url:}") String esp32Url) {
+    Esp32FaceSignalService(@Value("${door.esp32-url:}") String esp32Url, GateRepository gates,
+                           DoorDeviceRepository doors, DoorActuator actuator) {
         this.esp32Url = esp32Url == null ? "" : esp32Url.trim();
+        this.gates = gates;
+        this.doors = doors;
+        this.actuator = actuator;
 
         SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
         // 3s: ESP32 dang ngu WiFi mat ~1.1s moi bat tay xong — cung ly do voi FaceScanService.
@@ -52,9 +63,25 @@ class Esp32FaceSignalService {
             return;
         }
 
+        // Cua (firmware MQTT) gan voi cong co nguoi la: coi + LCD qua srp/door/{id}/alarm.
+        String cong = event.data().cong();
+        if (cong != null) {
+            executor.execute(() -> {
+                try {
+                    gates.findByMa(cong)
+                            .map(Gate::getDoorId)
+                            .flatMap(doors::findById)
+                            .ifPresent(cua -> actuator.alarm(cua, THOI_GIAN_BAO_DONG));
+                } catch (RuntimeException e) {
+                    // Coi khong keu duoc khong duoc lam hong luong ghi canh bao.
+                    log.warn("Khong gui duoc bao dong nguoi la toi cua cong {}: {}", cong, e.getMessage());
+                }
+            });
+        }
+
+        // ESP32 chay ma nap cu (HTTP /wrong), chi khi cau hinh ESP32_DOOR_URL.
         String baseUrl = esp32Url.replaceAll("/+$", "");
         if (baseUrl.isBlank()) {
-            log.debug("Bo qua canh bao ESP32: chua cau hinh door.esp32-url");
             return;
         }
 
