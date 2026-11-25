@@ -249,7 +249,8 @@ Phương án dự phòng, theo thứ tự sự cố dễ gặp:
 
 ## 12. Còn mở
 
-1. **Máy chủ là máy nào.** Quyết định kiến trúc image (mục 5), cách tự khởi động, và việc gắn 1883 vào IP LAN
-   (trên Docker Desktop cần thử lại). Thiết kế chạy được trên cả macOS lẫn Linux cho tới khi chốt.
-2. **Repo backend public hay private.** Điều kiện để dùng self-hosted runner an toàn (mục 6).
+1. ~~Máy chủ là máy nào.~~ **Chốt 2026-11-25: MacBook Apple Silicon đang dev.** Hệ quả: chỉ build `linux/arm64`;
+   bản demo là project compose `srp-demo` với volume riêng để không dùng chung DB dev; stack dev và bản demo
+   không chạy cùng lúc (trùng tên container và cổng). Gắn 1883 vào IP LAN trên Docker Desktop đã thử, chạy được.
+2. ~~Repo backend public hay private.~~ **Private** (API GitHub trả 404 khi không đăng nhập), dùng self-hosted runner được.
 3. Job `ai` trong `ci.yml` vẫn `if: false` dù `ai-service/` đã có. Ngoài phạm vi; nên bật lại ở một thay đổi riêng.

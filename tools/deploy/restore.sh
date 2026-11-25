@@ -27,7 +27,7 @@ echo "Khoi phuc Postgres..."
 docker exec -i srp-postgres pg_restore -U srp_admin -d srp --clean --if-exists < "$thu_muc/srp.dump"
 
 echo "Khoi phuc anh upload..."
-docker run --rm -v srp_residence_uploads:/d -v "$PWD/$thu_muc":/b:ro alpine:3 \
+docker run --rm -v srp-demo_residence_uploads:/d -v "$PWD/$thu_muc":/b:ro alpine:3 \
   sh -c 'find /d -mindepth 1 -delete && tar xzf /b/uploads.tgz -C /d'
 
 echo "Xong. Chay tools/deploy/deploy.sh <tag> de dich vu len lai."

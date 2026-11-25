@@ -1,5 +1,5 @@
 # =============================================================================
-# Day tag v* -> test -> build 7 image len GHCR (amd64 + arm64) -> deploy len may chu demo.
+# Day tag v* -> test -> build 7 image len GHCR (arm64) -> deploy len may chu demo.
 # Thiet ke: docs/superpowers/specs/2026-11-19-deploy-demo-cicd-design.md
 # =============================================================================
 name: Release
@@ -47,16 +47,16 @@ jobs:
           cache: maven
       - run: mvn -B -f backend/pom.xml verify
 
-  # --- Build tung image tren runner dung kien truc (khong QEMU: insightface phai
-  #     bien dich tu nguon tren arm64, gia lap rat cham). Moi kien truc day mot tag
-  #     phu <tag>-amd64 / <tag>-arm64; job manifest gop lai thanh <tag>.
-  #     Chot may chu la x86 thi bo `arm64` khoi matrix (va nguoc lai).
+  # --- May chu demo la MacBook Apple Silicon -> chi build linux/arm64, tren runner arm64
+  #     that (khong QEMU: insightface phai bien dich tu nguon tren arm64, gia lap rat cham).
+  #     Moi kien truc day mot tag phu <tag>-<arch>; job manifest gop lai thanh <tag>.
+  #     Doi may chu sang x86: them `amd64` vao matrix va "$IMG:$TAG-amd64" vao job manifest.
   build:
     needs: test
     strategy:
       fail-fast: true
       matrix:
-        arch: [amd64, arm64]
+        arch: [arm64]
         service:
           - api-gateway
           - identity-service
@@ -105,11 +105,11 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Gop manifest da kien truc
+      - name: Gop manifest
         env:
           IMG: ${{ env.REGISTRY }}/${{ matrix.service }}
           TAG: ${{ github.ref_name }}
-        run: docker buildx imagetools create -t "$IMG:$TAG" "$IMG:$TAG-amd64" "$IMG:$TAG-arm64"
+        run: docker buildx imagetools create -t "$IMG:$TAG" "$IMG:$TAG-arm64"
 
   deploy:
     needs: manifest

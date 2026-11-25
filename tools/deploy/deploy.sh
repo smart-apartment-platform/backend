@@ -78,6 +78,12 @@ kiem_truoc() {
   local tag="$1"
   docker compose version >/dev/null 2>&1 || chet "Khong co docker compose."
   [ -f .env.prod ] || chet "Thieu .env.prod (cp .env.prod.example .env.prod roi dien)."
+  # Stack dev (project `srp`) dung chung ten container srp-* va cong 80/1883 voi ban demo.
+  local la
+  la=$(docker ps -a --format '{{.Names}} {{.Label "com.docker.compose.project"}}' | awk '
+    $2 != "srp-demo" && $1 ~ /^srp-(postgres|mongo|redis|kafka|kafka-init|mosquitto|go2rtc|mailpit|nginx|api-gateway|ai-service|(identity|residence|access|billing|agent)-service)$/ {print $1}' \
+    | tr '\n' ' ')
+  [ -z "$la" ] || chet "Container cua stack khac dang giu ten srp-*: ${la}— tat stack dev truoc (docs/van-hanh-demo.md muc 1)."
   local trong_kb; trong_kb=$(df -Pk . | awk 'NR==2 {print $4}')
   [ "$trong_kb" -ge $((10 * 1024 * 1024)) ] || chet "Dia con duoi 10 GB trong."
   if ! git diff --quiet || ! git diff --cached --quiet; then
@@ -99,7 +105,7 @@ sao_luu() {
   mkdir -p "$thu_muc"
   ghi "Sao luu vao $thu_muc"
   docker exec srp-postgres pg_dump -U srp_admin -d srp -Fc > "$thu_muc/srp.dump"
-  docker run --rm -v srp_residence_uploads:/d:ro -v "$PWD/$thu_muc":/b alpine:3 \
+  docker run --rm -v srp-demo_residence_uploads:/d:ro -v "$PWD/$thu_muc":/b alpine:3 \
     tar czf /b/uploads.tgz -C /d .
   # Giu 5 ban gan nhat.
   find backups -mindepth 1 -maxdepth 1 -type d | sort -r | tail -n +6 | while read -r cu; do rm -rf "$cu"; done
