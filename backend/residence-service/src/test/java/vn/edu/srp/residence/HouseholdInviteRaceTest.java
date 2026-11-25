@@ -50,6 +50,9 @@ class HouseholdInviteRaceTest {
         registry.add("spring.flyway.create-schemas", () -> "true");
         registry.add("spring.jpa.hibernate.ddl-auto", () -> "validate");
         registry.add("spring.jpa.properties.hibernate.default_schema", () -> "residence");
+        // SQL tho trong test khong ghi schema. May dev chay bang user rieng cua dich vu (search_path do
+        // init.sql dat); CI chay bang user `srp` khong co search_path do -> dat cho tung ket noi.
+        registry.add("spring.datasource.hikari.connection-init-sql", () -> "SET search_path TO residence");
         registry.add("spring.datasource.hikari.maximum-pool-size", () -> "5");
         registry.add("spring.datasource.hikari.minimum-idle", () -> "1");
     }
