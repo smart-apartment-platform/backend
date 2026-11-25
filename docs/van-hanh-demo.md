@@ -7,6 +7,19 @@
 
 Cần: Docker với Compose ≥ 2.24 (`docker compose version`), git, curl. RAM ≥ 16 GB, đĩa trống ≥ 30 GB.
 
+Máy chủ hiện tại là **MacBook Apple Silicon, cũng là máy dev**. Hai điều kéo theo:
+
+- Stack dev và bản demo dùng chung tên container `srp-*` và cổng 80/1883, nên **không chạy cùng lúc**.
+  Trước khi deploy bản demo, tắt stack dev (dữ liệu dev vẫn còn trong volume `srp_*`):
+  ```bash
+  cd ~/smart-apartment-platform && ./dev.sh down; docker compose -f docker-compose.infra.yml down
+  ```
+  Quay lại dev: `cd ~/srp && docker compose -p srp-demo down`, rồi dựng stack dev như thường lệ.
+- Bản demo là project compose `srp-demo` với volume riêng (`srp-demo_postgres-data`, ...): DB demo là DB mới,
+  không đụng DB dev.
+- Docker Desktop → Settings → Resources: đặt Memory **≥ 10 GB** (mặc định đang 7,7 GB; cả stack cần khoảng 6 GB
+  cộng phần nhận diện khuôn mặt).
+
 1. Tắt ngủ máy, bật đồng bộ giờ, cho Docker tự chạy khi khởi động.
    - Ubuntu: `sudo systemctl enable docker` và `sudo systemctl mask sleep.target suspend.target`.
    - macOS: Docker Desktop → Settings → *Start Docker Desktop when you sign in*; `sudo pmset -a sleep 0 disablesleep 1`.

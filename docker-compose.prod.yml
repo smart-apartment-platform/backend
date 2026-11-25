@@ -6,8 +6,12 @@
 #
 # Can Compose >= 2.24 (!reset / !override). `ports` mac dinh bi NOI THEM khi ghi de,
 # nen doi cong phai dung !override, xoa cong phai dung !reset.
+#
+# Ten project la `srp-demo`, KHAC `srp` cua stack dev: volume du lieu tach rieng
+# (srp-demo_postgres-data ...), nen ban demo dung DB moi va khong dung vao DB dev khi may
+# chu cung la may dev. Ten container van la srp-* nen hai stack KHONG chay cung luc duoc.
 # =============================================================================
-name: srp
+name: srp-demo
 
 x-java-health: &java-health
   interval: 10s
