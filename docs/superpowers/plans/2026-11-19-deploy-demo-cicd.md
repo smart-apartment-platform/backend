@@ -84,6 +84,9 @@ git commit -m "docs:[Deploy] Thiet ke va ke hoach deploy demo bao ve + CI/CD Git
 
 ### Task 2: nginx cho qua video go2rtc
 
+> **ĐÃ BỎ QUA (2026-11-25):** `origin/main` đã có `location = /go2rtc/api/ws`, và frontend không còn gọi
+> `stream.mp4`. Không sửa nginx. Phần dưới giữ lại để tham khảo.
+
 Frontend (`frontend/src/components/camera/phatGo2rtc.ts`) gọi `/go2rtc/api/ws` (WebSocket + MSE) và `/go2rtc/api/stream.mp4`. nginx hiện chỉ cho qua `frame.jpeg`.
 
 **Files:**
