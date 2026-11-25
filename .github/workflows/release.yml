@@ -1,0 +1,130 @@
+# =============================================================================
+# Day tag v* -> test -> build 7 image len GHCR (amd64 + arm64) -> deploy len may chu demo.
+# Thiet ke: docs/superpowers/specs/2026-11-19-deploy-demo-cicd-design.md
+# =============================================================================
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  REGISTRY: ghcr.io/smart-apartment-platform
+
+jobs:
+
+  # --- Giong job build-backend cua ci.yml: khong phat hanh ban test do --------
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: srp
+          POSTGRES_PASSWORD: srp
+          POSTGRES_DB: srp
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U srp -d srp"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DB_URL: jdbc:postgresql://localhost:5432/srp
+      TEST_DB_USER: srp
+      TEST_DB_PASSWORD: srp
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - run: mvn -B -f backend/pom.xml verify
+
+  # --- Build tung image tren runner dung kien truc (khong QEMU: insightface phai
+  #     bien dich tu nguon tren arm64, gia lap rat cham). Moi kien truc day mot tag
+  #     phu <tag>-amd64 / <tag>-arm64; job manifest gop lai thanh <tag>.
+  #     Chot may chu la x86 thi bo `arm64` khoi matrix (va nguoc lai).
+  build:
+    needs: test
+    strategy:
+      fail-fast: true
+      matrix:
+        arch: [amd64, arm64]
+        service:
+          - api-gateway
+          - identity-service
+          - residence-service
+          - access-service
+          - billing-service
+          - agent-service
+          - ai-service
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          # Dich vu Java: context la backend/ (Maven multi-module). ai-service: context rieng.
+          context: ${{ matrix.service == 'ai-service' && 'ai-service' || 'backend' }}
+          file: ${{ matrix.service == 'ai-service' && 'ai-service/Dockerfile' || format('backend/{0}/Dockerfile', matrix.service) }}
+          push: true
+          provenance: false
+          tags: ${{ env.REGISTRY }}/${{ matrix.service }}:${{ github.ref_name }}-${{ matrix.arch }}
+          cache-from: type=gha,scope=${{ matrix.service }}-${{ matrix.arch }}
+          cache-to: type=gha,scope=${{ matrix.service }}-${{ matrix.arch }}
+
+  manifest:
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        service:
+          - api-gateway
+          - identity-service
+          - residence-service
+          - access-service
+          - billing-service
+          - agent-service
+          - ai-service
+    steps:
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Gop manifest da kien truc
+        env:
+          IMG: ${{ env.REGISTRY }}/${{ matrix.service }}
+          TAG: ${{ github.ref_name }}
+        run: docker buildx imagetools create -t "$IMG:$TAG" "$IMG:$TAG-amd64" "$IMG:$TAG-arm64"
+
+  deploy:
+    needs: manifest
+    runs-on: [self-hosted, srp-demo]
+    concurrency:
+      group: deploy-demo
+      cancel-in-progress: false
+    steps:
+      - name: Deploy len may chu demo
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -o pipefail
+          "${SRP_HOME:-$HOME/srp}/tools/deploy/deploy.sh" "$TAG" 2>&1 | tee deploy.log
+      - name: Tom tat
+        if: always()
+        run: |
+          { echo '```'; tail -n 30 deploy.log 2>/dev/null || echo 'khong co log'; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

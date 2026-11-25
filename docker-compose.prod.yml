@@ -1,0 +1,146 @@
+# =============================================================================
+# Ghi de cho may chu demo (docs/van-hanh-demo.md). KHONG chay truc tiep — dung
+# tools/deploy/deploy.sh, script tu dat SRP_TAG / WEB_TAG:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod ...
+#
+# Can Compose >= 2.24 (!reset / !override). `ports` mac dinh bi NOI THEM khi ghi de,
+# nen doi cong phai dung !override, xoa cong phai dung !reset.
+# =============================================================================
+name: srp
+
+x-java-health: &java-health
+  interval: 10s
+  timeout: 5s
+  retries: 12
+  start_period: 60s
+
+services:
+
+  # --- Ha tang: dong cong ra host, tu chay lai -------------------------------
+  postgres:
+    restart: unless-stopped
+    ports: !reset []
+
+  mongo:
+    restart: unless-stopped
+    ports: !reset []
+
+  redis:
+    restart: unless-stopped
+    ports: !reset []
+
+  kafka:
+    restart: unless-stopped
+    ports: !reset []
+
+  go2rtc:
+    restart: unless-stopped
+    # API 1984 tra URL RTSP kem mat khau camera -> chi nginx trong srp-net duoc goi.
+    ports: !reset []
+
+  mosquitto:
+    restart: unless-stopped
+    environment:
+      MQTT_ACCESS_PASSWORD: ${MQTT_ACCESS_PASSWORD:?thieu MQTT_ACCESS_PASSWORD trong .env.prod}
+      MQTT_DOOR_PASSWORD: ${MQTT_DOOR_PASSWORD:?thieu MQTT_DOOR_PASSWORD trong .env.prod}
+    # Chi nghe tren IP LAN de ESP32 ket noi; khong mo ra moi giao dien mang.
+    ports: !override
+      - "${LAN_IP:?thieu LAN_IP trong .env.prod}:1883:1883"
+
+  mailpit:
+    restart: unless-stopped
+    # Giu Mailpit de xem thu trong luc demo; chi mo giao dien tren chinh may chu.
+    ports: !override
+      - "127.0.0.1:8025:8025"
+
+  # --- Dich vu ung dung --------------------------------------------------------
+  api-gateway:
+    image: ghcr.io/smart-apartment-platform/api-gateway:${SRP_TAG:?thieu SRP_TAG}
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO /dev/null http://localhost:8080/actuator/health"]
+      <<: *java-health
+
+  identity-service:
+    image: ghcr.io/smart-apartment-platform/identity-service:${SRP_TAG}
+    restart: unless-stopped
+    environment:
+      # Than Base64 cua khoa (mot dong, khong can dong BEGIN/END) — xem docs/van-hanh-demo.md.
+      JWT_PRIVATE_KEY: ${JWT_PRIVATE_KEY:?thieu JWT_PRIVATE_KEY trong .env.prod}
+      JWT_PUBLIC_KEY: ${JWT_PUBLIC_KEY:?thieu JWT_PUBLIC_KEY trong .env.prod}
+      MAIL_HOST: mailpit
+      MAIL_PORT: 1025
+      WEB_BASE_URL: ${PUBLIC_BASE_URL:?thieu PUBLIC_BASE_URL trong .env.prod}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO /dev/null http://localhost:8081/actuator/health"]
+      <<: *java-health
+
+  residence-service:
+    image: ghcr.io/smart-apartment-platform/residence-service:${SRP_TAG}
+    restart: unless-stopped
+    environment:
+      MAIL_HOST: mailpit
+      MAIL_PORT: 1025
+      WEB_BASE_URL: ${PUBLIC_BASE_URL}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO /dev/null http://localhost:8082/actuator/health"]
+      <<: *java-health
+
+  access-service:
+    image: ghcr.io/smart-apartment-platform/access-service:${SRP_TAG}
+    restart: unless-stopped
+    environment:
+      # Dat DOOR_DRIVER=simulated trong .env.prod khi ESP32/khoa hong giua buoi demo.
+      DOOR_DRIVER: ${DOOR_DRIVER:-mqtt}
+      MQTT_URI: tcp://mosquitto:1883
+      MQTT_PASSWORD: ${MQTT_ACCESS_PASSWORD}
+      MAIL_HOST: mailpit
+      MAIL_PORT: 1025
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO /dev/null http://localhost:8083/actuator/health"]
+      <<: *java-health
+
+  billing-service:
+    image: ghcr.io/smart-apartment-platform/billing-service:${SRP_TAG}
+    restart: unless-stopped
+    environment:
+      MOMO_PARTNER_CODE: ${MOMO_PARTNER_CODE:-}
+      MOMO_ACCESS_KEY: ${MOMO_ACCESS_KEY:-}
+      MOMO_SECRET_KEY: ${MOMO_SECRET_KEY:-}
+      MOMO_REDIRECT_URL: ${PUBLIC_BASE_URL}/billing/return
+      MOMO_IPN_URL: ${PUBLIC_BASE_URL}/api/v1/billing/payments/momo/ipn
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO /dev/null http://localhost:8084/actuator/health"]
+      <<: *java-health
+
+  agent-service:
+    image: ghcr.io/smart-apartment-platform/agent-service:${SRP_TAG}
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO /dev/null http://localhost:8085/actuator/health"]
+      <<: *java-health
+
+  ai-service:
+    image: ghcr.io/smart-apartment-platform/ai-service:${SRP_TAG}
+    restart: unless-stopped
+    ports: !reset []
+    environment:
+      # Bat doc camera RTSP qua go2rtc va day ket qua nhan dien sang access-service.
+      CAMERA_WORKERS: "1"
+      CAMERA_FPS: ${CAMERA_FPS:-2}
+      ACCESS_INTERNAL_URL: http://access-service:8083
+      GO2RTC_URL: http://go2rtc:1984
+      GO2RTC_RTSP: rtsp://go2rtc:8554
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+
+  # --- Web: image `web` cua repo frontend (nginx + dist), cau hinh nginx cua repo nay
+  nginx:
+    image: ghcr.io/smart-apartment-platform/web:${WEB_TAG:?thieu WEB_TAG}
+    restart: unless-stopped
+    volumes: !override
+      - ./infra/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    # Chi tunnel tren cung may goi vao.
+    ports: !override
+      - "127.0.0.1:80:80"

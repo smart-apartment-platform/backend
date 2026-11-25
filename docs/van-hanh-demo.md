@@ -1,0 +1,144 @@
+# Vận hành bản demo — cài máy chủ, deploy, ngày bảo vệ
+
+> Lắp đặt camera, ESP32 và mạng: xem `docs/trien-khai-tai-cho.md`.
+> Vì sao làm thế này: xem `docs/superpowers/specs/2026-11-19-deploy-demo-cicd-design.md`.
+
+## 1. Cài máy chủ lần đầu
+
+Cần: Docker với Compose ≥ 2.24 (`docker compose version`), git, curl. RAM ≥ 16 GB, đĩa trống ≥ 30 GB.
+
+1. Tắt ngủ máy, bật đồng bộ giờ, cho Docker tự chạy khi khởi động.
+   - Ubuntu: `sudo systemctl enable docker` và `sudo systemctl mask sleep.target suspend.target`.
+   - macOS: Docker Desktop → Settings → *Start Docker Desktop when you sign in*; `sudo pmset -a sleep 0 disablesleep 1`.
+2. Lấy mã:
+   ```bash
+   git clone https://github.com/smart-apartment-platform/backend.git ~/srp
+   ```
+3. Đăng nhập GHCR bằng token chỉ có quyền `read:packages` (GitHub → Settings → Developer settings → Personal access tokens):
+   ```bash
+   docker login ghcr.io -u <tên GitHub>
+   ```
+4. Tạo `.env.prod` (mục 2).
+5. Cài tunnel (mục 3) và runner (mục 4).
+6. Deploy bản đầu, nạp dữ liệu demo (mục 5).
+
+## 2. `.env.prod`
+
+```bash
+cd ~/srp && cp .env.prod.example .env.prod && chmod 600 .env.prod
+```
+
+| Biến | Cách lấy |
+|---|---|
+| `LAN_IP` | IP cố định của máy chủ trong LAN (đặt DHCP reservation trên router) |
+| `PUBLIC_BASE_URL` | Địa chỉ `https://...ts.net` ở mục 3, không có `/` cuối |
+| `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY` | Lệnh bên dưới |
+| `MQTT_ACCESS_PASSWORD`, `MQTT_DOOR_PASSWORD` | `openssl rand -hex 16` cho mỗi cái. Nhập `MQTT_DOOR_PASSWORD` vào ESP32 qua `SRP-Door-Setup` |
+| `MOMO_*`, `FPT_AI_API_KEY`, `AGENT_*` | Chép từ `.env` của máy dev |
+
+Sinh cặp khóa JWT (mỗi khóa là phần thân Base64 trên một dòng):
+
+```bash
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out jwt.pem
+echo "JWT_PRIVATE_KEY=$(openssl pkcs8 -topk8 -nocrypt -in jwt.pem -outform DER | base64 | tr -d '\n')"
+echo "JWT_PUBLIC_KEY=$(openssl rsa -in jwt.pem -pubout -outform DER 2>/dev/null | base64 | tr -d '\n')"
+rm jwt.pem
+```
+
+Dán hai dòng in ra vào `.env.prod`.
+
+## 3. Tunnel HTTPS
+
+Cài Tailscale trên máy chủ, đăng nhập, bật Funnel cho tailnet (trang quản trị Tailscale → Access controls → cho phép `funnel`), rồi:
+
+```bash
+tailscale funnel --bg 80
+tailscale funnel status
+```
+
+Địa chỉ `https://<tên máy>.<tailnet>.ts.net` là `PUBLIC_BASE_URL`. `--bg` giữ cấu hình qua các lần khởi động lại.
+
+Dự phòng khi Tailscale không lên:
+
+```bash
+docker run --rm --network host cloudflare/cloudflared:latest tunnel --url http://127.0.0.1:80
+```
+
+Lệnh in một địa chỉ `https://....trycloudflare.com`. Địa chỉ này đổi mỗi lần chạy: sửa `PUBLIC_BASE_URL` rồi chạy lại `tools/deploy/deploy.sh <tag đang chạy>` để link email, Excel tuần tra và MoMo trỏ đúng. (Trên macOS, `--network host` cần Docker Desktop ≥ 4.34 và bật *host networking*; nếu không, cài `cloudflared` bằng Homebrew.)
+
+## 4. Self-hosted runner
+
+Chỉ đăng ký khi repo backend là **private**. Nếu repo public: Settings → Actions → General → *Require approval for all external contributors* trước.
+
+GitHub → repo backend → Settings → Actions → Runners → *New self-hosted runner*, làm theo lệnh hiển thị, với:
+
+```bash
+./config.sh --url https://github.com/smart-apartment-platform/backend --token <token trên trang> --labels srp-demo --name srp-demo
+sudo ./svc.sh install && sudo ./svc.sh start      # Linux
+./svc.sh install && ./svc.sh start                # macOS (chạy khi người dùng đăng nhập)
+```
+
+Runner chạy bằng chính người dùng đã `docker login` và sở hữu `~/srp`. Nếu cài ở thư mục khác, thêm `SRP_HOME=<đường dẫn>` vào file `.env` trong thư mục runner rồi khởi động lại dịch vụ.
+
+## 5. Deploy
+
+| Việc | Cách |
+|---|---|
+| Phát hành bản mới | `git tag v1.0.0 && git push origin v1.0.0` ở repo backend. Theo dõi ở tab Actions → *Release* |
+| Deploy lại / quay về một tag | Actions → *Deploy* → *Run workflow*, nhập tag |
+| Deploy tay trên máy chủ | `~/srp/tools/deploy/deploy.sh v1.0.0` |
+| Quay về bản trước | `~/srp/tools/deploy/deploy.sh --rollback` |
+| Đưa bản web mới | Đẩy tag ở repo frontend, chờ *Release* xanh, sửa `WEB_TAG` trong `deploy/versions.env`, đẩy tag backend mới. Khi gấp: *Deploy* với ô `web_tag` |
+| Xem đang chạy bản nào | `cat ~/srp/.deploy-state` |
+
+Lần đầu trên máy mới (DB trống):
+
+```bash
+~/srp/tools/deploy/deploy.sh v1.0.0
+cd ~/srp && SEED_GATEWAY=http://127.0.0.1 node tools/seed/index.mjs
+```
+
+Sau khi seed, **đổi ngay mật khẩu tài khoản `admin`** trên web (mật khẩu mặc định nằm trong mã nguồn) và đổi mật khẩu hoặc khóa các tài khoản seed có vai trò quản lý. Web đang mở ra Internet qua tunnel.
+
+DB máy demo là DB mới. Không chép volume từ máy dev sang.
+
+### Khi rollback không lên
+
+Rollback chỉ đổi image và cấu hình. Nếu bản mới đã chạy migration thì bản cũ có thể không khởi động được. Khi đó:
+
+```bash
+ls ~/srp/backups
+~/srp/tools/deploy/restore.sh backups/<bản sao lưu ngay trước lần deploy hỏng>
+~/srp/tools/deploy/deploy.sh <tag của bản sao lưu đó>
+```
+
+Tên thư mục sao lưu có sẵn tag đang chạy lúc sao lưu.
+
+## 6. Kiểm tra nhanh
+
+```bash
+cd ~/srp && cat .deploy-state
+docker ps --format 'table {{.Names}}\t{{.Status}}'
+curl -s http://127.0.0.1/api/v1/identity/actuator/health
+curl -sI "$(sed -n 's/^PUBLIC_BASE_URL=//p' .env.prod)/" | head -1
+```
+
+Xem log một dịch vụ: `docker logs --tail 100 -f srp-access-service`. Thư hệ thống gửi: mở `http://127.0.0.1:8025` trên máy chủ.
+
+## 7. Runbook ngày bảo vệ
+
+| Mốc | Việc |
+|---|---|
+| T-7 ngày | Cài máy chủ (mục 1–5). Chạy hết checklist mục 10 của `trien-khai-tai-cho.md` |
+| T-3 ngày | Đẩy tag bản demo. Từ đây chỉ deploy bản vá lỗi chặn demo |
+| T-1 ngày | Lắp đặt tại phòng bảo vệ, chạy lại checklist, **quay video toàn bộ kịch bản demo** |
+| Ngày D, trước giờ | Bật router → máy chủ → camera, ESP32. Chạy mục 6. Mở web từ điện thoại dùng 4G |
+
+| Sự cố | Xử lý |
+|---|---|
+| Tailscale Funnel không lên | Chạy `cloudflared` ở mục 3 |
+| Mất Internet hoàn toàn | Demo trên chính máy chủ tại `http://localhost` (webcam vẫn dùng được vì localhost là ngữ cảnh an toàn). Trợ lý AI và MoMo cần Internet: chiếu đoạn video |
+| Camera Tapo mất luồng | `docker compose -f docker-compose.infra.yml --profile camera-gia up -d mediamtx`, phát video quay sẵn theo `tools/camera-gia` |
+| ESP32 hoặc khóa hỏng | Sửa `DOOR_DRIVER=simulated` trong `.env.prod`, chạy lại `tools/deploy/deploy.sh <tag đang chạy>`; trình bày trạng thái cửa trên giao diện |
+| Bản vừa deploy lỗi | `tools/deploy/deploy.sh --rollback` |
+| Máy chủ hỏng | Chiếu video quay ở T-1 |
