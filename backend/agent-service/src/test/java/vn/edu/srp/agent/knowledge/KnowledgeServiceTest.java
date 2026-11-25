@@ -22,7 +22,8 @@ import vn.edu.srp.agent.config.AgentProperties;
 @Import({KnowledgeService.class, KnowledgeServiceTest.Cfg.class})
 @TestPropertySource(properties = {
         "spring.datasource.url=${TEST_DB_URL:jdbc:postgresql://localhost:55432/srp_agent_test}?currentSchema=agent",
-        "spring.datasource.username=agent_user", "spring.datasource.password=agent_dev",
+        // Cung bien voi application.yml, de CI tro sang user cua DB test (DB_USER/DB_PASSWORD).
+        "spring.datasource.username=${DB_USER:agent_user}", "spring.datasource.password=${DB_PASSWORD:agent_dev}",
         "spring.flyway.schemas=agent", "spring.flyway.default-schema=agent",
         "AGENT_EMBEDDING_API_KEY=test-key"})
 class KnowledgeServiceTest {
