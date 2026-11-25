@@ -24,7 +24,6 @@ import java.security.interfaces.RSAPublicKey;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.security.spec.X509EncodedKeySpec;
 import java.util.Base64;
-import java.util.UUID;
 
 /** Cap khoa RSA dung de ky JWT RS256 va cong bo qua JWKS (muc 9.1). */
 @Configuration
@@ -34,11 +33,13 @@ public class JwtConfig {
     private static final Logger log = LoggerFactory.getLogger(JwtConfig.class);
 
     @Bean
-    RSAKey rsaKey(JwtProperties props) throws GeneralSecurityException {
+    RSAKey rsaKey(JwtProperties props) throws GeneralSecurityException, JOSEException {
         KeyPair keyPair = hasConfiguredKeys(props) ? loadPem(props) : generateEphemeralKeyPair();
+        // kid = thumbprint cua khoa cong khai: cung mot cap khoa thi kid khong doi qua cac lan
+        // restart, nen token da phat hanh van duoc gateway chap nhan.
         return new RSAKey.Builder((RSAPublicKey) keyPair.getPublic())
                 .privateKey(keyPair.getPrivate())
-                .keyID(UUID.randomUUID().toString())
+                .keyIDFromThumbprint()
                 .algorithm(JWSAlgorithm.RS256)
                 .build();
     }
