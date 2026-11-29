@@ -35,7 +35,7 @@ class BankTransferControllerTest {
         UUID paymentId = UUID.randomUUID();
         UUID invoiceId = UUID.randomUUID();
         var queueItem = new PendingBankTransferResponse(
-                paymentId, invoiceId, "INV-2026-0001", "A1-101", 100_000, Instant.now());
+                paymentId, invoiceId, "INV-2026-0001", "A1-101", 100_000, Instant.now(), BankTransferChannel.MOMO_WALLET);
         when(payments.pendingBankTransfers()).thenReturn(List.of(queueItem));
         var updated = new PaymentResponse(paymentId, 100_000, "BANK_TRANSFER", "SUCCEEDED", null, Instant.now());
         when(payments.reviewBankTransfer(paymentId, true)).thenReturn(updated);

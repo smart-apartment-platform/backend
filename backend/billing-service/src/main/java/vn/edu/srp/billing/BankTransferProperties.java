@@ -12,6 +12,9 @@ public class BankTransferProperties {
     private String bankName = "";
     private String accountNumber = "";
     private String accountName = "";
+    private String momoPhone = "";
+    private String momoAccountName = "";
+    private String momoQrPayload = "";
     private boolean demo;
 
     public String getBankId() { return bankId; }
@@ -22,6 +25,12 @@ public class BankTransferProperties {
     public void setAccountNumber(String accountNumber) { this.accountNumber = accountNumber == null ? "" : accountNumber.trim(); }
     public String getAccountName() { return accountName; }
     public void setAccountName(String accountName) { this.accountName = accountName == null ? "" : accountName.trim(); }
+    public String getMomoPhone() { return momoPhone; }
+    public void setMomoPhone(String phone) { this.momoPhone = phone == null ? "" : phone.trim(); }
+    public String getMomoAccountName() { return momoAccountName; }
+    public void setMomoAccountName(String name) { this.momoAccountName = name == null ? "" : name.trim(); }
+    public String getMomoQrPayload() { return momoQrPayload; }
+    public void setMomoQrPayload(String payload) { this.momoQrPayload = payload == null ? "" : payload; }
     public boolean isDemo() { return demo; }
     public void setDemo(boolean demo) { this.demo = demo; }
 
@@ -34,6 +43,22 @@ public class BankTransferProperties {
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE,
                     "Thông tin tài khoản nhận chuyển khoản chưa được cấu hình đầy đủ.");
         }
-        return new BankTransferSettingsResponse(bankId, bankName, accountNumber, accountName, demo);
+        return new BankTransferSettingsResponse(bankId, bankName, accountNumber, accountName, demo, momoWallet());
+    }
+
+    void requireAvailable(BankTransferChannel channel) {
+        if (channel == BankTransferChannel.BANK) {
+            response();
+        } else if (momoWallet() == null) {
+            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Mã QR nhận tiền MoMo chưa được cấu hình.");
+        }
+    }
+
+    private BankTransferSettingsResponse.MomoWallet momoWallet() {
+        boolean valid = momoPhone.matches("0\\d{9}") && momoAccountName.length() >= 2
+                && momoAccountName.length() <= 80 && !momoQrPayload.isBlank()
+                && momoQrPayload.getBytes(java.nio.charset.StandardCharsets.UTF_8).length <= 1000;
+        return valid ? new BankTransferSettingsResponse.MomoWallet(momoPhone, momoAccountName, momoQrPayload) : null;
     }
 }

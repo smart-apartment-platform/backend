@@ -12,7 +12,9 @@ public class Payment {
     @Id private UUID id;
     @Column(name = "invoice_id", nullable = false) private UUID invoiceId;
     @Column(nullable = false) private long amount;
-    @Column(nullable = false) private String method;   // MANUAL | MOMO
+    @Column(nullable = false) private String method;   // MANUAL | MOMO | BANK_TRANSFER
+    @Enumerated(EnumType.STRING)
+    @Column(name = "transfer_channel", length = 20) private BankTransferChannel transferChannel;
     @Column(nullable = false) private String status;   // PENDING | SUCCEEDED | FAILED
     @Column(name = "our_order_id") private String ourOrderId;
     @Column(name = "provider_txn_id") private String providerTxnId;
@@ -31,6 +33,7 @@ public class Payment {
     public UUID getInvoiceId() { return invoiceId; }
     public long getAmount() { return amount; }
     public String getMethod() { return method; }
+    public BankTransferChannel getTransferChannel() { return transferChannel; }
     public String getStatus() { return status; }
     public String getOurOrderId() { return ourOrderId; }
     public String getProviderTxnId() { return providerTxnId; }
@@ -39,6 +42,7 @@ public class Payment {
     public String getPayUrl() { return payUrl; }
     public Instant getExpiresAt() { return expiresAt; }
     void setStatus(String s) { this.status = s; }
+    void setTransferChannel(BankTransferChannel channel) { this.transferChannel = channel; }
     void setProviderTxnId(String t) { this.providerTxnId = t; }
     void setPaidAt(Instant t) { this.paidAt = t; }
     void setRawResponse(String r) { this.rawResponse = r; }

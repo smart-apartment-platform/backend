@@ -339,6 +339,29 @@ Tài liệu này không được dùng để tuyên bố hoàn thiện 100% khi 
 | Chống spam đăng nhập | PASS | Gateway vẫn giới hạn request theo IP; khi vượt ngưỡng trả 429 tạm thời và tự hồi, không khóa tài khoản. QA gửi 6 mật khẩu sai vào tài khoản seed `seed.cudan.a` (tài khoản QA từng bị khóa ở bản cũ); cả 6 lần đều trả 401, không trả 423. |
 | Production / thiết bị | NOT TESTED | Không deploy production; chưa đăng nhập native BlueStacks bằng tài khoản thật sau thay đổi vì không có mật khẩu QA cần thiết. |
 
+### Hiện mật khẩu và hồi quy theo vai trò trên QA (2026-11-29)
+
+| Hạng mục | Trạng thái | Bằng chứng lần chạy này |
+| --- | --- | --- |
+| Hiện/ẩn mật khẩu | PASS — Expo Go và kiểm tra mã | Ô đăng nhập che mặc định. Bấm mắt hiện đúng chuỗi demo rồi che lại mà vẫn giữ giá trị nhập. Tab Bảo mật có nút riêng ở cả ba ô. Cùng thành phần được áp dụng cho đăng ký, đặt lại mật khẩu và form Admin tạo tài khoản. |
+| Đăng nhập theo tài khoản | PASS — API 7/7, Expo Go 5/7 | Gateway xác nhận danh tính, vai trò và đăng xuất của `seed.cudan.a`, `seed.cudan.b`, `seed.cudan.c`, `seed.quanly`, `seed.baove1`, `seed.baove2` và `admin`. Expo Go đăng nhập Cư dân A/C, Quản lý, Bảo vệ 1 và Admin. Cư dân B và Bảo vệ 2 đã kiểm tra qua API lần này. |
+| Cư dân | PASS — nghiệp vụ đã chạy | Đọc phí, căn hộ, hộ gia đình, khách, tiện ích, bưu kiện, thông báo và PDF. Tạo yêu cầu QA `3cf5dd11-9840-4f3c-b908-6e6da3ea03e4`, cả người gửi và Quản lý đọc lại đúng, sau đó hủy và kiểm tra lại. Trên Expo Go, A thấy giao dịch demo `INV-2026-0004` thành công và C mở QR demo `INV-2026-0006` đúng 3.600.000 đồng. |
+| Quản lý | PASS — dữ liệu và xử lý demo | Expo Go tải tổng quan, Thu phí và hàng chờ chuyển khoản. Qua API, xem xe, yêu cầu, tiện ích, hợp đồng và hóa đơn. QA nhận yêu cầu chuyển khoản từ cư dân C rồi từ chối. PostgreSQL ghi payment `901929c0-2ebc-4ded-bf08-701987d81993` là `FAILED`, hóa đơn vẫn `OVERDUE`. Hóa đơn demo đã duyệt trước đó `INV-2026-0004` còn `SUCCEEDED/PAID`. |
+| Bảo vệ | PASS — nghiệp vụ đã chạy | Expo Go hiển thị số lượt kiểm tra và sự cố. Qua API, các tài khoản đọc sự cố, cảnh báo, lượt ra vào, khách, bưu kiện, ca trực và bàn giao. Nhận và xử lý SOS `3c20a6fb-15e9-4c88-838b-e6c23eda7f37`, cư dân đọc lại `RESOLVED`, hàng chờ Bảo vệ bỏ ca đã giải quyết. PostgreSQL xác nhận `resolved_at` đã ghi. |
+| Admin và phân quyền | PASS — các ca đã chạy | Expo Go hiển thị số liệu Admin. API đọc tài khoản, audit, cấu hình/lịch sử AI, đơn giá và thu phí. Cư dân bị chặn báo cáo doanh thu, hàng chờ chuyển khoản và hóa đơn khác căn. Quản lý/Bảo vệ bị chặn danh sách quản trị tài khoản. |
+| Trợ lý AI | PASS — 12 câu gợi ý qua gateway QA | Sửa `PresetQuestionService` dùng mốc `Instant` đầy đủ cho truy vấn biển số, trước sửa API access trả 400. Test hồi quy Java qua. Chạy lại agent trên QA và Expo Go trả đúng kết quả hôm nay cho `51A-12345`. Admin hỏi doanh thu kỳ 2026-11 trên app, nhận đúng 8.000.000 đồng đã thu. |
+| Phụ thuộc bên ngoài và các luồng chưa chạy lại | BLOCKED / NOT TESTED | MoMo thật báo chưa cấu hình. Chuyển khoản dùng QR demo. Chưa chạy lại FPT/OCR/nhận diện khuôn mặt, LLM thật, QR bằng camera, RTSP/ESP32 vật lý, đọc tệp đã chia sẻ từ storage Android và toàn bộ thao tác CRUD qua UI. |
+
+Tổng lượt chạy cuối qua gateway QA **136/136 PASS**, gồm đăng nhập/đăng xuất, đọc dữ liệu, kiểm tra quyền và các luồng ghi/read-back trên. Mobile **59/59 Vitest PASS**, ESLint trực tiếp, typecheck và Expo export Android đều PASS. Backend test định dạng thời gian và build Docker agent đều PASS.
+
+### VietQR MB Bank và QR nhận tiền MoMo đối soát thủ công (2026-11-29)
+
+- **PASS — cấu hình MB Bank cục bộ:** backend đang chạy trả đúng ngân hàng, số tài khoản gồm số 0 đầu và chủ tài khoản qua gateway cho cư dân đã đăng nhập. Ứng dụng tạo VietQR theo số tiền và nội dung hóa đơn. Lần xác minh cục bộ chỉ đọc dữ liệu.
+- **PASS — kiểm thử luồng MoMo thủ công:** mobile gửi phương thức Ví MoMo cùng khóa chống gửi trùng. PostgreSQL cô lập xác nhận yêu cầu giữ `PENDING`, xuất hiện đúng phương thức trong hàng Quản lý, không thể đổi phương thức khi đang chờ và chỉ cập nhật `PAID` sau khi duyệt.
+- **PASS — QR Ví MoMo trên Expo Go cục bộ:** giải mã cả hai ảnh Nhận tiền do chủ ví cung cấp, kiểm tra CRC và xác nhận cả hai cùng nội dung. Số tài khoản định danh trùng với số hiển thị trong app MoMo. API cư dân trả cùng nội dung QR và Expo Go hiển thị đúng mã, tên người nhận và số tài khoản lấy từ QR. Cấu hình tài khoản thật lưu trong `.env` cục bộ.
+- **NOT TESTED — giao dịch thực tế:** xác minh chỉ đọc và giải mã ngoại tuyến. Chưa chuyển tiền thật hoặc báo đã chuyển khoản bằng QR này.
+- **Kiểm thử:** billing-service 258/258 với PostgreSQL cô lập. Expo export Android qua trước bước bổ sung dòng STK. Bản mobile có dòng STK qua 61/61 test, typecheck và ESLint, đã mở trực tiếp trên Expo Go.
+
 **QA:** identity-service được build và triển khai riêng; container `srp-identity-service` đang `running`, restart count 0. Ảnh rollback: `srp-identity-service:pre-no-login-lockout-20261129`. Không deploy production.
 
 **DB:** giữ nguyên hai cột cũ từ migration V5 để tránh thay đổi schema dữ liệu; identity-service không ánh xạ hoặc đọc/ghi `failed_login_count` và `locked_until` nữa.

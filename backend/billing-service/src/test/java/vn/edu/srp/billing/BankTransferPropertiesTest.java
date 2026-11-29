@@ -44,6 +44,20 @@ class BankTransferPropertiesTest {
         assertThat(result.accountNumber()).isEqualTo("123456789012");
         assertThat(result.accountName()).isEqualTo("DEMO APARTMENT ACCOUNT");
         assertThat(result.demo()).isTrue();
+        assertThat(result.momoWallet()).isNull();
+    }
+
+    @Test
+    void walletRequiresAConfiguredReceivingQr() {
+        BankTransferProperties properties = new BankTransferProperties();
+        properties.setMomoPhone("0900000000");
+        properties.setMomoAccountName("EXAMPLE WALLET");
+
+        assertThatThrownBy(() -> properties.requireAvailable(BankTransferChannel.MOMO_WALLET))
+                .isInstanceOf(ApiException.class)
+                .hasMessageContaining("QR nhận tiền MoMo chưa được cấu hình");
+        properties.setMomoQrPayload("non-payment-test-payload");
+        properties.requireAvailable(BankTransferChannel.MOMO_WALLET);
     }
 
     @Test

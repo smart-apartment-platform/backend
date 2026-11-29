@@ -196,6 +196,25 @@ class MoMoCheckoutPersistenceTest {
         assertThat(retry.status()).isEqualTo("PENDING");
     }
 
+    @Test
+    void walletReportRemainsPendingAndCannotBeRelabeledBeforeManagerReview() {
+        Invoice invoice = unpaidInvoice();
+        PaymentResponse transfer = paymentService.requestBankTransfer(invoice.getId(), BankTransferChannel.MOMO_WALLET);
+
+        assertThat(transfer.status()).isEqualTo("PENDING");
+        assertThat(invoiceStatus(invoice.getId())).isEqualTo("UNPAID");
+        assertThat(paymentService.pendingBankTransfers()).anySatisfy(request -> {
+            assertThat(request.paymentId()).isEqualTo(transfer.id());
+            assertThat(request.transferChannel()).isEqualTo(BankTransferChannel.MOMO_WALLET);
+        });
+        assertThatThrownBy(() -> paymentService.requestBankTransfer(invoice.getId(), BankTransferChannel.BANK))
+                .isInstanceOf(ApiException.class).hasMessageContaining("phương thức khác");
+        assertThat(paymentService.requestBankTransfer(invoice.getId(), BankTransferChannel.MOMO_WALLET).id())
+                .isEqualTo(transfer.id());
+        assertThat(paymentService.reviewBankTransfer(transfer.id(), true).status()).isEqualTo("SUCCEEDED");
+        assertThat(invoiceStatus(invoice.getId())).isEqualTo("PAID");
+    }
+
     // ------------------------------------------------------- Huy hoa don (Critical vong 2)
 
     /**

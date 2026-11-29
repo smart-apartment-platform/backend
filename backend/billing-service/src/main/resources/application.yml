@@ -79,6 +79,9 @@ srp:
     account-number: ${BANK_TRANSFER_ACCOUNT_NUMBER:}
     account-name: ${BANK_TRANSFER_ACCOUNT_NAME:}
     demo: ${BANK_TRANSFER_DEMO_MODE:false}
+    momo-phone: ${BANK_TRANSFER_MOMO_PHONE:}
+    momo-account-name: ${BANK_TRANSFER_MOMO_ACCOUNT_NAME:}
+    momo-qr-payload: ${BANK_TRANSFER_MOMO_QR_PAYLOAD:}
 
 management:
   endpoints:

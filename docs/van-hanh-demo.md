@@ -47,7 +47,12 @@ cd ~/srp && cp .env.prod.example .env.prod && chmod 600 .env.prod
 | `PUBLIC_BASE_URL` | Địa chỉ `https://...ts.net` ở mục 3, không có `/` cuối |
 | `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY` | Lệnh bên dưới |
 | `MQTT_ACCESS_PASSWORD`, `MQTT_DOOR_PASSWORD` | `openssl rand -hex 16` cho mỗi cái. Nhập `MQTT_DOOR_PASSWORD` vào ESP32 qua `SRP-Door-Setup` |
-| `MOMO_*`, `FPT_AI_API_KEY`, `AGENT_*` | Chép từ `.env` của máy dev |
+| `MOMO_ENDPOINT`, `MOMO_PARTNER_CODE`, `MOMO_ACCESS_KEY`, `MOMO_SECRET_KEY` | Lấy bộ mã tích hợp từ [MoMo for Business](https://business.momo.vn/). Dùng bộ sandbox với endpoint mặc định cho máy demo. Sau khi M4B cấp quyền production, cấu hình bộ mã production cùng endpoint `https://payment.momo.vn/v2/gateway/api` trên máy chủ nhận thanh toán. |
+| `FPT_AI_API_KEY`, `AGENT_*` | Chép từ `.env` của máy dev |
+
+Stack demo lấy `/billing/return` và `/api/v1/billing/payments/momo/ipn` từ `PUBLIC_BASE_URL`. MoMo cần gọi được IPN từ Internet qua HTTPS để gửi kết quả thanh toán. Lưu bộ mã tích hợp trong `.env.prod` trên máy chủ hoặc kho bí mật và kiểm tra luồng thanh toán trong sandbox trước khi đổi endpoint.
+
+Mục Chuyển khoản dùng nhóm biến `BANK_TRANSFER_*`. Điền mã BIN, tên ngân hàng, số tài khoản (giữ số 0 đầu) và tên chủ tài khoản để hiển thị VietQR theo hóa đơn. Để bật lựa chọn Ví MoMo, điền thêm `BANK_TRANSFER_MOMO_PHONE`, `BANK_TRANSFER_MOMO_ACCOUNT_NAME` và `BANK_TRANSFER_MOMO_QR_PAYLOAD` bằng nội dung đọc từ mã QR **Nhận tiền** do chủ ví cung cấp. Cả hai lựa chọn tạo yêu cầu chờ Quản lý đối chiếu. Với môi trường kiểm thử, dùng dữ liệu mẫu và bật `BANK_TRANSFER_DEMO_MODE=true`.
 
 Sinh cặp khóa JWT (mỗi khóa là phần thân Base64 trên một dòng):
 

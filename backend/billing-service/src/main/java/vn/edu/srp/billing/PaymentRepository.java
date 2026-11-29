@@ -47,7 +47,7 @@ public interface PaymentRepository extends JpaRepository<Payment, UUID> {
 
     @org.springframework.data.jpa.repository.Query(
             "select new vn.edu.srp.billing.dto.PendingBankTransferResponse(" +
-            "p.id, i.id, i.code, i.apartmentCode, p.amount, p.createdAt) " +
+            "p.id, i.id, i.code, i.apartmentCode, p.amount, p.createdAt, p.transferChannel) " +
             "from Payment p, Invoice i where p.invoiceId = i.id " +
             "and p.method = 'BANK_TRANSFER' and p.status = 'PENDING' order by p.createdAt asc")
     List<PendingBankTransferResponse> findPendingBankTransfers();

@@ -39,17 +39,20 @@ public class BankTransferController {
     @ResponseStatus(HttpStatus.CREATED)
     PaymentResponse reportTransferred(@RequestHeader("X-User-Id") String userId,
                                       @RequestHeader(value = "Idempotency-Key", required = false) String key,
-                                      @PathVariable UUID invoiceId) {
+                                      @PathVariable UUID invoiceId,
+                                      @RequestParam(defaultValue = "BANK") BankTransferChannel channel) {
         String apartment = residents.myApartment(userId);
         Invoice invoice = invoices.findById(invoiceId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "không tìm thấy hóa đơn"));
         if (!apartment.equals(invoice.getApartmentCode())) {
             throw new ApiException(HttpStatus.NOT_FOUND, "không tìm thấy hóa đơn");
         }
-        settings.response();
+        settings.requireAvailable(channel);
+        String fingerprint = channel == BankTransferChannel.BANK
+                ? invoiceId.toString() : invoiceId + ":" + channel.name();
         return idempotency.run(key, "POST /invoices/toi/" + invoiceId + "/bank-transfers",
-                invoiceId.toString(), HttpStatus.CREATED, PaymentResponse.class,
-                () -> payments.requestBankTransfer(invoiceId));
+                fingerprint, HttpStatus.CREATED, PaymentResponse.class,
+                () -> payments.requestBankTransfer(invoiceId, channel));
     }
 
     @GetMapping("/payments/bank-transfers/pending")

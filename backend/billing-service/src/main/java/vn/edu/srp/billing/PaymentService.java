@@ -120,6 +120,11 @@ public class PaymentService {
     /** Cư dân báo đã chuyển khoản; chỉ tạo khoản chờ, chưa ghi nhận doanh thu/đánh dấu hóa đơn PAID. */
     @Transactional
     public PaymentResponse requestBankTransfer(UUID invoiceId) {
+        return requestBankTransfer(invoiceId, BankTransferChannel.BANK);
+    }
+
+    @Transactional
+    public PaymentResponse requestBankTransfer(UUID invoiceId, BankTransferChannel channel) {
         Payment pendingMomoOrder = payments.findPendingMoMoForUpdate(invoiceId).orElse(null);
         Payment pendingTransfer = payments.findPendingBankTransferForUpdate(invoiceId).orElse(null);
         Invoice inv = invoices.findByIdForUpdate(invoiceId)
@@ -136,17 +141,27 @@ public class PaymentService {
         // Re-read sau khi giữ khóa hóa đơn: request MoMo hoặc request chuyển khoản khác có thể
         // vừa commit trong lúc request này chờ khóa.
         Payment currentTransfer = payments.findPendingBankTransfer(invoiceId).orElse(null);
-        if (currentTransfer != null) return toResponse(currentTransfer);
+        if (currentTransfer != null) return existingTransfer(currentTransfer, channel);
         if (pendingTransfer != null && "PENDING".equals(pendingTransfer.getStatus())) {
-            return toResponse(pendingTransfer);
+            return existingTransfer(pendingTransfer, channel);
         }
 
         long remaining = inv.getTotalAmount() - totalCollected(invoiceId);
         if (remaining <= 0) {
             throw new ApiException(HttpStatus.CONFLICT, "hóa đơn không còn khoản phải thu");
         }
-        Payment request = payments.save(new Payment(invoiceId, remaining,
-                "BANK_TRANSFER", "PENDING", null));
+        Payment request = new Payment(invoiceId, remaining, "BANK_TRANSFER", "PENDING", null);
+        request.setTransferChannel(channel);
+        return toResponse(payments.save(request));
+    }
+
+    private PaymentResponse existingTransfer(Payment request, BankTransferChannel channel) {
+        BankTransferChannel existing = request.getTransferChannel() == null
+                ? BankTransferChannel.BANK : request.getTransferChannel();
+        if (existing != channel) {
+            throw new ApiException(HttpStatus.CONFLICT,
+                    "Hóa đơn đã có yêu cầu qua phương thức khác đang chờ quản lý đối chiếu.");
+        }
         return toResponse(request);
     }
 
