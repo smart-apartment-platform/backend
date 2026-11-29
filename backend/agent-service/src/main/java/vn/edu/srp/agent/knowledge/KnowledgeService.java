@@ -1,9 +1,14 @@
 package vn.edu.srp.agent.knowledge;
 
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.text.Normalizer;
 import java.util.UUID;
 
 import org.slf4j.Logger;
@@ -19,12 +24,18 @@ import vn.edu.srp.agent.web.AgentException;
 @Service
 public class KnowledgeService {
     private static final Logger log = LoggerFactory.getLogger(KnowledgeService.class);
+    private static final int VECTOR_DIMENSIONS = 768;
+    private static final Set<String> LEXICAL_STOP_WORDS = Set.of(
+            "va", "cua", "cho", "toi", "ban", "nay", "nao", "nhu", "ve", "co", "khong", "dang",
+            "duoc", "mot", "nhung", "cac", "theo", "tu", "trong", "den", "de", "voi", "xin", "hoi");
 
     /** Tach rieng de test dung vector gia, khong goi API embedding that (bean that o AiBeans). */
     @FunctionalInterface
     public interface Embedder { List<float[]> embed(List<String> texts); }
 
     public record SearchHit(String headingPath, String content, double score) {}
+
+    private record LexicalChunk(String headingPath, String content) {}
 
     private final JdbcTemplate jdbc;
     private final Embedder embedder;
@@ -46,21 +57,24 @@ public class KnowledgeService {
     /** Tao vector cho TOAN BO file truoc; thanh cong moi thay kho trong mot transaction. */
     @Transactional
     public Map<String, Object> replace(String fileName, String content, String uploadedBy) {
-        if (!embeddingConfigured()) {
-            throw new AgentException(HttpStatus.SERVICE_UNAVAILABLE,
-                    "Chưa cấu hình khóa API embedding, chưa nạp được kho tri thức.");
-        }
         List<Chunk> chunks = MarkdownChunker.chunk(content == null ? "" : content);
         if (chunks.isEmpty()) throw new AgentException(HttpStatus.BAD_REQUEST, "File không có nội dung nào để nạp.");
         List<float[]> vectors = new ArrayList<>();
-        for (int i = 0; i < chunks.size(); i += 50) {
-            vectors.addAll(embedder.embed(chunks.subList(i, Math.min(chunks.size(), i + 50)).stream()
-                    .map(c -> c.headingPath() + "\n" + c.content()).toList()));
+        String embeddingMode = embeddingConfigured() ? "REMOTE" : "LOCAL";
+        if (embeddingConfigured()) {
+            for (int i = 0; i < chunks.size(); i += 50) {
+                vectors.addAll(embedder.embed(chunks.subList(i, Math.min(chunks.size(), i + 50)).stream()
+                        .map(c -> c.headingPath() + "\n" + c.content()).toList()));
+            }
+        } else {
+            // Cot zero chi de thoa rang buoc vector(768); LOCAL khong bao gio dung vector nay de xep hang.
+            log.warn("Khong co khoa embedding, nap kho tri thuc o che do lexical fallback.");
+            for (int i = 0; i < chunks.size(); i++) vectors.add(new float[VECTOR_DIMENSIONS]);
         }
         String tenFile = cat(fileName, 200);
         UUID version = UUID.randomUUID();
-        jdbc.update("INSERT INTO knowledge_version (id, file_name, uploaded_by, chunk_count, active) VALUES (?, ?, ?, ?, FALSE)",
-                version, tenFile, uploadedBy, chunks.size());
+        jdbc.update("INSERT INTO knowledge_version (id, file_name, uploaded_by, chunk_count, embedding_mode, active) VALUES (?, ?, ?, ?, ?, FALSE)",
+                version, tenFile, uploadedBy, chunks.size(), embeddingMode);
         for (int i = 0; i < chunks.size(); i++) {
             jdbc.update("INSERT INTO knowledge_chunk (id, version_id, heading_path, content, embedding) VALUES (?, ?, ?, ?, ?::public.vector)",
                     UUID.randomUUID(), version, cat(chunks.get(i).headingPath(), 500), chunks.get(i).content(), literal(vectors.get(i)));
@@ -75,13 +89,11 @@ public class KnowledgeService {
         return m;
     }
 
-    /** Cau hoi rong → rong. Chua co khoa embedding → 503 kem ly do (admin "Hoi thu" thay, tool bao lai). */
+    /** Cau hoi rong → rong; kho LOCAL hoac thieu key dung lexical fallback, kho REMOTE dung vector search. */
     public List<SearchHit> search(String q) {
         if (q == null || q.isBlank()) return List.of();
-        if (!embeddingConfigured()) {
-            throw new AgentException(HttpStatus.SERVICE_UNAVAILABLE,
-                    "Chưa cấu hình khóa API embedding, chưa tra được kho tri thức.");
-        }
+        String mode = jdbc.query("SELECT embedding_mode FROM knowledge_version WHERE active", rs -> rs.next() ? rs.getString(1) : null);
+        if (!embeddingConfigured() || !"REMOTE".equalsIgnoreCase(mode)) return lexicalSearch(q);
         float[] v;
         try {
             v = embedder.embed(List.of(q)).get(0);
@@ -97,10 +109,41 @@ public class KnowledgeService {
                 .stream().filter(h -> h.score() >= props.knowledgeMinScore()).toList();
     }
 
+    private List<SearchHit> lexicalSearch(String q) {
+        Set<String> terms = terms(q);
+        if (terms.isEmpty()) return List.of();
+        List<LexicalChunk> chunks = jdbc.query("""
+                SELECT c.heading_path, c.content
+                FROM knowledge_chunk c JOIN knowledge_version v ON v.id = c.version_id
+                WHERE v.active
+                """, (rs, i) -> new LexicalChunk(rs.getString(1), rs.getString(2)));
+        double minScore = Math.min(props.knowledgeMinScore(), 0.5);
+        return chunks.stream().map(c -> {
+                    Set<String> haystack = terms(c.headingPath() + " " + c.content());
+                    long matched = terms.stream().filter(haystack::contains).count();
+                    return Map.entry(c, (double) matched / terms.size());
+                })
+                .filter(e -> e.getValue() >= minScore)
+                .sorted(Map.Entry.<LexicalChunk, Double>comparingByValue(Comparator.reverseOrder()))
+                .limit(props.knowledgeTopK())
+                .map(e -> new SearchHit(e.getKey().headingPath(), e.getKey().content(), e.getValue()))
+                .toList();
+    }
+
+    private static Set<String> terms(String value) {
+        String normalized = Normalizer.normalize(value == null ? "" : value, Normalizer.Form.NFD)
+                .replaceAll("\\p{M}+", "").toLowerCase(Locale.ROOT);
+        Set<String> out = new HashSet<>();
+        for (String word : normalized.split("[^\\p{L}\\p{Nd}]+")) {
+            if (word.length() >= 2 && !LEXICAL_STOP_WORDS.contains(word)) out.add(word);
+        }
+        return out;
+    }
+
     public Map<String, Object> overview() {
         Map<String, Object> m = new LinkedHashMap<>();
-        m.put("current", jdbc.queryForList("SELECT id, file_name, uploaded_by, uploaded_at, chunk_count FROM knowledge_version WHERE active"));
-        m.put("history", jdbc.queryForList("SELECT id, file_name, uploaded_by, uploaded_at, chunk_count, active FROM knowledge_version ORDER BY uploaded_at DESC LIMIT 20"));
+        m.put("current", jdbc.queryForList("SELECT id, file_name, uploaded_by, uploaded_at, chunk_count, embedding_mode FROM knowledge_version WHERE active"));
+        m.put("history", jdbc.queryForList("SELECT id, file_name, uploaded_by, uploaded_at, chunk_count, embedding_mode, active FROM knowledge_version ORDER BY uploaded_at DESC LIMIT 20"));
         return m;
     }
 

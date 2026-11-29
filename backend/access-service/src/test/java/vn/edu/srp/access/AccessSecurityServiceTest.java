@@ -28,6 +28,7 @@ class AccessSecurityServiceTest {
     @Mock AccessEventRepository events;
     @Mock SecurityIncidentRepository incidents;
     @Mock SecurityCameraRepository cameras;
+    @Mock BillingOverdueReadRepository overdueInvoices;
     @Mock AlertService alerts;
     @InjectMocks AccessSecurityService service;
 
@@ -178,5 +179,39 @@ class AccessSecurityServiceTest {
                 "ALLOWED", ""), UUID.randomUUID());
 
         verify(alerts).tuEvent(argThat(e -> "DENIED".equals(e.getDecision()) && "VEHICLE".equals(e.getSubjectType())));
+    }
+
+    @Test
+    @DisplayName("xe vao bi tu choi neu can ho co hoa don qua han tu billing read model")
+    void xeVaoBiChanKhiCongNoQuaHan() {
+        AccessSecurityService spyService = spy(service);
+        AccessDto.VehicleLookup xe = new AccessDto.VehicleLookup(UUID.randomUUID(), "51H-99999", "CAR",
+                "Toyota", "Den", "Nguyen Van A", "A1-101", "APPROVED", java.time.Instant.now(), "WHITE");
+        doReturn(List.of(xe)).when(spyService).vehicleLookup("51H-99999");
+        when(overdueInvoices.existsByApartmentCode("A1-101")).thenReturn(true);
+        when(events.save(any(AccessEvent.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        AccessDto.AccessEventResponse result = spyService.verify(new AccessDto.VerifyRequest(
+                "VEHICLE", "", "51H-99999", "", "MANUAL", "IN", "ALLOWED", ""), UUID.randomUUID());
+
+        assertThat(result.decision()).isEqualTo("DENIED");
+        assertThat(result.note()).contains("hóa đơn quá hạn");
+        verify(overdueInvoices).existsByApartmentCode("A1-101");
+    }
+
+    @Test
+    @DisplayName("xe ra van duoc phep khi dang no de khong nhot xe trong toa")
+    void xeRaVanDuocPhepKhiCongNoQuaHan() {
+        AccessSecurityService spyService = spy(service);
+        AccessDto.VehicleLookup xe = new AccessDto.VehicleLookup(UUID.randomUUID(), "51H-99999", "CAR",
+                "Toyota", "Den", "Nguyen Van A", "A1-101", "APPROVED", java.time.Instant.now(), "WHITE");
+        doReturn(List.of(xe)).when(spyService).vehicleLookup("51H-99999");
+        when(events.save(any(AccessEvent.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        AccessDto.AccessEventResponse result = spyService.verify(new AccessDto.VerifyRequest(
+                "VEHICLE", "", "51H-99999", "", "MANUAL", "OUT", "ALLOWED", ""), UUID.randomUUID());
+
+        assertThat(result.decision()).isEqualTo("ALLOWED");
+        verify(overdueInvoices, never()).existsByApartmentCode(any());
     }
 }

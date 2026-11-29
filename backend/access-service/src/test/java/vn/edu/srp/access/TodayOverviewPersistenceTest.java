@@ -94,4 +94,15 @@ class TodayOverviewPersistenceTest {
 
         assertThat(service.today().entriesToday()).isEqualTo(before.entriesToday());
     }
+
+    @Test
+    @DisplayName("mo cua tay khong tinh la luot vao cua nguoi")
+    void manualDoorOpenIsNotEntry() {
+        AccessDto.TodayOverview before = service.today();
+
+        accessEvents.saveAndFlush(AccessEvent.moTay(
+                "DOOR_TEST", "Cua test", "CONG_CHINH", "kiem tra", GUARD));
+
+        assertThat(service.today().entriesToday()).isEqualTo(before.entriesToday());
+    }
 }

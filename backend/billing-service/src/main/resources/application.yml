@@ -47,8 +47,9 @@ spring:
       key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
       value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
       auto-offset-reset: earliest
-    # TODO tuần 6-9: consume resident.events/apartment.events dựng local read model (mục 5.2, 5.3)
-    # TODO tuần 6-9: consume access.events phục vụ phí gửi xe (mục 5.3)
+    # resident.events/apartment.events duoc consume de dung apartment_read/resident_read.
+    # access.events chua duoc dung de tu dong tinh phi gui xe; hoa don hien phat hanh tu
+    # danh muc phi va thao tac quan ly, khong tu y tinh them tu luot ra vao.
 
   data:
     # Nhật ký audit_log, ghi thẳng không qua Kafka (mục 6.4)

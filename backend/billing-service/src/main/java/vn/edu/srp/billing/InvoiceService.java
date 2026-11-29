@@ -97,6 +97,7 @@ public class InvoiceService {
 
     @Transactional
     public InvoiceResponse create(CreateInvoiceRequest req) {
+        validatePeriod(req.period());
         if (apartments.findById(req.apartmentCode()).isEmpty()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "can ho khong ton tai: " + req.apartmentCode());
         }
@@ -146,6 +147,7 @@ public class InvoiceService {
                 throw new ApiException(HttpStatus.CONFLICT, "khong huy duoc hoa don da PAID/CANCELLED");
             }
             inv.setStatus("CANCELLED");
+            outbox.record(BillingEvent.invoiceCancelled(inv));
             // Huy hoa don ma de lai don MoMo dang cho la de nguyen mot cua thu tien: payUrl da
             // phat ra TRUOC luc huy con song o MoMo, cu dan dang mo tab bam tra thi tien VAN ve va
             // IPN se chot no. Vo hieu ngay trong cung transaction voi viec dat CANCELLED — dung
@@ -212,6 +214,7 @@ public class InvoiceService {
      */
     @Transactional
     public GenerateResponse generate(GenerateRequest req) {
+        validatePeriod(req.period());
         List<ApartmentRead> apartmentList = (req.apartmentCodes() == null || req.apartmentCodes().isEmpty())
                 ? apartments.findByStatus("OCCUPIED")
                 : null;
@@ -236,6 +239,12 @@ public class InvoiceService {
         }
         return new GenerateResponse(created, alreadyInvoiced + noFee + notFound,
                 alreadyInvoiced, noFee, notFound);
+    }
+
+    private static void validatePeriod(String period) {
+        if (period == null || !KY.matcher(period.trim()).matches()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "ky phai co dang YYYY-MM");
+        }
     }
 
     // --- dung chung ---

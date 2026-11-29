@@ -6,6 +6,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import vn.edu.srp.billing.dto.PayResponse;
 import vn.edu.srp.billing.dto.PaymentResponse;
+import vn.edu.srp.billing.payment.MoMoGateway;
 import vn.edu.srp.billing.payment.PaymentGateway;
 
 import java.util.UUID;
@@ -43,6 +44,12 @@ public class MoMoCheckoutService {
 
     /** Tao (hoac tai dung) don thanh toan MoMo. Idempotent theo hoa don. */
     public PayResponse startMoMo(UUID invoiceId) {
+        // Kiểm tra trước nhip đọc/đặt chỗ để môi trường chưa có credential không tạo
+        // payment PENDING không có payUrl và không đẩy hóa đơn vào PROCESSING.
+        if (momo instanceof MoMoGateway gateway && !gateway.isConfigured()) {
+            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Thanh toán MoMo chưa được cấu hình cho môi trường này");
+        }
         // NHIP 0 (transaction doc): don dang cho con han thi tra luon — LOP 2.
         Payment pending = paymentService.findPendingOrder(invoiceId);
         if (pending != null && pending.stillValid()) return new PayResponse(pending.getPayUrl());

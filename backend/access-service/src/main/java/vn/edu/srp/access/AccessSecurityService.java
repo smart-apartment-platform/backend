@@ -45,6 +45,7 @@ public class AccessSecurityService {
     private final AccessEventRepository events;
     private final SecurityIncidentRepository incidents;
     private final SecurityCameraRepository cameras;
+    private final BillingOverdueReadRepository overdueInvoices;
     private final RestClient residenceClient = RestClient.create();
 
     @Value("${services.residence-uri:http://localhost:8082}")
@@ -53,11 +54,13 @@ public class AccessSecurityService {
     private final AlertService alerts;
 
     AccessSecurityService(AccessEventRepository events, SecurityIncidentRepository incidents,
-                          SecurityCameraRepository cameras, AlertService alerts) {
+                          SecurityCameraRepository cameras, BillingOverdueReadRepository overdueInvoices,
+                          AlertService alerts) {
         this.alerts = alerts;
         this.events = events;
         this.incidents = incidents;
         this.cameras = cameras;
+        this.overdueInvoices = overdueInvoices;
     }
 
     @Transactional(readOnly = true)
@@ -65,7 +68,8 @@ public class AccessSecurityService {
         List<AccessEvent> recent = events.findTop100ByOrderByOccurredAtDesc();
         long allowed = recent.stream().filter(e -> "ALLOWED".equals(e.getDecision())).count();
         long denied = recent.stream().filter(e -> "DENIED".equals(e.getDecision())).count();
-        long activePeople = recent.stream().filter(e -> "ALLOWED".equals(e.getDecision()) && "IN".equals(e.getDirection())).count()
+        long activePeople = recent.stream().filter(e -> !"MANUAL_OPEN".equals(e.getAccessMethod())
+                        && "ALLOWED".equals(e.getDecision()) && "IN".equals(e.getDirection())).count()
                 - recent.stream().filter(e -> "ALLOWED".equals(e.getDecision()) && "OUT".equals(e.getDirection())).count();
         return new AccessDto.Dashboard(recent.size(), allowed, denied,
                 incidents.countByStatusIn(List.of("OPEN", "INVESTIGATING")), Math.max(activePeople, 0));
@@ -80,8 +84,10 @@ public class AccessSecurityService {
     public AccessDto.TodayOverview today() {
         Instant startOfDay = LocalDate.now(VN).atStartOfDay(VN).toInstant();
         return new AccessDto.TodayOverview(
-                events.countByDirectionAndDecisionAndOccurredAtGreaterThanEqual("IN", AccessEvent.DECISION_ALLOWED, startOfDay),
-                events.countByDirectionAndDecisionAndOccurredAtGreaterThanEqual("OUT", AccessEvent.DECISION_ALLOWED, startOfDay),
+                events.countByDirectionAndDecisionAndAccessMethodNotAndOccurredAtGreaterThanEqual(
+                        "IN", AccessEvent.DECISION_ALLOWED, "MANUAL_OPEN", startOfDay),
+                events.countByDirectionAndDecisionAndAccessMethodNotAndOccurredAtGreaterThanEqual(
+                        "OUT", AccessEvent.DECISION_ALLOWED, "MANUAL_OPEN", startOfDay),
                 events.findInside().size());
     }
 
@@ -210,7 +216,7 @@ public class AccessSecurityService {
             apartmentCode = verification.apartmentCode() == null ? apartmentCode : verification.apartmentCode();
             note = appendNote(note, verification.reason());
         } else if ("VEHICLE".equals(subjectType)) {
-            SubjectVerification verification = verifyVehicle(request.identifier());
+            SubjectVerification verification = verifyVehicle(request.identifier(), direction);
             decision = verification.allowed() ? "ALLOWED" : "DENIED";
             subjectName = verification.subjectName() == null ? "Phương tiện chưa xác minh" : verification.subjectName();
             apartmentCode = verification.apartmentCode() == null ? apartmentCode : verification.apartmentCode();
@@ -244,7 +250,7 @@ public class AccessSecurityService {
         return new SubjectVerification(true, resident.fullName(), resident.apartmentCode(), "CCCD khớp cư dân đang cư trú.");
     }
 
-    private SubjectVerification verifyVehicle(String licensePlate) {
+    private SubjectVerification verifyVehicle(String licensePlate, String direction) {
         String normalized = clean(licensePlate);
         if (normalized == null) return SubjectVerification.denied("Chưa nhập biển số phương tiện.");
         AccessDto.VehicleLookup vehicle = vehicleLookup(normalized).stream()
@@ -253,6 +259,12 @@ public class AccessSecurityService {
         if (vehicle == null) return SubjectVerification.denied("Không tìm thấy phương tiện đăng ký với biển số này.");
         if (!"APPROVED".equalsIgnoreCase(vehicle.status())) {
             return new SubjectVerification(false, vehicle.ownerName(), vehicle.apartmentCode(), "Phương tiện chưa được duyệt.");
+        }
+        // Chi chan luot vao bai xe khi can con hoa don qua han. Luot OUT luon duoc phep
+        // de khong nhot xe trong toa; read model chi la ban sao eventual-consistent tu billing.
+        if ("IN".equals(direction) && overdueInvoices.existsByApartmentCode(vehicle.apartmentCode())) {
+            return new SubjectVerification(false, vehicle.ownerName(), vehicle.apartmentCode(),
+                    "Căn hộ đang có hóa đơn quá hạn; vui lòng thanh toán trước khi gửi xe.");
         }
         return new SubjectVerification(true, vehicle.ownerName(), vehicle.apartmentCode(), "Biển số khớp phương tiện đã được duyệt.");
     }

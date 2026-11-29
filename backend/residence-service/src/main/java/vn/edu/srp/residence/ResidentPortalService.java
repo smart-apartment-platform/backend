@@ -532,6 +532,11 @@ public class ResidentPortalService {
         Resident resident = residentOf(userId);
         Facility facility = facilities.findById(facilityId).filter(Facility::isActive)
                 .orElseThrow(() -> notFound("tien ich khong ton tai hoac da ngung hoat dong"));
+        LocalDate today = LocalDate.now(VN);
+        if (req.date().isBefore(today)
+                || (req.date().isEqual(today) && !req.endTime().isAfter(java.time.LocalTime.now(VN)))) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "khong the dat khung gio da qua");
+        }
         if (req.startTime().isBefore(facility.getOpenTime()) || req.endTime().isAfter(facility.getCloseTime())
                 || !req.startTime().isBefore(req.endTime())) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "khung gio dat nam ngoai gio hoat dong cua tien ich");

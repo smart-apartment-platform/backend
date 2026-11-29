@@ -46,7 +46,8 @@ class AccessEventFilterTest {
 
     private AccessSecurityService service() {
         return new AccessSecurityService(events, mock(SecurityIncidentRepository.class),
-                mock(SecurityCameraRepository.class), mock(AlertService.class));
+                mock(SecurityCameraRepository.class), mock(BillingOverdueReadRepository.class),
+                mock(AlertService.class));
     }
 
     private void luu(String ten, String chieu, Instant luc) {

@@ -17,7 +17,8 @@ ADMIN/MANAGER thao tác; RESIDENT tự trả để một ADR sau (cần liên k�
 ## Hệ quả
 - billing-service có endpoint pay/confirm/ipn; thêm dependency HTTP client gọi MoMo.
 - Creds sandbox qua env, không commit.
-- billing.events publish payment-received; consumer access (chặn gửi xe khi nợ) vẫn là seam.
+- billing.events publish trạng thái hóa đơn; access-service đã có read model eventual-consistent
+  để chặn xe chiều IN khi căn hộ quá hạn và xóa chặn khi PAID/CANCELLED. Chiều OUT luôn được phép.
 
 ## Các ADR liên quan
 ADR 0003 (Kafka + outbox), 0004 (PostgreSQL nguồn chân lý cho tài chính).

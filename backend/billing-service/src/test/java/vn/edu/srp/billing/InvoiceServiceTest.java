@@ -71,6 +71,17 @@ class InvoiceServiceTest {
                 .satisfies(e -> assertThat(((ApiException) e).getStatus()).isEqualTo(HttpStatus.CONFLICT));
     }
 
+    @Test @DisplayName("tao hoa don tu choi ky khong ton tai nhu thang 13")
+    void create_invalidMonth_returns400() {
+        CreateInvoiceRequest req = new CreateInvoiceRequest("A1-101", "2026-13", LocalDate.now(),
+                List.of(new ItemRequest("Phi", 1000, "OTHER")), null);
+
+        assertThatThrownBy(() -> service.create(req))
+                .isInstanceOf(ApiException.class)
+                .satisfies(e -> assertThat(((ApiException) e).getStatus()).isEqualTo(HttpStatus.BAD_REQUEST));
+        verifyNoInteractions(apartments, invoices, outbox);
+    }
+
     @Test @DisplayName("list: RESIDENT khong duoc xem -> 403")
     void list_blocksResident() {
         assertThatThrownBy(() -> service.list("RESIDENT", null, 0, 20))
@@ -154,6 +165,7 @@ class InvoiceServiceTest {
                 .as("payUrl da phat ra truoc do van song o MoMo; khong vo hieu la con thu duoc tien "
                         + "tren mot hoa don da huy")
                 .isEqualTo("FAILED");
+        verify(outbox).record(argThat(event -> "invoice.cancelled".equals(event.eventType())));
     }
 
     @Test @DisplayName("generate: moi can OCCUPIED mot hoa don, bo qua can da co ky do")
@@ -222,6 +234,17 @@ class InvoiceServiceTest {
         assertThat(r.created()).isZero();
         assertThat(r.notFound()).isEqualTo(1);
         verify(invoices, never()).save(any(Invoice.class));
+    }
+
+    @Test @DisplayName("generate tu choi ky khong ton tai nhu thang 13")
+    void generate_invalidMonth_returns400() {
+        var req = new vn.edu.srp.billing.dto.GenerateRequest(
+                "2026-13", LocalDate.now().plusDays(15), List.of("A1-101"));
+
+        assertThatThrownBy(() -> service.generate(req))
+                .isInstanceOf(ApiException.class)
+                .satisfies(e -> assertThat(((ApiException) e).getStatus()).isEqualTo(HttpStatus.BAD_REQUEST));
+        verifyNoInteractions(apartments, invoices, outbox);
     }
 
     /**

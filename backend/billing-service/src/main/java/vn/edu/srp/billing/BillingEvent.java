@@ -3,7 +3,7 @@ import vn.edu.srp.common.event.DomainEvent;
 import vn.edu.srp.common.event.Topics;
 
 /** Su kien tai chinh, day len topic billing.events (muc 5.3). Consumer: residence
- *  (BillingEventListener tao thong bao HOA_DON cho invoice.issued/due_soon/overdue/overdue_reminder). */
+ *  tao thong bao HOA_DON va access dung read model chan xe khi hoa don qua han. */
 public record BillingEvent(String aggregateId, String eventType, Object data) implements DomainEvent {
     public static BillingEvent invoiceIssued(Invoice i) {
         return new BillingEvent(i.getId().toString(), "invoice.issued",
@@ -27,6 +27,10 @@ public record BillingEvent(String aggregateId, String eventType, Object data) im
         return new BillingEvent(i.getId().toString(), "invoice.overdue_reminder",
                 new ReminderSummary(s.invoiceId(), s.apartmentCode(), s.period(), s.amount(), s.status(),
                         s.dueDate(), i.getOverdueReminderCount()));
+    }
+    public static BillingEvent invoiceCancelled(Invoice i) {
+        return new BillingEvent(i.getId().toString(), "invoice.cancelled",
+                summary(i, i.getTotalAmount()));
     }
     private static Summary summary(Invoice i, long amount) {
         return new Summary(i.getId().toString(), i.getApartmentCode(), i.getPeriod(), amount, i.getStatus(),

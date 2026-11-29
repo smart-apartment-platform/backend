@@ -243,6 +243,11 @@ public class ResidentService {
             throw new ApiException(HttpStatus.CONFLICT, "Tai khoan nay da xac thuc CCCD roi");
         }
 
+        if (!"PENDING_VERIFICATION".equals(r.getVerificationStatus())) {
+            throw new ApiException(HttpStatus.CONFLICT,
+                    "Can quet OCR CCCD truoc khi xac nhan thong tin");
+        }
+
         // Khong tin citizenId tu client, ke ca client vua nhan duoc ket qua OCR.
         // Frontend cho phep sua que quan/dia chi, nhung so CCCD phai bat bien va
         // phai khop voi so da dang ky trong ho so.

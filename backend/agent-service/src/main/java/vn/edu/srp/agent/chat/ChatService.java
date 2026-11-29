@@ -38,6 +38,8 @@ import vn.edu.srp.agent.gateway.AiAccessChecker;
 import vn.edu.srp.agent.gateway.MeInfo;
 import vn.edu.srp.agent.guard.AbuseGuard;
 import vn.edu.srp.agent.guard.Classification;
+import vn.edu.srp.agent.knowledge.Citation;
+import vn.edu.srp.agent.knowledge.KnowledgeService;
 import vn.edu.srp.agent.tools.ToolCallLog;
 import vn.edu.srp.agent.tools.ToolCatalog;
 import vn.edu.srp.agent.tools.ToolSupport;
@@ -66,10 +68,12 @@ public class ChatService {
     private final ToolCatalog catalog;
     private final ConversationStore conversations;
     private final QuotaProperties quotas;
+    private final KnowledgeService knowledge;
     private final String model;
 
     public ChatService(ChatModel chatModel, ToolCallingManager toolCalling, AgentProperties props, AiAccessChecker access,
                        AbuseGuard guard, ToolCatalog catalog, ConversationStore conversations, QuotaProperties quotas,
+                       KnowledgeService knowledge,
                        @Value("${spring.ai.openai.chat.options.model:}") String model) {
         this.chatModel = chatModel;
         this.toolCalling = toolCalling;
@@ -79,6 +83,7 @@ public class ChatService {
         this.catalog = catalog;
         this.conversations = conversations;
         this.quotas = quotas;
+        this.knowledge = knowledge;
         this.model = model;
     }
 
@@ -146,8 +151,7 @@ public class ChatService {
         String message = p.message();
         l.onStart(conv.id());
         if (!props.llmConfigured()) {
-            String id = conversations.appendExchange(conv.id(), message, CHUA_CAU_HINH, List.of(), List.of(), null, null, null, null, 0, true);
-            return done(l, new ChatReply(conv.id(), null, CHUA_CAU_HINH, List.of(), List.of(), List.of(), false, guard.usage(u.userId(), quota)));
+            return done(l, localFallback(conv.id(), message, u.userId(), quota));
         }
         List<Message> history = conversations.history(conv.id(), props.memoryTurns());
         Classification cls = classify(lastAssistant(history), message, deadline);
@@ -207,6 +211,36 @@ public class ChatService {
         l.onDelta(reply.reply());
         l.onDone(reply);
         return reply;
+    }
+
+    /**
+     * Fallback khong can LLM: tra loi tu kho noi quy da luu trong PostgreSQL.
+     * Khong goi cac tool nghiep vu vi khong co co che phan tich y dinh/phan quyen cua LLM.
+     */
+    private ChatReply localFallback(String conversationId, String message, java.util.UUID userId, Quota quota) {
+        List<KnowledgeService.SearchHit> hits;
+        try {
+            hits = knowledge.search(message);
+        } catch (RuntimeException e) {
+            log.warn("Tra cuu kho tri thuc fallback loi: {}", e.toString());
+            hits = List.of();
+        }
+        if (hits.isEmpty()) {
+            String id = conversations.appendExchange(conversationId, message, CHUA_CAU_HINH, List.of(), List.of(),
+                    null, null, null, null, 0, true);
+            return new ChatReply(conversationId, null, CHUA_CAU_HINH, List.of(), List.of(), List.of(), false,
+                    guard.usage(userId, quota));
+        }
+        String reply = "Theo kho tri thức nội bộ:\n\n" + hits.stream()
+                .map(h -> "**" + h.headingPath() + "**\n" + h.content())
+                .collect(java.util.stream.Collectors.joining("\n\n"))
+                + "\n\nThông tin trên được lấy từ nội quy đã nạp. Các nghiệp vụ cần dữ liệu trực tiếp "
+                + "(hóa đơn, yêu cầu, khách...) cần cấu hình dịch vụ AI đầy đủ.";
+        List<Citation> citations = hits.stream().map(h -> new Citation(h.headingPath(), h.score())).toList();
+        String id = conversations.appendExchange(conversationId, message, reply, List.of(), List.of(), null,
+                "LOCAL_KNOWLEDGE", null, null, 0, false);
+        return new ChatReply(conversationId, id, reply, List.of(), citations, List.of(), false,
+                guard.usage(userId, quota));
     }
 
     /**
