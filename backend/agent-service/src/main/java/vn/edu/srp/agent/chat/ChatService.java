@@ -64,7 +64,9 @@ public class ChatService {
             + "bằng thông tin đã có từ các kết quả tra cứu ở trên, phần nào chưa có thì nói rõ.";
     private static final Logger log = LoggerFactory.getLogger(ChatService.class);
     private static final ZoneId VN = ZoneId.of("Asia/Ho_Chi_Minh");
-    private static final Pattern BILLING_PERIOD = Pattern.compile("(?<!\\d)(20\\d{2}-(?:0[1-9]|1[0-2]))(?!\\d)");
+    private static final Pattern BILLING_PERIOD = Pattern.compile("(?<!\\d)(20\\d{2})[-/](0[1-9]|1[0-2])(?!\\d)");
+    private static final Pattern BILLING_PERIOD_MONTH_FIRST =
+            Pattern.compile("(?<!\\d)(0?[1-9]|1[0-2])(?:\\s*/\\s*|\\s+nam\\s+)(20\\d{2})(?!\\d)");
     /** Goi LLM la I/O chan lau; dung virtual thread thay vi common ForkJoinPool (it luong). */
     private static final ExecutorService LLM_POOL = Executors.newVirtualThreadPerTaskExecutor();
     /** Phan loai chu de chi duoc dung toi da chung nay trong ngan sach cua luot; qua gio thi cho qua. */
@@ -357,16 +359,20 @@ public class ChatService {
                 .stream().allMatch(field -> node.path(field).isIntegralNumber());
     }
 
-    private static boolean laCauHoiDoanhThu(String message) {
+    static boolean laCauHoiDoanhThu(String message) {
         String q = boDauThanh(message);
         return q.contains("doanh thu") || q.contains("thu phi") || q.contains("tong thu")
                 || q.contains("so tien da thu") || q.contains("tien thu duoc");
     }
 
-    private static String kyDoanhThu(String message) {
+    static String kyDoanhThu(String message) {
         String q = boDauThanh(message);
         Matcher matcher = BILLING_PERIOD.matcher(q);
-        if (matcher.find()) return matcher.group(1);
+        if (matcher.find()) return matcher.group(1) + "-" + matcher.group(2);
+        Matcher monthFirst = BILLING_PERIOD_MONTH_FIRST.matcher(q);
+        if (monthFirst.find()) {
+            return YearMonth.of(Integer.parseInt(monthFirst.group(2)), Integer.parseInt(monthFirst.group(1))).toString();
+        }
         if (q.matches(".*\\b(?:ky|thang)\\s+(?:nay|hien tai)\\b.*")) {
             return YearMonth.now(VN).toString();
         }
@@ -374,7 +380,7 @@ public class ChatService {
     }
 
     private static String boDauThanh(String value) {
-        return Normalizer.normalize(value == null ? "" : value, Normalizer.Form.NFD)
+        return Normalizer.normalize(value == null ? "" : value.replace('đ', 'd').replace('Đ', 'D'), Normalizer.Form.NFD)
                 .replaceAll("\\p{M}+", "").toLowerCase(Locale.ROOT).replaceAll("\\s+", " ").trim();
     }
 

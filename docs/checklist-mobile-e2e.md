@@ -362,6 +362,19 @@ Tổng lượt chạy cuối qua gateway QA **136/136 PASS**, gồm đăng nhậ
 - **NOT TESTED — giao dịch thực tế:** xác minh chỉ đọc và giải mã ngoại tuyến. Chưa chuyển tiền thật hoặc báo đã chuyển khoản bằng QR này.
 - **Kiểm thử:** billing-service 258/258 với PostgreSQL cô lập. Expo export Android qua trước bước bổ sung dòng STK. Bản mobile có dòng STK qua 61/61 test, typecheck và ESLint, đã mở trực tiếp trên Expo Go.
 
+### Trợ lý Gemini và doanh thu trên Expo Go (2026-11-29)
+
+| Vai trò | Câu gợi ý trên Expo Go | Câu tự nhập trên Expo Go |
+| --- | --- | --- |
+| Cư dân | Kỳ 11/2026 của S2-301 còn phải trả 3.600.000 đồng. | Gemini mô tả tra cứu phí, tiện ích, nội quy và gửi yêu cầu dành cho cư dân. |
+| Bảo vệ | Hôm nay có 0 lượt vào và 1 lượt ra trong dữ liệu QA. | Gemini mô tả tra cứu ra vào, kiểm tra khách, bưu kiện và sự cố trong ca trực. |
+| Quản lý | A-101 còn 100.000 đồng và S2-301 còn 7.200.000 đồng. | Gemini mô tả xử lý yêu cầu, vận hành, công nợ và hợp đồng. |
+| Admin | Doanh thu kỳ hiện tại lấy từ Billing. | Gemini mô tả công việc quản trị. Câu tự nhập doanh thu với tháng/năm dùng tra cứu nội bộ và khớp câu gợi ý sau khi sửa. |
+
+- **PASS:** 12/12 câu gợi ý qua gateway, lịch sử xác nhận `LOCAL_TOOL`. Bốn câu tự nhập về phạm vi hỗ trợ ghi `gemini-3.5-flash-lite` cùng số token đầu ra. Cư dân và Bảo vệ bị từ chối khi hỏi doanh thu.
+- **FAIL trước sửa → PASS sau sửa:** “Tổng doanh thu tháng 11/2026 là bao nhiêu?” từng trả toàn thời gian. Sửa `ChatService` đọc tháng/năm và chuẩn hóa chữ đ. Expo Go Admin trả kỳ 2026-11 cả hai cách hỏi. Đối chiếu Billing cho kỳ này có 4 hóa đơn, phát hành 11.700.000 đồng, đã thu 8.000.000 đồng và còn phải thu 3.700.000 đồng. Quản lý hỏi “Số tiền đã thu kỳ này” cũng qua API.
+- Sáu test Java liên quan và build Docker agent qua. Bản sửa chạy trên agent QA cục bộ.
+
 **QA:** identity-service được build và triển khai riêng; container `srp-identity-service` đang `running`, restart count 0. Ảnh rollback: `srp-identity-service:pre-no-login-lockout-20261129`. Không deploy production.
 
 **DB:** giữ nguyên hai cột cũ từ migration V5 để tránh thay đổi schema dữ liệu; identity-service không ánh xạ hoặc đọc/ghi `failed_login_count` và `locked_until` nữa.
