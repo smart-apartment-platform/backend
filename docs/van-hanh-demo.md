@@ -132,6 +132,26 @@ ls ~/srp/backups
 
 Tên thư mục sao lưu có sẵn tag đang chạy lúc sao lưu.
 
+### Gửi email thật
+
+Mặc định mọi thư hệ thống gửi (thông báo, nhắc phí, đặt lại mật khẩu, cảnh báo an ninh) chỉ nằm trong Mailpit, xem ở
+`http://127.0.0.1:8025` trên máy chủ. Để một số thư tới được hộp thư thật, bật chuyển tiếp trong `.env.prod`:
+
+```bash
+SMTP_RELAY_HOST=smtp.gmail.com
+SMTP_RELAY_USERNAME=<địa chỉ Gmail dùng để gửi>
+SMTP_RELAY_PASSWORD=<App password 16 ký tự, viết liền>
+SMTP_RELAY_MATCHING=@gmail\.com$
+```
+
+rồi chạy lại `tools/deploy/deploy.sh <tag đang chạy>`. App password tạo ở https://myaccount.google.com/apppasswords
+(tài khoản phải bật xác minh hai bước).
+
+- Mailpit vẫn giữ mọi thư; chỉ thư có người nhận khớp `SMTP_RELAY_MATCHING` mới được gửi ra ngoài. Các địa chỉ bịa của
+  dữ liệu demo (`...@cudan.smartres.local`) không khớp nên không bị gửi.
+- Gmail ghi đè người gửi thành `SMTP_RELAY_USERNAME`, và giới hạn khoảng 500 thư mỗi ngày.
+- Tắt: xóa giá trị `SMTP_RELAY_HOST` rồi deploy lại.
+
 ## 6. Kiểm tra nhanh
 
 ```bash
