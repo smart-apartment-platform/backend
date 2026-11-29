@@ -199,6 +199,75 @@ class FaceScanServiceTest {
         assertThat(kq.get(0).reason()).contains("anh gia");
     }
 
+    // --- gop nhieu khung truoc khi ket luan anh gia ------------------------
+
+    @Test
+    @DisplayName("mot khung liveness thap LE: khong mo cua, nhung khong ghi so, khong canh bao, khong khoa cong")
+    void mot_khung_thap_le_khong_ket_luan_anh_gia() {
+        ReflectionTestUtils.setField(service, "canhGiacAnhGiaGiay", 30L);
+        ReflectionTestUtils.setField(service, "soKhungXacNhanAnhGia", 3);
+        ReflectionTestUtils.setField(service, "cuaSoXacNhanAnhGiaGiay", 2L);
+
+        var kq = service.xuLy(List.of(mat(MA_CU_DAN, 0.99, 0.16)), "CONG_CHINH", "IN");
+
+        assertThat(kq.get(0).decision()).isEqualTo("DENIED");
+        assertThat(kq.get(0).recorded()).isFalse();
+        assertThat(kq.get(0).reason()).startsWith(FaceDecision.LY_DO_CHUA_CHAC_MAT_THAT);
+        verify(events, never()).saveAndFlush(any());
+        verify(alerts, never()).tuEventAnToan(any());
+
+        // Khung ro ngay sau do: vao thang, khong bi khoa 30 giay "nguy co anh gia".
+        var sau = service.xuLy(List.of(mat(MA_CU_DAN, 0.99, 0.95)), "CONG_CHINH", "IN");
+        assertThat(sau.get(0).decision()).isEqualTo("ALLOWED");
+    }
+
+    @Test
+    @DisplayName("du so khung thap trong cua so: ket luan anh gia, ghi so va khoa cong nhu cu")
+    void du_khung_thap_trong_cua_so_thi_ket_luan_anh_gia() {
+        ReflectionTestUtils.setField(service, "canhGiacAnhGiaGiay", 30L);
+        ReflectionTestUtils.setField(service, "soKhungXacNhanAnhGia", 3);
+        ReflectionTestUtils.setField(service, "cuaSoXacNhanAnhGiaGiay", 2L);
+
+        service.xuLy(List.of(mat(MA_CU_DAN, 0.99, 0.05)), "CONG_CHINH", "IN");
+        service.xuLy(List.of(mat(MA_CU_DAN, 0.99, 0.04)), "CONG_CHINH", "IN");
+        verify(events, never()).saveAndFlush(any());
+        var thuBa = service.xuLy(List.of(mat(MA_CU_DAN, 0.99, 0.03)), "CONG_CHINH", "IN");
+
+        assertThat(thuBa.get(0).decision()).isEqualTo("DENIED");
+        assertThat(thuBa.get(0).reason()).startsWith(FaceDecision.LY_DO_NGHI_NGO_ANH_GIA);
+        assertThat(daGhi().getNote()).startsWith(FaceDecision.LY_DO_NGHI_NGO_ANH_GIA);
+        // Da ket luan anh gia thi khung "qua nguong" ngay sau van phai qua bao ve.
+        var sau = service.xuLy(List.of(mat(MA_CU_DAN, 0.99, 0.95)), "CONG_CHINH", "IN");
+        assertThat(sau.get(0).decision()).isEqualTo("PENDING");
+        assertThat(sau.get(0).reason()).startsWith(FaceDecision.LY_DO_NGUY_CO_ANH_GIA);
+    }
+
+    @Test
+    @DisplayName("khung thap cach nhau qua cua so thi khong cong don")
+    void khung_thap_ngoai_cua_so_khong_cong_don() {
+        ReflectionTestUtils.setField(service, "soKhungXacNhanAnhGia", 2);
+        ReflectionTestUtils.setField(service, "cuaSoXacNhanAnhGiaGiay", 1L);
+
+        service.xuLy(List.of(mat(MA_CU_DAN, 0.99, 0.05)), "CONG_CHINH", "IN");
+        nghi(1100);
+        var kq = service.xuLy(List.of(mat(MA_CU_DAN, 0.99, 0.05)), "CONG_CHINH", "IN");
+
+        assertThat(kq.get(0).reason()).startsWith(FaceDecision.LY_DO_CHUA_CHAC_MAT_THAT);
+        verify(events, never()).saveAndFlush(any());
+    }
+
+    @Test
+    @DisplayName("khung thap o cong khac khong cong don vao cong nay")
+    void khung_thap_dem_rieng_tung_cong() {
+        ReflectionTestUtils.setField(service, "soKhungXacNhanAnhGia", 2);
+        ReflectionTestUtils.setField(service, "cuaSoXacNhanAnhGiaGiay", 2L);
+
+        service.xuLy(List.of(mat(MA_CU_DAN, 0.99, 0.05)), "CONG_KHAC", "IN");
+        var kq = service.xuLy(List.of(mat(MA_CU_DAN, 0.99, 0.05)), "CONG_CHINH", "IN");
+
+        assertThat(kq.get(0).reason()).startsWith(FaceDecision.LY_DO_CHUA_CHAC_MAT_THAT);
+    }
+
     @Test
     void khong_nhan_ra_ai_thi_ghi_UNKNOWN() {
         aiTraVe(mat(null, 0.0, 0.99));

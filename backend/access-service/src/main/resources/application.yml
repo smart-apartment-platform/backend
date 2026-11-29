@@ -33,6 +33,11 @@ face:
   # Liveness cham tung khung: cung mot anh in luc bi bat luc lot. Cong vua phat hien anh gia
   # thi trong chung nay giay khong tu cho qua, dua bao ve chot kem canh bao "nguy co anh gia".
   spoof-guard-seconds: 30
+  # Mot khung liveness thap le (nguoi that buoc vao, quay dau, nhoe) chua phai anh gia: chi ket
+  # luan khi du chung nay khung thap trong cua so (camera ~2 khung/giay). Khung le van khong mo
+  # cua nhung khong ghi so, khong canh bao, khong bat spoof-guard.
+  spoof-confirm-frames: 3
+  spoof-confirm-window-seconds: 2
   ai-timeout-ms: 2000
   pending-ttl-seconds: 120
   rtsp:

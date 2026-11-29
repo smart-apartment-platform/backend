@@ -12,7 +12,8 @@ package vn.edu.srp.access;
  */
 final class FaceDecision {
 
-    enum KetQua { CHO_PHEP, HOI_BAO_VE, TU_CHOI }
+    /** CHUA_CHAC: khung liveness thap nhung chua du khung de ket luan anh gia — khong mo cua, khong ghi so. */
+    enum KetQua { CHO_PHEP, HOI_BAO_VE, TU_CHOI, CHUA_CHAC }
 
     /** Ba nguong doc tu application.yml, khong hard-code. */
     record Nguong(double tuDongChoPhep, double hoiBaoVe, double liveness) { }
@@ -25,6 +26,8 @@ final class FaceDecision {
     static final String LY_DO_NGUY_CO_ANH_GIA = "nguy co anh gia";
     /** Tien to ly do khi chinh khung nay bi cham la anh gia — AlertClassifier dua vao day. */
     static final String LY_DO_NGHI_NGO_ANH_GIA = "nghi ngo anh gia";
+    /** Tien to ly do cho khung liveness thap LE — chua phai ket luan anh gia, khong sinh canh bao. */
+    static final String LY_DO_CHUA_CHAC_MAT_THAT = "chua chac mat that";
 
     static boolean laAnhGia(double liveness, Nguong nguong) {
         return liveness < nguong.liveness();
@@ -41,6 +44,21 @@ final class FaceDecision {
      */
     static KetLuan quyetDinh(String residentId, double similarity, double liveness, Nguong nguong,
                              boolean vuaCoAnhGia) {
+        return quyetDinh(residentId, similarity, liveness, nguong, vuaCoAnhGia, true);
+    }
+
+    /**
+     * @param anhGiaDaXacNhan khung liveness thap chi bi ket luan anh gia khi cong da gom du
+     *        khung thap trong cua so ngan (FaceScanService dem). Nguoi that buoc vao, quay dau
+     *        hay nhoe thinh thoang co MOT khung thap le; anh in/man hinh thi thap lien tuc.
+     *        Chua xac nhan -> CHUA_CHAC: van khong mo cua, nhung khong canh bao, khong khoa cong.
+     */
+    static KetLuan quyetDinh(String residentId, double similarity, double liveness, Nguong nguong,
+                             boolean vuaCoAnhGia, boolean anhGiaDaXacNhan) {
+        if (laAnhGia(liveness, nguong) && !anhGiaDaXacNhan) {
+            return new KetLuan(KetQua.CHUA_CHAC, LY_DO_CHUA_CHAC_MAT_THAT
+                    + " (liveness " + lamTron(liveness) + "), nhin thang camera");
+        }
         KetLuan kl = quyetDinhKhung(residentId, similarity, liveness, nguong);
         if (vuaCoAnhGia && kl.ketQua() == KetQua.CHO_PHEP) {
             return new KetLuan(KetQua.HOI_BAO_VE,
