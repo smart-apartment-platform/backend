@@ -160,6 +160,11 @@ services:
       MONGO_URI: mongodb://mongo:27017/srp_logs
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      BANK_TRANSFER_BANK_ID: ${BANK_TRANSFER_BANK_ID:-}
+      BANK_TRANSFER_BANK_NAME: ${BANK_TRANSFER_BANK_NAME:-}
+      BANK_TRANSFER_ACCOUNT_NUMBER: ${BANK_TRANSFER_ACCOUNT_NUMBER:-}
+      BANK_TRANSFER_ACCOUNT_NAME: ${BANK_TRANSFER_ACCOUNT_NAME:-}
+      BANK_TRANSFER_DEMO_MODE: ${BANK_TRANSFER_DEMO_MODE:-false}
     depends_on:
       postgres:
         condition: service_healthy

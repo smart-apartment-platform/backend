@@ -17,46 +17,33 @@ public class PaymentService {
 
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(PaymentService.class);
 
-    /** Ma ket qua MoMo bao dang xu ly (chua quyet dinh): 1000 cho nguoi dung, 7000/7002
-     *  dang xu ly, 9000 da uy quyen cho thanh toan. KHONG duoc coi la FAILED — mot IPN/confirm
-     *  sau co the vam chot SUCCEEDED, va payment phai con PENDING de guard idempotency nhan. */
-    private static final java.util.Set<Integer> PROCESSING_RESULT_CODES = java.util.Set.of(1000, 7000, 7002, 9000);
+    /**
+     * Các resultCode MoMo công bố là trạng thái chưa cuối cùng. Phải giữ payment PENDING để
+     * IPN hoặc lần query tiếp theo còn chốt được; đặc biệt 42 là order chưa được MoMo tìm thấy,
+     * có thể xảy ra khi request /create vẫn đang chạy.
+     */
+    private static final java.util.Set<Integer> NON_FINAL_RESULT_CODES = java.util.Set.of(
+            10, 11, 12, 13, 20, 21, 22, 40, 41, 42, 43, 45, 47,
+            1000, 7000, 7002, 9000);
+
+    /** Chỉ những mã được MoMo đánh dấu final mới cho phép giải phóng đơn chờ và thử lại. */
+    private static final java.util.Set<Integer> FINAL_FAILURE_RESULT_CODES = java.util.Set.of(
+            98, 99, 1001, 1002, 1003, 1004, 1005, 1006, 1007, 1017, 1026,
+            4001, 4002, 4100);
 
     /**
-     * Han hieu luc cua mot don MoMo THEO PHIA TA. PHAI DAI HON
-     * {@link vn.edu.srp.billing.payment.MoMoGateway#MOMO_ORDER_EXPIRY} — han ma ta chu dong bao cho
-     * MoMo qua {@code orderExpireTime}.
+     * Khoang thoi gian he thong tai su dung payUrl truoc khi bat dau hoi trang thai MoMo.
+     * Dat dai hon {@link vn.edu.srp.billing.payment.MoMoGateway#MOMO_ORDER_EXPIRY} de tranh
+     * ngung tai su dung som hon moc ta khai bao trong request.
      *
-     * <p>Bien an toan o day chi dung mot huong. Neu han cua ta NGAN hon thi co mot cua so ta coi
-     * don da chet — danh FAILED va mo don moi — trong khi MoMo VAN nhan tien cho don cu; khach tra
-     * vao do thi IPN roi vao nhanh "payment khong con PENDING", tien ve ma he thong khong chot
-     * duoc. Nguoc lai, de dai hon chi gay phien: co mot khoang ta con tra lai payUrl cu ma MoMo da
-     * dong, khach bam vao thi thay loi o MoMo roi thu lai — kho chiu, khong mat tien. Chon phia
-     * khong mat tien.
+     * <p>Day KHONG phai bang chung don MoMo da het han. Tai lieu MoMo hien tai khong liet ke
+     * {@code orderExpireTime} cho {@code requestType: captureWallet}; don chi duoc thay the sau
+     * khi MoMo tra resultCode that bai cuoi cung. Query loi, trang thai chua cuoi cung, hoac ma
+     * khong nhan dien deu giu payment PENDING va khong mo them payUrl.
      *
-     * <p>LUU Y — bang chung cho bien an toan nay yeu hon ve ngoai cua no. Tai lieu MoMo chi ghi
-     * {@code orderExpireTime} cho {@code requestType: payWithMethod}, con {@code captureWallet}
-     * (cai ta dung) khong liet ke no; sandbox nhan request va tra 0 nhung khong xac nhan gia tri
-     * da duoc AP DUNG. Neu MoMo lo truong nay, han that cua don la mot con so ta khong biet — MoMo
-     * KHONG cong bo han mac dinh nao cho {@code /create}. Chon 25 phut cho han cua ta la de no dai
-     * hon phan lon cac gia tri hop ly ma MoMo co the dang dung, chu khong phai vi da chung minh
-     * duoc dieu do.
-     *
-     * <p>SUA MOT SU THAT SAI (vong 3): truoc day o day co hang so {@code TTL_MOMO = 15 phut}, mo ta
-     * la "han MAC DINH cua MoMo". Con so 15 phut do la GAN NHAM — no la han cua URL lien ket vi
-     * trong tai lieu tokenization ({@code pay-with-token}), khong lien quan gi den han don
-     * {@code /create}. Nay khong con hang so nao doan ve MoMo: ta DAT han va gui no di.
-     *
-     * <p>Doi con so nay thi PHAI xem lai:
-     * <ul>
-     *   <li>{@code MoMoGateway.MOMO_ORDER_EXPIRY} — phai NHO HON;</li>
-     *   <li>nguong {@code interval '30 minutes'} trong {@code V6__payment_idempotency.sql} — buoc
-     *       don dep chi danh FAILED nhung don PENDING du cu de chac chan khong con don nao con
-     *       tra duoc, nen phai LON HON han nay. (Comment trong V6 con nhac "TTL 15 phut" theo cach
-     *       hieu cu; file da chay tren cac DB dev nen KHONG sua de khoi lech checksum Flyway —
-     *       nguon su that la javadoc nay.)</li>
-     * </ul>
-     * Test {@code MoMoIdempotencyTest#han_don_phai_dai_hon_han_gui_momo} giu quan he thu nhat.
+     * <p>Migration V6 chi don cac ban ghi cu mot lan luc migrate; nguong 30 phut trong migration
+     * khong phai job runtime. Khong sua migration da chay tren cac DB dev de tranh lech checksum.
+     * Test {@code MoMoIdempotencyTest#han_don_phai_dai_hon_han_gui_momo} giu quan he voi moc request.
      */
     static final Duration ORDER_TTL = Duration.ofMinutes(25);
 
@@ -97,8 +84,17 @@ public class PaymentService {
         //     mot lan thu tien. Voi truy van co khoa, ta cho lay duoc khoa roi doi chieu LAI dieu
         //     kien WHERE: don da SUCCEEDED khong con khop 'PENDING' nua nen khong tra ve.
         Payment pendingMomoOrder = payments.findPendingMoMoForUpdate(invoiceId).orElse(null);
+        Payment pendingBankTransfer = payments.findPendingBankTransferForUpdate(invoiceId).orElse(null);
         Invoice inv = invoices.findByIdForUpdate(invoiceId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "khong tim thay hoa don"));
+        if (pendingBankTransfer != null || payments.findPendingBankTransfer(invoiceId).isPresent()) {
+            throw new ApiException(HttpStatus.CONFLICT,
+                    "hóa đơn đang chờ quản lý xác nhận chuyển khoản");
+        }
+        if (pendingMomoOrder == null && payments.findPendingMoMo(invoiceId).isPresent()) {
+            throw new ApiException(HttpStatus.CONFLICT,
+                    "hóa đơn đang có giao dịch MoMo cần được đối soát trước");
+        }
         if (cannotCollect(inv)) {
             throw new ApiException(HttpStatus.CONFLICT, "hoa don khong o trang thai thu duoc");
         }
@@ -119,6 +115,75 @@ public class PaymentService {
         // Bao qua han SAU khi chot: thu du thi hoa don da PAID, khong bao "qua han" cho cu dan vua tra.
         if (vuaQuaHan && "OVERDUE".equals(inv.getStatus())) outbox.record(BillingEvent.overdue(inv));
         return toResponse(p);
+    }
+
+    /** Cư dân báo đã chuyển khoản; chỉ tạo khoản chờ, chưa ghi nhận doanh thu/đánh dấu hóa đơn PAID. */
+    @Transactional
+    public PaymentResponse requestBankTransfer(UUID invoiceId) {
+        Payment pendingMomoOrder = payments.findPendingMoMoForUpdate(invoiceId).orElse(null);
+        Payment pendingTransfer = payments.findPendingBankTransferForUpdate(invoiceId).orElse(null);
+        Invoice inv = invoices.findByIdForUpdate(invoiceId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "không tìm thấy hóa đơn"));
+        if (cannotCollect(inv)) {
+            throw new ApiException(HttpStatus.CONFLICT, "hóa đơn không ở trạng thái nhận thanh toán được");
+        }
+        if (pendingMomoOrder != null || payments.findPendingMoMo(invoiceId).isPresent()
+                || "PROCESSING".equals(inv.getStatus())) {
+            throw new ApiException(HttpStatus.CONFLICT,
+                    "hóa đơn đang có giao dịch MoMo cần được đối soát trước");
+        }
+
+        // Re-read sau khi giữ khóa hóa đơn: request MoMo hoặc request chuyển khoản khác có thể
+        // vừa commit trong lúc request này chờ khóa.
+        Payment currentTransfer = payments.findPendingBankTransfer(invoiceId).orElse(null);
+        if (currentTransfer != null) return toResponse(currentTransfer);
+        if (pendingTransfer != null && "PENDING".equals(pendingTransfer.getStatus())) {
+            return toResponse(pendingTransfer);
+        }
+
+        long remaining = inv.getTotalAmount() - totalCollected(invoiceId);
+        if (remaining <= 0) {
+            throw new ApiException(HttpStatus.CONFLICT, "hóa đơn không còn khoản phải thu");
+        }
+        Payment request = payments.save(new Payment(invoiceId, remaining,
+                "BANK_TRANSFER", "PENDING", null));
+        return toResponse(request);
+    }
+
+    @Transactional(readOnly = true)
+    public java.util.List<PendingBankTransferResponse> pendingBankTransfers() {
+        return payments.findPendingBankTransfers();
+    }
+
+    /** Chỉ quản lý xác nhận được biến động ngân hàng; từ chối giải phóng yêu cầu, không thu tiền. */
+    @Transactional
+    public PaymentResponse reviewBankTransfer(UUID paymentId, boolean approved) {
+        Payment payment = payments.findByIdForUpdate(paymentId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "không tìm thấy yêu cầu chuyển khoản"));
+        if (!"BANK_TRANSFER".equals(payment.getMethod())) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "không tìm thấy yêu cầu chuyển khoản");
+        }
+        if (!"PENDING".equals(payment.getStatus())) {
+            throw new ApiException(HttpStatus.CONFLICT, "yêu cầu chuyển khoản đã được xử lý");
+        }
+        Invoice invoice = invoices.findByIdForUpdate(payment.getInvoiceId())
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "không tìm thấy hóa đơn"));
+        if ("CANCELLED".equals(invoice.getStatus())) {
+            throw new ApiException(HttpStatus.CONFLICT, "hóa đơn đã bị hủy");
+        }
+        if (approved) {
+            long remaining = invoice.getTotalAmount() - totalCollected(invoice.getId());
+            if (payment.getAmount() > remaining) {
+                throw new ApiException(HttpStatus.CONFLICT,
+                        "số tiền chờ xác nhận vượt khoản còn phải thu; cần đối soát thủ công");
+            }
+            payment.setStatus("SUCCEEDED");
+            payment.setPaidAt(Instant.now());
+            settleInvoiceIfFullyPaid(invoice, payment);
+        } else {
+            payment.setStatus("FAILED");
+        }
+        return toResponse(payment);
     }
 
     /** Cong tong payment SUCCEEDED; du total thi hoa don -> PAID va phat payment.received. */
@@ -162,6 +227,10 @@ public class PaymentService {
         if (cannotCollect(inv)) {
             throw new ApiException(HttpStatus.CONFLICT, "hoa don khong o trang thai tra duoc");
         }
+        if (payments.findPendingBankTransfer(invoiceId).isPresent()) {
+            throw new ApiException(HttpStatus.CONFLICT,
+                    "hóa đơn đang chờ quản lý xác nhận chuyển khoản");
+        }
         return payments.findPendingMoMo(invoiceId).orElse(null);
     }
 
@@ -201,14 +270,11 @@ public class PaymentService {
         // Ca HAI phep doc o day deu CO KHOA, va deu phai lay TRUOC moi quyet dinh ben duoi. Thu tu
         // la thu tu co dinh cua moi duong cham toi payment: payment TRUOC, hoa don SAU (§5b).
         //
-        // (1) Hang payment: khong duoc dua vao ket luan "con han hay khong" ma nhip 0 cua startMoMo
-        //     da lay TU TRUOC mot vong goi /query sang MoMo. Cua so rong dung bang mot vong goi
-        //     MoMo: luong A commit hang PENDING roi di goi /create; luong B doc hang do (pay_url
-        //     con NULL -> stillValid() false) roi vao /query; A ghi xong payUrl va DA TRA payUrl_A cho
-        //     trinh duyet; B quay lai voi ket luan cu, danh FAILED hang cua A va mo don thu hai.
-        //     Hai don MoMo cung song cho MOT hoa don, ca hai deu nam trong tay cu dan — tra ca hai
-        //     la tru tien hai lan. findPendingMoMoForUpdate con buoc Postgres doi chieu LAI dieu
-        //     kien WHERE sau khi lay duoc khoa.
+        // (1) Hang payment: nhip 0 cua startMoMo co the da hoi trang thai truoc mot request /create
+        //     dang chay song song. Sau khi lay khoa, neu hang PENDING moi nay chua co payUrl hoac
+        //     da het moc tai su dung, KHONG duoc danh FAILED theo anh chup cu; tra 409 va doi soat
+        //     lai o lan bam tiep theo. findPendingMoMoForUpdate buoc Postgres danh gia lai WHERE
+        //     sau khi lay khoa.
         //
         // (2) Hang hoa don: guard khongConThuDuoc() ben duoi la thu DUY NHAT chan viec mo them mot
         //     cua thu tien tren hoa don da PAID/CANCELLED, nen no khong duoc doc mot anh cu. Ke
@@ -224,6 +290,10 @@ public class PaymentService {
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "khong tim thay hoa don"));
         if (cannotCollect(inv)) {
             throw new ApiException(HttpStatus.CONFLICT, "hoa don khong o trang thai tra duoc");
+        }
+        if (payments.findPendingBankTransfer(invoiceId).isPresent()) {
+            throw new ApiException(HttpStatus.CONFLICT,
+                    "hóa đơn đang chờ quản lý xác nhận chuyển khoản");
         }
         if (inv.getTotalAmount() <= 0) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "hoa don khong co so tien de thanh toan");
@@ -245,17 +315,11 @@ public class PaymentService {
             return existing;
         }
         if (existing != null) {
-            // Don cu het han ma van PENDING sau khi da hoi MoMo -> nhuong cho cho don moi.
-            //
-            // flush() o day la BAT BUOC, khong phai cho chac. setStatus() chi lam ban entity, tuc la
-            // xep mot EntityUpdateAction; payments.save() ben duoi co id gan san nen Spring Data goi
-            // em.merge(), xep mot EntityInsertAction. Giua hai dong khong co JPQL nao nen khong auto
-            // flush, va khi commit thi ActionQueue chay INSERT TRUOC UPDATE: hang PENDING moi dap vao
-            // partial index payment_mot_don_cho_moi_hoa_don trong khi hang cu VAN con PENDING -> 409.
-            // Nhanh nay khong phai truong hop hiem: moi hang payment co truoc V6 deu co expires_at
-            // NULL -> stillValid() false -> di thang vao day ngay sau khi deploy.
-            existing.setStatus("FAILED");
-            payments.flush();
+            // Don PENDING nay co the vua duoc tao boi request khac sau buoc query o nhip 0. Khong
+            // the goi MoMo /query ben trong transaction giu khoa; danh FAILED o day se lam IPN tien
+            // that ve sau khong chot duoc. Tra 409 de request tiep theo doi soat lai don cu.
+            throw new ApiException(HttpStatus.CONFLICT,
+                    "Đơn MoMo trước đó đang được đối soát; chưa thể tạo đơn thanh toán mới");
         }
 
         // Dung inv.getCode() (VD "INV-2026-0001", toi da 30 ky tu) chu KHONG dung invoiceId
@@ -393,26 +457,18 @@ public class PaymentService {
         }
         if (!r.verified()) throw new ApiException(HttpStatus.BAD_REQUEST, "chu ky MoMo khong hop le");
         p.setRawResponse(r.rawResponse());
-        if (r.amount() != p.getAmount()) {
+        if (r.resultCode() == 0 && r.amount() != p.getAmount()) {
             // KHONG throw: throw se rollback ca transaction va mat luon update FAILED nay.
             // Ghi nhan FAILED de doi soat, KHONG chot hoa don.
             //
             // Voi resultCode == 0 thi day la mot duong TIEN THAT: MoMo bao da thu duoc, chi la
             // khong khop so ta cho. Truoc day nhanh nay khong ghi gi — tien ve ma khong con dau
             // vet nao, giong het nhung duong im lang da bit o recordPaymentOnSettledInvoice.
-            if (r.resultCode() == 0) {
-                log.error("DOI SOAT TAY: MoMo bao TIEN DA VE nhung SO TIEN LECH — KHONG chot hoa don. "
-                                + "orderId={} paymentId={} invoiceId={} soTienKyVong={} soTienMoMoBao={} "
-                                + "resultCode={} transId={}",
-                        p.getOurOrderId(), p.getId(), p.getInvoiceId(), p.getAmount(), r.amount(),
-                        r.resultCode(), r.transId());
-            } else {
-                // Khong co tien nao ve; van la mot su co dang biet, nhung keo muc ERROR o day la
-                // bao dong gia — IPN la duong public, ai cung gui duoc mot body lech so.
-                log.warn("Ket qua MoMo co so tien lech tren don that bai, danh FAILED. "
-                                + "orderId={} soTienKyVong={} soTienMoMoBao={} resultCode={}",
-                        p.getOurOrderId(), p.getAmount(), r.amount(), r.resultCode());
-            }
+            log.error("DOI SOAT TAY: MoMo bao TIEN DA VE nhung SO TIEN LECH — KHONG chot hoa don. "
+                            + "orderId={} paymentId={} invoiceId={} soTienKyVong={} soTienMoMoBao={} "
+                            + "resultCode={} transId={}",
+                    p.getOurOrderId(), p.getId(), p.getInvoiceId(), p.getAmount(), r.amount(),
+                    r.resultCode(), r.transId());
             markFailed(p);
             return;
         }
@@ -425,11 +481,23 @@ public class PaymentService {
             // mot hoa don chot song song deu thay "chua PAID" va deu phat payment.received.
             Invoice inv = invoices.findByIdForUpdate(p.getInvoiceId()).orElseThrow();
             settleInvoiceIfFullyPaid(inv, p);
-        } else if (PROCESSING_RESULT_CODES.contains(r.resultCode())) {
-            // Chua quyet dinh — giu PENDING de lan confirm/IPN sau con chot duoc.
-            return;
-        } else {
+        } else if (FINAL_FAILURE_RESULT_CODES.contains(r.resultCode())) {
+            if (r.amount() != p.getAmount()) {
+                // Amount ở kết quả thất bại có thể không được gửi/không mang số tiền giao dịch;
+                // ghi cảnh báo để đối soát nhưng resultCode final mới là điều kiện đóng đơn.
+                log.warn("MoMo xác nhận đơn thất bại cuối cùng, amount không khớp. "
+                                + "orderId={} expectedAmount={} reportedAmount={} resultCode={}",
+                        p.getOurOrderId(), p.getAmount(), r.amount(), r.resultCode());
+            }
             markFailed(p);
+        } else {
+            // Không suy diễn mã mới/lỗi hệ thống thành thất bại. Nếu MoMo chưa xác nhận trạng
+            // thái cuối cùng thì giữ đơn; đóng nhầm có thể khiến khoản tiền về sau không đối soát.
+            String reason = NON_FINAL_RESULT_CODES.contains(r.resultCode())
+                    ? "MoMo trả resultCode chưa cuối cùng"
+                    : "MoMo trả resultCode chưa nhận diện";
+            log.warn("{}; giữ payment PENDING. orderId={} resultCode={}",
+                    reason, p.getOurOrderId(), r.resultCode());
         }
     }
 

@@ -58,7 +58,22 @@ public class MoMoCheckoutService {
         // roi chot, phong truong hop khach vua tra sat gio het han.
         if (pending != null) {
             PaymentGateway.MoMoResult result = tryQueryStatus(pending.getOurOrderId());
-            if (result != null) paymentService.settleByResult(pending.getOurOrderId(), result);
+            if (result == null) {
+                // Han cua captureWallet khong duoc MoMo cong bo ro rang. Neu /query dang loi,
+                // khong the chung minh don cu da chet; tao don moi luc nay co the de ca hai URL
+                // cung thanh toan duoc. Giu nguyen payment/invoice va cho cu dan doi soat lai.
+                throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE,
+                        "Chưa xác minh được đơn MoMo trước đó; vui lòng kiểm tra lại sau");
+            }
+            PaymentResponse reconciled = paymentService.settleByResult(pending.getOurOrderId(), result)
+                    .orElseThrow(() -> new ApiException(HttpStatus.SERVICE_UNAVAILABLE,
+                            "Không tìm thấy đơn MoMo để đối soát; vui lòng liên hệ ban quản lý"));
+            if (!"FAILED".equals(reconciled.status())) {
+                // Thành công thì reserveOrder cũng sẽ từ chối do hóa đơn đã thu; PENDING / trạng
+                // thái chưa biết thì phải giữ nguyên đơn cũ để IPN hoặc lần query sau còn chốt được.
+                throw new ApiException(HttpStatus.CONFLICT,
+                        "Đơn MoMo trước chưa có kết quả cuối cùng; hãy kiểm tra trạng thái giao dịch");
+            }
         }
 
         // NHIP 1 (transaction): dat cho mot don moi roi commit.
@@ -125,22 +140,18 @@ public class MoMoCheckoutService {
     }
 
     /**
-     * Hoi MoMo trang thai mot don; tra ve null neu khong hoi duoc.
+     * Hoi MoMo trang thai mot don; tra ve null neu khong hoi duoc. Ben goi phai dung viec tao
+     * don moi khi nhan null vi chua co bang chung don cu da ket thuc.
      *
-     * <p>Buoc nay chi la lop phong cho truong hop khach vua tra sat gio het han, khong phai dieu
-     * kien de di tiep. De no nem thi MoMo /query chet dong nghia voi: cu dan nao co don het han
-     * deu khong mo duoc don moi suot thoi gian do, va loi tho loang ra thanh 500. Don cu da qua
-     * han cua TA ({@link PaymentService#ORDER_TTL}) — dai hon han ta bao MoMo qua
-     * {@code orderExpireTime} ({@link vn.edu.srp.billing.payment.MoMoGateway#MOMO_ORDER_EXPIRY}) —
-     * nen no gan nhu chac chan da dong o phia MoMo; di tiep la an toan. Neu tien van ve tren no
-     * thi IPN roi vao nhanh
-     * "payment khong con PENDING" cua PaymentService va o do da co log.error de doi soat.
+     * <p>Khong hoi duoc trang thai co the tam thoi chan tao don moi. Day la chu y de khong co hai
+     * payUrl cung con kha nang thu tien; chi resultCode that bai cuoi cung theo danh sach MoMo moi
+     * cho phep thay don cu.
      */
     private PaymentGateway.MoMoResult tryQueryStatus(String orderId) {
         try {
             return momo.queryStatus(orderId);
         } catch (RuntimeException e) {
-            log.warn("Khong hoi duoc trang thai don cu o MoMo, bo qua buoc doi chieu va tao don moi. "
+            log.warn("Khong hoi duoc trang thai don cu o MoMo; giu don cu, chua tao don moi. "
                     + "orderId={}", orderId, e);
             return null;
         }

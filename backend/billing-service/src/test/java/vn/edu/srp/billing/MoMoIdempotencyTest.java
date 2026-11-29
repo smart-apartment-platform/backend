@@ -76,6 +76,7 @@ class MoMoIdempotencyTest {
         expired.setPayUrl("https://momo.vn/pay/cu");
         expired.setExpiresAt(Instant.now().minusSeconds(60));
         when(payments.findPendingMoMo(inv.getId())).thenReturn(Optional.of(expired));
+        when(payments.findByOurOrderIdForUpdate("ORD-cu")).thenReturn(Optional.of(expired));
         when(momo.queryStatus("ORD-cu"))
                 .thenReturn(new PaymentGateway.MoMoResult(true, 1006, null, 500_000, "{}"));
 
@@ -176,18 +177,16 @@ class MoMoIdempotencyTest {
     }
 
     /**
-     * C2 — bien an toan phai dat DUNG HUONG. MoMo dong don sau
-     * {@link vn.edu.srp.billing.payment.MoMoGateway#MOMO_ORDER_EXPIRY}; neu han cua ta NGAN hon thi
-     * co mot cua so ta coi don da chet (danh FAILED, mo don moi) trong khi MoMo van nhan tien cho
-     * don do — va IPN ve sau roi vao dung nhanh "payment khong con PENDING". Han cua ta phai DAI
-     * hon de "het han theo ta" luon xay ra SAU "het han theo MoMo".
+     * C2 — khoang tai su dung payUrl cua ta phai dai hon moc het han ma ta gui trong request.
+     * Day chi la moc bat dau query, khong duoc xem la bang chung don da ket thuc; payment chi
+     * chuyen FAILED khi MoMo tra resultCode that bai cuoi cung.
      *
      * <p>I3 (vong 2) — moc so sanh doc tu hang so chu KHONG viet cung con so o day: sua mot dau ma
      * quen dau kia thi test nay do, khong phai doi mot kich ban chay dung sai thoi diem.
      *
      * <p>Vong 3 — moc doi tu {@code PaymentService.TTL_MOMO} (mot GIA DINH ve MoMo, va la gia dinh
      * SAI: 15 phut la han URL lien ket vi trong tai lieu tokenization) sang gia tri ta CHU DONG
-     * gui cho MoMo qua {@code orderExpireTime}. Bien an toan nay chi con dung mot chieu.
+     * gui cho MoMo qua {@code orderExpireTime}.
      */
     @Test
     @DisplayName("C2/I3: han don cua ta phai DAI HON han ta bao MoMo (MoMoGateway.HAN_DON_GUI_MOMO)")

@@ -93,29 +93,42 @@ class MoMoCheckoutServiceTest {
         verify(paymentService, never()).releaseInvoiceFromProcessing(any());
     }
 
-    /**
-     * Minor — nhip 0b hoi MoMo trang thai don cu. createPayment da co try/catch, queryStatus thi
-     * chua: MoMo /query chet la cu dan co don het han khong mo duoc don moi suot thoi gian do,
-     * va loi tho loang ra thanh 500. Don cu da qua HAN_DON, dai hon han ta bao MoMo qua
-     * orderExpireTime, nen no gan nhu chac chan da dong o phia MoMo — di tiep la an toan, chi can
-     * de lai dau vet.
-     */
     @Test
-    @DisplayName("Minor: MoMo /query chet o nhip 0b -> van tao duoc don moi, co canh bao")
-    void queryFails_stillCreatesNewOrder() {
+    @DisplayName("MoMo /query lỗi khi đơn cũ chưa rõ kết quả -> không mở đơn thứ hai")
+    void queryFails_doesNotCreateAnotherOrder() {
         Payment donCu = new Payment(invoiceId, 500_000, "MOMO", "PENDING", "ORD-CU");
         when(paymentService.findPendingOrder(invoiceId)).thenReturn(donCu);   // het han: stillValid() false
         when(momo.queryStatus("ORD-CU")).thenThrow(new RuntimeException("MoMo /query 503"));
-        newOrder();
-        when(momo.createPayment(anyString(), anyLong(), anyString()))
-                .thenReturn(new PaymentGateway.CreateResult("https://momo.vn/pay/moi", "{}"));
-        when(paymentService.savePayUrl(any(), any())).thenReturn("https://momo.vn/pay/moi");
 
-        assertThat(checkout.startMoMo(invoiceId).payUrl()).isEqualTo("https://momo.vn/pay/moi");
+        assertThatThrownBy(() -> checkout.startMoMo(invoiceId))
+                .isInstanceOf(ApiException.class)
+                .satisfies(e -> assertThat(((ApiException) e).getStatus())
+                        .isEqualTo(HttpStatus.SERVICE_UNAVAILABLE));
 
         assertThat(logAppender.list)
-                .as("bo qua buoc doi chieu voi MoMo phai de lai dau vet kem orderId")
+                .as("loi doi soat phai de lai dau vet kem orderId")
                 .anyMatch(e -> e.getLevel() == Level.WARN && e.getFormattedMessage().contains("ORD-CU"));
+        verify(paymentService, never()).reserveOrder(invoiceId);
+        verify(momo, never()).createPayment(anyString(), anyLong(), anyString());
+    }
+
+    @Test
+    @DisplayName("MoMo báo đơn cũ vẫn đang chờ -> giữ nguyên đơn, không tạo URL thứ hai")
+    void queryStillPending_doesNotCreateAnotherOrder() {
+        Payment donCu = new Payment(invoiceId, 500_000, "MOMO", "PENDING", "ORD-CU");
+        when(paymentService.findPendingOrder(invoiceId)).thenReturn(donCu);
+        when(momo.queryStatus("ORD-CU"))
+                .thenReturn(new PaymentGateway.MoMoResult(true, 1000, null, 500_000, "{}"));
+        when(paymentService.settleByResult(eq("ORD-CU"), any()))
+                .thenReturn(java.util.Optional.of(new vn.edu.srp.billing.dto.PaymentResponse(
+                        UUID.randomUUID(), 500_000, "MOMO", "PENDING", null, null)));
+
+        assertThatThrownBy(() -> checkout.startMoMo(invoiceId))
+                .isInstanceOf(ApiException.class)
+                .satisfies(e -> assertThat(((ApiException) e).getStatus()).isEqualTo(HttpStatus.CONFLICT));
+
+        verify(paymentService, never()).reserveOrder(invoiceId);
+        verify(momo, never()).createPayment(anyString(), anyLong(), anyString());
     }
 
     @Test

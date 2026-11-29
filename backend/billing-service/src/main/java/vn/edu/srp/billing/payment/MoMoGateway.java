@@ -8,6 +8,7 @@ import org.springframework.web.client.RestClient;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
+import java.net.URI;
 import java.time.Duration;
 import java.util.*;
 
@@ -62,11 +63,44 @@ public class MoMoGateway implements PaymentGateway {
     public boolean isConfigured() {
         return hasText(props.endpoint()) && hasText(props.partnerCode())
                 && hasText(props.accessKey()) && hasText(props.secretKey())
-                && hasText(props.redirectUrl()) && hasText(props.ipnUrl());
+                && isHttpsUrl(props.endpoint())
+                && isRedirectUrl(props.redirectUrl())
+                && isHttpsUrl(props.ipnUrl());
     }
 
     private static boolean hasText(String value) {
         return value != null && !value.isBlank();
+    }
+
+    private static boolean isHttpsUrl(String value) {
+        URI uri = parseUri(value);
+        return uri != null && "https".equalsIgnoreCase(uri.getScheme())
+                && hasRemoteHost(uri) && uri.getUserInfo() == null;
+    }
+
+    private static boolean isRedirectUrl(String value) {
+        URI uri = parseUri(value);
+        if (uri == null || uri.getUserInfo() != null || !hasRemoteHost(uri)) return false;
+        return "https".equalsIgnoreCase(uri.getScheme())
+                || "smartres".equalsIgnoreCase(uri.getScheme());
+    }
+
+    private static URI parseUri(String value) {
+        if (!hasText(value)) return null;
+        try {
+            return URI.create(value.trim());
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
+    /** Không cho cấu hình mặc định localhost/relative-path bị hiểu là URL IPN hoạt động. */
+    private static boolean hasRemoteHost(URI uri) {
+        String host = uri.getHost();
+        if (host == null || host.isBlank()) return false;
+        String normalized = host.toLowerCase(Locale.ROOT);
+        return !normalized.equals("localhost") && !normalized.endsWith(".localhost")
+                && !normalized.endsWith(".local");
     }
 
     @Override

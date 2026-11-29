@@ -137,6 +137,10 @@ public class InvoiceService {
         Payment pendingMomoOrder = "CANCELLED".equals(req.status())
                 ? payments.findPendingMoMoForUpdate(id).orElse(null)
                 : null;
+        Payment pendingBankTransfer = "CANCELLED".equals(req.status())
+                || req.items() != null || req.dueDate() != null
+                ? payments.findPendingBankTransferForUpdate(id).orElse(null)
+                : null;
         Invoice inv = invoices.findByIdForUpdate(id)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "khong tim thay hoa don"));
         if (req.status() != null) {
@@ -154,6 +158,17 @@ public class InvoiceService {
             // cach PaymentService.recordManual da lam khi thu tien mat. (Hang da doc CO KHOA o dau
             // phuong thuc, truoc hoa don.)
             if (pendingMomoOrder != null) pendingMomoOrder.setStatus("FAILED");
+            Payment currentTransfer = payments.findPendingBankTransfer(id).orElse(null);
+            if (currentTransfer != null) currentTransfer.setStatus("FAILED");
+            else if (pendingBankTransfer != null) pendingBankTransfer.setStatus("FAILED");
+        }
+        if (req.items() != null || req.dueDate() != null) {
+            boolean hasPendingTransfer = pendingBankTransfer != null
+                    || payments.findPendingBankTransfer(id).isPresent();
+            if (hasPendingTransfer) {
+                throw new ApiException(HttpStatus.CONFLICT,
+                        "không sửa được hóa đơn đang chờ xác nhận chuyển khoản");
+            }
         }
         if (!"UNPAID".equals(inv.getStatus()) && (req.items() != null || req.dueDate() != null)) {
             throw new ApiException(HttpStatus.CONFLICT, "chi sua duoc hoa don con UNPAID");
@@ -312,7 +327,7 @@ public class InvoiceService {
                 .map(it -> new InvoiceItemResponse(it.getId(), it.getName(), it.getAmount(),
                         it.getFeeTypeCode(), it.getUnit(), it.getChiSoCu(), it.getChiSoMoi(),
                         it.getSoLuong(), it.getDonGia())).toList();
-        var pays = payments.findByInvoiceIdAndStatus(i.getId(), "SUCCEEDED").stream()
+        var pays = payments.findByInvoiceId(i.getId()).stream()
                 .map(p -> new PaymentResponse(p.getId(), p.getAmount(), p.getMethod(), p.getStatus(),
                         p.getProviderTxnId(), p.getPaidAt())).toList();
         return new InvoiceResponse(i.getId(), i.getCode(), i.getApartmentCode(), i.getPeriod(),

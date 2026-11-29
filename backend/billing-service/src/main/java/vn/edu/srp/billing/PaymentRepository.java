@@ -1,10 +1,12 @@
 package vn.edu.srp.billing;
 import org.springframework.data.jpa.repository.JpaRepository;
+import vn.edu.srp.billing.dto.PendingBankTransferResponse;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 public interface PaymentRepository extends JpaRepository<Payment, UUID> {
     List<Payment> findByInvoiceIdAndStatus(UUID invoiceId, String status);
+    List<Payment> findByInvoiceId(UUID invoiceId);
 
     /** Bao cao thu phi (P0-5): moi giao dich theo trang thai cua mot lo hoa don. */
     List<Payment> findByInvoiceIdInAndStatus(java.util.Collection<UUID> invoiceIds, String status);
@@ -25,6 +27,30 @@ public interface PaymentRepository extends JpaRepository<Payment, UUID> {
             "select p from Payment p where p.invoiceId = :invoiceId "
           + "and p.status = 'PENDING' and p.method = 'MOMO'")
     Optional<Payment> findPendingMoMo(@org.springframework.data.repository.query.Param("invoiceId") UUID invoiceId);
+
+    @org.springframework.data.jpa.repository.Query(
+            "select p from Payment p where p.invoiceId = :invoiceId "
+          + "and p.status = 'PENDING' and p.method = 'BANK_TRANSFER'")
+    Optional<Payment> findPendingBankTransfer(
+            @org.springframework.data.repository.query.Param("invoiceId") UUID invoiceId);
+
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Query(
+            "select p from Payment p where p.invoiceId = :invoiceId "
+          + "and p.status = 'PENDING' and p.method = 'BANK_TRANSFER'")
+    Optional<Payment> findPendingBankTransferForUpdate(
+            @org.springframework.data.repository.query.Param("invoiceId") UUID invoiceId);
+
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Query("select p from Payment p where p.id = :id")
+    Optional<Payment> findByIdForUpdate(@org.springframework.data.repository.query.Param("id") UUID id);
+
+    @org.springframework.data.jpa.repository.Query(
+            "select new vn.edu.srp.billing.dto.PendingBankTransferResponse(" +
+            "p.id, i.id, i.code, i.apartmentCode, p.amount, p.createdAt) " +
+            "from Payment p, Invoice i where p.invoiceId = i.id " +
+            "and p.method = 'BANK_TRANSFER' and p.status = 'PENDING' order by p.createdAt asc")
+    List<PendingBankTransferResponse> findPendingBankTransfers();
 
     /**
      * Doc co KHOA HANG. Chi @Transactional KHONG du: duoi READ COMMITTED, hai IPN cung

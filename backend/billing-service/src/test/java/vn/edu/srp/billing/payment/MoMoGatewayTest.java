@@ -11,7 +11,8 @@ class MoMoGatewayTest {
 
     // secretKey test cong khai cua MoMo sandbox
     MoMoProperties props = new MoMoProperties("https://test-payment.momo.vn/v2/gateway/api",
-            "MOMO", "F8BBA842ECF85", "K951B6PE1waDMi640xX08PD3vg6EkVlz", "http://x/return", "http://x/ipn");
+            "MOMO", "F8BBA842ECF85", "K951B6PE1waDMi640xX08PD3vg6EkVlz",
+            "https://example.test/return", "https://example.test/ipn");
     MoMoGateway gw = new MoMoGateway(props, null, new com.fasterxml.jackson.databind.ObjectMapper());
 
     @Test @DisplayName("HMAC-SHA256 dung vector chuan")

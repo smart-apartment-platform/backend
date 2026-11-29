@@ -103,6 +103,22 @@ class KnowledgeServiceTest {
     }
 
     @Test
+    void lexicalKhongNhanLamThuKyTrongCauHoiDoanhThuLaThuCungVaDangKy() {
+        KnowledgeService local = new KnowledgeService(jdbc,
+                texts -> { throw new AssertionError("khong duoc goi embedding"); }, props, "");
+        local.replace("noi-quy.md", """
+                # Nội quy
+                ## Thú cưng
+                Cư dân nuôi thú cưng phải đăng ký với ban quản lý.
+                ## Thi công sửa chữa
+                Cư dân phải đăng ký thi công trước 3 ngày.
+                """, "admin");
+
+        assertThat(local.search("doanh thu kỳ này")).isEmpty();
+        assertThat(local.search("doanh thu tháng này")).isEmpty();
+    }
+
+    @Test
     void embeddingLoiKhongMatKhoCu() {
         svc.replace("v1.md", "# A\n## Hồ bơi\nMở 6:00.", "admin");
         assertThatThrownBy(() -> svc.replace("v2.md", "# B\n## Hồ bơi\nMở 6:00.\n## X\nLOI", "admin"))

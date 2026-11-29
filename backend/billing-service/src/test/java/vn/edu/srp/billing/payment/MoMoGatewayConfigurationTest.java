@@ -27,4 +27,25 @@ class MoMoGatewayConfigurationTest {
         assertThat(new MoMoGateway(props, RestClient.create(), new ObjectMapper()).isConfigured())
                 .isTrue();
     }
+
+    @Test
+    void localOrRelativeCallbackUrlsAreNotConfigured() {
+        var localRedirect = new MoMoProperties(ENDPOINT, "partner", "access", "secret",
+                "http://localhost:5173/billing/return", IPN);
+        var localIpn = new MoMoProperties(ENDPOINT, "partner", "access", "secret",
+                REDIRECT, "http://localhost:8080/api/v1/billing/payments/momo/ipn");
+        var relativeIpn = new MoMoProperties(ENDPOINT, "partner", "access", "secret",
+                REDIRECT, "/api/v1/billing/payments/momo/ipn");
+        var insecureEndpoint = new MoMoProperties("http://test-payment.momo.vn/v2/gateway/api",
+                "partner", "access", "secret", REDIRECT, IPN);
+
+        assertThat(configured(localRedirect)).isFalse();
+        assertThat(configured(localIpn)).isFalse();
+        assertThat(configured(relativeIpn)).isFalse();
+        assertThat(configured(insecureEndpoint)).isFalse();
+    }
+
+    private static boolean configured(MoMoProperties properties) {
+        return new MoMoGateway(properties, RestClient.create(), new ObjectMapper()).isConfigured();
+    }
 }

@@ -206,4 +206,18 @@ class IpnSettleTest {
         verify(outbox, times(1)).record(any(BillingEvent.class));
         verify(ipnLogWriter, times(2)).write(eq("ORD-1"), anyString(), eq(true));
     }
+
+    @Test
+    @DisplayName("resultCode chưa cuối cùng/không nhận diện được không đóng đơn hoặc hóa đơn")
+    void nonFinalResult_keepsPaymentPending() {
+        when(momo.verifyIpn(any()))
+                // 42 = MoMo chưa tìm thấy order; amount=0 cũng không được hiểu nhầm thành lỗi tiền.
+                .thenReturn(new PaymentGateway.MoMoResult(true, 42, null, 0, "{}"));
+
+        service.handleIpn(body());
+
+        assertThat(p.getStatus()).isEqualTo("PENDING");
+        assertThat(inv.getStatus()).isEqualTo("PROCESSING");
+        verify(invoices, never()).findByIdForUpdate(inv.getId());
+    }
 }

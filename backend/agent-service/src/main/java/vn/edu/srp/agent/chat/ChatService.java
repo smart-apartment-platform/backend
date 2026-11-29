@@ -1,10 +1,16 @@
 package vn.edu.srp.agent.chat;
 
+import java.text.Normalizer;
+import java.text.NumberFormat;
 import java.time.ZoneId;
+import java.time.YearMonth;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -27,6 +33,7 @@ import org.springframework.ai.model.tool.ToolCallingManager;
 import org.springframework.ai.model.tool.ToolExecutionResult;
 import org.springframework.ai.openai.OpenAiChatOptions;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import vn.edu.srp.agent.action.ActionCard;
 import vn.edu.srp.agent.config.AgentProperties;
@@ -35,6 +42,8 @@ import vn.edu.srp.agent.config.QuotaProperties.Quota;
 import vn.edu.srp.agent.conversation.ConversationDoc;
 import vn.edu.srp.agent.conversation.ConversationStore;
 import vn.edu.srp.agent.gateway.AiAccessChecker;
+import vn.edu.srp.agent.gateway.GatewayCallException;
+import vn.edu.srp.agent.gateway.GatewayClient;
 import vn.edu.srp.agent.gateway.MeInfo;
 import vn.edu.srp.agent.guard.AbuseGuard;
 import vn.edu.srp.agent.guard.Classification;
@@ -55,6 +64,7 @@ public class ChatService {
             + "bằng thông tin đã có từ các kết quả tra cứu ở trên, phần nào chưa có thì nói rõ.";
     private static final Logger log = LoggerFactory.getLogger(ChatService.class);
     private static final ZoneId VN = ZoneId.of("Asia/Ho_Chi_Minh");
+    private static final Pattern BILLING_PERIOD = Pattern.compile("(?<!\\d)(20\\d{2}-(?:0[1-9]|1[0-2]))(?!\\d)");
     /** Goi LLM la I/O chan lau; dung virtual thread thay vi common ForkJoinPool (it luong). */
     private static final ExecutorService LLM_POOL = Executors.newVirtualThreadPerTaskExecutor();
     /** Phan loai chu de chi duoc dung toi da chung nay trong ngan sach cua luot; qua gio thi cho qua. */
@@ -69,11 +79,13 @@ public class ChatService {
     private final ConversationStore conversations;
     private final QuotaProperties quotas;
     private final KnowledgeService knowledge;
+    private final GatewayClient gateway;
+    private final PresetQuestionService presetQuestions;
     private final String model;
 
     public ChatService(ChatModel chatModel, ToolCallingManager toolCalling, AgentProperties props, AiAccessChecker access,
                        AbuseGuard guard, ToolCatalog catalog, ConversationStore conversations, QuotaProperties quotas,
-                       KnowledgeService knowledge,
+                       KnowledgeService knowledge, GatewayClient gateway, PresetQuestionService presetQuestions,
                        @Value("${spring.ai.openai.chat.options.model:}") String model) {
         this.chatModel = chatModel;
         this.toolCalling = toolCalling;
@@ -84,6 +96,8 @@ public class ChatService {
         this.conversations = conversations;
         this.quotas = quotas;
         this.knowledge = knowledge;
+        this.gateway = gateway;
+        this.presetQuestions = presetQuestions;
         this.model = model;
     }
 
@@ -150,8 +164,10 @@ public class ChatService {
         ConversationDoc conv = p.conv();
         String message = p.message();
         l.onStart(conv.id());
+        ChatReply preset = localPresetFallback(conv.id(), message, u, quota);
+        if (preset != null) return done(l, preset);
         if (!props.llmConfigured()) {
-            return done(l, localFallback(conv.id(), message, u.userId(), quota));
+            return done(l, localFallback(conv.id(), message, u, quota));
         }
         List<Message> history = conversations.history(conv.id(), props.memoryTurns());
         Classification cls = classify(lastAssistant(history), message, deadline);
@@ -213,11 +229,58 @@ public class ChatService {
         return reply;
     }
 
+    /** Handle preset mobile prompts deterministically so they cannot drift into an unrelated topic. */
+    private ChatReply localPresetFallback(String conversationId, String message, RequestUser user, Quota quota) {
+        if (laCauHoiDoanhThu(message)) {
+            if (!catalog.allowedNames(user).contains("doanh_thu")) {
+                String reply = "Bạn không có quyền xem báo cáo doanh thu.";
+                String id = conversations.appendExchange(conversationId, message, reply, List.of(), List.of(),
+                        "VUOT_QUYEN", "LOCAL_GUARD", null, null, 0, false);
+                return new ChatReply(conversationId, id, reply, List.of(), List.of(), List.of(), true,
+                        guard.usage(user.userId(), quota));
+            }
+            return localRevenueFallback(conversationId, message, user, quota);
+        }
+
+        long started = System.nanoTime();
+        PresetQuestionService.Answer answer = presetQuestions.answer(message, user, catalog.allowedNames(user));
+        long elapsed = (System.nanoTime() - started) / 1_000_000;
+        if (answer == null) return null;
+        if (answer.refused()) {
+            String id = conversations.appendExchange(conversationId, message, answer.reply(), List.of(), List.of(),
+                    "VUOT_QUYEN", "LOCAL_GUARD", null, null, 0, false);
+            return new ChatReply(conversationId, id, answer.reply(), List.of(), List.of(), List.of(), true,
+                    guard.usage(user.userId(), quota));
+        }
+
+        List<ToolCallLog> calls = List.of();
+        List<String> used = List.of();
+        if (answer.toolName() != null) {
+            calls = List.of(new ToolCallLog(answer.toolName(), answer.argsJson(), answer.reply(), elapsed, answer.status()));
+            used = List.of(answer.toolName());
+        }
+        String modelName = answer.toolName() == null ? "LOCAL_PRESET" : "LOCAL_TOOL";
+        String id = conversations.appendExchange(conversationId, message, answer.reply(), calls, List.of(), null,
+                modelName, null, null, elapsed, false);
+        return new ChatReply(conversationId, id, answer.reply(), List.of(), List.of(), used, false,
+                guard.usage(user.userId(), quota));
+    }
+
     /**
-     * Fallback khong can LLM: tra loi tu kho noi quy da luu trong PostgreSQL.
-     * Khong goi cac tool nghiep vu vi khong co co che phan tich y dinh/phan quyen cua LLM.
+     * Fallback không cần LLM: câu hỏi doanh thu đi qua tool có kiểm tra quyền; câu hỏi khác tra kho nội quy.
      */
-    private ChatReply localFallback(String conversationId, String message, java.util.UUID userId, Quota quota) {
+    private ChatReply localFallback(String conversationId, String message, RequestUser user, Quota quota) {
+        if (laCauHoiDoanhThu(message)) {
+            if (!catalog.allowedNames(user).contains("doanh_thu")) {
+                String reply = "Bạn không có quyền xem báo cáo doanh thu.";
+                String id = conversations.appendExchange(conversationId, message, reply, List.of(), List.of(),
+                        "VUOT_QUYEN", "LOCAL_GUARD", null, null, 0, false);
+                return new ChatReply(conversationId, id, reply, List.of(), List.of(), List.of(), true,
+                        guard.usage(user.userId(), quota));
+            }
+            return localRevenueFallback(conversationId, message, user, quota);
+        }
+
         List<KnowledgeService.SearchHit> hits;
         try {
             hits = knowledge.search(message);
@@ -229,7 +292,7 @@ public class ChatService {
             String id = conversations.appendExchange(conversationId, message, CHUA_CAU_HINH, List.of(), List.of(),
                     null, null, null, null, 0, true);
             return new ChatReply(conversationId, null, CHUA_CAU_HINH, List.of(), List.of(), List.of(), false,
-                    guard.usage(userId, quota));
+                    guard.usage(user.userId(), quota));
         }
         String reply = "Theo kho tri thức nội bộ:\n\n" + hits.stream()
                 .map(h -> "**" + h.headingPath() + "**\n" + h.content())
@@ -240,7 +303,79 @@ public class ChatService {
         String id = conversations.appendExchange(conversationId, message, reply, List.of(), List.of(), null,
                 "LOCAL_KNOWLEDGE", null, null, 0, false);
         return new ChatReply(conversationId, id, reply, List.of(), citations, List.of(), false,
-                guard.usage(userId, quota));
+                guard.usage(user.userId(), quota));
+    }
+
+    /**
+     * Câu hỏi doanh thu có thể lấy dữ liệu trực tiếp mà không cần LLM. Vẫn gọi Gateway bằng bearer đã xác minh,
+     * và chỉ mở đường này cho người dùng được ToolCatalog cấp tool doanh_thu.
+     */
+    private ChatReply localRevenueFallback(String conversationId, String message, RequestUser user, Quota quota) {
+        String period = kyDoanhThu(message);
+        String args = period == null ? "{}" : "{\"period\":\"" + period + "\"}";
+        long started = System.nanoTime();
+        String reply;
+        String status = "OK";
+        try {
+            var uri = GatewayClient.uri("/api/v1/billing/invoices/summary", "period", period);
+            var summary = gateway.get(user, uri);
+            if (!laTongHopDoanhThu(summary)) throw new IllegalStateException("Billing summary response is incomplete");
+            String ky = period == null ? "toàn thời gian" : "kỳ " + period;
+            NumberFormat number = NumberFormat.getIntegerInstance(Locale.forLanguageTag("vi-VN"));
+            reply = "Doanh thu " + ky + ":\n"
+                    + "- Tổng phát hành: " + number.format(summary.path("billedAmount").asLong()) + " đ\n"
+                    + "- Đã thu: " + number.format(summary.path("collectedAmount").asLong()) + " đ\n"
+                    + "- Còn phải thu: " + number.format(summary.path("outstandingAmount").asLong()) + " đ\n"
+                    + "- Hóa đơn: " + summary.path("totalInvoices").asLong()
+                    + " (đã thanh toán " + summary.path("paidInvoices").asLong()
+                    + ", chưa thanh toán " + summary.path("unpaidInvoices").asLong()
+                    + ", đang xử lý " + summary.path("processingInvoices").asLong()
+                    + ", quá hạn " + summary.path("overdueInvoices").asLong()
+                    + ", đã hủy " + summary.path("cancelledInvoices").asLong() + ").";
+        } catch (GatewayCallException e) {
+            status = "LOI";
+            reply = e.status() == HttpStatus.FORBIDDEN.value()
+                    ? "Bạn không có quyền xem báo cáo doanh thu."
+                    : "Chưa lấy được số liệu doanh thu từ hệ thống. Vui lòng thử lại sau.";
+        } catch (RuntimeException e) {
+            status = "LOI";
+            log.warn("Không lấy được báo cáo doanh thu khi LLM chưa cấu hình: {}", e.toString());
+            reply = "Chưa lấy được số liệu doanh thu từ hệ thống. Vui lòng thử lại sau.";
+        }
+
+        long elapsed = (System.nanoTime() - started) / 1_000_000;
+        ToolCallLog call = new ToolCallLog("doanh_thu", args, reply, elapsed, status);
+        String id = conversations.appendExchange(conversationId, message, reply, List.of(call), List.of(), null,
+                "LOCAL_TOOL", null, null, elapsed, false);
+        return new ChatReply(conversationId, id, reply, List.of(), List.of(), List.of("doanh_thu"), false,
+                guard.usage(user.userId(), quota));
+    }
+
+    private static boolean laTongHopDoanhThu(com.fasterxml.jackson.databind.JsonNode node) {
+        return List.of("totalInvoices", "paidInvoices", "unpaidInvoices", "processingInvoices", "overdueInvoices",
+                        "cancelledInvoices", "billedAmount", "collectedAmount", "outstandingAmount")
+                .stream().allMatch(field -> node.path(field).isIntegralNumber());
+    }
+
+    private static boolean laCauHoiDoanhThu(String message) {
+        String q = boDauThanh(message);
+        return q.contains("doanh thu") || q.contains("thu phi") || q.contains("tong thu")
+                || q.contains("so tien da thu") || q.contains("tien thu duoc");
+    }
+
+    private static String kyDoanhThu(String message) {
+        String q = boDauThanh(message);
+        Matcher matcher = BILLING_PERIOD.matcher(q);
+        if (matcher.find()) return matcher.group(1);
+        if (q.matches(".*\\b(?:ky|thang)\\s+(?:nay|hien tai)\\b.*")) {
+            return YearMonth.now(VN).toString();
+        }
+        return null;
+    }
+
+    private static String boDauThanh(String value) {
+        return Normalizer.normalize(value == null ? "" : value, Normalizer.Form.NFD)
+                .replaceAll("\\p{M}+", "").toLowerCase(Locale.ROOT).replaceAll("\\s+", " ").trim();
     }
 
     /**

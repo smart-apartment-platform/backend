@@ -1,0 +1,58 @@
+package vn.edu.srp.billing;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.Bindable;
+import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.mock.env.MockEnvironment;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+class BankTransferPropertiesTest {
+    @Test
+    void settingsBindFromTheApplicationConfigurationPrefix() {
+        var environment = new MockEnvironment()
+                .withProperty("srp.bank-transfer.bank-id", "970415")
+                .withProperty("srp.bank-transfer.bank-name", "MB Bank DEMO")
+                .withProperty("srp.bank-transfer.account-number", "000000000000")
+                .withProperty("srp.bank-transfer.account-name", "DEMO KHONG CHUYEN TIEN")
+                .withProperty("srp.bank-transfer.demo", "true");
+        String prefix = BankTransferProperties.class.getAnnotation(ConfigurationProperties.class).prefix();
+
+        var properties = Binder.get(environment)
+                .bind(prefix, Bindable.of(BankTransferProperties.class))
+                .orElseThrow(IllegalStateException::new);
+
+        assertThat(properties.response().demo()).isTrue();
+        assertThat(properties.response().accountNumber()).isEqualTo("000000000000");
+    }
+
+    @Test
+    void validSettingsAreReturnedForTheResidentQr() {
+        BankTransferProperties properties = new BankTransferProperties();
+        properties.setBankId("970415");
+        properties.setBankName("MB Bank");
+        properties.setAccountNumber("123456789012");
+        properties.setAccountName("DEMO APARTMENT ACCOUNT");
+        properties.setDemo(true);
+
+        var result = properties.response();
+
+        assertThat(result.bankId()).isEqualTo("970415");
+        assertThat(result.bankName()).isEqualTo("MB Bank");
+        assertThat(result.accountNumber()).isEqualTo("123456789012");
+        assertThat(result.accountName()).isEqualTo("DEMO APARTMENT ACCOUNT");
+        assertThat(result.demo()).isTrue();
+    }
+
+    @Test
+    void incompleteSettingsAreNotExposedAsAUsablePaymentDestination() {
+        BankTransferProperties properties = new BankTransferProperties();
+        properties.setAccountNumber("123456789012");
+
+        assertThatThrownBy(properties::response)
+                .isInstanceOf(ApiException.class)
+                .hasMessageContaining("chưa được cấu hình đầy đủ");
+    }
+}

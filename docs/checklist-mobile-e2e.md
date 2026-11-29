@@ -1,6 +1,6 @@
 # Checklist kiểm thử Mobile SmartRes end-to-end
 
-Ngày cập nhật: 2026-11-29 05:04 (Asia/Ho_Chi_Minh)
+Ngày cập nhật: 2026-11-29 09:07 (Asia/Ho_Chi_Minh)
 
 Phạm vi kiểm thử: Expo Go trên BlueStacks → API gateway/nginx → các service → PostgreSQL/Redis/Mongo/Kafka; dữ liệu QA riêng, không dùng giao dịch production.
 
@@ -28,7 +28,7 @@ Phạm vi kiểm thử: Expo Go trên BlueStacks → API gateway/nginx → các 
 | Tiện ích | PASS | Đặt lịch Hồ bơi A-101 ngày 2026-11-29 → quản lý duyệt; DB `facility_booking.status=CONFIRMED`. |
 | Thông báo | PASS | Đọc tất cả đã cập nhật trạng thái. |
 | Đề nghị cập nhật hồ sơ | PASS (approve + reject E2E) | Nhánh từ chối: cư dân A-101 gửi `0912345678`, quản lý từ chối bằng lý do QA; API `id=1bc571e4-a039-4ee0-b19d-6072278b140f`, `status=REJECTED`, `reviewNote` đúng và hồ sơ không đổi. Nhánh duyệt: cư dân gửi `0912345679`, quản lý bấm `Duyệt`, UI chuyển `Đã duyệt`; API `id=c4c7c5a5-2479-457b-a205-5297625b7014`, `status=APPROVED`, profile read-back `phone=0912345679`, notification `CHANGE_REQUEST` “Đề nghị cập nhật thông tin đã được duyệt”. |
-| Trợ lý AI | PASS (local knowledge + feedback E2E) / BLOCKED (LLM/tool nghiệp vụ) | Cư dân QA qua Gateway nhận câu trả lời/citation từ PostgreSQL knowledge; Admin trên BlueStacks/Expo Go nhận đúng “6:00–21:00”, bấm 👍, API/Mongo đọc lại `model=LOCAL_KNOWLEDGE`, `feedback=UP`. Agent LLM/tool nghiệp vụ đầy đủ vẫn cần `AGENT_LLM_API_KEY`. |
+| Trợ lý AI | PASS (local knowledge + feedback + báo cáo doanh thu E2E) / BLOCKED (LLM và các tool khác cần LLM) | Cư dân QA qua Gateway nhận câu trả lời/citation từ PostgreSQL knowledge; Admin trên BlueStacks/Expo Go nhận đúng “6:00–21:00”, bấm 👍, API/Mongo đọc lại `model=LOCAL_KNOWLEDGE`, `feedback=UP`. Báo cáo doanh thu kỳ hiện tại đã được hỏi lại trên BlueStacks sau khi deploy agent và trả số liệu billing thật; trước sửa, cùng câu hỏi bị trích nhầm “Thú cưng/Thi công”. Các hội thoại tự do/tool khác cần LLM vẫn cần `AGENT_LLM_API_KEY`. |
 | OCR CCCD | NOT TESTED (live ảnh CCCD) / PASS (provider sandbox) | Mobile chưa chạy với ảnh CCCD hợp lệ trong phiên QA. Provider FPT.AI tùy chọn đã được nối vào ai-service; khi thiếu key hoặc FPT lỗi, hệ thống fallback PaddleOCR nội bộ. |
 | Đăng ký khuôn mặt | BLOCKED | Cần 3–5 ảnh hợp lệ; không lưu sinh trắc học thật trong phiên QA. |
 | SOS | PASS | Tài khoản `qa_sos_20261128` gửi ca `SECURITY` từ A-101 → bảo vệ tiếp nhận và xử lý trên BlueStacks; DB `residence.emergency.status=RESOLVED`, có `acknowledged_at`, `resolved_at`, ghi chú xử lý. |
@@ -87,7 +87,7 @@ Phạm vi kiểm thử: Expo Go trên BlueStacks → API gateway/nginx → các 
 
 | Chức năng | Trạng thái | Ghi chú |
 |---|---|---|
-| Chat trợ lý nghiệp vụ | PASS (local knowledge fallback) / BLOCKED (LLM tools) | Mobile UI → Gateway → agent-service → PostgreSQL/Mongo đã PASS với câu hỏi nội quy và feedback; câu hỏi cần dữ liệu vận hành trực tiếp vẫn trả thông báo an toàn khi thiếu cấu hình. Cần `AGENT_LLM_API_KEY` để kiểm thử tool nghiệp vụ thật. |
+| Chat trợ lý nghiệp vụ | PASS (local knowledge + tool doanh thu fallback) / BLOCKED (LLM và các tool nghiệp vụ khác cần LLM) | Mobile UI → Gateway → agent-service → PostgreSQL/Mongo đã PASS với câu hỏi nội quy/feedback; báo cáo doanh thu cũng gọi billing API theo quyền người dùng và đọc dữ liệu thật không cần LLM. Cần `AGENT_LLM_API_KEY` để kiểm thử hội thoại/tool nghiệp vụ khác dựa vào LLM. |
 | OCR FPT AI | NOT TESTED (live FPT/ảnh CCCD hợp lệ) / PASS (provider contract + local fallback sandbox) | Provider FPT.AI tùy chọn đã được triển khai bằng `FPT_AI_API_KEY`/`FPT_AI_URL`; khi thiếu key hoặc FPT trả lỗi/malformed data, hệ thống fallback PaddleOCR nội bộ. Test sandbox kiểm tra mapping FPT thành công và fallback HTTP/malformed payload (`10 passed`); full AI regression sau thay đổi `120 passed, 17 skipped`. Chưa gọi FPT thật vì môi trường không có key và ảnh CCCD kiểm thử hợp lệ. |
 | Face enrollment / recognition | BLOCKED | Cần ảnh hợp lệ, ai-service model và không sử dụng dữ liệu sinh trắc học thật khi chưa có bộ test. |
 | RTSP/go2rtc | PASS (synthetic frame E2E) / BLOCKED (physical stream) | Mobile có form cấu hình URL RTSP (ghép tài khoản/mật khẩu/cổng/đường dẫn, giữ mật khẩu cũ qua `***`) và `AnhTrucTiep` tải frame qua proxy `/go2rtc`. Với MediaMTX/ffmpeg camera giả lập QA, go2rtc trả JPEG 38.893 bytes và BlueStacks hiển thị frame thật trong card sau khi tạo camera bằng mobile; CRUD + PostgreSQL read-back + dọn stream đều PASS. Luồng camera IP vật lý/RTSP thật chưa có nên vẫn BLOCKED ở điều kiện production hardware. |
@@ -247,19 +247,6 @@ Tài liệu này không được dùng để tuyên bố hoàn thiện 100% khi 
 - Kiểm tra mobile 03:59 sau bổ sung auth contract tests: Vitest `14 file, 44/44 PASS`; `npm run typecheck` PASS; `npx eslint src` PASS 0 warning/error; `git diff --check` frontend/backend PASS. Đã kiểm tra login không gửi bearer khi công khai, giữ `remainingAttempts` cho 401, `lockedUntil` cho 423, và xử lý đúng response rỗng 202/204 của quên/đặt lại mật khẩu.
 - Android export 04:00: `npx expo export --platform android` exit 0, Metro bundle thành công 1.802 modules; artifact `frontend/mobile/dist/_expo/static/js/android/entry-0127866e9413133c61a21de87c1402ee.hbc` (5 MB). Đây là bằng chứng build/export, không thay thế kiểm thử thiết bị native.
 - Sửa native multipart upload 04:03–04:04: chuyển upload ảnh/video và import Excel qua `apiUploadFile`, dùng refresh-token chung khi nhận 401 trước khi retry và dọn phiên khi thất bại; không còn hai luồng native tự gửi token không refresh. Test `client.test.ts` kiểm tra 401 → refresh → retry với token mới; toàn bộ Vitest `14 file, 45/45 PASS`, typecheck PASS, ESLint PASS 0 warning/error.
-
-### Bỏ khóa tài khoản do nhập sai mật khẩu (2026-11-29)
-
-| Phần | Trạng thái | Bằng chứng / giới hạn |
-|---|---|---|
-| Backend đăng nhập | PASS | Xóa bộ đếm, thời gian khóa và trả `401` đồng nhất cho mật khẩu sai; bài test gọi sai 20 lần không ghi trạng thái khóa, sau đó mật khẩu đúng vẫn đăng nhập được. Identity-service: 35/35 test PASS. |
-| Mobile + Web | PASS | Gỡ cảnh báo “còn N lần”, thông báo 423 khóa do nhập sai, badge/countdown và nút “gỡ tạm khóa”; giữ thao tác Admin bật/tắt tài khoản thủ công. Mobile 59/59 test PASS, typecheck, ESLint, Android Expo export; Web build và lint PASS. |
-| Chống spam đăng nhập | PASS | Gateway vẫn giới hạn request theo IP; khi vượt ngưỡng trả 429 tạm thời và tự hồi, không khóa tài khoản. QA gửi 6 mật khẩu sai vào tài khoản seed `seed.cudan.a` (tài khoản QA từng bị khóa ở bản cũ); cả 6 lần đều trả 401, không trả 423. |
-| Production / thiết bị | NOT TESTED | Không deploy production; chưa đăng nhập native BlueStacks bằng tài khoản thật sau thay đổi vì không có mật khẩu QA cần thiết. |
-
-**QA:** identity-service được build và triển khai riêng; container `srp-identity-service` đang `running`, restart count 0. Ảnh rollback: `srp-identity-service:pre-no-login-lockout-20261129`. Không deploy production.
-
-**DB:** giữ nguyên hai cột cũ từ migration V5 để tránh thay đổi schema dữ liệu; identity-service không ánh xạ hoặc đọc/ghi `failed_login_count` và `locked_until` nữa.
 - Android export sau sửa upload 04:05: `npx expo export --platform android` exit 0; Metro bundle 1.802 modules; artifact mới `frontend/mobile/dist/_expo/static/js/android/entry-ad81d8407ebdaa94fadb24b5e21d821b.hbc` (5 MB). Expo cảnh báo `NO_COLOR` môi trường, không có lỗi build.
 - BlueStacks re-check 04:06–04:07: `HD-Adb` khôi phục được danh sách thiết bị và chụp được màn hình Expo Go đăng nhập; các lệnh nhập liệu và `uiautomator dump` trả `error: closed`, nên smoke native sau sửa upload giữ `NOT TESTED` (không chuyển thành PASS). Không phát sinh dữ liệu/tài khoản test mới.
 - Regression backend cô lập 04:13–04:17: tạo PostgreSQL 17 `srp-test-postgres` riêng trên `localhost:55432`, cùng Mongo `localhost:57017` và Redis `localhost:56379` riêng cho agent; chạy lại theo đúng role/schema test. Kết quả: `residence-service 482/482`, `access-service 423/423`, `billing-service 241/241`, `agent-service 147/147` PASS, 0 failure/error; Flyway read-back residence V39, access V18, billing V9, agent V2. Kết hợp lần chạy hiện tại của gateway/identity (`150/150`, `113/113`), tổng bằng chứng regression backend là **1.556/1.556 PASS**, Maven `BUILD SUCCESS`. Các log `ERROR/WARN` trong test là nhánh malformed payload, timeout/fallback, duplicate constraint hoặc dependency unavailable được test chủ động; không có assertion fail. Container test được dọn sau khi hoàn tất và không đụng QA/production.
@@ -282,3 +269,76 @@ Tài liệu này không được dùng để tuyên bố hoàn thiện 100% khi 
 - Tổng hợp backend sau bổ sung: `api-gateway 150 + identity-service 113 + residence-service 482 + access-service 423 + billing-service 241 + agent-service 149 = 1.558/1.558 PASS`, 0 failure/error; không gộp các lần chạy lỗi môi trường.
 - Regression source cuối phiên 05:02–05:03: mobile Vitest **15 file, 48/48 PASS**; `npm run typecheck` PASS; `npx eslint src` PASS 0 warning/error; `npx expo export --platform android` PASS, bundle `frontend/mobile/dist/_expo/static/js/android/entry-bbe583973a1b8633ddbdfb19704b9354.hbc`; `git diff --check` PASS riêng tại backend và frontend. Lệnh kiểm tra từ workspace root bị vướng đường dẫn build native bên trong `node_modules`, không dùng làm bằng chứng fail source.
 - Dọn môi trường 05:04: đã xóa đúng ba container test cô lập `srp-test-postgres`, `srp-test-mongo`, `srp-test-redis`; xác nhận stack dev còn 14 container SmartRes, không giữ container test nền.
+- Sửa lỗi trợ lý trả sai nội quy cho câu hỏi doanh thu 08:55–09:06: tái hiện trên BlueStacks với “Doanh thu kỳ này thế nào?” → trước sửa trích “Thú cưng/Thi công”. Sửa lexical search giữ nguyên dấu tiếng Việt và nâng ngưỡng tối thiểu về cấu hình; khi thiếu LLM, câu hỏi doanh thu được định tuyến tới billing summary API bằng bearer đã xác minh, chỉ khi role có tool `doanh_thu`. Cư dân bị từ chối, không gọi billing. `ChatLocalFallbackIntegrationTest` + `KnowledgeServiceTest`: 11/11 PASS; toàn bộ `agent-service`: 152/152 PASS; Maven `test-compile` và Docker image build PASS. Deploy riêng `srp-agent-service` ở QA, giữ image cũ bằng tag rollback. BlueStacks hỏi lại nhận `Doanh thu kỳ 2026-11`, tổng phát hành 11.700.000đ, đã thu 4.200.000đ, còn phải thu 7.500.000đ; UI ghi `Đã tra: doanh_thu`. Đây là runtime Mobile → Gateway → agent → billing API/database → Mobile. LLM thật và tool nghiệp vụ khác cần LLM vẫn BLOCKED vì thiếu credential.
+
+### Trợ lý AI — câu hỏi gợi ý theo role (2026-11-29)
+
+Định tuyến câu hỏi gợi ý chạy trước LLM để tránh trả lời lệch chủ đề; mỗi truy vấn dùng Gateway với bearer và role đã xác minh. Không dùng câu trả lời giả khi API lỗi. Câu đăng ký khách cũ thiếu họ tên được trả lời bằng câu hỏi bổ sung, không tạo lượt khách; chip mobile được đổi thành câu tra cứu khách đã đăng ký.
+
+| Role | Câu gợi ý | Nguồn dữ liệu | Integration test | BlueStacks QA |
+|---|---|---|---|---|
+| Cư dân | Tháng này tôi còn nợ bao nhiêu? | Hóa đơn của căn đăng nhập, lọc đúng kỳ hiện tại; trừ payment `SUCCEEDED` | PASS — MockWebServer Gateway, DB hội thoại cô lập | NOT TESTED |
+| Cư dân | Tôi đã đăng ký những khách nào? | `/residence/visitors/toi` | PASS — MockWebServer Gateway, DB hội thoại cô lập | NOT TESTED |
+| Cư dân | Hồ bơi mấy giờ mở cửa? | Danh sách tiện ích cư dân | PASS — MockWebServer Gateway; tra nội quy vẫn có lexical fallback riêng | NOT TESTED |
+| Bảo vệ | Hôm nay có bao nhiêu lượt vào? | `/access/security/today` | PASS — MockWebServer Gateway, DB hội thoại cô lập | NOT TESTED |
+| Bảo vệ | Có cảnh báo nào chưa xử lý? | Đếm cảnh báo mới, mẫu cảnh báo và sự cố gần nhất | PASS — MockWebServer Gateway, DB hội thoại cô lập | NOT TESTED |
+| Bảo vệ | Tra cứu biển số 51A-12345 | Lịch sử ra/vào theo biển số, giới hạn ngày Việt Nam | PASS — MockWebServer Gateway, DB hội thoại cô lập | NOT TESTED |
+| Quản lý | Căn nào còn nợ phí? | Hóa đơn `UNPAID/OVERDUE`, nhóm theo căn và trừ khoản đã thu | PASS — MockWebServer Gateway, DB hội thoại cô lập | NOT TESTED |
+| Quản lý | Có yêu cầu nào quá hạn? | Danh sách yêu cầu quản lý, lọc cờ `overdue` | PASS — MockWebServer Gateway, DB hội thoại cô lập | NOT TESTED |
+| Quản lý | Hợp đồng nào sắp hết hạn? | Hợp đồng đang hoạt động trong 30 ngày | PASS — MockWebServer Gateway, DB hội thoại cô lập | NOT TESTED |
+| Admin | Doanh thu kỳ này thế nào? | Billing summary cho kỳ hiện tại | PASS — MockWebServer Gateway | PASS — BlueStacks → Gateway → Agent → Billing/DB → UI; 11.700.000đ phát hành, 4.200.000đ đã thu, 7.500.000đ còn phải thu |
+| Admin | Tài khoản nào đang bị khóa? | Tài khoản có `lockedUntil` còn hiệu lực | PASS — MockWebServer Gateway | PASS — BlueStacks; API/DB hiện không có tài khoản đang bị khóa |
+| Admin | Hôm qua ai xóa cư dân? | Audit action chính xác, khoảng ngày hôm qua theo giờ Việt Nam | PASS — MockWebServer Gateway | PASS — BlueStacks; đọc 5 bản ghi audit thực từ QA DB |
+
+- Bổ sung `PresetQuestionService`; các truy vấn bị từ chối theo role không gọi downstream API. Câu hỏi tự do và luồng nhiều lượt không bị bắt nhầm thành chip; có regression case cho “đăng ký khách giúp tôi” và câu gợi ý cũ có giờ đến.
+- Kết quả `agent-service`: **157/157 test PASS**, gồm 8 test trong `ChatLocalFallbackIntegrationTest`; chạy với PostgreSQL 17, MongoDB 8 và Redis cô lập. Các downstream service được giả lập bằng MockWebServer trong integration test, vì vậy các role Cư dân/Bảo vệ/Quản lý chưa được xác nhận live trên BlueStacks.
+- Mobile: Vitest **48/48 PASS**, `npm run typecheck` PASS, `npx eslint src` PASS, `npx expo export --platform android` PASS; bundle Android `entry-a93a86874c26e8fc831b742f587ced19.hbc`.
+- QA: build và deploy riêng `srp-agent-service`, health `UP`, PostgreSQL/MongoDB kết nối; image trước cập nhật được giữ tại tag `srp-agent-service:pre-preset-questions-20261129`. Không deploy production.
+- Các câu hỏi gợi ý hiện chạy không cần LLM credential. Trợ lý trả lời câu tự do chưa được kiểm chứng với LLM thật do môi trường thiếu `AGENT_LLM_API_KEY`.
+
+### Thanh toán MoMo — hardening và QA deployment (2026-11-29)
+
+| Chức năng | Trạng thái | Bằng chứng / giới hạn |
+|---|---|---|
+| Tạo yêu cầu thanh toán khi thiếu cấu hình MoMo | PASS — fail-safe | Đã triển khai billing-service mới lên Docker QA. POST từ cư dân tới hóa đơn QA `UNPAID` nhận HTTP 503; PostgreSQL đọc lại hóa đơn vẫn `UNPAID`, số payment giữ nguyên `1`, khóa idempotency thử nghiệm đã được giải phóng (`0` bản ghi). Không gửi request tới MoMo. |
+| Đối soát đơn MoMo cũ và chống tạo link thứ hai | PASS — unit + PostgreSQL | Query MoMo lỗi hoặc trả trạng thái chưa cuối cùng thì không tạo đơn mới; chỉ mở retry khi kết quả cũ xác nhận thất bại cuối cùng. Kiểm thử persistence/concurrency 14/14. |
+| Kiểm tra lại giao dịch `PROCESSING` từ màn Cư dân | PASS — code/type/contract tests; NOT TESTED — native UI | Mobile có nút gọi API xác nhận giao dịch đang chờ; không tự tạo payment mới. BlueStacks chưa được thao tác lại cho nút mới trong phiên này. |
+| Thanh toán sandbox thật, redirect và IPN từ MoMo | BLOCKED | Môi trường thiếu `MOMO_PARTNER_CODE`, `MOMO_ACCESS_KEY`, `MOMO_SECRET_KEY` và URL redirect/IPN HTTPS có thể truy cập công khai. Chưa có bằng chứng MoMo tạo giao dịch hoặc gửi IPN thật. |
+
+**Đã sửa:** lỗi `/query` hoặc kết quả MoMo chưa cuối cùng không còn cho phép phát hành checkout thứ hai; lỗi cấu hình trả 503 trước khi tạo payment; result code chưa-final giữ trạng thái chờ; thêm đường cư dân kiểm tra lại payment `PROCESSING`; kiểm tra endpoint/IPN/redirect chặt hơn để không báo sẵn sàng với URL local hoặc không an toàn.
+
+**Các file code:** `backend/billing-service/src/main/java/vn/edu/srp/billing/MoMoCheckoutService.java`, `PaymentService.java`, `payment/MoMoGateway.java`; `backend/billing-service/src/main/resources/application.yml`; các test `MoMoCheckoutServiceTest`, `MoMoCheckoutPersistenceTest`, `MoMoIdempotencyTest`, `IpnSettleTest`, `MoMoGatewayConfigurationTest`, `MoMoGatewayTest`; mobile `frontend/mobile/src/app/(app)/(tabs)/phi.tsx` và `frontend/mobile/src/features/phi/thanhToanMoMo.test.ts`.
+
+**Kiểm thử/build:** billing-service regression cô lập PostgreSQL **244/244 PASS**, trong đó persistence MoMo **14/14**; nhóm test MoMo trọng tâm **62/62 PASS**. Mobile Vitest **52/52 PASS** (16 file), typecheck PASS, ESLint PASS (0 warning/error), Android Expo export PASS; backend package BUILD SUCCESS; `git diff --check` PASS. Các test provider dùng kiểm thử service/mô phỏng, không thay thế giao dịch MoMo thật.
+
+**QA runtime:** billing-service build/deploy riêng thành công, Spring Boot khởi động và kết nối PostgreSQL/Kafka; container `running`, không restart. Image trước deploy được giữ ở `srp-billing-service:pre-momo-hardening-20261129` để rollback. Không deploy production.
+
+**Điều kiện đóng BLOCKED:** cấu hình sandbox partner/access/secret hợp lệ, `MOMO_REDIRECT_URL` hợp lệ và `MOMO_IPN_URL` HTTPS công khai nhận được callback; sau đó chạy một giao dịch sandbox từ Mobile → MoMo → redirect/IPN → payment/invoice DB và đối chiếu từ UI/API/DB. Tham chiếu hợp đồng provider: [MoMo one-time wallet payment](https://developers.momo.vn/v3/docs/payment/api/wallet/onetime/), [result codes](https://developers.momo.vn/v3/docs/payment/api/result-handling/resultcode/) và [IPN notification](https://developers.momo.vn/v3/docs/payment/api/result-handling/notification/).
+
+### Chuyển khoản QR thủ công — demo Mobile → API → PostgreSQL (2026-11-29)
+
+| Chức năng | Trạng thái | Bằng chứng / giới hạn |
+|---|---|---|
+| Cư dân xem QR theo hóa đơn | PASS — BlueStacks + API | Expo Go mở hóa đơn QA `INV-2026-0004`, hiển thị QR, số tiền 3.800.000đ, nội dung `INV20260004` và tài khoản nhận giả. Banner nêu rõ `QR DEMO — không chuyển tiền thật`; không dùng STK cá nhân được gửi trong hội thoại. |
+| Cư dân báo đã chuyển | PASS — Mobile → Gateway → Billing → PostgreSQL | Bấm `Tôi đã chuyển khoản`; app xác nhận đã gửi yêu cầu và chuyển hóa đơn sang trạng thái chờ quản lý. API hàng chờ quản lý đọc lại `INV-2026-0004`, căn S1-101, 3.800.000đ. PostgreSQL read-back: `payment.method=BANK_TRANSFER`, `payment.status=PENDING`, `invoice.status=OVERDUE`; không ghi nhận đã thu. |
+| Quản lý duyệt / từ chối | PASS — duyệt live trên BlueStacks + PostgreSQL; PASS — unit/integration cho duyệt, từ chối và chống gửi trùng; NOT TESTED — từ chối live trên UI | Quản lý mở đúng hàng chờ, duyệt `INV-2026-0004` (S1-101, 3.800.000đ), xác nhận trong app; toast `Đã xác nhận khoản chuyển`, hàng chờ về 0. Màn thu phí lọc theo mã hóa đơn cho thấy `Đã thanh toán`; PostgreSQL read-back là `BANK_TRANSFER / SUCCEEDED`, invoice `PAID`. Số liệu UI tăng đã thu từ 12.200.000đ lên 16.000.000đ và giảm chưa thu từ 11.100.000đ xuống 7.300.000đ. Đây là phê duyệt giả lập của giao dịch demo, không có chuyển khoản ngân hàng. |
+| Chuyển khoản ngân hàng thật | BLOCKED / NOT TESTED | Chỉ bật cấu hình demo với ngân hàng/tài khoản giả; không quét QR, không gửi tiền, không có xác nhận tự động từ ngân hàng. Muốn dùng thật cần cấu hình đúng ngân hàng, chủ tài khoản, số tài khoản và quy trình đối soát được quản lý xác nhận. |
+
+**Đã sửa trong phiên:** cột `billing.payment.method` tăng từ độ dài 10 lên 20 để nhận `BANK_TRANSFER`; căn chỉnh prefix cấu hình `BankTransferProperties` với `srp.bank-transfer` trong `application.yml` để endpoint config không còn trả 503; thêm regression test binding cấu hình. Build/deploy chỉ `billing-service` ở Docker QA, Flyway schema v10 đã áp dụng, container chạy và kết nối PostgreSQL. Image rollback trước luồng này: `srp-billing-service:pre-bank-transfer-demo-20261129`.
+
+**File liên quan:** `backend/billing-service/src/main/java/vn/edu/srp/billing/BankTransferController.java`, `BankTransferProperties.java`, `PaymentService.java`, `PaymentRepository.java`, `backend/billing-service/src/main/resources/db/migration/V10__bank_transfer_requests.sql`, `backend/billing-service/src/test/java/vn/edu/srp/billing/BankTransferControllerTest.java`, `BankTransferPropertiesTest.java`; `frontend/mobile/src/features/phi/ChuyenKhoanModal.tsx`, `vietQr.ts`, `frontend/mobile/src/app/(app)/(tabs)/phi.tsx`, `frontend/mobile/src/api/phiCuaToi.ts` và các test thanh toán/chuyển khoản tương ứng; `docker-compose.yml`.
+
+**Kiểm thử:** billing-service **256/256 PASS** trên PostgreSQL cô lập; mobile Vitest **59/59 PASS**, typecheck PASS, `npx eslint src` PASS, `npx expo export --platform android` PASS; Docker QA billing build/deploy PASS; BlueStacks đã kiểm tra màn cư dân, hàng chờ quản lý, thao tác duyệt và trạng thái hóa đơn; PostgreSQL xác nhận `BANK_TRANSFER / SUCCEEDED` và invoice `PAID`. `git diff --check` PASS. Hóa đơn QA `INV-2026-0004` đang ở trạng thái đã thu do duyệt demo; không có tiền thật được chuyển.
+
+### Bỏ khóa tài khoản do nhập sai mật khẩu (2026-11-29)
+
+| Phần | Trạng thái | Bằng chứng / giới hạn |
+|---|---|---|
+| Backend đăng nhập | PASS | Xóa bộ đếm, thời gian khóa và trả `401` đồng nhất cho mật khẩu sai; bài test gọi sai 20 lần không ghi trạng thái khóa, sau đó mật khẩu đúng vẫn đăng nhập được. Identity-service: 35/35 test PASS. |
+| Mobile + Web | PASS | Gỡ cảnh báo “còn N lần”, thông báo 423 khóa do nhập sai, badge/countdown và nút “gỡ tạm khóa”; giữ thao tác Admin bật/tắt tài khoản thủ công. Mobile 59/59 test PASS, typecheck, ESLint, Android Expo export; Web build và lint PASS. |
+| Chống spam đăng nhập | PASS | Gateway vẫn giới hạn request theo IP; khi vượt ngưỡng trả 429 tạm thời và tự hồi, không khóa tài khoản. QA gửi 6 mật khẩu sai vào tài khoản seed `seed.cudan.a` (tài khoản QA từng bị khóa ở bản cũ); cả 6 lần đều trả 401, không trả 423. |
+| Production / thiết bị | NOT TESTED | Không deploy production; chưa đăng nhập native BlueStacks bằng tài khoản thật sau thay đổi vì không có mật khẩu QA cần thiết. |
+
+**QA:** identity-service được build và triển khai riêng; container `srp-identity-service` đang `running`, restart count 0. Ảnh rollback: `srp-identity-service:pre-no-login-lockout-20261129`. Không deploy production.
+
+**DB:** giữ nguyên hai cột cũ từ migration V5 để tránh thay đổi schema dữ liệu; identity-service không ánh xạ hoặc đọc/ghi `failed_login_count` và `locked_until` nữa.

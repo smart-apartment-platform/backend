@@ -55,6 +55,73 @@ class PaymentServiceTest {
                 LocalDate.now().minusDays(20), dueDate, total, null);
     }
 
+    @Test @DisplayName("cư dân báo chuyển khoản chỉ tạo BANK_TRANSFER PENDING, chưa đánh dấu đã thu")
+    void bankTransferRequestWaitsForManagerReview() {
+        Invoice inv = unpaid(420_000);
+        when(invoices.findByIdForUpdate(inv.getId())).thenReturn(Optional.of(inv));
+        when(payments.findPendingMoMoForUpdate(inv.getId())).thenReturn(Optional.empty());
+        when(payments.findPendingBankTransferForUpdate(inv.getId())).thenReturn(Optional.empty());
+        when(payments.findPendingMoMo(inv.getId())).thenReturn(Optional.empty());
+        when(payments.findPendingBankTransfer(inv.getId())).thenReturn(Optional.empty());
+        when(payments.findByInvoiceIdAndStatus(inv.getId(), "SUCCEEDED")).thenReturn(List.of());
+        when(payments.save(any(Payment.class))).thenAnswer(a -> a.getArgument(0));
+
+        var result = service.requestBankTransfer(inv.getId());
+
+        assertThat(result.method()).isEqualTo("BANK_TRANSFER");
+        assertThat(result.status()).isEqualTo("PENDING");
+        assertThat(result.amount()).isEqualTo(420_000);
+        assertThat(inv.getStatus()).isEqualTo("UNPAID");
+        verify(outbox, never()).record(any());
+    }
+
+    @Test @DisplayName("bấm báo đã chuyển nhiều lần không tạo yêu cầu chuyển khoản thứ hai")
+    void bankTransferRequestReusesPendingRequest() {
+        Invoice inv = unpaid(420_000);
+        Payment pending = new Payment(inv.getId(), 420_000, "BANK_TRANSFER", "PENDING", null);
+        when(invoices.findByIdForUpdate(inv.getId())).thenReturn(Optional.of(inv));
+        when(payments.findPendingMoMoForUpdate(inv.getId())).thenReturn(Optional.empty());
+        when(payments.findPendingBankTransferForUpdate(inv.getId())).thenReturn(Optional.of(pending));
+        when(payments.findPendingMoMo(inv.getId())).thenReturn(Optional.empty());
+        when(payments.findPendingBankTransfer(inv.getId())).thenReturn(Optional.of(pending));
+
+        var result = service.requestBankTransfer(inv.getId());
+
+        assertThat(result.id()).isEqualTo(pending.getId());
+        verify(payments, never()).save(any(Payment.class));
+    }
+
+    @Test @DisplayName("quản lý duyệt khoản chuyển đủ tiền thì mới chốt PAID và phát sự kiện")
+    void reviewBankTransferApprovalSettlesInvoice() {
+        Invoice inv = unpaid(420_000);
+        Payment pending = new Payment(inv.getId(), 420_000, "BANK_TRANSFER", "PENDING", null);
+        when(payments.findByIdForUpdate(pending.getId())).thenReturn(Optional.of(pending));
+        when(invoices.findByIdForUpdate(inv.getId())).thenReturn(Optional.of(inv));
+        when(payments.findByInvoiceIdAndStatus(inv.getId(), "SUCCEEDED"))
+                .thenAnswer(a -> "SUCCEEDED".equals(pending.getStatus()) ? List.of(pending) : List.of());
+
+        var result = service.reviewBankTransfer(pending.getId(), true);
+
+        assertThat(result.status()).isEqualTo("SUCCEEDED");
+        assertThat(pending.getPaidAt()).isNotNull();
+        assertThat(inv.getStatus()).isEqualTo("PAID");
+        verify(outbox).record(any(BillingEvent.class));
+    }
+
+    @Test @DisplayName("quản lý từ chối không ghi nhận doanh thu và giải phóng hóa đơn")
+    void reviewBankTransferRejectionDoesNotSettleInvoice() {
+        Invoice inv = unpaid(420_000);
+        Payment pending = new Payment(inv.getId(), 420_000, "BANK_TRANSFER", "PENDING", null);
+        when(payments.findByIdForUpdate(pending.getId())).thenReturn(Optional.of(pending));
+        when(invoices.findByIdForUpdate(inv.getId())).thenReturn(Optional.of(inv));
+
+        var result = service.reviewBankTransfer(pending.getId(), false);
+
+        assertThat(result.status()).isEqualTo("FAILED");
+        assertThat(inv.getStatus()).isEqualTo("UNPAID");
+        verifyNoInteractions(outbox);
+    }
+
     @Test @DisplayName("tra du tien -> payment SUCCEEDED + hoa don PAID + su kien")
     void fullPayment_settlesPaid() {
         Invoice inv = unpaid(920_000);

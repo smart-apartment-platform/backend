@@ -27,7 +27,8 @@ public class KnowledgeService {
     private static final int VECTOR_DIMENSIONS = 768;
     private static final Set<String> LEXICAL_STOP_WORDS = Set.of(
             "va", "cua", "cho", "toi", "ban", "nay", "nao", "nhu", "ve", "co", "khong", "dang",
-            "duoc", "mot", "nhung", "cac", "theo", "tu", "trong", "den", "de", "voi", "xin", "hoi");
+            "duoc", "mot", "nhung", "cac", "theo", "tu", "trong", "den", "de", "voi", "xin", "hoi",
+            "may", "gio", "mo");
 
     /** Tach rieng de test dung vector gia, khong goi API embedding that (bean that o AiBeans). */
     @FunctionalInterface
@@ -111,13 +112,14 @@ public class KnowledgeService {
 
     private List<SearchHit> lexicalSearch(String q) {
         Set<String> terms = terms(q);
-        if (terms.isEmpty()) return List.of();
+        // Một từ đơn như "thu" không đủ ngữ cảnh để trích một đoạn nội quy làm câu trả lời.
+        if (terms.size() < 2) return List.of();
         List<LexicalChunk> chunks = jdbc.query("""
                 SELECT c.heading_path, c.content
                 FROM knowledge_chunk c JOIN knowledge_version v ON v.id = c.version_id
                 WHERE v.active
                 """, (rs, i) -> new LexicalChunk(rs.getString(1), rs.getString(2)));
-        double minScore = Math.min(props.knowledgeMinScore(), 0.5);
+        double minScore = props.knowledgeMinScore();
         return chunks.stream().map(c -> {
                     Set<String> haystack = terms(c.headingPath() + " " + c.content());
                     long matched = terms.stream().filter(haystack::contains).count();
@@ -131,11 +133,13 @@ public class KnowledgeService {
     }
 
     private static Set<String> terms(String value) {
-        String normalized = Normalizer.normalize(value == null ? "" : value, Normalizer.Form.NFD)
-                .replaceAll("\\p{M}+", "").toLowerCase(Locale.ROOT);
+        // Giữ nguyên dấu trong từ khóa: bỏ dấu sẽ làm nhập nhằng các từ khác nghĩa như "thu/thú" và "kỳ/ký".
+        String normalized = Normalizer.normalize(value == null ? "" : value, Normalizer.Form.NFC)
+                .toLowerCase(Locale.ROOT);
         Set<String> out = new HashSet<>();
-        for (String word : normalized.split("[^\\p{L}\\p{Nd}]+")) {
-            if (word.length() >= 2 && !LEXICAL_STOP_WORDS.contains(word)) out.add(word);
+        for (String word : normalized.split("[^\\p{L}\\p{M}\\p{Nd}]+")) {
+            String plain = Normalizer.normalize(word, Normalizer.Form.NFD).replaceAll("\\p{M}+", "");
+            if (plain.length() >= 2 && !LEXICAL_STOP_WORDS.contains(plain)) out.add(word);
         }
         return out;
     }
