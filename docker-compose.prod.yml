@@ -54,6 +54,18 @@ services:
 
   mailpit:
     restart: unless-stopped
+    # Mailpit van nhan va giu MOI thu he thong gui. Khi dat SMTP_RELAY_* trong .env.prod, no chuyen tiep
+    # qua SMTP that CHI nhung thu co nguoi nhan khop SMTP_RELAY_MATCHING (bieu thuc chinh quy) — dia chi
+    # bia cua du lieu demo (...@cudan.smartres.local) khong bi gui ra ngoai. De trong = khong chuyen tiep.
+    environment:
+      MP_SMTP_RELAY_HOST: ${SMTP_RELAY_HOST:-}
+      MP_SMTP_RELAY_PORT: ${SMTP_RELAY_PORT:-587}
+      MP_SMTP_RELAY_STARTTLS: ${SMTP_RELAY_STARTTLS:-true}
+      MP_SMTP_RELAY_AUTH: ${SMTP_RELAY_AUTH:-plain}
+      MP_SMTP_RELAY_USERNAME: ${SMTP_RELAY_USERNAME:-}
+      MP_SMTP_RELAY_PASSWORD: ${SMTP_RELAY_PASSWORD:-}
+      MP_SMTP_RELAY_RETURN_PATH: ${SMTP_RELAY_USERNAME:-}
+      MP_SMTP_RELAY_MATCHING: ${SMTP_RELAY_MATCHING:-}
     # Giu Mailpit de xem thu trong luc demo; chi mo giao dien tren chinh may chu.
     ports: !override
       - "127.0.0.1:8025:8025"
