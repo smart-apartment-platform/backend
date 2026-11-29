@@ -16,7 +16,9 @@ import org.springframework.web.client.RestClientException;
 import jakarta.annotation.PreDestroy;
 
 import java.time.Instant;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -153,6 +155,13 @@ public class FaceScanService {
     private long canhGiacAnhGiaGiay;
     /** gate -> lan cuoi phat hien anh gia (liveness duoi nguong). Song trong bo nho nhu luotGanNhat. */
     private final Map<String, Instant> anhGiaGanNhat = new ConcurrentHashMap<>();
+    /** Can chung nay khung liveness thap trong cua so moi ket luan anh gia (FaceDecision.CHUA_CHAC). */
+    @Value("${face.spoof-confirm-frames:3}")
+    private int soKhungXacNhanAnhGia;
+    @Value("${face.spoof-confirm-window-seconds:2}")
+    private long cuaSoXacNhanAnhGiaGiay;
+    /** gate -> moc thoi gian cac khung liveness thap gan day. Song trong bo nho nhu anhGiaGanNhat. */
+    private final Map<String, Deque<Instant>> khungThapGanDay = new ConcurrentHashMap<>();
     @Value("${face.pending-ttl-seconds:120}")
     private long ttlChoXacNhanGiay;
     @Value("${residence.lookup-cache-ttl-seconds:60}")
@@ -203,14 +212,18 @@ public class FaceScanService {
 
         List<AccessDto.FaceResult> ra = new ArrayList<>();
         for (MatNhanDuoc m : mats) {
+            boolean anhGiaDaXacNhan = false;
             if (FaceDecision.laAnhGia(m.liveness(), nguong)) {
-                anhGiaGanNhat.put(gate, Instant.now());
+                anhGiaDaXacNhan = demKhungThap(gate);
+                if (anhGiaDaXacNhan) {
+                    anhGiaGanNhat.put(gate, Instant.now());
+                }
             }
             Instant anhGiaLuc = anhGiaGanNhat.get(gate);
             boolean vuaCoAnhGia = anhGiaLuc != null
                     && anhGiaLuc.isAfter(Instant.now().minusSeconds(canhGiacAnhGiaGiay));
             FaceDecision.KetLuan kl = FaceDecision.quyetDinh(m.residentId(), m.similarity(),
-                    m.liveness(), nguong, vuaCoAnhGia);
+                    m.liveness(), nguong, vuaCoAnhGia, anhGiaDaXacNhan);
 
             String pendingId = null;
             String decision;
@@ -222,7 +235,10 @@ public class FaceScanService {
             // lai, con access_event cua dung nhung luot do deu ghi "KHONG XAC DINH".
             // Gia phai tra (2 luot goi mang moi giay) da duoc bo dem lo di — xem hoSoCuaCuDan.
             AccessDto.ResidentLookup hoSo = hoSoCuaCuDan(m.residentId());
-            if (kl.ketQua() == FaceDecision.KetQua.HOI_BAO_VE) {
+            if (kl.ketQua() == FaceDecision.KetQua.CHUA_CHAC) {
+                // Khung thap le: khong mo cua, khong ghi so, khong canh bao — cho khung sau.
+                decision = "DENIED";
+            } else if (kl.ketQua() == FaceDecision.KetQua.HOI_BAO_VE) {
                 // Khung nay khong ghi dong nao, nhung VAN la mot lan THAY nguoi do truoc
                 // camera: phai day moc len, neu khong thi dung yen cho bao ve chot cung
                 // lam luot di qua "het han" va khung sau lai mo mot luot moi.
@@ -274,6 +290,24 @@ public class FaceScanService {
                     hoSo == null ? null : hoSo.status(), daGhi));
         }
         return ra;
+    }
+
+    /**
+     * Ghi nhan mot khung liveness thap o cong nay; tra true khi trong cua so da co du
+     * khung thap de ket luan anh gia. Dem theo cong chu khong theo nguoi: anh in cua cu dan
+     * nao cung la anh gia, va khung thap thuong di kem nhan dang sai nguoi.
+     */
+    private boolean demKhungThap(String gate) {
+        Instant bay = Instant.now();
+        Instant moc = bay.minusMillis(cuaSoXacNhanAnhGiaGiay * 1000);
+        Deque<Instant> khung = khungThapGanDay.computeIfAbsent(gate, g -> new ArrayDeque<>());
+        synchronized (khung) {
+            while (!khung.isEmpty() && !khung.peekFirst().isAfter(moc)) {
+                khung.removeFirst();
+            }
+            khung.addLast(bay);
+            return khung.size() >= Math.max(1, soKhungXacNhanAnhGia);
+        }
     }
 
     // --- bao ve chot ------------------------------------------------------
