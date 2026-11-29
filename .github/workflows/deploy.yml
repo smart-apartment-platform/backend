@@ -1,0 +1,42 @@
+# =============================================================================
+# Bam tay: deploy lai hoac quay ve mot tag DA CO image tren GHCR.
+# =============================================================================
+name: Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag backend can chay (vd v1.0.0)'
+        required: true
+        type: string
+      web_tag:
+        description: 'Ghi de tag image web (de trong = theo deploy/versions.env cua tag backend)'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: [self-hosted, srp-demo]
+    concurrency:
+      group: deploy-demo
+      cancel-in-progress: false
+    steps:
+      - name: Deploy len may chu demo
+        env:
+          TAG: ${{ inputs.tag }}
+          WEB_TAG_INPUT: ${{ inputs.web_tag }}
+        run: |
+          set -o pipefail
+          if [ -n "$WEB_TAG_INPUT" ]; then
+            "${SRP_HOME:-$HOME/srp}/tools/deploy/deploy.sh" "$TAG" --web-tag "$WEB_TAG_INPUT" 2>&1 | tee deploy.log
+          else
+            "${SRP_HOME:-$HOME/srp}/tools/deploy/deploy.sh" "$TAG" 2>&1 | tee deploy.log
+          fi
+      - name: Tom tat
+        if: always()
+        run: |
+          { echo '```'; tail -n 30 deploy.log 2>/dev/null || echo 'khong co log'; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
