@@ -168,8 +168,8 @@ public class PresetQuestionService {
         String plate = matcher.group().replaceAll("[\\s.\\-]", "").toUpperCase(Locale.ROOT);
         LocalDate today = LocalDate.now(VN);
         JsonNode events = gateway.get(user, GatewayClient.uri("/api/v1/access/security/access-events",
-                "query", plate, "from", today.atStartOfDay(VN).toOffsetDateTime().toString(),
-                "to", today.plusDays(1).atStartOfDay(VN).toOffsetDateTime().toString()));
+                "query", plate, "from", today.atStartOfDay(VN).toInstant().toString(),
+                "to", today.plusDays(1).atStartOfDay(VN).toInstant().toString()));
         List<JsonNode> rows = items(events);
         if (rows.isEmpty()) return "Hôm nay chưa tìm thấy lượt ra/vào nào của biển số " + matcher.group() + ".";
         return "Lượt ra/vào hôm nay của biển số " + matcher.group() + ":\n" + rows.stream().limit(8)
