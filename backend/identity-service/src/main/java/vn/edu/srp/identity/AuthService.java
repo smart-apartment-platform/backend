@@ -40,12 +40,6 @@ public class AuthService {
     private static final String REFRESH_KEY_PREFIX = "refresh:";
     private static final String BLACKLIST_KEY_PREFIX = "jwt:blacklist:";
 
-    // Goi P1 #7: 5 lan sai lien tiep -> tam khoa 15 phut.
-    static final int MAX_FAILED_LOGINS = 5;
-    static final Duration LOCK_DURATION = Duration.ofMinutes(15);
-    private static final java.time.format.DateTimeFormatter HH_MM = java.time.format.DateTimeFormatter
-            .ofPattern("HH:mm").withZone(java.time.ZoneId.of("Asia/Ho_Chi_Minh"));
-
     private final AppUserRepository users;
     private final PasswordEncoder passwordEncoder;
     private final JwtEncoder jwtEncoder;
@@ -56,7 +50,6 @@ public class AuthService {
     private final UserPermissionRepository grants;
     private final SecureRandom random = new SecureRandom();
     private final boolean openRegistration;
-    private final java.time.Clock clock;
 
     AuthService(AppUserRepository users, PasswordEncoder passwordEncoder, JwtEncoder jwtEncoder,
                 JwtDecoder jwtDecoder, StringRedisTemplate redis, JwtProperties jwtProps,
@@ -64,22 +57,12 @@ public class AuthService {
         this(users, passwordEncoder, jwtEncoder, jwtDecoder, redis, jwtProps, outbox, grants, false);
     }
 
-    AuthService(AppUserRepository users, PasswordEncoder passwordEncoder, JwtEncoder jwtEncoder,
-                JwtDecoder jwtDecoder, StringRedisTemplate redis, JwtProperties jwtProps,
-                vn.edu.srp.common.outbox.OutboxRecorder outbox, UserPermissionRepository grants,
-                boolean openRegistration) {
-        this(users, passwordEncoder, jwtEncoder, jwtDecoder, redis, jwtProps, outbox, grants, openRegistration,
-                java.time.Clock.systemUTC());
-    }
-
     @org.springframework.beans.factory.annotation.Autowired
     AuthService(AppUserRepository users, PasswordEncoder passwordEncoder, JwtEncoder jwtEncoder,
                 JwtDecoder jwtDecoder, StringRedisTemplate redis, JwtProperties jwtProps,
                 vn.edu.srp.common.outbox.OutboxRecorder outbox, UserPermissionRepository grants,
-                @org.springframework.beans.factory.annotation.Value("${identity.open-registration:false}") boolean openRegistration,
-                java.time.Clock clock) {
+                @org.springframework.beans.factory.annotation.Value("${identity.open-registration:false}") boolean openRegistration) {
         this.openRegistration = openRegistration;
-        this.clock = clock;
         this.users = users;
         this.passwordEncoder = passwordEncoder;
         this.jwtEncoder = jwtEncoder;
@@ -135,42 +118,19 @@ public class AuthService {
         return new RegisterResponse(user.getId(), user.getUsername(), List.copyOf(user.getRoles()));
     }
 
-    /**
-     * Goi P1 #7: dang bi tam khoa thi tra 423 KE CA khi mat khau dung (khong thi ke do mat khau
-     * cu thu tiep sau khoa). Sai username / tai khoan bi vo hieu -> 401 nhu cu, khong lo gi them.
-     *
-     * <p>CO Y khong @Transactional: trang thai khoa phai duoc ghi ca khi ngay sau do nem 401/423.
-     */
+    /** Sai thông tin đăng nhập luôn trả cùng một lỗi; không khóa tài khoản theo số lần thử. */
     public TokenResponse login(LoginRequest req) {
         AppUser user = users.findByUsername(req.username())
                 .filter(AppUser::isEnabled)
                 .orElseThrow(AuthService::badCredentials);
-        java.time.Instant now = clock.instant();
-        if (user.isLockedAt(now)) {
-            throw locked(user.getLockedUntil());
-        }
         if (!passwordEncoder.matches(req.password(), user.getPasswordHash())) {
-            boolean lockedNow = user.recordFailedLogin(now, MAX_FAILED_LOGINS, LOCK_DURATION);
-            users.updateLoginState(user.getId(), user.getFailedLoginCount(), user.getLockedUntil());
-            if (lockedNow) {
-                throw locked(user.getLockedUntil());
-            }
-            throw badCredentials().with("remainingAttempts", MAX_FAILED_LOGINS - user.getFailedLoginCount());
-        }
-        if (user.clearLoginFailures()) {
-            users.updateLoginState(user.getId(), 0, null);
+            throw badCredentials();
         }
         return issueTokenPair(user);
     }
 
     private static ApiException badCredentials() {
         return new ApiException(HttpStatus.UNAUTHORIZED, "sai tai khoan hoac mat khau");
-    }
-
-    private static ApiException locked(java.time.Instant until) {
-        return new ApiException(HttpStatus.LOCKED, "Tài khoản tạm khóa do đăng nhập sai nhiều lần. Thử lại sau "
-                + HH_MM.format(until) + " hoặc dùng Quên mật khẩu.")
-                .with("lockedUntil", until.toString());
     }
 
     /**

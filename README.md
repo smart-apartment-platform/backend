@@ -267,7 +267,7 @@ Tài liệu API: **`/api/v1/identity/swagger-ui/index.html`** (springdoc). Đang
 | `RATE_LIMIT_RPS` | 10 | số request bù mỗi giây |
 | `RATE_LIMIT_BURST` | 20 | sức chứa tối đa của bình token |
 
-Khóa tính theo **user id** nếu đã đăng nhập, theo **địa chỉ IP** nếu chưa — nhánh IP là thứ chặn dò mật khẩu ở `/auth/login`. Vì trạng thái nằm trên Redis nên nhiều instance gateway dùng chung một hạn mức.
+Khóa rate-limit tính theo **user id** nếu đã đăng nhập, theo **địa chỉ IP** nếu chưa — nhánh IP giới hạn tốc độ gọi `/auth/login`. Sai mật khẩu luôn trả `401` và không khóa riêng tài khoản; vượt giới hạn request chỉ bị `429` tạm thời theo IP, tự hồi token theo thời gian. Vì trạng thái nằm trên Redis nên nhiều instance gateway dùng chung một hạn mức.
 
 IP lấy từ phần tử **cuối** của `X-Forwarded-For` (do nginx tự nối vào nên client không giả được), không phải IP của nginx — nếu không mọi khách chưa đăng nhập sẽ dùng chung một bình.
 

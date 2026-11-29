@@ -20,7 +20,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** Tang HTTP cua #1 va #7: ma trang thai va cac property mo rong cua ProblemDetail. */
+/** Tang HTTP auth: ma trang thai, ProblemDetail va audit username. */
 @WebMvcTest(AuthController.class)
 @ContextConfiguration(classes = { AuthController.class, ApiExceptionHandler.class, SecurityConfig.class })
 class AuthControllerTest {
@@ -67,36 +67,15 @@ class AuthControllerTest {
     }
 
     @Test
-    @DisplayName("login bi khoa -> 423 kem lockedUntil")
-    void loginLocked() throws Exception {
-        when(authService.login(any())).thenThrow(new ApiException(HttpStatus.LOCKED, "Tài khoản tạm khóa")
-                .with("lockedUntil", "2026-10-26T01:15:00Z"));
-        mockMvc.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\"cudan01\",\"password\":\"x\"}"))
-                .andExpect(status().isLocked())
-                .andExpect(jsonPath("$.status").value(423))
-                .andExpect(jsonPath("$.lockedUntil").value("2026-10-26T01:15:00Z"));
-    }
-
-    @Test
-    @DisplayName("login sai mat khau -> 401 kem remainingAttempts")
+    @DisplayName("login sai mat khau -> 401 khong kem thong tin khoa tai khoan")
     void loginWrongPassword() throws Exception {
-        when(authService.login(any())).thenThrow(new ApiException(HttpStatus.UNAUTHORIZED, "sai tai khoan hoac mat khau")
-                .with("remainingAttempts", 3));
+        when(authService.login(any())).thenThrow(new ApiException(HttpStatus.UNAUTHORIZED, "sai tai khoan hoac mat khau"));
         mockMvc.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"username\":\"cudan01\",\"password\":\"x\"}"))
                 .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.remainingAttempts").value(3))
+                .andExpect(jsonPath("$.remainingAttempts").doesNotExist())
+                .andExpect(jsonPath("$.lockedUntil").doesNotExist())
                 .andExpect(header().string("X-Audit-Username", "cudan01"));
     }
 
-    @Test
-    @DisplayName("login bi khoa van gan ten dang nhap cho nhat ky thao tac o gateway")
-    void loginLockedCoHeaderAudit() throws Exception {
-        when(authService.login(any())).thenThrow(new ApiException(HttpStatus.LOCKED, "Tài khoản tạm khóa"));
-        mockMvc.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"username\":\" baove01 \",\"password\":\"x\"}"))
-                .andExpect(status().isLocked())
-                .andExpect(header().string("X-Audit-Username", "baove01"));
-    }
 }

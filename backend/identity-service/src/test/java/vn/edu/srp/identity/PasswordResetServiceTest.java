@@ -128,21 +128,18 @@ class PasswordResetServiceTest {
     }
 
     @Test
-    @DisplayName("reset: token dung -> doi mat khau, danh dau da dung, xoa khoa, thu hoi refresh token, bao email")
+    @DisplayName("reset: token dung -> doi mat khau, danh dau da dung, thu hoi refresh token, bao email")
     void resetSucceeds() throws Exception {
         String raw = requestToken();
         PasswordResetToken stored = new PasswordResetToken(user.getId(), sha256(raw),
                 clock.instant().plus(Duration.ofMinutes(30)), clock.instant());
         when(tokens.findByTokenHash(sha256(raw))).thenReturn(Optional.of(stored));
-        user.recordFailedLogin(clock.instant(), 1, Duration.ofMinutes(15));   // dang bi khoa
         clock.advance(Duration.ofMinutes(10));
 
         service.reset(raw, "MatKhauMoi9");
 
         assertThat(user.getPasswordHash()).isEqualTo("$2a$hashMoi");
         assertThat(stored.getUsedAt()).isEqualTo(clock.instant());
-        assertThat(user.getLockedUntil()).isNull();
-        assertThat(user.getFailedLoginCount()).isZero();
         verify(authService).revokeAllRefreshTokens(user.getId());
         verify(events).publishEvent(any(AccountMailEvents.PasswordChanged.class));
     }

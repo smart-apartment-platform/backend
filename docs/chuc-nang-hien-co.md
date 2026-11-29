@@ -136,7 +136,7 @@ Client phân biệt được "token bị thu hồi" với "token hết hạn" nh
 Token bucket của Spring Cloud Gateway chạy bằng script Lua trên Redis (nguyên tử), áp cho **mọi** route qua `default-filters`:
 
 - Đã đăng nhập → đếm theo `user:<sub>`, đổi IP cũng không lách được.
-- Chưa đăng nhập → đếm theo `ip:<địa chỉ>`. Đây chính là nhánh chặn dò mật khẩu ở `/auth/login`.
+- Chưa đăng nhập → đếm theo `ip:<địa chỉ>`, giới hạn tốc độ gọi `/auth/login`. Sai mật khẩu trả `401`, không khóa tài khoản; vượt hạn mức trả `429` tạm thời và tự hồi theo thời gian.
 - Mặc định 10 req/s, burst 20 (`RATE_LIMIT_RPS`, `RATE_LIMIT_BURST`). Vượt hạn mức → **429**.
 - IP lấy từ phần tử cuối của `X-Forwarded-For` do nginx nối vào, nên mỗi khách một bình riêng và không giả được bằng header tự gửi.
 - **Trần tổng mỗi dịch vụ**: 100 req/s cộng mọi người dùng (`SERVICE_RATE_LIMIT_RPS`). Vượt trần → **503** + `Retry-After: 1`, request không tới dịch vụ — một dịch vụ quá tải không kéo sập các dịch vụ khác.

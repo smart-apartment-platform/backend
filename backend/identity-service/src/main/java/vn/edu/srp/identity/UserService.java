@@ -143,9 +143,6 @@ public class UserService {
                 throw new ApiException(HttpStatus.CONFLICT, "khong the tu khoa tai khoan cua chinh minh");
             }
             user.setEnabled(req.enabled());
-            // #7: "Go tam khoa dang nhap" gui enabled=true cho tai khoan VON DANG enabled, nen
-            // xoa khoa moi khi request co truong enabled — ke ca khi gia tri khong doi.
-            user.clearLoginFailures();
         }
         return toResponse(user, storedCodes(user));
     }
@@ -221,7 +218,6 @@ public class UserService {
         return new UserResponse(u.getId(), u.getUsername(), u.getFullName(), u.getEmail(),
                 List.copyOf(u.getRoles()), u.isEnabled(), u.getCreatedAt(),
                 Permission.effective(storedCodes, u.getRoles()),
-                u.isLockedAt(java.time.Instant.now()) ? u.getLockedUntil() : null,
                 u.isAiAgentEnabled(), u.getAiDailyMessageLimit(), u.getAiDailyTokenLimit());
     }
 }

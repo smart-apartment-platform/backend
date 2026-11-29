@@ -100,7 +100,6 @@ public class PasswordResetService {
         PasswordPolicy.validate(user.getUsername(), newPassword);
 
         user.setPasswordHash(passwordEncoder.encode(newPassword));
-        user.clearLoginFailures();
         token.markUsed(now);
         tokens.invalidateUnused(user.getId(), now);
         // Ai dang giu phien cu (co the chinh la ke da lay mat khau) bi dang xuat o lan refresh ke tiep.

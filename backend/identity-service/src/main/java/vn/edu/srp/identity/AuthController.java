@@ -56,7 +56,7 @@ public class AuthController {
     /**
      * Ten dang nhap gui kem cho nhat ky thao tac o gateway (#6): gateway KHONG doc body (co mat khau)
      * nen lay ten tu header nay roi GO header truoc khi tra ve trinh duyet. Dat TRUOC khi goi
-     * service de co ca khi dang nhap that bai (401/423) — loi do ExceptionHandler viet body, khong
+     * service de co ca khi dang nhap that bai (401) — loi do ExceptionHandler viet body, khong
      * reset header da dat.
      */
     static final String AUDIT_USERNAME_HEADER = "X-Audit-Username";

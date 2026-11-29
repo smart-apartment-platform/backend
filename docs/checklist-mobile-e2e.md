@@ -247,6 +247,19 @@ Tài liệu này không được dùng để tuyên bố hoàn thiện 100% khi 
 - Kiểm tra mobile 03:59 sau bổ sung auth contract tests: Vitest `14 file, 44/44 PASS`; `npm run typecheck` PASS; `npx eslint src` PASS 0 warning/error; `git diff --check` frontend/backend PASS. Đã kiểm tra login không gửi bearer khi công khai, giữ `remainingAttempts` cho 401, `lockedUntil` cho 423, và xử lý đúng response rỗng 202/204 của quên/đặt lại mật khẩu.
 - Android export 04:00: `npx expo export --platform android` exit 0, Metro bundle thành công 1.802 modules; artifact `frontend/mobile/dist/_expo/static/js/android/entry-0127866e9413133c61a21de87c1402ee.hbc` (5 MB). Đây là bằng chứng build/export, không thay thế kiểm thử thiết bị native.
 - Sửa native multipart upload 04:03–04:04: chuyển upload ảnh/video và import Excel qua `apiUploadFile`, dùng refresh-token chung khi nhận 401 trước khi retry và dọn phiên khi thất bại; không còn hai luồng native tự gửi token không refresh. Test `client.test.ts` kiểm tra 401 → refresh → retry với token mới; toàn bộ Vitest `14 file, 45/45 PASS`, typecheck PASS, ESLint PASS 0 warning/error.
+
+### Bỏ khóa tài khoản do nhập sai mật khẩu (2026-11-29)
+
+| Phần | Trạng thái | Bằng chứng / giới hạn |
+|---|---|---|
+| Backend đăng nhập | PASS | Xóa bộ đếm, thời gian khóa và trả `401` đồng nhất cho mật khẩu sai; bài test gọi sai 20 lần không ghi trạng thái khóa, sau đó mật khẩu đúng vẫn đăng nhập được. Identity-service: 35/35 test PASS. |
+| Mobile + Web | PASS | Gỡ cảnh báo “còn N lần”, thông báo 423 khóa do nhập sai, badge/countdown và nút “gỡ tạm khóa”; giữ thao tác Admin bật/tắt tài khoản thủ công. Mobile 59/59 test PASS, typecheck, ESLint, Android Expo export; Web build và lint PASS. |
+| Chống spam đăng nhập | PASS | Gateway vẫn giới hạn request theo IP; khi vượt ngưỡng trả 429 tạm thời và tự hồi, không khóa tài khoản. QA gửi 6 mật khẩu sai vào tài khoản seed `seed.cudan.a` (tài khoản QA từng bị khóa ở bản cũ); cả 6 lần đều trả 401, không trả 423. |
+| Production / thiết bị | NOT TESTED | Không deploy production; chưa đăng nhập native BlueStacks bằng tài khoản thật sau thay đổi vì không có mật khẩu QA cần thiết. |
+
+**QA:** identity-service được build và triển khai riêng; container `srp-identity-service` đang `running`, restart count 0. Ảnh rollback: `srp-identity-service:pre-no-login-lockout-20261129`. Không deploy production.
+
+**DB:** giữ nguyên hai cột cũ từ migration V5 để tránh thay đổi schema dữ liệu; identity-service không ánh xạ hoặc đọc/ghi `failed_login_count` và `locked_until` nữa.
 - Android export sau sửa upload 04:05: `npx expo export --platform android` exit 0; Metro bundle 1.802 modules; artifact mới `frontend/mobile/dist/_expo/static/js/android/entry-ad81d8407ebdaa94fadb24b5e21d821b.hbc` (5 MB). Expo cảnh báo `NO_COLOR` môi trường, không có lỗi build.
 - BlueStacks re-check 04:06–04:07: `HD-Adb` khôi phục được danh sách thiết bị và chụp được màn hình Expo Go đăng nhập; các lệnh nhập liệu và `uiautomator dump` trả `error: closed`, nên smoke native sau sửa upload giữ `NOT TESTED` (không chuyển thành PASS). Không phát sinh dữ liệu/tài khoản test mới.
 - Regression backend cô lập 04:13–04:17: tạo PostgreSQL 17 `srp-test-postgres` riêng trên `localhost:55432`, cùng Mongo `localhost:57017` và Redis `localhost:56379` riêng cho agent; chạy lại theo đúng role/schema test. Kết quả: `residence-service 482/482`, `access-service 423/423`, `billing-service 241/241`, `agent-service 147/147` PASS, 0 failure/error; Flyway read-back residence V39, access V18, billing V9, agent V2. Kết hợp lần chạy hiện tại của gateway/identity (`150/150`, `113/113`), tổng bằng chứng regression backend là **1.556/1.556 PASS**, Maven `BUILD SUCCESS`. Các log `ERROR/WARN` trong test là nhánh malformed payload, timeout/fallback, duplicate constraint hoặc dependency unavailable được test chủ động; không có assertion fail. Container test được dọn sau khi hoàn tất và không đụng QA/production.

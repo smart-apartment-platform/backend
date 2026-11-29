@@ -19,7 +19,6 @@ import org.springframework.security.oauth2.jwt.JwtEncoder;
 import vn.edu.srp.identity.dto.LoginRequest;
 
 import java.time.Duration;
-import java.time.Instant;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Optional;
@@ -28,18 +27,15 @@ import java.util.Set;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** #7: khoa dang nhap sau 5 lan sai lien tiep, tu mo sau 15 phut. */
+/** Đăng nhập sai không khóa tài khoản; giới hạn tần suất được thực hiện tại API gateway. */
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
-class AuthServiceLockoutTest {
+class AuthServiceLoginTest {
 
     @Mock AppUserRepository users;
     @Mock UserPermissionRepository grants;
@@ -50,16 +46,13 @@ class AuthServiceLockoutTest {
     @Mock ValueOperations<String, String> values;
     @Mock vn.edu.srp.common.outbox.OutboxRecorder outbox;
 
-    // 01:00 UTC = 08:00 gio Viet Nam -> khoa toi 08:15.
-    MutableClock clock = new MutableClock(Instant.parse("2026-10-26T01:00:00Z"));
     AuthService authService;
     AppUser user;
 
     @BeforeEach
     void setUp() {
         JwtProperties props = new JwtProperties("srp-identity", Duration.ofMinutes(15), Duration.ofDays(7), "", "");
-        authService = new AuthService(users, passwordEncoder, jwtEncoder, jwtDecoder, redis, props, outbox, grants,
-                false, clock);
+        authService = new AuthService(users, passwordEncoder, jwtEncoder, jwtDecoder, redis, props, outbox, grants, false);
         user = new AppUser("cudan01", "$2a$hash", "Nguyen Van A", "a@srp.local", Set.of("RESIDENT"));
         when(users.findByUsername("cudan01")).thenReturn(Optional.of(user));
         when(passwordEncoder.matches("dung12345", "$2a$hash")).thenReturn(true);
@@ -79,67 +72,34 @@ class AuthServiceLockoutTest {
     }
 
     @Test
-    @DisplayName("sai mat khau -> 401 kem remainingAttempts giam dan, ghi dem xuong DB")
-    void wrongPasswordCountsDown() {
-        ApiException first = loginFails("sai");
-        assertThat(first.getStatus()).isEqualTo(HttpStatus.UNAUTHORIZED);
-        assertThat(first.getProperties()).containsEntry("remainingAttempts", 4);
-
-        assertThat(loginFails("sai").getProperties()).containsEntry("remainingAttempts", 3);
-        verify(users).updateLoginState(user.getId(), 2, null);
-    }
-
-    @Test
-    @DisplayName("lan sai thu 5 -> 423, khoa 15 phut, dem ve 0; mat khau dung cung bi 423")
-    void fifthFailureLocks() {
-        for (int i = 0; i < 4; i++) {
-            loginFails("sai");
+    @DisplayName("nhap sai nhieu lan van chi tra 401, khong khoa hay ghi dem vao tai khoan")
+    void repeatedWrongPasswordsDoNotLockAccount() {
+        for (int i = 0; i < 20; i++) {
+            ApiException error = loginFails("sai");
+            assertThat(error.getStatus()).isEqualTo(HttpStatus.UNAUTHORIZED);
+            assertThat(error.getMessage()).isEqualTo("sai tai khoan hoac mat khau");
+            assertThat(error.getProperties()).isEmpty();
         }
-        ApiException fifth = loginFails("sai");
 
-        Instant until = Instant.parse("2026-10-26T01:15:00Z");
-        assertThat(fifth.getStatus()).isEqualTo(HttpStatus.LOCKED);
-        assertThat(fifth.getMessage()).isEqualTo(
-                "Tài khoản tạm khóa do đăng nhập sai nhiều lần. Thử lại sau 08:15 hoặc dùng Quên mật khẩu.");
-        assertThat(fifth.getProperties()).containsEntry("lockedUntil", until.toString());
-        assertThat(user.getFailedLoginCount()).isZero();
-        assertThat(user.getLockedUntil()).isEqualTo(until);
-        verify(users).updateLoginState(user.getId(), 0, until);
-
-        ApiException correctButLocked = loginFails("dung12345");
-        assertThat(correctButLocked.getStatus()).isEqualTo(HttpStatus.LOCKED);
+        verify(users, never()).save(any(AppUser.class));
         verify(jwtEncoder, never()).encode(any());
     }
 
     @Test
-    @DisplayName("het 15 phut -> dang nhap dung duoc, xoa khoa")
-    void unlocksAfterDuration() {
-        for (int i = 0; i < 5; i++) {
+    @DisplayName("mat khau dung van dang nhap duoc sau nhieu lan nhap sai")
+    void correctPasswordWorksAfterRepeatedFailures() {
+        for (int i = 0; i < 20; i++) {
             loginFails("sai");
         }
-        clock.advance(Duration.ofMinutes(15));
 
         var tokens = authService.login(new LoginRequest("cudan01", "dung12345"));
 
         assertThat(tokens.accessToken()).isEqualTo("token");
-        assertThat(user.getLockedUntil()).isNull();
-        verify(users).updateLoginState(user.getId(), 0, null);
+        verify(jwtEncoder).encode(any());
     }
 
     @Test
-    @DisplayName("dang nhap dung -> dem ve 0")
-    void successResetsCounter() {
-        loginFails("sai");
-        loginFails("sai");
-
-        authService.login(new LoginRequest("cudan01", "dung12345"));
-
-        assertThat(user.getFailedLoginCount()).isZero();
-        assertThat(loginFails("sai").getProperties()).containsEntry("remainingAttempts", 4);
-    }
-
-    @Test
-    @DisplayName("sai username -> 401 nhu cu, khong co remainingAttempts")
+    @DisplayName("sai username -> 401 nhu cu, khong lo thong tin tai khoan")
     void unknownUsername() {
         when(users.findByUsername("khongco")).thenReturn(Optional.empty());
 
@@ -149,7 +109,6 @@ class AuthServiceLockoutTest {
                     assertThat(((ApiException) e).getStatus()).isEqualTo(HttpStatus.UNAUTHORIZED);
                     assertThat(((ApiException) e).getProperties()).isEmpty();
                 });
-        verify(users, never()).updateLoginState(any(), org.mockito.ArgumentMatchers.anyInt(), any());
     }
 
     @Test

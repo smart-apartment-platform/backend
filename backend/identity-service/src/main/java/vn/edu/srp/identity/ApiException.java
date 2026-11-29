@@ -17,7 +17,7 @@ public class ApiException extends RuntimeException {
         return status;
     }
 
-    /** Them property mo rong vao ProblemDetail (vd lockedUntil, remainingAttempts). */
+    /** Thêm property mở rộng vào ProblemDetail cho các lỗi nghiệp vụ cần dữ liệu bổ sung. */
     public ApiException with(String name, Object value) {
         properties.put(name, value);
         return this;
