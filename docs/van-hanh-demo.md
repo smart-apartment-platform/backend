@@ -86,7 +86,10 @@ Lệnh in một địa chỉ `https://....trycloudflare.com`. Địa chỉ này 
 
 ## 4. Self-hosted runner
 
-Chỉ đăng ký khi repo backend là **private**. Nếu repo public: Settings → Actions → General → *Require approval for all external contributors* trước.
+Máy chủ cần **hai runner**, mỗi repo một cái (runner cấp repo không dùng chung được): `~/actions-runner` cho backend và
+`~/actions-runner-frontend` cho frontend, cùng nhãn `srp-demo`. Các bước dưới đây làm cho từng repo.
+
+Chỉ đăng ký khi repo là **private**. Nếu repo public: Settings → Actions → General → *Require approval for all external contributors* trước.
 
 GitHub → repo backend → Settings → Actions → Runners → *New self-hosted runner*, làm theo lệnh hiển thị, với:
 
@@ -96,18 +99,40 @@ sudo ./svc.sh install && sudo ./svc.sh start      # Linux
 ./svc.sh install && ./svc.sh start                # macOS (chạy khi người dùng đăng nhập)
 ```
 
+Trên macOS, dịch vụ runner mặc định chạy trong phiên riêng không mở được Keychain, nên `docker pull` từ GHCR báo
+`error getting credentials`. Sửa một lần sau khi `svc.sh install`:
+
+```bash
+P=~/Library/LaunchAgents/$(cat .service)
+./svc.sh stop && /usr/libexec/PlistBuddy -c "Set :SessionCreate false" "$P" && ./svc.sh start
+```
+
 Runner chạy bằng chính người dùng đã `docker login` và sở hữu `~/srp`. Nếu cài ở thư mục khác, thêm `SRP_HOME=<đường dẫn>` vào file `.env` trong thư mục runner rồi khởi động lại dịch vụ.
 
 ## 5. Deploy
 
-| Việc | Cách |
+**Merge vào `main` là tự deploy.** Mỗi repo deploy phần của mình, không đụng phần kia:
+
+| Việc | Điều xảy ra |
 |---|---|
-| Phát hành bản mới | `git tag v1.0.0 && git push origin v1.0.0` ở repo backend. Theo dõi ở tab Actions → *Release* |
-| Deploy lại / quay về một tag | Actions → *Deploy* → *Run workflow*, nhập tag |
-| Deploy tay trên máy chủ | `~/srp/tools/deploy/deploy.sh v1.0.0` |
+| Merge vào `main` của repo **backend** | *Release* test → build 7 image `main-<sha>` → runner deploy backend, **giữ nguyên bản web đang chạy** |
+| Merge vào `main` của repo **frontend** | *Release* build image `web:main-<sha>` → runner chỉ thay web, **giữ nguyên backend** |
+| Đẩy tag `v*` ở repo backend | Bản phát hành có tên: build image theo tag, deploy kèm bản web ghim trong `deploy/versions.env` |
+| Đẩy tag `v*` ở repo frontend | Chỉ build image `web:<tag>` (để ghim vào `deploy/versions.env`), không deploy |
+
+Thay đổi chỉ đụng `docs/`, file `.md` hoặc `firmware/` (backend) và `mobile/`, file `.md` (frontend) không kích hoạt deploy.
+
+| Việc khác | Cách |
+|---|---|
+| Deploy lại / quay về một bản | Actions → *Deploy* → *Run workflow*, nhập `v1.0.0` hoặc `main-1a2b3c4` |
+| Deploy tay trên máy chủ | `~/srp/tools/deploy/deploy.sh <bản> [--keep-web \| --web-tag <tag>]` |
+| Chỉ đổi bản web bằng tay | `~/srp/tools/deploy/deploy.sh --web-tag <tag>` |
 | Quay về bản trước | `~/srp/tools/deploy/deploy.sh --rollback` |
-| Đưa bản web mới | Đẩy tag ở repo frontend, chờ *Release* xanh, sửa `WEB_TAG` trong `deploy/versions.env`, đẩy tag backend mới. Khi gấp: *Deploy* với ô `web_tag` |
 | Xem đang chạy bản nào | `cat ~/srp/.deploy-state` |
+| Chốt bản cho buổi bảo vệ | Đẩy tag `v1.0.0` ở cả hai repo, ghim `WEB_TAG`, rồi **ngừng merge vào `main`** tới sau buổi bảo vệ |
+
+Hai lượt deploy không chạy chồng nhau: `deploy.sh` giữ khóa `~/srp/.deploy-lock`, lượt sau chờ tối đa 15 phút. Nếu một lượt bị
+giết giữa chừng và khóa còn sót: `rmdir ~/srp/.deploy-lock`.
 
 Lần đầu trên máy mới (DB trống):
 

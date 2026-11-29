@@ -20,6 +20,7 @@ target/
 # --- Trang thai deploy tren may chu (tools/deploy) ---------------------------
 /backups/
 /.deploy-state
+/.deploy-lock/
 
 # --- Cong cu Claude Code (chua worktree cua du an khac, khong thuoc repo nay) -
 .claude/
