@@ -413,6 +413,32 @@ class ResidentServiceTest {
             assertThat(result.idCard()).isEqualTo(hoa.getIdCard());
             assertThat(hoa.getVerificationStatus()).isEqualTo("VERIFIED");
             assertThat(hoa.getHometown()).isEqualTo("Que quan");
+            assertThat(hoa.getGender()).isEqualTo("FEMALE");
+        }
+
+        @Test
+        void ngayCapTruocNgaySinhKhongDuocGhiHoSo() {
+            when(residents.findByUserId(userId)).thenReturn(Optional.of(hoa));
+            hoa.setVerificationStatus("PENDING_VERIFICATION");
+            assertThatThrownBy(() -> residentService.confirmCccd(userId, new ConfirmCccdRequest(
+                    hoa.getIdCard(), "Nguyen Thi Hoa", LocalDate.of(2000, 1, 2), "FEMALE",
+                    null, null, null, LocalDate.of(1999, 1, 1), LocalDate.of(2029, 1, 2))))
+                    .isInstanceOf(ApiException.class)
+                    .extracting(e -> ((ApiException) e).getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+            assertThat(hoa.getVerificationStatus()).isEqualTo("PENDING_VERIFICATION");
+            assertThat(hoa.getIssueDate()).isNull();
+        }
+
+        @Test
+        void hoSoCuThieuNgayCapCoTheQuetHaiMatVaXacNhan() {
+            when(residents.findByUserId(userId)).thenReturn(Optional.of(hoa));
+            hoa.setVerificationStatus("VERIFIED");
+            var file = new MockMultipartFile("image", "cccd.jpg", "image/jpeg", new byte[]{1});
+            when(ocrService.ocr(file, file)).thenReturn(ketQuaOcr(hoa.getIdCard()));
+            residentService.ocrCccd(userId, file, file);
+            residentService.confirmCccd(userId, yeuCauXacNhan(hoa.getIdCard()));
+            assertThat(hoa.getVerificationStatus()).isEqualTo("VERIFIED");
+            assertThat(hoa.getIssueDate()).isEqualTo(LocalDate.of(2021, 4, 19));
         }
 
         @Test

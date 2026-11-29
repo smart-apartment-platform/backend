@@ -213,13 +213,21 @@ public class HouseholdPortalService {
     }
 
     public FaceEnrollResult dangKyKhuonMat(UUID userId, UUID memberId, List<MultipartFile> anh, Boolean dongY) {
+        return dangKyKhuonMatPolicy(userId, memberId, anh, dongY, false);
+    }
+
+    public FaceEnrollResult dangKyKhuonMatStrict(UUID userId, UUID memberId, List<MultipartFile> anh, Boolean dongY) {
+        return dangKyKhuonMatPolicy(userId, memberId, anh, dongY, true);
+    }
+
+    private FaceEnrollResult dangKyKhuonMatPolicy(UUID userId, UUID memberId, List<MultipartFile> anh, Boolean dongY, boolean strict) {
         if (!Boolean.TRUE.equals(dongY)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "can xac nhan da duoc thanh vien dong y (dongY=true)");
         }
         Resident r = hoSoDuocQuyen(userId, memberId);
         // Ghi cung lan save cua dangKy: ai-service tu choi thi khong luu dong y.
         r.setFaceConsentAt(Instant.now());
-        return faces.dangKy(r, anh, userId);
+        return strict ? faces.dangKyStrict(r, anh, userId) : faces.dangKy(r, anh, userId);
     }
 
     public int xoaKhuonMat(UUID userId, UUID memberId) {
@@ -229,6 +237,11 @@ public class HouseholdPortalService {
     public Map<String, Object> kiemTraAnh(UUID userId, UUID memberId, MultipartFile anh) {
         hoSoDuocQuyen(userId, memberId);
         return faces.kiemTraAnh(anh);
+    }
+
+    public Map<String, Object> kiemTraAnhStrict(UUID userId, UUID memberId, MultipartFile anh) {
+        hoSoDuocQuyen(userId, memberId);
+        return faces.kiemTraAnhStrict(anh);
     }
 
     private static String trongThanhNull(String v) {

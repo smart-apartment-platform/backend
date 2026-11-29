@@ -238,6 +238,11 @@ services:
       # FPT.AI Reader là provider tùy chọn; không có key thì PaddleOCR nội bộ được dùng.
       FPT_AI_API_KEY: ${FPT_AI_API_KEY:-}
       FPT_AI_URL: ${FPT_AI_URL:-https://api.fpt.ai/vision/idr/vnm/}
+      FPT_AI_TIMEOUT_SECONDS: ${FPT_AI_TIMEOUT_SECONDS:-8}
+      # Only the opt-in Mobile enrollment policy uses these extra checks.
+      FACE_ENROLL_LIVENESS_MIN: ${FACE_ENROLL_LIVENESS_MIN:-0.60}
+      FACE_ENROLL_SHARPNESS_MIN: ${FACE_ENROLL_SHARPNESS_MIN:-35}
+      FACE_ENROLL_SAME_PERSON_MIN: ${FACE_ENROLL_SAME_PERSON_MIN:-0.35}
       # Nap san model khuon mat luc khoi dong (main.py, lifespan), khong doi request dau.
       FACE_PRELOAD: "1"
     depends_on:

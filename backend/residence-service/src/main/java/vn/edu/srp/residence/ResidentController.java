@@ -135,8 +135,9 @@ public class ResidentController {
      */
     @PostMapping(value = "/me/faces", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     FaceEnrollResult dangKyKhuonMat(@RequestHeader("X-User-Id") UUID userId,
-                                    @RequestPart("images") List<MultipartFile> images) {
-        return faces.dangKy(userId, images);
+                                    @RequestPart("images") List<MultipartFile> images,
+                                    @RequestParam(defaultValue = "false") boolean strictRegistration) {
+        return strictRegistration ? faces.dangKyStrict(userId, images) : faces.dangKy(userId, images);
     }
 
     /**
@@ -145,8 +146,9 @@ public class ResidentController {
      */
     @PostMapping(value = "/me/faces/check", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     Map<String, Object> kiemTraAnhKhuonMat(@RequestHeader("X-User-Id") UUID userId,
-                                           @RequestPart("image") MultipartFile image) {
-        return faces.kiemTraAnh(userId, image);
+                                           @RequestPart("image") MultipartFile image,
+                                           @RequestParam(defaultValue = "false") boolean strictRegistration) {
+        return strictRegistration ? faces.kiemTraAnhStrict(userId, image) : faces.kiemTraAnh(userId, image);
     }
 
     @GetMapping("/me/faces")

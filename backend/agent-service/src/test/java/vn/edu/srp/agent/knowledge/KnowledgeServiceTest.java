@@ -136,4 +136,15 @@ class KnowledgeServiceTest {
         assertThat((List<?>) o.get("current")).hasSize(1);
         assertThat((List<?>) o.get("history")).hasSize(2);
     }
+
+    @Test
+    void invalidRemoteVectorsDoNotReplaceActiveKnowledge() {
+        svc.replace("valid.md", "# Hồ bơi\nMở 6:00.", "admin");
+        for (List<float[]> invalid : List.of(List.<float[]>of(), List.of(new float[10]), List.of(new float[768]), List.of(new float[]{Float.NaN}))) {
+            KnowledgeService broken = new KnowledgeService(jdbc, texts -> invalid, props, "test-key");
+            assertThatThrownBy(() -> broken.replace("broken.md", "# Gym\nMở 7:00.", "admin"))
+                    .isInstanceOf(vn.edu.srp.agent.web.AgentException.class);
+            assertThat(jdbc.queryForObject("SELECT file_name FROM knowledge_version WHERE active", String.class)).isEqualTo("valid.md");
+        }
+    }
 }

@@ -202,3 +202,23 @@ def test_fpt_ai_payload_khong_phai_object_chuyen_sang_local(monkeypatch):
     assert service.extract_cccd_info(b"image-bytes") == {
         "id": "local-id", "side": "front",
     }
+
+
+def test_fpt_ethnicity_is_not_nationality_and_error_logs_do_not_leak_data(monkeypatch, caplog):
+    class Response:
+        status_code = 200
+
+        def json(self):
+            return {"errorCode": 0, "data": [{"ethnicity": "Kinh", "home": "N/A"}]}
+
+    monkeypatch.setattr(ocr_service.httpx, "post", lambda *args, **kwargs: Response())
+    service = object.__new__(OcrService)
+    service.fpt_api_key = "test-key"
+    service.fpt_api_url = "https://api.fpt.ai/vision/idr/vnm/"
+    result = service._extract_fpt(b"test-image")
+    assert result["nationality"] is None
+    assert result["hometown"] is None
+
+    Response.json = lambda self: {"errorCode": 1, "errorMessage": "PRIVATE-CCCD-NUMBER"}
+    assert service._extract_fpt(b"test-image") is None
+    assert "PRIVATE-CCCD-NUMBER" not in caplog.text
