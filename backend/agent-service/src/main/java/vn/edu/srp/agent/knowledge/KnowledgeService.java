@@ -72,6 +72,8 @@ public class KnowledgeService {
             log.warn("Khong co khoa embedding, nap kho tri thuc o che do lexical fallback.");
             for (int i = 0; i < chunks.size(); i++) vectors.add(new float[VECTOR_DIMENSIONS]);
         }
+        if (vectors.size() != chunks.size()) throw invalidEmbedding();
+        if (embeddingConfigured()) vectors.forEach(KnowledgeService::validateEmbedding);
         String tenFile = cat(fileName, 200);
         UUID version = UUID.randomUUID();
         jdbc.update("INSERT INTO knowledge_version (id, file_name, uploaded_by, chunk_count, embedding_mode, active) VALUES (?, ?, ?, ?, ?, FALSE)",
@@ -98,13 +100,15 @@ public class KnowledgeService {
         float[] v;
         try {
             v = embedder.embed(List.of(q)).get(0);
+            validateEmbedding(v);
         } catch (RuntimeException e) {
-            log.warn("Embedding cau hoi loi: {}", e.toString());
+            log.warn("Embedding cau hoi loi: {}", e.getClass().getSimpleName());
             throw new AgentException(HttpStatus.SERVICE_UNAVAILABLE, "Chưa tìm được trong kho tri thức, thử lại sau.");
         }
         return jdbc.query("""
                 SELECT heading_path, content, 1 - (embedding OPERATOR(public.<=>) ?::public.vector) AS score
-                FROM knowledge_chunk ORDER BY embedding OPERATOR(public.<=>) ?::public.vector LIMIT ?""",
+                FROM knowledge_chunk c JOIN knowledge_version k ON k.id = c.version_id
+                WHERE k.active ORDER BY embedding OPERATOR(public.<=>) ?::public.vector LIMIT ?""",
                 (rs, i) -> new SearchHit(rs.getString(1), rs.getString(2), rs.getDouble(3)),
                 literal(v), literal(v), props.knowledgeTopK())
                 .stream().filter(h -> h.score() >= props.knowledgeMinScore()).toList();
@@ -159,5 +163,19 @@ public class KnowledgeService {
         StringBuilder sb = new StringBuilder("[");
         for (int i = 0; i < v.length; i++) { if (i > 0) sb.append(','); sb.append(v[i]); }
         return sb.append(']').toString();
+    }
+
+    private static AgentException invalidEmbedding() {
+        return new AgentException(HttpStatus.BAD_GATEWAY, "Dịch vụ embedding trả dữ liệu không hợp lệ. Kho tri thức hiện tại được giữ nguyên.");
+    }
+
+    private static void validateEmbedding(float[] vector) {
+        if (vector == null || vector.length != VECTOR_DIMENSIONS) throw invalidEmbedding();
+        boolean nonzero = false;
+        for (float value : vector) {
+            if (!Float.isFinite(value)) throw invalidEmbedding();
+            nonzero |= value != 0;
+        }
+        if (!nonzero) throw invalidEmbedding();
     }
 }

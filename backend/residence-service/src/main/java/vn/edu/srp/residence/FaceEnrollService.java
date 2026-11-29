@@ -43,7 +43,7 @@ public class FaceEnrollService {
 
     // ai-service da tu chan toi da 5 anh; day la luoi phong thu DOC LAP cua
     // residence-service — khong duoc tin mu quang gia tri "enrolled" tu xa (Loi 3).
-    private static final int SO_ANH_TOI_THIEU = 0;
+    private static final int SO_ANH_TOI_THIEU = 3;
     private static final int SO_ANH_TOI_DA = 5;
 
     private final ResidentRepository residents;
@@ -91,12 +91,24 @@ public class FaceEnrollService {
         return dangKy(hoSo(userId), anh, userId);
     }
 
+    public FaceEnrollResult dangKyStrict(UUID userId, List<MultipartFile> anh) {
+        return dangKyStrict(hoSo(userId), anh, userId);
+    }
+
     /**
      * Loi dung chung cho /me va cho chu ho dang ky thay thanh vien. Ben goi PHAI da xac
      * minh actorUserId co quyen tren ho so r — o day khong kiem lai.
      */
     public FaceEnrollResult dangKy(Resident r, List<MultipartFile> anh, UUID actorUserId) {
-        Map<String, Object> kq = goiAi(() -> goiAiDangKy(r.getId().toString(), anh));
+        return dangKyPolicy(r, anh, actorUserId, false);
+    }
+
+    public FaceEnrollResult dangKyStrict(Resident r, List<MultipartFile> anh, UUID actorUserId) {
+        return dangKyPolicy(r, anh, actorUserId, true);
+    }
+
+    private FaceEnrollResult dangKyPolicy(Resident r, List<MultipartFile> anh, UUID actorUserId, boolean strict) {
+        Map<String, Object> kq = goiAi(() -> strict ? goiAiDangKyStrict(r.getId().toString(), anh) : goiAiDangKy(r.getId().toString(), anh));
 
         int soLuong = kiemSoLuong(((Number) kq.getOrDefault("enrolled", 0)).intValue());
         double diem = ((Number) kq.getOrDefault("quality_avg", 0)).doubleValue();
@@ -139,6 +151,15 @@ public class FaceEnrollService {
         return kiemTraAnh(anh);
     }
 
+    public Map<String, Object> kiemTraAnhStrict(UUID userId, MultipartFile anh) {
+        hoSo(userId);
+        return kiemTraAnhStrict(anh);
+    }
+
+    public Map<String, Object> kiemTraAnhStrict(MultipartFile anh) {
+        return goiAi(() -> goiAiKiemTraPolicy(anh, true));
+    }
+
     /** Ben goi PHAI da xac minh nguoi goi co ho so / co quyen tren ho so dich. */
     public Map<String, Object> kiemTraAnh(MultipartFile anh) {
         return goiAi(() -> goiAiKiemTra(anh));
@@ -163,8 +184,17 @@ public class FaceEnrollService {
 
     /** Tach rieng de test @Spy chan dung MOT cho nay, con logic chay that. */
     Map<String, Object> goiAiDangKy(String residentId, List<MultipartFile> anh) {
+        return goiAiDangKyPolicy(residentId, anh, false);
+    }
+
+    Map<String, Object> goiAiDangKyStrict(String residentId, List<MultipartFile> anh) {
+        return goiAiDangKyPolicy(residentId, anh, true);
+    }
+
+    private Map<String, Object> goiAiDangKyPolicy(String residentId, List<MultipartFile> anh, boolean strict) {
         MultiValueMap<String, Object> than = new LinkedMultiValueMap<>();
         than.add("resident_id", residentId);
+        than.add("strict_registration", Boolean.toString(strict));
         for (MultipartFile f : anh) {
             than.add("images", phanAnh(f));
         }
@@ -186,7 +216,12 @@ public class FaceEnrollService {
 
     /** Tach rieng de test @Spy chan dung MOT cho nay, con logic chay that. */
     Map<String, Object> goiAiKiemTra(MultipartFile anh) {
+        return goiAiKiemTraPolicy(anh, false);
+    }
+
+    private Map<String, Object> goiAiKiemTraPolicy(MultipartFile anh, boolean strict) {
         MultiValueMap<String, Object> than = new LinkedMultiValueMap<>();
+        than.add("strict_registration", Boolean.toString(strict));
         than.add("image", phanAnh(anh));
         return aiClient.post()
                 .uri(faceUrl + "/check")

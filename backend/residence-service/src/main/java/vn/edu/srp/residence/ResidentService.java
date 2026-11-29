@@ -17,6 +17,8 @@ import vn.edu.srp.residence.dto.UpdateResidentRequest;
 
 import java.text.Normalizer;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
@@ -171,7 +173,7 @@ public class ResidentService {
      * @param backImage  Anh mat sau CCCD (jpg/png/webp, toi da 5 MB)
      * @return Thong tin OCR de Frontend hien thi cho cu dan xem truoc
      */
-    @Transactional
+    @Transactional(noRollbackFor = ApiException.class)
     public CccdOcrResult ocrCccd(UUID userId, MultipartFile frontImage, MultipartFile backImage) {
         Resident r = residents.findByUserId(userId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND,
@@ -218,7 +220,7 @@ public class ResidentService {
     }
 
     /** Tuong thich noi bo voi luong cu, chi dung cho cac caller chua cap nhat. */
-    @Transactional
+    @Transactional(noRollbackFor = ApiException.class)
     public CccdOcrResult ocrCccd(UUID userId, MultipartFile image) {
         return ocrCccd(userId, image, null);
     }
@@ -256,7 +258,17 @@ public class ResidentService {
                     "So CCCD xac nhan khong trung voi so CCCD da dang ky cho tai khoan");
         }
 
+        LocalDate today = LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh"));
+        if ((req.dateOfBirth() != null && !req.dateOfBirth().isBefore(today))
+                || (req.issueDate() != null && req.issueDate().isAfter(today))
+                || (req.issueDate() != null && req.dateOfBirth() != null && req.issueDate().isBefore(req.dateOfBirth()))
+                || (req.expiryDate() != null && req.issueDate() != null && req.expiryDate().isBefore(req.issueDate()))) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Ngay sinh, ngay cap hoac ngay het han khong hop le");
+        }
+        if (req.gender() != null) validateGender(req.gender());
+
         // Luu chinh thuc cac truong CCCD
+        if (req.gender() != null) r.setGender(req.gender());
         r.setDateOfBirth(req.dateOfBirth());
         r.setNationality(req.nationality());
         r.setHometown(req.hometown());
@@ -268,10 +280,12 @@ public class ResidentService {
 
         // Neu client van gui ket qua OCR cu khong dau, giu lai ban co dau trong
         // ho so neu hai ten tuong duong khi bo dau.
+        String previousName = r.getFullName();
         String fullName = giuTenCoDauTheoHoSo(r, req.fullName());
         if (fullName != null && !fullName.isBlank()) {
             r.setFullName(fullName);
         }
+        if (!java.util.Objects.equals(previousName, r.getFullName())) outbox.record(ResidentEvent.updated(r));
 
         return toResponse(r);
     }

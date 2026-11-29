@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
@@ -19,6 +20,8 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
+import java.time.Duration;
+import java.time.format.ResolverStyle;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.UUID;
@@ -32,18 +35,25 @@ public class OcrService {
     private static final Logger log = LoggerFactory.getLogger(OcrService.class);
 
     /** Dinh dang ngay tra ve: dd/MM/yyyy */
-    private static final DateTimeFormatter CCCD_DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+    private static final DateTimeFormatter CCCD_DATE = DateTimeFormatter.ofPattern("dd/MM/uuuu")
+            .withResolverStyle(ResolverStyle.STRICT);
 
     private final String aiServiceUrl;
     private final ObjectMapper objectMapper;
     private final HttpClient httpClient;
 
+    @Autowired
     public OcrService(
             @Value("${ai.service.url:http://localhost:8000/api/v1/ai/ocr/cccd}") String aiServiceUrl,
             ObjectMapper objectMapper) {
+        this(aiServiceUrl, objectMapper, HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(5)).build());
+    }
+
+    OcrService(String aiServiceUrl, ObjectMapper objectMapper, HttpClient httpClient) {
         this.aiServiceUrl = aiServiceUrl;
         this.objectMapper = objectMapper;
-        this.httpClient = HttpClient.newHttpClient();
+        this.httpClient = httpClient;
     }
 
     /**
@@ -94,8 +104,8 @@ public class OcrService {
         String contentType;
         try {
             imageBytes = image.getBytes();
-            originalFilename = image.getOriginalFilename() != null
-                    ? image.getOriginalFilename() : "cccd.jpg";
+            // Do not put a caller-controlled filename into multipart headers.
+            originalFilename = "cccd.jpg";
             contentType = image.getContentType() != null
                     ? image.getContentType() : "image/jpeg";
         } catch (IOException e) {
@@ -108,6 +118,7 @@ public class OcrService {
 
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(aiServiceUrl))
+                .timeout(Duration.ofSeconds(25))
                 .header("Content-Type", "multipart/form-data; boundary=" + boundary)
                 .POST(HttpRequest.BodyPublishers.ofByteArray(multipartBody))
                 .build();
@@ -117,9 +128,12 @@ public class OcrService {
         HttpResponse<String> response;
         try {
             response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-        } catch (IOException | InterruptedException e) {
+        } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            log.error("Khong ket noi duoc AI Service", e);
+            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Yeu cau OCR bi gian doan, thu lai sau");
+        } catch (IOException e) {
+            log.warn("Khong ket noi duoc AI Service: {}", e.getClass().getSimpleName());
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE,
                     "Khong ket noi duoc AI Service, thu lai sau");
         }
@@ -198,11 +212,9 @@ public class OcrService {
             // AI Service: errorCode = 0 la thanh cong
             int errorCode = root.path("errorCode").asInt(-1);
             if (errorCode != 0) {
-                String msg = root.path("errorMessage").asText("Khong doc duoc CCCD");
-                log.warn("AI Service OCR that bai: errorCode={}, message={}", errorCode, msg);
+                log.warn("AI Service OCR that bai: errorCode={}", errorCode);
                 throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY,
-                        "Khong doc duoc thong tin CCCD: " + msg
-                        + ". Vui long chup ro ngan truoc mat CCCD va thu lai.");
+                        "Khong doc duoc thong tin CCCD. Vui long chup ro hai mat CCCD va thu lai.");
             }
 
             // data la mang JSON, lay phan tu dau tien
@@ -238,7 +250,7 @@ public class OcrService {
         JsonNode v = node.path(field);
         if (v.isMissingNode() || v.isNull()) return null;
         String s = v.asText("").trim();
-        return s.isEmpty() ? null : s;
+        return s.isEmpty() || "N/A".equalsIgnoreCase(s) ? null : s;
     }
 
     /**

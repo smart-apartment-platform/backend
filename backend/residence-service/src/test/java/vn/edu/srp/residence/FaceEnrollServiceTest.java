@@ -267,6 +267,30 @@ class FaceEnrollServiceTest {
         verify(residents, never()).save(any());
     }
 
+    @Test
+    void aiReturnsTooFewAcceptedImagesDoesNotOverwritePreviousEnrollment() {
+        Resident r = cuDan();
+        r.setFaceEnrolled(4, Instant.parse("2026-01-01T00:00:00Z"));
+        doReturn(Map.of("enrolled", 2, "quality_avg", 0.9))
+                .when(service).goiAiDangKy(anyString(), anyList());
+        assertThatThrownBy(() -> service.dangKy(r, List.of(anh(), anh(), anh()), UUID.randomUUID()))
+                .isInstanceOf(ApiException.class);
+        assertThat(r.getFaceEnrolledCount()).isEqualTo(4);
+        verify(residents, never()).save(any());
+    }
+
+    @Test
+    void mobileEnrollmentUsesStrictProviderCallAndKeepsAuthenticatedResidentId() {
+        Resident r = cuDan();
+        UUID actor = UUID.randomUUID();
+        doReturn(Map.of("enrolled", 3, "quality_avg", 0.9))
+                .when(service).goiAiDangKyStrict(anyString(), anyList());
+        assertThat(service.dangKyStrict(r, List.of(anh(), anh(), anh()), actor).enrolled()).isEqualTo(3);
+        verify(service).goiAiDangKyStrict(eq(r.getId().toString()), anyList());
+        verify(service, never()).goiAiDangKy(anyString(), anyList());
+        assertThat(r.getFaceEnrolledBy()).isEqualTo(actor);
+    }
+
     // -------------------------------------------------------------------------
     // kiemTraAnh — passthrough sang POST /api/v1/ai/face/check.
     // goiAiKiemTra bi @Spy chan lai, logic con lai chay that.

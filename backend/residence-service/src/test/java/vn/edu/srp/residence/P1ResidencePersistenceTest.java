@@ -14,6 +14,8 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.http.HttpStatus;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -31,6 +33,7 @@ import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
@@ -78,6 +81,7 @@ class P1ResidencePersistenceTest {
     @MockitoBean OcrService ocr;
     @Autowired ResidentNotificationRepository notifications;
     @Autowired ResidentRepository residents;
+    @Autowired ResidentService residentService;
     @Autowired ApartmentRepository apartments;
     @Autowired ApartmentExcelService apartmentExcel;
     @Autowired ResidentExcelService residentExcel;
@@ -110,6 +114,26 @@ class P1ResidencePersistenceTest {
                 + " VALUES (?, ?, ?, 1, 50, 1, 1, 'VACANT', 0, now())", UUID.randomUUID(), code(0), block);
         return residents.save(new Resident("Tran B", block, code(0), null, email, null, "MALE", "ACTIVE",
                 LocalDate.of(2026, 1, 1), null));
+    }
+
+    @Test
+    void ocrFailureIsPersistedAndCannotConfirmPreviousPendingSession() {
+        cuDan("qa@x.vn");
+        UUID userId = UUID.randomUUID();
+        Resident r = new Resident("QA CCCD", block, code(0), null, null, cccd1, "MALE", "ACTIVE",
+                LocalDate.of(2026, 1, 1), null);
+        r.setUserId(userId);
+        r.setVerificationStatus("PENDING_VERIFICATION");
+        residents.saveAndFlush(r);
+        when(ocr.ocr(any(), any())).thenThrow(new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "QA offline"));
+        var file = new MockMultipartFile("image", "cccd.jpg", "image/jpeg", new byte[]{1});
+
+        assertThatThrownBy(() -> residentService.ocrCccd(userId, file, file)).isInstanceOf(ApiException.class);
+        assertThat(jdbc.queryForObject("SELECT verification_status FROM residence.resident WHERE id = ?", String.class, r.getId()))
+                .isEqualTo("VERIFICATION_FAILED");
+        assertThatThrownBy(() -> residentService.confirmCccd(userId,
+                new vn.edu.srp.residence.dto.ConfirmCccdRequest(cccd1, "QA CCCD", null, null, null, null, null, null, null)))
+                .isInstanceOf(ApiException.class).hasMessageContaining("Can quet OCR");
     }
 
     // ---------------------------------------------------------------- #2

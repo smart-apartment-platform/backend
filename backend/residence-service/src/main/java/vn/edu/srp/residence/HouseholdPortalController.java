@@ -58,14 +58,17 @@ public class HouseholdPortalController {
     @PostMapping(value = "/members/{memberId}/faces", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     FaceEnrollResult dangKyKhuonMat(@RequestHeader("X-User-Id") UUID userId, @PathVariable UUID memberId,
                                     @RequestPart("images") List<MultipartFile> images,
-                                    @RequestParam(value = "dongY", required = false) Boolean dongY) {
-        return service.dangKyKhuonMat(userId, memberId, images, dongY);
+                                    @RequestParam(value = "dongY", required = false) Boolean dongY,
+                                    @RequestParam(defaultValue = "false") boolean strictRegistration) {
+        return strictRegistration ? service.dangKyKhuonMatStrict(userId, memberId, images, dongY)
+                : service.dangKyKhuonMat(userId, memberId, images, dongY);
     }
 
     @PostMapping(value = "/members/{memberId}/faces/check", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     Map<String, Object> kiemTraAnh(@RequestHeader("X-User-Id") UUID userId, @PathVariable UUID memberId,
-                                   @RequestPart("image") MultipartFile image) {
-        return service.kiemTraAnh(userId, memberId, image);
+                                   @RequestPart("image") MultipartFile image,
+                                   @RequestParam(defaultValue = "false") boolean strictRegistration) {
+        return strictRegistration ? service.kiemTraAnhStrict(userId, memberId, image) : service.kiemTraAnh(userId, memberId, image);
     }
 
     @DeleteMapping("/members/{memberId}/faces")

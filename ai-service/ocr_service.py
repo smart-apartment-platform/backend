@@ -2,6 +2,7 @@ import logging
 import os
 import re
 import unicodedata
+import threading
 from typing import Dict, Any, Optional
 
 # Load NumPy before PaddleOCR's native extensions. This avoids an intermittent
@@ -12,6 +13,7 @@ from paddleocr import PaddleOCR
 from vietnamese_reader import VietnameseReader
 
 logger = logging.getLogger(__name__)
+_local_ocr_lock = threading.Lock()
 
 
 def normalize(text: str) -> str:
@@ -46,7 +48,9 @@ class OcrService:
             if fpt_result is not None:
                 return fpt_result
             logger.warning("FPT.AI OCR failed; falling back to local PaddleOCR")
-        return self._extract_local(image_bytes, side=side)
+        # Paddle's shared predictor must not be executed concurrently by worker threads.
+        with _local_ocr_lock:
+            return self._extract_local(image_bytes, side=side)
 
     def _extract_fpt(self, image_bytes: bytes) -> Optional[Dict[str, Any]]:
         """Gọi FPT.AI Reader và chuyển response về contract nội bộ.
@@ -70,7 +74,7 @@ class OcrService:
                 return None
             payload = response.json()
         except (httpx.HTTPError, ValueError, TypeError) as exc:
-            logger.warning("FPT.AI OCR request failed: %s", exc)
+            logger.warning("FPT.AI OCR request failed: %s", type(exc).__name__)
             return None
 
         if not isinstance(payload, dict):
@@ -78,8 +82,8 @@ class OcrService:
             return None
         if payload.get("errorCode") != 0:
             logger.warning(
-                "FPT.AI OCR returned errorCode=%s message=%s",
-                payload.get("errorCode"), payload.get("errorMessage", ""),
+                "FPT.AI OCR returned errorCode=%s",
+                payload.get("errorCode"),
             )
             return None
         rows = payload.get("data")
@@ -102,7 +106,7 @@ class OcrService:
             "name": value("name"),
             "dob": value("dob"),
             "sex": value("sex"),
-            "nationality": value("nationality", "ethnicity"),
+            "nationality": value("nationality"),
             "hometown": value("home", "hometown"),
             "address": value("address"),
             "issue_date": value("issue_date"),

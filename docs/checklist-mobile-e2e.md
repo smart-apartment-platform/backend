@@ -1,8 +1,12 @@
 # Checklist kiểm thử Mobile SmartRes end-to-end
 
-Ngày cập nhật: 2026-11-29 09:07 (Asia/Ho_Chi_Minh)
+> Phạm vi nghiệm thu mới ngày 29/11/2026: chỉ Mobile và Backend/API cần thiết; không sửa source Web. Báo cáo tiếp diễn, bằng chứng và blocker mới nhất ở [nghiem-thu-mobile-20261129.md](nghiem-thu-mobile-20261129.md). Các bảng dưới đây lưu cả lịch sử; RTSP/go2rtc/ESP32, giám sát và nhận diện/mở cổng thuộc Web, ngoài phạm vi phát triển Mobile mới.
 
-Phạm vi kiểm thử: Expo Go trên BlueStacks → API gateway/nginx → các service → PostgreSQL/Redis/Mongo/Kafka; dữ liệu QA riêng, không dùng giao dịch production.
+Ngày cập nhật phạm vi mới: 2026-11-29 (Asia/Ho_Chi_Minh). Các bằng chứng trước 09:07 giữ tại bảng lịch sử; kết quả kiểm thử/build mới nhất xem báo cáo tiếp diễn bên trên.
+
+Mới nhất: đã cài APK SmartRes 1.0.0 độc lập trên BlueStacks, đăng nhập thành công Cư dân/Quản lý/Bảo vệ/Admin; kiểm dashboard và trợ lý nội bộ từng role, QR MB/MoMo của cư dân. Quản lý nhập câu doanh thu và Admin chọn preset đều trả đúng kỳ 2026-11: phát hành 11,7 triệu, đã thu 8 triệu, còn phải thu 3,7 triệu. Bằng chứng và giới hạn từng ca ở báo cáo tiếp diễn; không coi mọi CRUD/camera/Gemini ngoài hệ thống đã PASS. Công cụ UI đã phục hồi sau lỗi hộp thoại của phiên trước.
+
+Phạm vi kiểm thử: Expo Go và APK độc lập trên BlueStacks → API gateway/nginx → các service → PostgreSQL/Redis/Mongo/Kafka; dữ liệu QA riêng, không dùng giao dịch production.
 
 ## Quy ước
 
