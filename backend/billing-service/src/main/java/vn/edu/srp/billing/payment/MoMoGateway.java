@@ -54,8 +54,26 @@ public class MoMoGateway implements PaymentGateway {
         this.json = json;
     }
 
+    /**
+     * Cho phép lớp điều phối kiểm tra cấu hình trước khi đặt hóa đơn vào PROCESSING.
+     * Không được coi chuỗi rỗng là cấu hình hợp lệ: nếu đi tiếp, lần ký HMAC sẽ ném
+     * lỗi kỹ thuật và để lại một payment PENDING không có payUrl.
+     */
+    public boolean isConfigured() {
+        return hasText(props.endpoint()) && hasText(props.partnerCode())
+                && hasText(props.accessKey()) && hasText(props.secretKey())
+                && hasText(props.redirectUrl()) && hasText(props.ipnUrl());
+    }
+
+    private static boolean hasText(String value) {
+        return value != null && !value.isBlank();
+    }
+
     @Override
     public CreateResult createPayment(String orderId, long amount, String orderInfo) {
+        if (!isConfigured()) {
+            throw new IllegalStateException("MoMo chua duoc cau hinh day du");
+        }
         String requestId = orderId;
         String raw = "accessKey=" + props.accessKey()
                 + "&amount=" + amount

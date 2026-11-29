@@ -8,6 +8,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.BadJwtException;
+import org.springframework.security.oauth2.jwt.JwtDecoderInitializationException;
 import org.springframework.security.oauth2.server.resource.authentication.ReactiveJwtAuthenticationConverter;
 import org.springframework.security.oauth2.jwt.ReactiveJwtDecoder;
 import org.springframework.test.context.TestPropertySource;
@@ -102,6 +103,8 @@ class GatewayErrorTest {
             return token -> switch (token) {
                 case "hop-le-admin" -> Mono.just(jwt("admin", List.of("ADMIN")));
                 case "hop-le-cudan" -> Mono.just(jwt("cudan", List.of("RESIDENT")));
+                case "jwks-offline" -> Mono.error(new JwtDecoderInitializationException(
+                        "khong lay duoc JWKS", new java.net.ConnectException("identity offline")));
                 case "hop-le-baove" -> Mono.just(jwt("baove", List.of("SECURITY")));
                 case "hop-le-quanly" -> Mono.just(jwt("quanly", List.of("MANAGER")));
                 // Quyen chi tiet (claim perms) do ADMIN cap them.
@@ -161,6 +164,20 @@ class GatewayErrorTest {
     }
 
     @Test
+    @DisplayName("identity/JWKS tam thoi khong truy cap duoc -> 503, khong phai 500")
+    void jwksUnavailable() {
+        client.get().uri("/api/v1/identity/users")
+                .header("Authorization", "Bearer jwks-offline")
+                .exchange()
+                .expectStatus().isEqualTo(503)
+                .expectHeader().contentTypeCompatibleWith("application/problem+json")
+                .expectBody()
+                .jsonPath("$.type").isEqualTo("https://smart-apartment-platform/errors/service-unavailable")
+                .jsonPath("$.status").isEqualTo(503)
+                .jsonPath("$.detail").isEqualTo("dich vu xac thuc tam thoi khong kha dung");
+    }
+
+    @Test
     @DisplayName("cu dan goi API quan tri -> 403 kem cau giai thich, khong phai 401")
     void wrongRole() {
         client.get().uri("/api/v1/identity/users")
@@ -209,10 +226,29 @@ class GatewayErrorTest {
                 .expectBody().jsonPath("$.status").isEqualTo(401);
     }
 
-    // TODO: khi identity-service chet, NimbusReactiveJwtDecoder nem JwtException tran vi
-    // khong tai duoc JWKS. Spring Security khong doi loai nay, nen MOI request co token deu
-    // nhan 500 kem stack trace thay vi mot loi RFC 7807 sach (dung ra nen la 503). Chua sua
-    // trong lo nay; can mot ServerAuthenticationEntryPoint hoac bo bat loi rieng.
+    @Test
+    @DisplayName("tai lieu Swagger cua identity khong cong khai, cu dan bi chan")
+    void identityApiDocsRequireAdmin() {
+        client.get().uri("/api/v1/identity/v3/api-docs").exchange()
+                .expectStatus().isUnauthorized();
+        client.get().uri("/api/v1/identity/swagger-ui.html").exchange()
+                .expectStatus().isUnauthorized();
+
+        client.get().uri("/api/v1/identity/v3/api-docs")
+                .header("Authorization", "Bearer hop-le-cudan")
+                .exchange()
+                .expectStatus().isForbidden();
+
+        client.get().uri("/api/v1/identity/v3/api-docs")
+                .header("Authorization", "Bearer hop-le-admin")
+                .exchange()
+                // Backend identity khong chay trong suite gateway, nhung request phai qua RBAC.
+                .expectStatus().value(status -> org.assertj.core.api.Assertions
+                        .assertThat(status).isNotEqualTo(401).isNotEqualTo(403));
+    }
+
+    // Khi identity/JWKS mat ket noi, gateway phai tra 503 RFC 7807; regression duoc bao phu
+    // boi test jwksUnavailable() o tren.
 
     // --- /api/v1/ai/**: ai-service chi goi noi bo (xem SecurityConfig) -----------------
     // Ly do phai chan CA TIEN TO: route ai-service co StripPrefix=3, nen duong nhan doi

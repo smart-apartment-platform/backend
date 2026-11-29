@@ -108,7 +108,7 @@ services:
       start_period: 30s
     networks: [srp-net]
 
-  # --- Tao 8 topic mot lan roi thoat (Muc 5.3) --------------------------------
+  # --- Tao 10 topic mot lan roi thoat (Muc 5.3) -------------------------------
   kafka-init:
     image: apache/kafka:4.1.0
     container_name: srp-kafka-init

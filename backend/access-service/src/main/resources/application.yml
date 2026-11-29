@@ -94,8 +94,8 @@ spring:
       key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
       value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
       auto-offset-reset: earliest
-    # TODO tuần 3-5: consume resident.events/vehicle.events dựng local read model (mục 5.2)
-    # TODO tuần 6-9: consume visitor.events, ai.recognition, billing.events (mục 5.3)
+    # resident/vehicle hien tra cuu dong bo tu residence; visitor.events, ai.recognition va
+    # billing.events duoc access-service consume de dung read model/quyet dinh tai cong.
 
   data:
     # Nhật ký audit_log, ghi thẳng không qua Kafka (mục 6.4)
@@ -113,7 +113,8 @@ spring:
   mail:
     host: ${MAIL_HOST:localhost}
     port: ${MAIL_PORT:1025}
-    # TODO tuần 6-9: gửi cảnh báo unknown-person/unregistered-vehicle qua Spring event nội bộ (mục 5.3)
+    # AlertService da ghi security_alert cho unknown-person/unregistered-vehicle; email notify
+    # khong duoc bat ngam khi thieu SMTP, de khong lam treo luong ra vao.
 
 management:
   endpoints:

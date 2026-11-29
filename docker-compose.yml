@@ -93,7 +93,7 @@ services:
       MONGO_URI: mongodb://mongo:27017/srp_logs
       REDIS_HOST: redis
       REDIS_PORT: 6379
-      FPT_AI_API_KEY: ${FPT_AI_API_KEY}
+      FPT_AI_API_KEY: ${FPT_AI_API_KEY:-}
       AI_SERVICE_URL: http://ai-service:8000/ocr/cccd
       AI_FACE_URL: http://ai-service:8000/api/v1/ai/face
     depends_on:
@@ -221,6 +221,9 @@ services:
       DB_URL: postgresql://postgres:5432/srp
       DB_USER: ai_user
       DB_PASSWORD: ai_dev          # DEV ONLY
+      # FPT.AI Reader là provider tùy chọn; không có key thì PaddleOCR nội bộ được dùng.
+      FPT_AI_API_KEY: ${FPT_AI_API_KEY:-}
+      FPT_AI_URL: ${FPT_AI_URL:-https://api.fpt.ai/vision/idr/vnm/}
       # Nap san model khuon mat luc khoi dong (main.py, lifespan), khong doi request dau.
       FACE_PRELOAD: "1"
     depends_on:

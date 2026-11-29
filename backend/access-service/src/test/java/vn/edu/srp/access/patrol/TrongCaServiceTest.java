@@ -59,6 +59,15 @@ class TrongCaServiceTest {
     }
 
     @Test
+    void caDaTatKhongDuocTinhLaTrongCa() {
+        sang.sua("Sang", LocalTime.of(6, 0), LocalTime.of(14, 0), false);
+        when(phanCong.findByBaoVeIdAndNgayBetweenOrderByNgayAsc(BAO_VE, NGAY.minusDays(1), NGAY.plusDays(1)))
+                .thenReturn(List.of(new PhanCong(NGAY, sang.getId(), UUID.randomUUID(), BAO_VE, "A")));
+
+        assertThat(luc(20, 10, 0, true).kiem(BAO_VE).dangTrongCa()).isFalse();
+    }
+
+    @Test
     void coTatThiBatBuocFalse() {
         when(phanCong.findByBaoVeIdAndNgayBetweenOrderByNgayAsc(BAO_VE, NGAY.minusDays(1), NGAY.plusDays(1)))
                 .thenReturn(List.of());

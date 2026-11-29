@@ -60,6 +60,9 @@ class AccessSchemaPersistenceTest {
     @Autowired
     private VisitorReadRepository visitorReads;
 
+    @Autowired
+    private BillingOverdueReadRepository overdueInvoices;
+
     private static final String CODE = "A7K2M9QX3RTV";
     private static final String KHACH = "Nguyen Van Khach";
     private static final String CAN_HO = "A1-101";
@@ -104,6 +107,24 @@ class AccessSchemaPersistenceTest {
         VisitorRead vr = new VisitorRead(CODE, "Nguyen Van A", CAN_HO, "51H-12345", tu, den, "HIEU_LUC");
 
         visitorReads.saveAndFlush(vr);
+    }
+
+    @Test
+    void billingOverdueReadRoundTripsAndDeletesOnSettlement() {
+        BillingOverdueRead row = new BillingOverdueRead("invoice-persistence-1", "A1-101",
+                "2026-11", Instant.now());
+
+        overdueInvoices.saveAndFlush(row);
+
+        assertThat(overdueInvoices.existsByApartmentCode("A1-101")).isTrue();
+        assertThat(overdueInvoices.findById("invoice-persistence-1")).get()
+                .extracting(BillingOverdueRead::getPeriod)
+                .isEqualTo("2026-11");
+
+        overdueInvoices.deleteById("invoice-persistence-1");
+        overdueInvoices.flush();
+
+        assertThat(overdueInvoices.existsByApartmentCode("A1-101")).isFalse();
     }
 
     @Test

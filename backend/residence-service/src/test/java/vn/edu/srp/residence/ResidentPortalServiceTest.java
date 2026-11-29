@@ -333,6 +333,22 @@ class ResidentPortalServiceTest {
     }
 
     @Test
+    void cuDanKhongDatLichTrongQuaKhu() {
+        when(residents.findByUserId(userId)).thenReturn(Optional.of(owner));
+        UUID facilityId = UUID.randomUUID();
+        Facility facility = new Facility("Phòng gym", "", "Tầng 1", LocalTime.of(6, 0),
+                LocalTime.of(22, 0), true, "");
+        when(facilities.findById(facilityId)).thenReturn(Optional.of(facility));
+
+        assertThatThrownBy(() -> service.createBooking(userId, facilityId,
+                new ResidentPortalDto.CreateBookingRequest(LocalDate.now().minusDays(1),
+                        LocalTime.of(18, 0), LocalTime.of(19, 0))))
+                .isInstanceOf(ApiException.class)
+                .hasMessage("khong the dat khung gio da qua");
+        verify(bookings, never()).save(any(FacilityBooking.class));
+    }
+
+    @Test
     void thongBaoCaNhanCoTheGuiTheoMaCanHo() {
         when(notifications.save(any(ResidentNotification.class))).thenAnswer(invocation -> invocation.getArgument(0));
 

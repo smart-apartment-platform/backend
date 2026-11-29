@@ -8,6 +8,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.client.RestClient;
+import vn.edu.srp.billing.payment.MoMoGateway;
+import vn.edu.srp.billing.payment.MoMoProperties;
 import vn.edu.srp.billing.payment.PaymentGateway;
 
 import java.util.UUID;
@@ -113,5 +116,24 @@ class MoMoCheckoutServiceTest {
         assertThat(logAppender.list)
                 .as("bo qua buoc doi chieu voi MoMo phai de lai dau vet kem orderId")
                 .anyMatch(e -> e.getLevel() == Level.WARN && e.getFormattedMessage().contains("ORD-CU"));
+    }
+
+    @Test
+    @DisplayName("thieu credential MoMo -> 503 truoc khi dat cho payment")
+    void missingMoMoConfiguration_doesNotCreatePendingOrder() {
+        var props = new MoMoProperties(
+                "https://test-payment.momo.vn/v2/gateway/api", "", "", "",
+                "smartres://billing/return", "https://example.test/momo/ipn");
+        var unconfiguredGateway = new MoMoGateway(props, RestClient.create(), new com.fasterxml.jackson.databind.ObjectMapper());
+        var service = new MoMoCheckoutService(paymentService, unconfiguredGateway);
+
+        assertThatThrownBy(() -> service.startMoMo(invoiceId))
+                .isInstanceOf(ApiException.class)
+                .satisfies(e -> {
+                    var api = (ApiException) e;
+                    assertThat(api.getStatus()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+                    assertThat(api.getMessage()).contains("chưa được cấu hình");
+                });
+        verifyNoInteractions(paymentService);
     }
 }

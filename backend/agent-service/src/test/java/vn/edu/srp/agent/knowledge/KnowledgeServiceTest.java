@@ -31,7 +31,7 @@ class KnowledgeServiceTest {
     /** Vector gia: chieu 0 = co chu "bơi", chieu 1 = co chu "gym", con lai 0. Chu "LOI" → nem loi. */
     @TestConfiguration
     static class Cfg {
-        @Bean AgentProperties props() { return new AgentProperties("http://x", 1000, 5, 30, 20, 10, 5, 0.5, "m", ""); }
+        @Bean AgentProperties props() { return new AgentProperties("http://x", 1000, 5, 30, 20, 10, 5, 0.65, "m", ""); }
         @Bean KnowledgeService.Embedder embedder() {
             return texts -> texts.stream().map(t -> {
                 if (t.contains("LOI")) throw new IllegalStateException("embedding loi");
@@ -46,6 +46,7 @@ class KnowledgeServiceTest {
 
     @Autowired KnowledgeService svc;
     @Autowired JdbcTemplate jdbc;
+    @Autowired AgentProperties props;
 
     @BeforeEach
     void xoa() { jdbc.update("DELETE FROM knowledge_version"); }
@@ -82,6 +83,23 @@ class KnowledgeServiceTest {
         svc.replace("v1.md", "# A\n## Hồ bơi\nMở 6:00.", "admin");
         assertThatThrownBy(() -> svc.replace("trong.md", "   ", "admin")).isInstanceOf(RuntimeException.class);
         assertThat(svc.search("bơi")).isNotEmpty();
+    }
+
+    @Test
+    void thieuKhoaDungLexicalFallbackVaGhiCheDoLocal() {
+        KnowledgeService local = new KnowledgeService(jdbc,
+                texts -> { throw new AssertionError("khong duoc goi embedding"); }, props, "");
+
+        local.replace("local.md", "# Nội quy\n## Hồ bơi\nMở 6:00.", "admin");
+
+        assertThat(local.search("hồ bơi mấy giờ")).singleElement()
+                .satisfies(hit -> {
+                    assertThat(hit.headingPath()).endsWith("Hồ bơi");
+                    assertThat(hit.content()).contains("Mở 6:00");
+                    assertThat(hit.score()).isGreaterThanOrEqualTo(0.5);
+                });
+        assertThat(jdbc.queryForObject("SELECT embedding_mode FROM knowledge_version WHERE active", String.class))
+                .isEqualTo("LOCAL");
     }
 
     @Test

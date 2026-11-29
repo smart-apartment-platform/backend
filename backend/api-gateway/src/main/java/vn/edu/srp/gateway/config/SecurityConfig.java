@@ -5,9 +5,13 @@ import java.util.stream.Stream;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
 import org.springframework.core.convert.converter.Converter;
 import org.springframework.security.authentication.AbstractAuthenticationToken;
+import org.springframework.security.oauth2.jwt.BadJwtException;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtDecoderInitializationException;
+import org.springframework.security.oauth2.jwt.JwtException;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -22,6 +26,7 @@ import org.springframework.security.web.server.SecurityWebFilterChain;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.web.server.context.NoOpServerSecurityContextRepository;
+import org.springframework.web.server.WebExceptionHandler;
 import vn.edu.srp.gateway.ProblemResponse;
 import vn.edu.srp.gateway.audit.AuditWriter;
 
@@ -33,6 +38,19 @@ import vn.edu.srp.gateway.audit.AuditWriter;
 @Configuration
 @EnableWebFluxSecurity
 public class SecurityConfig {
+
+    /**
+     * Decoder JWKS co the nem loi ha tang truoc khi OAuth2 tao duoc AuthenticationException.
+     * Neu de mac dinh WebFlux se tra 500 kem body noi bo; client se tu dang xuat thay vi retry.
+     */
+    @Bean
+    @Order(-3)
+    WebExceptionHandler authenticationInfrastructureExceptionHandler() {
+        return (exchange, error) -> loiHaTangXacThuc(error)
+                ? ProblemResponse.write(exchange.getResponse(), HttpStatus.SERVICE_UNAVAILABLE,
+                        "dich vu xac thuc tam thoi khong kha dung")
+                : Mono.error(error);
+    }
 
     /**
      * Duong dan cong khai: chua co token thi khong the lay duoc token.
@@ -47,13 +65,6 @@ public class SecurityConfig {
             "/api/v1/identity/auth/reset-password",
             "/api/v1/identity/.well-known/**",
             "/api/v1/billing/payments/momo/ipn",
-            // Trang tai lieu API: tien thu luc phat trien, KHONG duoc mo o moi truong that.
-            // TODO truoc khi trien khai: bo ba dong duoi hoac chan bang RBAC.
-            // swagger-ui.html la duong dan springdoc.swagger-ui.path cau hinh — no KHONG
-            // nam trong /swagger-ui/** nen phai liet ke rieng, thieu no thi trang docs 403.
-            "/api/v1/identity/swagger-ui.html",
-            "/api/v1/identity/swagger-ui/**",
-            "/api/v1/identity/v3/api-docs/**",
             // CHI /health duoc mo (README + ONBOARDING dung lam smoke test, khong can token).
             // Cac endpoint actuator con lai doi ADMIN — xem luat trong authorizeExchange.
             "/api/v1/*/actuator/health",
@@ -257,6 +268,17 @@ public class SecurityConfig {
                         .authenticationEntryPoint((exchange, ex) -> ProblemResponse.write(
                                 exchange.getResponse(), HttpStatus.UNAUTHORIZED,
                                 "thieu hoac sai access token"))
+                        // Khong danh dong identity/JWKS tam thoi khong truy cap duoc voi token
+                        // sai: client can biet day la 503 de thu lai, khong dang xuat oan.
+                        .authenticationFailureHandler((exchange, ex) -> {
+                            if (loiHaTangXacThuc(ex)) {
+                                return ProblemResponse.write(exchange.getExchange().getResponse(),
+                                        HttpStatus.SERVICE_UNAVAILABLE,
+                                        "dich vu xac thuc tam thoi khong kha dung");
+                            }
+                            return ProblemResponse.write(exchange.getExchange().getResponse(),
+                                    HttpStatus.UNAUTHORIZED, "thieu hoac sai access token");
+                        })
                         .bearerTokenConverter(bearerTokenConverter())
                         .jwt(jwt -> jwt.jwtAuthenticationConverter(rolesConverter())))
                 // Mac dinh Spring Security tra 401 voi body RONG. Doi sang RFC 7807 cho dong
@@ -270,6 +292,16 @@ public class SecurityConfig {
                                 .then(ProblemResponse.write(exchange.getResponse(), HttpStatus.FORBIDDEN,
                                         "khong du quyen truy cap tai nguyen nay"))))
                 .build();
+    }
+
+    private static boolean loiHaTangXacThuc(Throwable error) {
+        for (Throwable current = error; current != null; current = current.getCause()) {
+            if (current instanceof JwtDecoderInitializationException
+                    || (current instanceof JwtException && !(current instanceof BadJwtException))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

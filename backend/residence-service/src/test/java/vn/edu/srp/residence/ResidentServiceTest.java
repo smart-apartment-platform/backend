@@ -406,6 +406,7 @@ class ResidentServiceTest {
         @DisplayName("xac nhan lai dung CCCD -> luu du lieu va VERIFIED")
         void xacNhanDungCccd() {
             when(residents.findByUserId(userId)).thenReturn(Optional.of(hoa));
+            hoa.setVerificationStatus("PENDING_VERIFICATION");
 
             ResidentResponse result = residentService.confirmCccd(userId, yeuCauXacNhan(hoa.getIdCard()));
 
@@ -434,6 +435,7 @@ class ResidentServiceTest {
         @DisplayName("confirm ten khong dau -> khong ghi de mat dau ten da dang ky")
         void confirmGiuTenCoDau() {
             hoa.setFullName("Nguyễn Thị Hoa");
+            hoa.setVerificationStatus("PENDING_VERIFICATION");
             when(residents.findByUserId(userId)).thenReturn(Optional.of(hoa));
 
             residentService.confirmCccd(userId, new ConfirmCccdRequest(
@@ -445,9 +447,24 @@ class ResidentServiceTest {
         }
 
         @Test
+        @DisplayName("khong cho xac nhan khi chua qua OCR")
+        void khongXacNhanNeuChuaOcr() {
+            when(residents.findByUserId(userId)).thenReturn(Optional.of(hoa));
+
+            assertThatThrownBy(() -> residentService.confirmCccd(userId, yeuCauXacNhan(hoa.getIdCard())))
+                    .isInstanceOf(ApiException.class)
+                    .hasMessageContaining("Can quet OCR")
+                    .extracting(e -> ((ApiException) e).getStatus())
+                    .isEqualTo(HttpStatus.CONFLICT);
+
+            assertThat(hoa.getVerificationStatus()).isEqualTo("NOT_VERIFIED");
+        }
+
+        @Test
         @DisplayName("xac nhan khac CCCD -> 409 va khong doi trang thai")
         void xacNhanKhacCccd() {
             when(residents.findByUserId(userId)).thenReturn(Optional.of(hoa));
+            hoa.setVerificationStatus("PENDING_VERIFICATION");
 
             assertThatThrownBy(() -> residentService.confirmCccd(userId, yeuCauXacNhan("999999999999")))
                     .isInstanceOf(ApiException.class)
@@ -455,7 +472,7 @@ class ResidentServiceTest {
                     .extracting(e -> ((ApiException) e).getStatus())
                     .isEqualTo(HttpStatus.CONFLICT);
 
-            assertThat(hoa.getVerificationStatus()).isEqualTo("NOT_VERIFIED");
+            assertThat(hoa.getVerificationStatus()).isEqualTo("PENDING_VERIFICATION");
             assertThat(hoa.getDateOfBirth()).isNull();
         }
     }

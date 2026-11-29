@@ -39,7 +39,8 @@ public class TrongCaService {
                 .stream()
                 .anyMatch(p -> {
                     CaTruc c = caTheoId.get(p.getCaTrucId());
-                    return c != null && clock.dangTrongCa(p.getNgay(), c.getGioBatDau(), c.getGioKetThuc());
+                    return c != null && c.isDangDung()
+                            && clock.dangTrongCa(p.getNgay(), c.getGioBatDau(), c.getGioKetThuc());
                 });
         return new TuanTraDto.TrongCa(dangTrongCa, batBuoc);
     }
