@@ -1,11 +1,17 @@
 # =============================================================================
-# Day tag v* -> test -> build 7 image len GHCR (arm64) -> deploy len may chu demo.
+# Merge vao main HOAC day tag v* -> test -> build 7 image len GHCR (arm64) -> deploy len may chu demo.
+#   main : image mang ten main-<sha 7 ky tu>; deploy chi thay backend, GIU ban web dang chay.
+#   tag  : image mang ten tag; deploy kem ban web ghim trong deploy/versions.env (ban phat hanh co ten).
 # Thiet ke: docs/superpowers/specs/2026-11-19-deploy-demo-cicd-design.md
 # =============================================================================
 name: Release
 
 on:
   push:
+    branches: [main]
+    # Thay doi chi dung toi tai lieu / firmware thi khong build lai va khong khoi dong lai ban demo.
+    # (Bo loc duong dan khong ap dung cho tag: day tag luon chay.)
+    paths-ignore: ['docs/**', '**/*.md', 'firmware/**']
     tags: ['v*']
 
 permissions:
@@ -16,6 +22,22 @@ env:
   REGISTRY: ghcr.io/smart-apartment-platform
 
 jobs:
+
+  # --- Ten ban: tag thi dung ten tag, main thi main-<sha7> -------------------
+  meta:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - id: v
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+        run: |
+          if [ "$REF_TYPE" = tag ]; then v="$REF_NAME"; else v="main-${SHA::7}"; fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "Ban: \`$v\`" >> "$GITHUB_STEP_SUMMARY"
 
   # --- Giong job build-backend cua ci.yml: khong phat hanh ban test do --------
   test:
@@ -69,7 +91,7 @@ jobs:
   #     Moi kien truc day mot tag phu <tag>-<arch>; job manifest gop lai thanh <tag>.
   #     Doi may chu sang x86: them `amd64` vao matrix va "$IMG:$TAG-amd64" vao job manifest.
   build:
-    needs: test
+    needs: [meta, test]
     strategy:
       fail-fast: true
       matrix:
@@ -98,12 +120,12 @@ jobs:
           file: ${{ matrix.service == 'ai-service' && 'ai-service/Dockerfile' || format('backend/{0}/Dockerfile', matrix.service) }}
           push: true
           provenance: false
-          tags: ${{ env.REGISTRY }}/${{ matrix.service }}:${{ github.ref_name }}-${{ matrix.arch }}
+          tags: ${{ env.REGISTRY }}/${{ matrix.service }}:${{ needs.meta.outputs.version }}-${{ matrix.arch }}
           cache-from: type=gha,scope=${{ matrix.service }}-${{ matrix.arch }}
           cache-to: type=gha,scope=${{ matrix.service }}-${{ matrix.arch }}
 
   manifest:
-    needs: build
+    needs: [meta, build]
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -125,11 +147,11 @@ jobs:
       - name: Gop manifest
         env:
           IMG: ${{ env.REGISTRY }}/${{ matrix.service }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ needs.meta.outputs.version }}
         run: docker buildx imagetools create -t "$IMG:$TAG" "$IMG:$TAG-arm64"
 
   deploy:
-    needs: manifest
+    needs: [meta, manifest]
     runs-on: [self-hosted, srp-demo]
     concurrency:
       group: deploy-demo
@@ -137,10 +159,17 @@ jobs:
     steps:
       - name: Deploy len may chu demo
         env:
-          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.meta.outputs.version }}
+          SHA: ${{ github.sha }}
         run: |
           set -o pipefail
-          "${SRP_HOME:-$HOME/srp}/tools/deploy/deploy.sh" "$TAG" 2>&1 | tee deploy.log
+          H="${SRP_HOME:-$HOME/srp}"
+          # Thu muc cai dang o ma cua ban DANG CHAY: lay deploy.sh cua chinh ban sap deploy, khong dung ban cu.
+          git -C "$H" fetch --tags --quiet origin
+          git -C "$H" show "$SHA:tools/deploy/deploy.sh" > "$RUNNER_TEMP/deploy.sh"
+          tuy_chon=()
+          case "$VERSION" in main-*) tuy_chon=(--keep-web) ;; esac
+          SRP_HOME="$H" bash "$RUNNER_TEMP/deploy.sh" "$VERSION" "${tuy_chon[@]}" 2>&1 | tee deploy.log
       - name: Tom tat
         if: always()
         run: |

@@ -1,9 +1,13 @@
 #!/usr/bin/env bash
-# Deploy mot tag len may chu demo. Xem docs/van-hanh-demo.md.
+# Deploy mot ban len may chu demo. Xem docs/van-hanh-demo.md.
 #
-#   tools/deploy/deploy.sh v1.0.0                 deploy tag v1.0.0
-#   tools/deploy/deploy.sh v1.0.0 --web-tag v1.2.0  ghi de WEB_TAG trong deploy/versions.env
-#   tools/deploy/deploy.sh --rollback             quay ve ban truoc do
+#   tools/deploy/deploy.sh v1.0.0                   deploy tag v1.0.0, web theo deploy/versions.env
+#   tools/deploy/deploy.sh v1.0.0 --web-tag v1.2.0  ghi de ban web
+#   tools/deploy/deploy.sh main-1a2b3c4 --keep-web  ban tu dong tu nhanh main (commit 1a2b3c4), giu web dang chay
+#   tools/deploy/deploy.sh --web-tag main-5d6e7f8   chi doi ban web, giu backend dang chay
+#   tools/deploy/deploy.sh --rollback               quay ve ban truoc do
+#
+# Ten ban backend la ten image: mot tag git (v1.0.0) hoac main-<sha> do release.yml build khi merge vao main.
 #
 # Toan bo than script nam trong main() va duoc goi o dong cuoi: bash doc het file
 # truoc khi chay, nen `git checkout` doi chinh file nay giua chung cung khong sao.
@@ -16,20 +20,31 @@ main() {
   local STATE=.deploy-state
   local SMOKE_URL="${SMOKE_URL:-http://127.0.0.1}"
   local SMOKE_TIMEOUT="${SMOKE_TIMEOUT:-300}"
-  local tag="" web_override="" rollback=0
+  local tag="" web_override="" rollback=0 keep_web=0
+  DA_DUNG_TOI=0
 
   while [ $# -gt 0 ]; do
     case "$1" in
       --rollback) rollback=1 ;;
       --web-tag)  shift; web_override="${1:?--web-tag can gia tri}" ;;
+      --keep-web) keep_web=1 ;;
       -*)         chet "Tuy chon la: $1" ;;
       *)          tag="$1" ;;
     esac
     shift
   done
 
+  # Hai repo (va hai runner) co the deploy cung luc: luot sau cho luot truoc xong roi moi doc trang thai.
+  local doi=0
+  until mkdir .deploy-lock 2>/dev/null; do
+    [ "$doi" -lt 900 ] || chet "Cho khoa .deploy-lock qua 15 phut. Neu khong con luot deploy nao dang chay: rmdir $SRP_HOME/.deploy-lock"
+    [ "$doi" != 0 ] || ghi "Dang co luot deploy khac, cho..."
+    sleep 5; doi=$((doi + 5))
+  done
+  trap 'rmdir "$SRP_HOME/.deploy-lock" 2>/dev/null' EXIT
+
   # shellcheck disable=SC2034  # AT chi de nguoi doc file trang thai
-  local CURRENT="" CURRENT_WEB="" PREVIOUS="" PREVIOUS_WEB="" AT=""
+  local CURRENT="""" CURRENT_WEB="" PREVIOUS="" PREVIOUS_WEB="" AT=""
   # shellcheck disable=SC1090
   [ -f "$STATE" ] && . "./$STATE"
 
@@ -38,7 +53,14 @@ main() {
     tag="$PREVIOUS"; web_override="$PREVIOUS_WEB"
     ghi "Quay ve $tag (web $web_override)"
   fi
-  [ -n "$tag" ] || chet "Cach dung: deploy.sh <tag> [--web-tag <tag>] | --rollback"
+  # Chi doi web: giu ban backend dang chay.
+  if [ -z "$tag" ] && [ -n "$web_override" ]; then
+    [ -n "$CURRENT" ] || chet "Chua co ban backend nao dang chay de giu; hay deploy mot ban backend truoc."
+    tag="$CURRENT"
+  fi
+  # Chi doi backend: giu ban web dang chay (lan dau chua co thi theo deploy/versions.env).
+  if [ "$keep_web" = 1 ] && [ -z "$web_override" ] && [ -n "$CURRENT_WEB" ]; then web_override="$CURRENT_WEB"; fi
+  [ -n "$tag" ] || chet "Cach dung: deploy.sh <ban> [--web-tag <tag> | --keep-web] | --web-tag <tag> | --rollback"
 
   kiem_truoc "$tag"
   sao_luu "$CURRENT"
@@ -53,7 +75,13 @@ main() {
     return 0
   fi
 
-  ghi "HONG: ban $tag khong qua kiem tra."
+  ghi "HONG: ban $tag (web ${WEB_TAG:-?}) khong len duoc."
+  if [ "$DA_DUNG_TOI" = 0 ]; then
+    # Hong o buoc checkout / keo image: chua container nao bi thay. Chi tra lai cau hinh ve ban dang chay.
+    if [ -n "$CURRENT" ]; then git checkout --quiet --detach "$(ref_cua "$CURRENT")" || true; fi
+    ghi "Hong truoc khi khoi dong: ban dang chay ${CURRENT:-(chua co)} KHONG bi dung toi."
+    return 1
+  fi
   # Khong thu lai khi ban hong chinh la ban dang chay (cung tag, cung web).
   if [ -n "$CURRENT" ] && { [ "$CURRENT" != "$tag" ] || [ "${WEB_TAG:-}" != "$CURRENT_WEB" ]; }; then
     ghi "Tu quay ve $CURRENT (web $CURRENT_WEB)..."
@@ -64,6 +92,14 @@ main() {
     fi
   fi
   return 1
+}
+
+# Ten ban -> commit: tag git, hoac main-<sha> (ban tu dong build tu nhanh main).
+ref_cua() {
+  case "$1" in
+    main-*) git rev-parse -q --verify "${1#main-}^{commit}" ;;
+    *)      git rev-parse -q --verify "refs/tags/$1^{commit}" ;;
+  esac
 }
 
 ghi()  { printf '[deploy %s] %s\n' "$(date '+%H:%M:%S')" "$*"; }
@@ -90,7 +126,7 @@ kiem_truoc() {
     chet "Thu muc $PWD co thay doi chua commit; khong checkout de len."
   fi
   git fetch --tags --quiet origin || ghi "Canh bao: khong fetch duoc origin, dung tag dang co san."
-  git rev-parse -q --verify "refs/tags/$tag" >/dev/null || chet "Khong co tag $tag."
+  ref_cua "$tag" >/dev/null || chet "Khong co ban $tag (phai la tag git hoac main-<sha> da co tren origin)."
 }
 
 # Sao luu Postgres + anh upload cua ban dang chay. Bo qua o lan cai dau (chua co container).
@@ -115,7 +151,7 @@ sao_luu() {
 chay() {
   local tag="$1" web_override="$2"
   ghi "Checkout $tag"
-  git checkout --quiet --detach "refs/tags/$tag" || return 1
+  git checkout --quiet --detach "$(ref_cua "$tag")" || return 1
   SRP_TAG="$tag"
   if [ -n "$web_override" ]; then
     WEB_TAG="$web_override"
@@ -127,6 +163,7 @@ chay() {
   ghi "Keo image $SRP_TAG (web $WEB_TAG)"
   compose pull --quiet || return 1
   ghi "Khoi dong"
+  DA_DUNG_TOI=1
   compose up -d --no-build --remove-orphans || return 1
   smoke
 }
