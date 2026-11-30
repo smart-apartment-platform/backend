@@ -54,6 +54,9 @@ public class UserServiceTest {
     @Mock
     UserPermissionRepository grants;
 
+    @Mock
+    AuthService authService;
+
     @InjectMocks
     UserService userService;
 
@@ -330,6 +333,43 @@ public class UserServiceTest {
                     .isInstanceOf(ApiException.class)
                     .hasMessage("Mật khẩu không được trùng tên đăng nhập");
             assertThat(u.getPasswordHash()).isEqualTo("hash");
+        }
+    }
+
+    @Nested
+    @DisplayName("Thu hoi phien dang nhap")
+    class ThuHoiPhien {
+
+        @Test
+        @DisplayName("khoa tai khoan -> thu hoi moi refresh token cua tai khoan do")
+        void khoaTaiKhoan() {
+            when(users.findById(resident.getId())).thenReturn(Optional.of(resident));
+
+            userService.update(resident.getId(), new UpdateUserRequest(null, null, null, false, null), admin.getId());
+
+            assertThat(resident.isEnabled()).isFalse();
+            verify(authService).revokeAllRefreshTokens(resident.getId());
+        }
+
+        @Test
+        @DisplayName("quan tri dat lai mat khau -> thu hoi moi refresh token")
+        void datLaiMatKhau() {
+            when(users.findById(resident.getId())).thenReturn(Optional.of(resident));
+            when(passwordEncoder.encode("MatKhauMoi@2026")).thenReturn("hash-moi");
+
+            userService.update(resident.getId(), new UpdateUserRequest(null, null, null, null, "MatKhauMoi@2026"), admin.getId());
+
+            verify(authService).revokeAllRefreshTokens(resident.getId());
+        }
+
+        @Test
+        @DisplayName("chi doi ten hien thi -> khong dong phien dang nhap")
+        void doiTenKhongThuHoi() {
+            when(users.findById(resident.getId())).thenReturn(Optional.of(resident));
+
+            userService.update(resident.getId(), new UpdateUserRequest("Ten Moi", null, null, null, null), admin.getId());
+
+            verify(authService, never()).revokeAllRefreshTokens(any());
         }
     }
 }

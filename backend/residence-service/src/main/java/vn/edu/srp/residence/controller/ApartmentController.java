@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -41,9 +42,11 @@ public class ApartmentController {
     }
 
     @GetMapping
-    PageResponse<ApartmentResponse> list(@RequestParam(required = false) Integer page,
+    PageResponse<ApartmentResponse> list(@RequestHeader(value = "X-Roles", required = false) String roles,
+                                  @RequestHeader(value = "X-User-Id", required = false) UUID userId,
+                                  @RequestParam(required = false) Integer page,
                                   @RequestParam(required = false) Integer size) {
-        return apartmentService.list(page, size);
+        return apartmentService.list(roles, userId, page, size);
     }
 
     @PostMapping

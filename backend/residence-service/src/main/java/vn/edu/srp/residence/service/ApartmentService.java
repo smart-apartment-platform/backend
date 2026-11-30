@@ -45,8 +45,48 @@ public class ApartmentService {
         this.outbox = outbox;
     }
 
+    /** Vai tro xem duoc toan bo danh muc can ho (kem ten nguoi o va phi thang). */
+    private static final Set<String> DIRECTORY_VIEWER_ROLES = Set.of("ADMIN", "MANAGER");
+
+    /**
+     * ADMIN/MANAGER thay toan bo danh muc. Cu dan chi nhan ve can cua chinh minh (trang tong
+     * quan cu dan can dien tich, phi thang cua can minh) — khong thay ten nguoi o va phi cua
+     * can khac. Vai tro khac bi chan 403 (gateway cung khong cho bao ve vao GET /residence/**).
+     *
+     * @param roles  header {@code X-Roles} do gateway ghi (gateway xoa ban client tu gui)
+     * @param userId header {@code X-User-Id}
+     */
     @Transactional(readOnly = true)
-    public PageResponse<ApartmentResponse> list(Integer page, Integer size) {
+    public PageResponse<ApartmentResponse> list(String roles, UUID userId, Integer page, Integer size) {
+        List<String> vaiTro = parseRoles(roles);
+        if (vaiTro.stream().anyMatch(DIRECTORY_VIEWER_ROLES::contains)) {
+            return listAll(page, size);
+        }
+        if (vaiTro.contains("RESIDENT")) {
+            return canCuaMinh(userId);
+        }
+        throw new ApiException(HttpStatus.FORBIDDEN, "khong du quyen xem danh muc can ho");
+    }
+
+    private PageResponse<ApartmentResponse> canCuaMinh(UUID userId) {
+        List<ApartmentResponse> items = userId == null ? List.of() : residents.findByUserId(userId)
+                .filter(r -> "ACTIVE".equals(r.getStatus()))
+                .flatMap(r -> apartments.findByCode(r.getApartmentCode()))
+                .map(a -> toResponse(a, residents.findAllByApartmentCodeAndStatus(a.getCode(), "ACTIVE").stream()
+                        .map(Resident::getFullName).toList()))
+                .map(List::of)
+                .orElse(List.of());
+        return new PageResponse<>(items, 0, Math.max(items.size(), 1), items.size(), items.isEmpty() ? 0 : 1);
+    }
+
+    private static List<String> parseRoles(String header) {
+        if (header == null || header.isBlank()) {
+            return List.of();
+        }
+        return java.util.Arrays.stream(header.split(",")).map(String::trim).filter(v -> !v.isEmpty()).toList();
+    }
+
+    private PageResponse<ApartmentResponse> listAll(Integer page, Integer size) {
         // DUNG hai truy van, khong phai N+1: mot lan lay trang can ho, mot lan lay cu dan
         // dang cu tru roi gop trong bo nho. Hoi cu dan cho TUNG can ho se thanh 1 + N truy van.
         var apartmentPage = apartments.findAllBy(Paging.read(page, size, Sort.by("code")));

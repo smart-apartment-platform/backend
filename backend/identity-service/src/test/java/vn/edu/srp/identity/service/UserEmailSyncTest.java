@@ -65,10 +65,10 @@ class UserEmailSyncTest {
     @BeforeEach
     void setUp() {
         OutboxRecorder recorder = new OutboxRecorder(outboxRepo, mapper);
-        userService = new UserService(users, passwordEncoder, recorder, grants);
         JwtProperties props = new JwtProperties("srp-identity", Duration.ofMinutes(15), Duration.ofDays(7), "", "");
         authService = new AuthService(users, passwordEncoder, jwtEncoder, jwtDecoder, redis, props, recorder, grants,
                 false);
+        userService = new UserService(users, passwordEncoder, recorder, grants, authService);
         user = new AppUser("cudan01", "hash", "Nguyen Van A", "a@srp.local", Set.of("RESIDENT"));
         when(users.findById(user.getId())).thenReturn(Optional.of(user));
         when(users.save(any(AppUser.class))).thenAnswer(i -> i.getArgument(0));

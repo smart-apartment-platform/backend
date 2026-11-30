@@ -101,7 +101,7 @@ class AuthServicePermsTest {
     @Test
     @DisplayName("refresh -> claim perms doc lai tu DB (quyen moi cap co hieu luc)")
     void refreshPerms() {
-        when(values.get("refresh:rt")).thenReturn(baoVe.getId().toString());
+        when(values.getAndDelete("refresh:rt")).thenReturn(baoVe.getId().toString());
         when(grants.findByUserId(baoVe.getId())).thenReturn(List.of(
                 new UserPermission(baoVe.getId(), "NOTIFICATION_SEND", ADMIN_ID)));
 

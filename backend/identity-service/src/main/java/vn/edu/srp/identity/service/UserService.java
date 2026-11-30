@@ -44,13 +44,16 @@ public class UserService {
     private final PasswordEncoder passwordEncoder;
     private final vn.edu.srp.common.outbox.OutboxRecorder outbox;
     private final UserPermissionRepository grants;
+    private final AuthService authService;
 
     UserService(AppUserRepository users, PasswordEncoder passwordEncoder,
-                vn.edu.srp.common.outbox.OutboxRecorder outbox, UserPermissionRepository grants) {
+                vn.edu.srp.common.outbox.OutboxRecorder outbox, UserPermissionRepository grants,
+                AuthService authService) {
         this.users = users;
         this.passwordEncoder = passwordEncoder;
         this.outbox = outbox;
         this.grants = grants;
+        this.authService = authService;
     }
 
     @Transactional(readOnly = true)
@@ -151,6 +154,11 @@ public class UserService {
                 throw new ApiException(HttpStatus.CONFLICT, "khong the tu khoa tai khoan cua chinh minh");
             }
             user.setEnabled(req.enabled());
+        }
+        // Khoa tai khoan hoac quan tri dat lai mat khau: dong moi phien dang nhap dang mo.
+        // Access token con song toi da 15 phut; refresh token bi xoa nen khong gia han duoc.
+        if (Boolean.FALSE.equals(req.enabled()) || req.password() != null) {
+            authService.revokeAllRefreshTokens(user.getId());
         }
         return toResponse(user, storedCodes(user));
     }
