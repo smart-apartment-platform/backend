@@ -1,6 +1,12 @@
 package vn.edu.srp.agent.tools;
 
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.function.Supplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.ai.chat.model.ToolContext;
@@ -16,6 +22,11 @@ public final class ToolSupport {
 
     public static final String CONTEXT_KEY = "turn";
     private static final ObjectMapper JSON = new ObjectMapper().findAndRegisterModules();
+    private static final ZoneId GIO_VN = ZoneId.of("Asia/Ho_Chi_Minh");
+    private static final DateTimeFormatter DINH_DANG_VN = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+    /** Ca gia tri JSON la mot thoi diem ISO co mui gio (Instant cua backend), khong khop chu nam giua cau. */
+    private static final Pattern THOI_DIEM = Pattern.compile(
+            "\"(\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(?::\\d{2}(?:\\.\\d+)?)?(?:Z|[+-]\\d{2}:\\d{2}))\"");
 
     private ToolSupport() {}
 
@@ -35,7 +46,7 @@ public final class ToolSupport {
         long t0 = System.nanoTime();
         try {
             Object result = body.get();
-            String out = result instanceof String s ? s : JSON.writeValueAsString(result);
+            String out = gioVietNam(result instanceof String s ? s : JSON.writeValueAsString(result));
             turn.logs().add(new ToolCallLog(name, args, tomTat(out), ms(t0), "OK"));
             return out;
         } catch (GatewayCallException e) {
@@ -55,6 +66,26 @@ public final class ToolSupport {
             turn.logs().add(new ToolCallLog(name, args, e.getClass().getSimpleName(), ms(t0), "LOI"));
             return loi("Không lấy được dữ liệu.");
         }
+    }
+
+    /**
+     * Backend tra thoi diem dang ISO UTC ("2026-11-30T18:10:26Z"); LLM doc nguyen van nen bao
+     * "18:10 30/11" trong khi la 01:10 01/12 gio VN. Doi moi gia tri nhu vay sang gio VN truoc khi
+     * dua cho LLM. Ngay khong co gio (ngay sinh, han hoa don) giu nguyen.
+     */
+    static String gioVietNam(String json) {
+        Matcher m = THOI_DIEM.matcher(json);
+        StringBuilder sb = new StringBuilder();
+        while (m.find()) {
+            String thay;
+            try {
+                thay = "\"" + OffsetDateTime.parse(m.group(1)).atZoneSameInstant(GIO_VN).format(DINH_DANG_VN) + " (giờ VN)\"";
+            } catch (DateTimeParseException e) {
+                thay = m.group();
+            }
+            m.appendReplacement(sb, Matcher.quoteReplacement(thay));
+        }
+        return m.appendTail(sb).toString();
     }
 
     private static String loi(String msg) {

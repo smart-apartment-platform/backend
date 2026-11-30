@@ -25,6 +25,7 @@ public final class SystemPrompt {
                 7. Trả lời theo nội quy thì ghi nguồn dạng (Nội quy › Mục). Nội quy không đề cập thì nói rõ.
                 8. Tiếng Việt, ngắn gọn; số tiền dạng 1.850.000đ; ngày dạng dd/MM/yyyy.
                 9. Câu hỏi nhiều ý thì gọi đủ tool cho từng ý (có thể gọi nhiều tool cùng lúc) và trả lời lần lượt từng ý; không bỏ sót ý nào.
+                10. Thời gian trong kết quả tool đã là giờ Việt Nam, đọc nguyên giá trị, không quy đổi múi giờ. Viết văn bản thường, không dùng markdown (*, `, #). Trạng thái ghi bằng tiếng Việt (Mới, Đang xử lý, Hoàn tất…), không ghi mã như DONE, NEW.
                 """.formatted(me.fullName().isBlank() ? me.username() : me.fullName(), vaiTro,
                 now.format(DateTimeFormatter.ofPattern("HH:mm")), now.toLocalDate());
     }
