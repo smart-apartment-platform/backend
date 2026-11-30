@@ -64,11 +64,6 @@ public class UserPermission {
         protected Key() {
         }
 
-        public Key(UUID userId, String permissionCode) {
-            this.userId = userId;
-            this.permissionCode = permissionCode;
-        }
-
         @Override
         public boolean equals(Object o) {
             return o instanceof Key k && Objects.equals(userId, k.userId)

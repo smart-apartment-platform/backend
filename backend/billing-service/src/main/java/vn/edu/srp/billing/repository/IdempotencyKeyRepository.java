@@ -11,8 +11,8 @@ import vn.edu.srp.billing.service.IdempotencyService;
 import vn.edu.srp.billing.service.PaymentIpnLogWriter;
 
 /**
- * chiemKhoa/ghiKetQua/nhaKhoa mang @Transactional(REQUIRES_NEW) NGAY TREN PHUONG THUC repository,
- * khong boc qua mot bean rieng nhu QuaHanInvoiceProcessor/PaymentIpnLogWriter. Day la lua chon
+ * acquireLock/recordResult/releaseLock mang @Transactional(REQUIRES_NEW) NGAY TREN PHUONG THUC repository,
+ * khong boc qua mot bean rieng nhu OverdueInvoiceProcessor/PaymentIpnLogWriter. Day la lua chon
  * KHAC voi ghi chu trong brief (tach sang bean IdempotencyStore) — ly do: IdempotencyServiceTest
  * dung `new IdempotencyService(repo, new ObjectMapper())` (2 tham so) va verify thang tren mock
  * repo; mot IdempotencyStore duoc IdempotencyService tu `new` ra trong constructor 2-tham-so do
@@ -21,7 +21,7 @@ import vn.edu.srp.billing.service.PaymentIpnLogWriter;
  *
  * <p>Repository Spring Data JPA thi KHONG co van de do: chinh no da la MOT PROXY rieng (Spring
  * boc repository interface bang TransactionalRepositoryProxyPostProcessor), tach biet voi proxy
- * cua IdempotencyService. IdempotencyService goi repo.chiemKhoa(...) la goi qua bien tham chieu
+ * cua IdempotencyService. IdempotencyService goi repo.acquireLock(...) la goi qua bien tham chieu
  * repo — MOT BEAN KHAC, khong phai this — nen proxy nay van chan duoc va giao dich REQUIRES_NEW
  * van COMMIT that truoc khi tra ve. Day la hanh vi duoc Spring Data JPA tai lieu hoa chinh thuc
  * (muc "Transactional Query Methods": khai bao @Transactional ngay tren phuong thuc repository

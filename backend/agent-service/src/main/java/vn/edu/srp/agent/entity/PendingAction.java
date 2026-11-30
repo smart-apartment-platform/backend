@@ -16,9 +16,4 @@ public record PendingAction(String id, UUID userId, String conversationId, Strin
 
     /** Mot lenh goi trong the gom; moTa dung de bao loi tung dong. */
     public record Goi(String method, String path, JsonNode body, String moTa) {}
-
-    public PendingAction(String id, UUID userId, String conversationId, String tool, String method,
-                         String path, JsonNode body, String tieuDe, List<String> dongMoTa, Instant createdAt) {
-        this(id, userId, conversationId, tool, method, path, body, tieuDe, dongMoTa, createdAt, null);
-    }
 }

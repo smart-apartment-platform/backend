@@ -27,7 +27,7 @@ class IdempotencyServiceTest {
         when(repo.acquireLock(eq("k1"), anyString(), anyString())).thenReturn(1);
         AtomicInteger callCount = new AtomicInteger();
 
-        Object r = service.run("k1", "/pay/momo", "{\"a\":1}",
+        Object r = service.run("k1", "/pay/momo", "{\"a\":1}", HttpStatus.OK, Object.class,
                 () -> { callCount.incrementAndGet(); return new PayResponse("https://momo.vn/x"); });
 
         assertThat(callCount.get()).isEqualTo(1);
@@ -43,7 +43,7 @@ class IdempotencyServiceTest {
                 IdempotencyService.sha256Hex("{\"a\":1}"), 200, "{\"payUrl\":\"https://momo.vn/x\"}")));
         AtomicInteger callCount = new AtomicInteger();
 
-        service.run("k1", "/pay/momo", "{\"a\":1}",
+        service.run("k1", "/pay/momo", "{\"a\":1}", HttpStatus.OK, Object.class,
                 () -> { callCount.incrementAndGet(); return new PayResponse("khac"); });
 
         assertThat(callCount.get()).isZero();
@@ -57,7 +57,7 @@ class IdempotencyServiceTest {
                 IdempotencyService.sha256Hex("{\"a\":1}"), 0, null)));
         AtomicInteger callCount = new AtomicInteger();
 
-        assertThatThrownBy(() -> service.run("k1", "/pay/momo", "{\"a\":1}",
+        assertThatThrownBy(() -> service.run("k1", "/pay/momo", "{\"a\":1}", HttpStatus.OK, Object.class,
                 () -> { callCount.incrementAndGet(); return null; }))
                 .isInstanceOf(ApiException.class)
                 .satisfies(e -> assertThat(((ApiException) e).getStatus()).isEqualTo(HttpStatus.CONFLICT));
@@ -71,7 +71,7 @@ class IdempotencyServiceTest {
         when(repo.findById("k1")).thenReturn(Optional.of(new IdempotencyKey("k1", "/pay/momo",
                 IdempotencyService.sha256Hex("{\"a\":1}"), 200, "{}")));
 
-        assertThatThrownBy(() -> service.run("k1", "/pay/momo", "{\"a\":2}", () -> null))
+        assertThatThrownBy(() -> service.run("k1", "/pay/momo", "{\"a\":2}", HttpStatus.OK, Object.class, () -> null))
                 .isInstanceOf(ApiException.class)
                 .satisfies(e -> assertThat(((ApiException) e).getStatus())
                         .isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY));
@@ -82,7 +82,7 @@ class IdempotencyServiceTest {
     void actionThrows_releasesLock() {
         when(repo.acquireLock(eq("k1"), anyString(), anyString())).thenReturn(1);
 
-        assertThatThrownBy(() -> service.run("k1", "/pay/momo", "{\"a\":1}",
+        assertThatThrownBy(() -> service.run("k1", "/pay/momo", "{\"a\":1}", HttpStatus.OK, Object.class,
                 () -> { throw new IllegalStateException("MoMo chet"); }))
                 .isInstanceOf(IllegalStateException.class);
 
@@ -95,7 +95,7 @@ class IdempotencyServiceTest {
     void missingKey_returns400() {
         AtomicInteger callCount = new AtomicInteger();
 
-        assertThatThrownBy(() -> service.run(null, "/pay/momo", "{}",
+        assertThatThrownBy(() -> service.run(null, "/pay/momo", "{}", HttpStatus.OK, Object.class,
                 () -> { callCount.incrementAndGet(); return null; }))
                 .isInstanceOf(ApiException.class)
                 .satisfies(e -> assertThat(((ApiException) e).getStatus()).isEqualTo(HttpStatus.BAD_REQUEST));
@@ -107,10 +107,10 @@ class IdempotencyServiceTest {
     void actionThrowsError_stillReleasesLock() {
         when(repo.acquireLock(eq("k1"), anyString(), anyString())).thenReturn(1);
 
-        // catch (Exception e) khong bat duoc Error: khoa da COMMIT o chiemKhoa se nam lai vinh vien
+        // catch (Exception e) khong bat duoc Error: khoa da COMMIT o acquireLock se nam lai vinh vien
         // voi response_body NULL, va MOI lan thu lai sau do deu nhan 409 — endpoint chet han voi
         // khoa do. Phai la catch (Throwable).
-        assertThatThrownBy(() -> service.run("k1", "/pay/momo", "{\"a\":1}",
+        assertThatThrownBy(() -> service.run("k1", "/pay/momo", "{\"a\":1}", HttpStatus.OK, Object.class,
                 () -> { throw new StackOverflowError("het stack"); }))
                 .isInstanceOf(StackOverflowError.class);
 
@@ -149,7 +149,7 @@ class IdempotencyServiceTest {
      * cung hoa don — dung cai ma lop idempotency sinh ra de chan.
      */
     @Test
-    @DisplayName("viec DA CHAY XONG ma ghiKetQua nem -> KHONG nha khoa (nha la mo duong thu tien lan hai)")
+    @DisplayName("viec DA CHAY XONG ma recordResult nem -> KHONG nha khoa (nha la mo duong thu tien lan hai)")
     void recordResultThrows_doesNotReleaseLock() {
         when(repo.acquireLock(eq("k1"), anyString(), anyString())).thenReturn(1);
         when(repo.recordResult(eq("k1"), anyString(), anyInt()))

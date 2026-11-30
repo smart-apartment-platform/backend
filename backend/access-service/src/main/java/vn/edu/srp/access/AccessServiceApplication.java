@@ -12,12 +12,6 @@ import org.springframework.scheduling.annotation.EnableScheduling;
  * Phạm vi quét mở rộng lên "vn.edu.srp" (thay vì mặc định "vn.edu.srp.access") để nhận
  * bean/entity/repository outbox nằm trong common-lib — gói vn.edu.srp.common (mục 5.5).
  * @EnableScheduling cần cho OutboxPublisher chạy nền đẩy sự kiện lên Kafka (mục 5.5).
- *
- * CẢNH BÁO: dịch vụ này có cả JPA lẫn MongoDB trên classpath (mục 6.2 + 6.4).
- * @EnableJpaRepositories("vn.edu.srp") quét toàn bộ cây gói nên khi tuần sau thêm repository Mongo
- * đầu tiên, Spring Data sẽ hiểu nhầm nó là repository JPA và fail lúc khởi động.
- * TODO tuần 3-5: tách package (ví dụ ...access.jpa / ...access.mongo) rồi thu hẹp basePackages
- * của @EnableJpaRepositories và thêm @EnableMongoRepositories tương ứng.
  */
 @SpringBootApplication(scanBasePackages = "vn.edu.srp")
 @EntityScan("vn.edu.srp")

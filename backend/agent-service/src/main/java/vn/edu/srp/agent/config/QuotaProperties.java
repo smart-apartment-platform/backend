@@ -29,10 +29,6 @@ public class QuotaProperties {
         this.staff = staff;
     }
 
-    public Limits resident() { return resident; }
-
-    public Limits staff() { return staff; }
-
     /** Mac dinh tu cau hinh (yml), khong tinh DB. */
     public Limits configured(boolean staffGroup) { return staffGroup ? staff : resident; }
 

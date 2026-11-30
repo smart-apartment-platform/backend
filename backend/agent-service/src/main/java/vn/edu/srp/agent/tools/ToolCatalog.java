@@ -74,7 +74,7 @@ public class ToolCatalog {
     public ToolCatalog(ResidentTools resident, SecurityTools security, ManagerTools manager, AdminTools admin,
                        vn.edu.srp.agent.tools.WriteTools write, vn.edu.srp.agent.tools.QuanLyTools quanLy,
                        vn.edu.srp.agent.tools.KnowledgeTools knowledge) {
-        // ToolCallbacks.from nem loi neu doi tuong chua co method @Tool (vd KnowledgeTools giu cho Task 10).
+        // Chi giu doi tuong co method @Tool (xet lop goc qua AopUtils vi bean co the la proxy); ToolCallbacks.from nem loi neu khong co.
         Object[] coTool = Stream.of(resident, security, manager, admin, write, quanLy, knowledge)
                 .filter(o -> Arrays.stream(AopUtils.getTargetClass(o).getMethods())
                         .anyMatch(m -> m.isAnnotationPresent(Tool.class)))

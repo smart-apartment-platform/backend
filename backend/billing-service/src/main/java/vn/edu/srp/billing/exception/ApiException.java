@@ -8,7 +8,6 @@ import org.springframework.http.HttpStatus;
  * <p>Trung ten voi lop cung ten ben identity-service. KHONG dua len common-lib duoc vi
  * ApiExceptionHandler di kem can spring-boot-starter-web, ma common-lib co y chi phu thuoc
  * data-jpa + kafka — them web vao do se keo ca tang web vao moi dich vu dung chung thu vien.
- * Neu sau nay co them dich vu thu ba can, hay tach mot module `common-web` rieng.
  */
 public class ApiException extends RuntimeException {
 

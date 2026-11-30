@@ -51,11 +51,6 @@ spring:
     # access.events chua duoc dung de tu dong tinh phi gui xe; hoa don hien phat hanh tu
     # danh muc phi va thao tac quan ly, khong tu y tinh them tu luot ra vao.
 
-  data:
-    # Nhật ký audit_log, ghi thẳng không qua Kafka (mục 6.4)
-    mongodb:
-      uri: ${MONGO_URI:mongodb://localhost:27017/srp_logs}
-
 srp:
   billing:
     # Nhắc lại hóa đơn quá hạn mỗi 7 ngày (#3), giờ VN
@@ -91,7 +86,7 @@ management:
   endpoint:
     health:
       # Health di qua gateway la duong dan cong khai — chi tiet lo JDBC URL, ten DB va
-      # trang thai Redis/Mongo/Kafka. Dich vu nghiep vu khong tu xac thuc (tin gateway,
+      # trang thai Redis/Kafka. Dich vu nghiep vu khong tu xac thuc (tin gateway,
       # muc 9.1) nen when-authorized o day = luon chi tra status. Muon xem chi tiet thi
       # chay truc tiep dich vu tu IDE (Cach 1 trong README).
       show-details: when-authorized

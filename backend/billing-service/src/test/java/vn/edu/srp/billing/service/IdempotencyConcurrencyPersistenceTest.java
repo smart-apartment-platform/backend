@@ -39,14 +39,14 @@ import vn.edu.srp.billing.controller.PaymentController;
  *
  * <ol>
  *   <li>Hai luong cung Idempotency-Key vao dong thoi -> viec nghiep vu chi chay DUNG MOT LAN.
- *       IdempotencyServiceTest mock repo.chiemKhoa tra ve 0/1 theo kich ban ep san, chi chung
- *       minh duoc nhanh re logic doc "chiemKhoa==0 thi khong chay", khong chung minh duoc
+ *       IdempotencyServiceTest mock repo.acquireLock tra ve 0/1 theo kich ban ep san, chi chung
+ *       minh duoc nhanh re logic doc "acquireLock==0 thi khong chay", khong chung minh duoc
  *       INSERT ... ON CONFLICT DO NOTHING that su serialize hai transaction chay THAT SU dong
  *       thoi tren hai ket noi DB khac nhau.</li>
  *   <li>{@code @Transactional(REQUIRES_NEW)} tren {@link IdempotencyKeyRepository#acquireLock}
  *       COMMIT NGAY, khong doi transaction bao quanh (luong mot duoc boc trong mot transaction
  *       ngoai gia lap {@code @Transactional} cua ham nghiep vu se goi no o Task 10) ket thuc.
- *       Day chinh la cho chung minh proxy chay THAT: neu chiemKhoa chi la annotation vo tac
+ *       Day chinh la cho chung minh proxy chay THAT: neu acquireLock chi la annotation vo tac
  *       dung (vi du bi self-invocation nuot, hoac vo tinh sua lai thanh propagation mac dinh
  *       REQUIRED nen no nhap vao transaction ngoai dang mo cua luong mot), INSERT ... ON CONFLICT
  *       cua luong hai se bi Postgres CHAN (doi khoa hang) cho toi khi transaction ngoai cua luong
@@ -120,11 +120,11 @@ class IdempotencyConcurrencyPersistenceTest {
         // Luong mot: boc service.chay() trong MOT transaction ngoai gia lap ham nghiep vu cua
         // Task 10 (vi du mot @Transactional PaymentController). viec CO CHU DINH block toi khi
         // luong hai (ben duoi) da kiem tra xong, de dam bao luc luong hai toi, hang khoa da
-        // COMMIT (chiemKhoa) nhung ket qua CHUA ghi (ghiKetQua chua chay) va transaction ngoai
+        // COMMIT (acquireLock) nhung ket qua CHUA ghi (recordResult chua chay) va transaction ngoai
         // VAN CON MO — dung kich ban "yeu cau truoc CHUA xong" cua IdempotencyServiceTest nhung
         // tren Postgres that.
         Future<Object> thread1 = pool.submit(() -> txTemplate.execute(status -> {
-            Object r = service.run(key, "/pay/momo", body, () -> {
+            Object r = service.run(key, "/pay/momo", body, HttpStatus.OK, Object.class, () -> {
                 actualRunCount.incrementAndGet();
                 thread1AcquiredLock.countDown();
                 try {
@@ -137,19 +137,19 @@ class IdempotencyConcurrencyPersistenceTest {
             return r;
         }));
 
-        // Cho den khi viec cua luong mot da BAT DAU chay: tuc la repo.chiemKhoa() da tra ve 1,
+        // Cho den khi viec cua luong mot da BAT DAU chay: tuc la repo.acquireLock() da tra ve 1,
         // nghia la (neu REQUIRES_NEW that su hoat dong) hang khoa da COMMIT that, du transaction
         // ngoai cua luong mot van con mo phia tren VA viec van chua tra ve ket qua.
         assertThat(thread1AcquiredLock.await(5, TimeUnit.SECONDS)).isTrue();
 
         // Luong hai chay TREN THREAD CHINH cua test, KHONG boc transaction nao — dung mot HTTP
-        // request thu hai toi cung endpoint trong luc request dau con dang xu ly. Neu chiemKhoa
+        // request thu hai toi cung endpoint trong luc request dau con dang xu ly. Neu acquireLock
         // that su la REQUIRES_NEW da COMMIT, day chi la mot SELECT tren hang da commit -> nhanh.
-        // Neu chiemKhoa vo tinh chay trong transaction NGOAI (self-invocation nuot mat REQUIRES_NEW),
+        // Neu acquireLock vo tinh chay trong transaction NGOAI (self-invocation nuot mat REQUIRES_NEW),
         // INSERT ... ON CONFLICT cua luong hai se bi Postgres CHAN cho toi khi transaction ngoai
         // cua luong mot ket thuc — lo ra ngay o thoi gian cho ben duoi.
         long thread2StartMs = System.currentTimeMillis();
-        Throwable thread2Error = catchThrowable(() -> service.run(key, "/pay/momo", body, () -> {
+        Throwable thread2Error = catchThrowable(() -> service.run(key, "/pay/momo", body, HttpStatus.OK, Object.class, () -> {
             actualRunCount.incrementAndGet();
             return new PayResponse("khong duoc chay toi day");
         }));

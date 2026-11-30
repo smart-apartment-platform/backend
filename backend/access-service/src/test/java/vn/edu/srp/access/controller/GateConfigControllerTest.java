@@ -25,6 +25,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import vn.edu.srp.access.exception.AccessApiException;
 import vn.edu.srp.access.dto.AccessDto;
 import vn.edu.srp.access.exception.AccessExceptionHandler;
+import vn.edu.srp.access.exception.ApiExceptionHandler;
 import vn.edu.srp.access.service.GateService;
 
 /** REST /security/gates theo Contract plan 2026-10-19 cong-ra-vao: ten truong JSON va ma trang thai. */
@@ -36,7 +37,7 @@ class GateConfigControllerTest {
     @BeforeEach
     void dung() {
         mvc = MockMvcBuilders.standaloneSetup(new GateConfigController(service))
-                .setControllerAdvice(new AccessExceptionHandler()).build();
+                .setControllerAdvice(new ApiExceptionHandler(), new AccessExceptionHandler()).build();
     }
 
     private static AccessDto.GateResponse mau() {

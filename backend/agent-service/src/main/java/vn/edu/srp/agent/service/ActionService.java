@@ -2,7 +2,6 @@ package vn.edu.srp.agent.service;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import org.springframework.http.HttpMethod;
@@ -14,6 +13,7 @@ import vn.edu.srp.agent.client.GatewayClient;
 import vn.edu.srp.agent.exception.AgentException;
 import vn.edu.srp.agent.dto.RequestUser;
 import vn.edu.srp.agent.entity.PendingAction;
+import vn.edu.srp.agent.repository.ConversationStore;
 import vn.edu.srp.agent.repository.PendingActionStore;
 
 @Service
@@ -24,10 +24,10 @@ public class ActionService {
     private final PendingActionStore store;
     private final GatewayClient gw;
     private final AiAccessChecker access;
-    private final Optional<ActionResultSink> conversations;
+    private final ConversationStore conversations;
 
     public ActionService(PendingActionStore store, GatewayClient gw, AiAccessChecker access,
-                         Optional<ActionResultSink> conversations) {
+                         ConversationStore conversations) {
         this.store = store;
         this.gw = gw;
         this.access = access;
@@ -41,9 +41,7 @@ public class ActionService {
         if (!a.userId().equals(u.userId())) throw new AgentException(HttpStatus.FORBIDDEN, "Thẻ này không phải của bạn.");
         a = store.take(id).orElseThrow(() -> new AgentException(HttpStatus.GONE, "Thẻ đã hết hạn hoặc đã được xử lý. Hãy nhắn lại."));
         ActionResult r = a.loat() == null || a.loat().isEmpty() ? motLenh(u, a) : nhieuLenh(u, a);
-        final ActionResult kq = r;
-        final String conv = a.conversationId();
-        conversations.ifPresent(c -> c.append(conv, u.userId(), kq.message()));
+        conversations.appendActionResult(a.conversationId(), u.userId(), r.message());
         return r;
     }
 
@@ -88,7 +86,7 @@ public class ActionService {
         if (!a.userId().equals(u.userId())) throw new AgentException(HttpStatus.FORBIDDEN, "Thẻ này không phải của bạn.");
         // GETDEL nguyen tu: neu xac nhan vua lay the truoc thi khong duoc ghi "Da huy" cho thao tac da thuc hien.
         if (store.take(id).isEmpty()) throw new AgentException(HttpStatus.GONE, "Thẻ đã hết hạn hoặc đã được xử lý.");
-        conversations.ifPresent(c -> c.append(a.conversationId(), u.userId(), "Đã hủy: " + a.tieuDe() + "."));
+        conversations.appendActionResult(a.conversationId(), u.userId(), "Đã hủy: " + a.tieuDe() + ".");
     }
 
     /** Ly do cho nguoi dung: chi dung detail ProblemDetail cua 4xx; khong lo body tho/loi noi bo. */

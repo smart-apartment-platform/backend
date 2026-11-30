@@ -22,6 +22,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import vn.edu.srp.access.exception.AccessExceptionHandler;
+import vn.edu.srp.access.exception.ApiExceptionHandler;
 import vn.edu.srp.access.entity.Gate;
 import vn.edu.srp.access.entity.GateCamera;
 import vn.edu.srp.access.repository.GateCameraRepository;
@@ -41,7 +42,7 @@ class InternalCameraControllerTest {
     @BeforeEach
     void dung() {
         mvc = MockMvcBuilders.standaloneSetup(new InternalCameraController(cameras, gates))
-                .setControllerAdvice(new AccessExceptionHandler()).build();
+                .setControllerAdvice(new ApiExceptionHandler(), new AccessExceptionHandler()).build();
     }
 
     private GateCamera rtsp(String url) {

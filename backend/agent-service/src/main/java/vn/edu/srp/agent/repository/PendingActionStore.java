@@ -70,8 +70,4 @@ public class PendingActionStore {
             return Optional.empty();
         }
     }
-
-    public boolean delete(String id) {
-        return Boolean.TRUE.equals(redis.delete(KEY + id));
-    }
 }

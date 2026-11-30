@@ -44,7 +44,7 @@ class FeeTypeControllerTest {
                 .andExpect(jsonPath("$[0].active").value(true))
                 .andExpect(jsonPath("$[1].code").value("OTHER"))
                 .andExpect(jsonPath("$[1].active").value(false));
-        verify(feeTypes, never()).findByActiveTrue();
+        verify(feeTypes).findAll();
     }
 
     @Test @DisplayName("ADMIN (da mo rong) cung thay ca loai da tat")

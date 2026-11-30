@@ -291,7 +291,7 @@ public class ChatService {
             hits = List.of();
         }
         if (hits.isEmpty()) {
-            String id = conversations.appendExchange(conversationId, message, CHUA_CAU_HINH, List.of(), List.of(),
+            conversations.appendExchange(conversationId, message, CHUA_CAU_HINH, List.of(), List.of(),
                     null, null, null, null, 0, true);
             return new ChatReply(conversationId, null, CHUA_CAU_HINH, List.of(), List.of(), List.of(), false,
                     guard.usage(user.userId(), quota));

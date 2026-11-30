@@ -26,10 +26,10 @@ public class MoMoPaymentController {
     }
 
     /**
-     * Loi 4: truoc day day la chanGhi(roles) — chi ADMIN/MANAGER — nen cu dan tra tien xong, MoMo
+     * Loi 4: truoc day day la InvoiceController.requireAdminAccess(roles) — chi ADMIN/MANAGER — nen cu dan tra tien xong, MoMo
      * da ve /billing/return, trang do goi confirm va nhan 403. Luong thanh toan cua cu dan dut
      * ngay o buoc cuoi. Nay RESIDENT goi duoc, nhung chi tren giao dich cua can ho minh; phep
-     * kiem do nam trong CuDanPaymentService chu khong o day, de khong ai lo bo qua no.
+     * kiem do nam trong ResidentPaymentService chu khong o day, de khong ai lo bo qua no.
      */
     @GetMapping("/payments/{orderId}/confirm")
     PaymentResponse confirm(@RequestHeader("X-Roles") String roles,

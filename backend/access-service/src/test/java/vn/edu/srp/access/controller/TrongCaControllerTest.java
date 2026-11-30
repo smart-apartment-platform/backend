@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import vn.edu.srp.access.exception.AccessExceptionHandler;
+import vn.edu.srp.access.exception.ApiExceptionHandler;
 
 import java.util.UUID;
 
@@ -25,7 +26,7 @@ class TrongCaControllerTest {
     @BeforeEach
     void dung() {
         mvc = MockMvcBuilders.standaloneSetup(new TrongCaController(service))
-                .setControllerAdvice(new AccessExceptionHandler()).build();
+                .setControllerAdvice(new ApiExceptionHandler(), new AccessExceptionHandler()).build();
         when(service.kiem(USER)).thenReturn(new TuanTraDto.TrongCa(true, true));
     }
 

@@ -27,14 +27,13 @@ public final class EmailSync {
         return x == null ? y == null : x.equalsIgnoreCase(y);
     }
 
-    /** @return true neu email doi that va da ghi su kien. */
-    public static boolean apply(AppUser user, String newEmail, OutboxRecorder outbox) {
+    /** Ghi email moi; chi phat su kien khi email doi that. */
+    public static void apply(AppUser user, String newEmail, OutboxRecorder outbox) {
         String email = normalize(newEmail);
         boolean changed = !same(user.getEmail(), email);
         user.setEmail(email);
         if (changed) {
             outbox.record(new UserEmailChangedEvent(user.getId().toString(), email));
         }
-        return changed;
     }
 }

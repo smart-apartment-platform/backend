@@ -60,12 +60,6 @@ public class AuthService {
     private final SecureRandom random = new SecureRandom();
     private final boolean openRegistration;
 
-    AuthService(AppUserRepository users, PasswordEncoder passwordEncoder, JwtEncoder jwtEncoder,
-                JwtDecoder jwtDecoder, StringRedisTemplate redis, JwtProperties jwtProps,
-                vn.edu.srp.common.outbox.OutboxRecorder outbox, UserPermissionRepository grants) {
-        this(users, passwordEncoder, jwtEncoder, jwtDecoder, redis, jwtProps, outbox, grants, false);
-    }
-
     @org.springframework.beans.factory.annotation.Autowired
     AuthService(AppUserRepository users, PasswordEncoder passwordEncoder, JwtEncoder jwtEncoder,
                 JwtDecoder jwtDecoder, StringRedisTemplate redis, JwtProperties jwtProps,

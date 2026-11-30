@@ -15,6 +15,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import vn.edu.srp.access.exception.AccessExceptionHandler;
+import vn.edu.srp.access.exception.ApiExceptionHandler;
 import vn.edu.srp.access.service.FaceScanService;
 import vn.edu.srp.access.entity.GateCamera;
 import vn.edu.srp.access.repository.GateCameraRepository;
@@ -29,7 +30,7 @@ class FaceScanControllerTest {
     @BeforeEach
     void dung() {
         mvc = MockMvcBuilders.standaloneSetup(new FaceScanController(service, cameras))
-                .setControllerAdvice(new AccessExceptionHandler()).build();
+                .setControllerAdvice(new ApiExceptionHandler(), new AccessExceptionHandler()).build();
     }
 
     @Test

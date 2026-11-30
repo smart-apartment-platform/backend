@@ -63,7 +63,7 @@ public class InvoiceController {
         if (!isAdmin(roles)) throw new ApiException(HttpStatus.FORBIDDEN, "khong du quyen ghi hoa don");
     }
 
-    /** Cung phep doc vai tro nhu chanGhi, nhung tra ve thay vi nem: co duong (confirm thanh toan)
+    /** Cung phep doc vai tro nhu requireAdminAccess, nhung tra ve thay vi nem: co duong (confirm thanh toan)
      *  ma cu dan KHONG bi chan, chi doi sang nhanh kiem quyen so huu. */
     public static boolean isAdmin(String roles) {
         return roles != null && java.util.Arrays.stream(roles.split(","))

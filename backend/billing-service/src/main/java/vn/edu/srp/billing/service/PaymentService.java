@@ -58,7 +58,7 @@ public class PaymentService {
     private final InvoiceRepository invoices;
     private final PaymentRepository payments;
     private final OutboxRecorder outbox;
-    private final PaymentGateway momo;      // dung o Task 9; luong thu cong khong cham toi
+    private final PaymentGateway momo;      // chi dung o IPN (verifyIpn); luong thu cong khong cham toi
     private final ObjectMapper json;
     private final PaymentIpnLogWriter ipnLogWriter;
 
@@ -389,7 +389,7 @@ public class PaymentService {
      *
      * <p>Nhip 1 da COMMIT inv.setStatus("PROCESSING") roi nen khong con transaction nao de
      * rollback — phai go bang mot transaction RIENG. Khong go thi hoa don ket PROCESSING vinh
-     * vien: QuaHanJob chi quet status='UNPAID' nen no cung se khong bao gio thanh OVERDUE.
+     * vien: OverdueJob chi quet status='UNPAID' nen no cung se khong bao gio thanh OVERDUE.
      *
      * <p>Chi go khi hoa don CON o PROCESSING: mot IPN den xen giua co the da chot PAID roi, ghi
      * de len do la xoa mat mot lan thu tien. Trang thai tra ve tinh LAI theo due_date
@@ -403,7 +403,7 @@ public class PaymentService {
      *
      * <p>Nguoc lai, don PENDING CHUA co payUrl (nhip 2 hong — hang do CO Y duoc giu de con khop
      * IPN ve sau) khong chan gi: khong ai cam duoc cai gi de tra, nen hoa don van phai roi
-     * PROCESSING, neu khong no ket vinh vien vi QuaHanJob chi quet UNPAID.
+     * PROCESSING, neu khong no ket vinh vien vi OverdueJob chi quet UNPAID.
      */
     @Transactional
     public void releaseInvoiceFromProcessing(UUID invoiceId) {
@@ -411,7 +411,7 @@ public class PaymentService {
         // Doc CO KHOA (thu tu co dinh: payment truoc, hoa don sau). Khong khoa thi day la
         // doc-roi-ghi: mot IPN vua chot hoa don thanh PAID, ta doc ban cu thay PROCESSING roi ghi
         // de UNPAID/OVERDUE len — tien da nhan nam tren mot hoa don hien "chua thanh toan". Cung ho
-        // voi cua so ma reserveOrder vua bit; vong quet cua QuaHanJob goi thang vao day nen no chay
+        // voi cua so ma reserveOrder vua bit; vong quet cua OverdueJob goi thang vao day nen no chay
         // song song voi moi IPN dang ve.
         invoices.findByIdForUpdate(invoiceId).ifPresent(this::leaveProcessingAndNotify);
     }
@@ -526,7 +526,7 @@ public class PaymentService {
 
     /** Don da chet han. Hoa don PHAI roi PROCESSING cung luc: day la loi ra pho bien nhat cua
      *  trang thai do (cu dan bam huy o man hinh MoMo -> IPN resultCode != 0), va truoc day khong
-     *  ai go — hoa don ket PROCESSING vinh vien, QuaHanJob chi quet UNPAID nen no cung khong bao
+     *  ai go — hoa don ket PROCESSING vinh vien, OverdueJob chi quet UNPAID nen no cung khong bao
      *  gio thanh OVERDUE. */
     private void markFailed(Payment p) {
         p.setStatus("FAILED");

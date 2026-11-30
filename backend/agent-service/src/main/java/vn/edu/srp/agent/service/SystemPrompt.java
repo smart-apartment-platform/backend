@@ -2,7 +2,6 @@ package vn.edu.srp.agent.service;
 
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
-import java.util.List;
 
 import vn.edu.srp.agent.dto.MeInfo;
 import vn.edu.srp.agent.dto.RequestUser;
@@ -28,6 +27,4 @@ public final class SystemPrompt {
                 """.formatted(me.fullName().isBlank() ? me.username() : me.fullName(), vaiTro,
                 now.format(DateTimeFormatter.ofPattern("HH:mm")), now.toLocalDate());
     }
-
-    static List<String> roles(RequestUser u) { return List.copyOf(u.roles()); }
 }

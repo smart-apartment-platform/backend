@@ -6,6 +6,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import vn.edu.srp.access.exception.AccessExceptionHandler;
+import vn.edu.srp.access.exception.ApiExceptionHandler;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -32,7 +33,7 @@ class PatrolGuardControllerTest {
     @BeforeEach
     void dung() {
         mvc = MockMvcBuilders.standaloneSetup(new PatrolGuardController(service))
-                .setControllerAdvice(new AccessExceptionHandler()).build();
+                .setControllerAdvice(new ApiExceptionHandler(), new AccessExceptionHandler()).build();
     }
 
     @Test

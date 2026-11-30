@@ -65,6 +65,11 @@ class AccessSchemaPersistenceTest {
     @Autowired
     private AccessEventRepository accessEvents;
 
+    /** Tra vet theo ma: loc tren findAll() thay vi them truy van chi test dung vao repository. */
+    private java.util.List<AccessEvent> eventsOf(String identifier) {
+        return accessEvents.findAll().stream().filter(e -> identifier.equals(e.getIdentifier())).toList();
+    }
+
     @Autowired
     private VisitorReadRepository visitorReads;
 
@@ -157,6 +162,6 @@ class AccessSchemaPersistenceTest {
         accessEvents.saveAndFlush(AccessEvent.faceScan(ma, KHACH, CAN_HO, "IN",
                 "ALLOWED", null, 0.93f, "CONG_CHINH", null));
 
-        assertThat(accessEvents.findByIdentifier(ma)).hasSize(2);
+        assertThat(eventsOf(ma)).hasSize(2);
     }
 }

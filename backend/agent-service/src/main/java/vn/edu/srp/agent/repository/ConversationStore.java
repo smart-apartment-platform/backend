@@ -20,7 +20,6 @@ import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import vn.edu.srp.agent.dto.ActionCard;
-import vn.edu.srp.agent.service.ActionResultSink;
 import vn.edu.srp.agent.dto.ToolCallLog;
 import vn.edu.srp.agent.exception.AgentException;
 import vn.edu.srp.agent.dto.RequestUser;
@@ -28,7 +27,7 @@ import vn.edu.srp.agent.entity.ConversationDoc;
 import vn.edu.srp.agent.entity.MessageDoc;
 
 @Component
-public class ConversationStore implements ActionResultSink {
+public class ConversationStore {
 
     private final MongoTemplate mongo;
 
@@ -106,8 +105,6 @@ public class ConversationStore implements ActionResultSink {
         return assistant.id();
     }
 
-    @Override
-    public void append(String conversationId, UUID userId, String text) { appendActionResult(conversationId, userId, text); }
 
     public void appendActionResult(String conversationId, UUID userId, String text) {
         mongo.insert(new MessageDoc(null, conversationId, Instant.now(), "ASSISTANT", text, null, null, null, null, null, null, null,
