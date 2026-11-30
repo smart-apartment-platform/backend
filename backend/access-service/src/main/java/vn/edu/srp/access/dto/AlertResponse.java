@@ -1,6 +1,6 @@
 package vn.edu.srp.access.dto;
 
-import vn.edu.srp.access.SecurityAlert;
+import vn.edu.srp.access.entity.SecurityAlert;
 
 import java.time.Instant;
 import java.util.UUID;

@@ -11,10 +11,10 @@ import java.util.ArrayList;
 import java.util.List;
 
 /** Dung file .xlsx trong bo nho cho test nhap Excel. Gia tri Number ghi thanh o so, con lai o chu. */
-final class ExcelTestFiles {
+public final class ExcelTestFiles {
     private ExcelTestFiles() { }
 
-    static MockMultipartFile xlsx(Object[]... rows) {
+    public static MockMultipartFile xlsx(Object[]... rows) {
         try (XSSFWorkbook wb = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             Sheet s = wb.createSheet("Data");
             for (int r = 0; r < rows.length; r++) {

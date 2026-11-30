@@ -11,7 +11,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.server.ServerWebExchange;
 
 import reactor.core.publisher.Mono;
-import vn.edu.srp.gateway.ProblemResponse;
+import vn.edu.srp.gateway.dto.ProblemResponse;
 
 /**
  * Bo sung body va header {@code Retry-After} cho phan hoi 429.

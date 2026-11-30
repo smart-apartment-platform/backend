@@ -12,7 +12,7 @@ import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.aop.support.AopUtils;
 import org.springframework.stereotype.Component;
-import vn.edu.srp.agent.web.RequestUser;
+import vn.edu.srp.agent.dto.RequestUser;
 
 /**
  * Ai duoc dung tool nao. LLM CHI thay tool duoc phep trong luot nay (bao ve lop 1); gateway van
@@ -72,8 +72,8 @@ public class ToolCatalog {
     private final List<ToolCallback> all;
 
     public ToolCatalog(ResidentTools resident, SecurityTools security, ManagerTools manager, AdminTools admin,
-                       vn.edu.srp.agent.action.WriteTools write, vn.edu.srp.agent.action.QuanLyTools quanLy,
-                       vn.edu.srp.agent.knowledge.KnowledgeTools knowledge) {
+                       vn.edu.srp.agent.tools.WriteTools write, vn.edu.srp.agent.tools.QuanLyTools quanLy,
+                       vn.edu.srp.agent.tools.KnowledgeTools knowledge) {
         // ToolCallbacks.from nem loi neu doi tuong chua co method @Tool (vd KnowledgeTools giu cho Task 10).
         Object[] coTool = Stream.of(resident, security, manager, admin, write, quanLy, knowledge)
                 .filter(o -> Arrays.stream(AopUtils.getTargetClass(o).getMethods())

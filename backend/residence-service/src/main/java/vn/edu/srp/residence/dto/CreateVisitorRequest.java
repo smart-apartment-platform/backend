@@ -5,6 +5,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 import java.time.Instant;
+import vn.edu.srp.residence.service.VisitorService;
 
 /**
  * apartmentCode CHI duoc dung khi nguoi goi la SECURITY/MANAGER. RESIDENT gui gi len day

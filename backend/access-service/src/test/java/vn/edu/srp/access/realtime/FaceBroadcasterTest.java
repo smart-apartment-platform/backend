@@ -6,9 +6,9 @@ import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.data.redis.core.StringRedisTemplate;
-import vn.edu.srp.access.AccessDto;
-import vn.edu.srp.access.FaceDecided;
-import vn.edu.srp.access.FacePending;
+import vn.edu.srp.access.dto.AccessDto;
+import vn.edu.srp.access.event.FaceDecided;
+import vn.edu.srp.access.event.FacePending;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -20,6 +20,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import vn.edu.srp.access.config.RealtimeRedisConfig;
 
 /** Khung WS {type, data} cho face.pending / face.decided (contract C5). */
 class FaceBroadcasterTest {

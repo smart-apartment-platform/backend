@@ -17,7 +17,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import vn.edu.srp.billing.dto.RecordPaymentRequest;
-import vn.edu.srp.billing.payment.PaymentGateway;
+import vn.edu.srp.billing.client.PaymentGateway;
 import vn.edu.srp.common.outbox.OutboxRecorder;
 
 import java.time.LocalDate;
@@ -35,6 +35,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
+import vn.edu.srp.billing.exception.ApiException;
+import vn.edu.srp.billing.entity.Invoice;
+import vn.edu.srp.billing.entity.InvoiceItem;
+import vn.edu.srp.billing.repository.InvoiceRepository;
+import vn.edu.srp.billing.service.PaymentIpnLogWriter;
+import vn.edu.srp.billing.service.PaymentService;
 
 /**
  * Khoa bi quan tren duong settle, kiem tren Postgres THAT.

@@ -14,6 +14,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import vn.edu.srp.access.config.RealtimeRedisConfig;
 
 /** emergency.events -> khung WS {type, data} tren ws:broadcast. */
 class EmergencyRelayTest {

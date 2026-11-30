@@ -4,8 +4,9 @@ import java.util.function.Supplier;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.ai.chat.model.ToolContext;
-import vn.edu.srp.agent.gateway.GatewayCallException;
-import vn.edu.srp.agent.web.AgentException;
+import vn.edu.srp.agent.exception.GatewayCallException;
+import vn.edu.srp.agent.exception.AgentException;
+import vn.edu.srp.agent.dto.ToolCallLog;
 
 /**
  * Boc moi loi goi tool: dem so lan (chan vuot gioi han), do thoi gian, ghi log cho lich su chat,

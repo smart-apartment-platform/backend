@@ -19,7 +19,8 @@ import org.springframework.web.server.ServerWebExchange;
 import org.springframework.web.util.UriUtils;
 
 import reactor.core.publisher.Mono;
-import vn.edu.srp.gateway.ProblemResponse;
+import vn.edu.srp.gateway.dto.ProblemResponse;
+import vn.edu.srp.gateway.client.HoiTrongCa;
 
 /**
  * Q5 — bao ve ngoai ca chi xem. Chan request GHI cua nguoi CHI co vai tro SECURITY toi access va

@@ -5,7 +5,7 @@ import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import vn.edu.srp.billing.dto.RecordPaymentRequest;
-import vn.edu.srp.billing.payment.PaymentGateway;
+import vn.edu.srp.billing.client.PaymentGateway;
 import vn.edu.srp.common.outbox.OutboxRecorder;
 
 import java.time.Instant;
@@ -15,6 +15,15 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
+import vn.edu.srp.billing.exception.ApiException;
+import vn.edu.srp.billing.entity.Invoice;
+import vn.edu.srp.billing.repository.InvoiceRepository;
+import vn.edu.srp.billing.service.MoMoCheckoutService;
+import vn.edu.srp.billing.client.MoMoGateway;
+import vn.edu.srp.billing.entity.Payment;
+import vn.edu.srp.billing.service.PaymentIpnLogWriter;
+import vn.edu.srp.billing.repository.PaymentRepository;
+import vn.edu.srp.billing.service.PaymentService;
 
 class MoMoIdempotencyTest {
 
@@ -200,10 +209,10 @@ class MoMoIdempotencyTest {
         verify(payments).save(captor.capture());
         assertThat(captor.getValue().getExpiresAt())
                 .as("han cua ta phai vuot qua moc het han cua MoMo")
-                .isAfter(beforeCall.plus(vn.edu.srp.billing.payment.MoMoGateway.MOMO_ORDER_EXPIRY));
+                .isAfter(beforeCall.plus(vn.edu.srp.billing.client.MoMoGateway.MOMO_ORDER_EXPIRY));
         // Va quan he giua hai hang so, doc tuc thi khong qua mot loi goi nao — de ai rut HAN_DON
         // xuong deu do o day chu khong phai doi mot kich ban chay dung sai thoi diem.
         assertThat(PaymentService.ORDER_TTL)
-                .isGreaterThan(vn.edu.srp.billing.payment.MoMoGateway.MOMO_ORDER_EXPIRY);
+                .isGreaterThan(vn.edu.srp.billing.client.MoMoGateway.MOMO_ORDER_EXPIRY);
     }
 }

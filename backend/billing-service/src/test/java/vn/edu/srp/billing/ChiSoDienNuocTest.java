@@ -14,6 +14,17 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
+import vn.edu.srp.billing.entity.ApartmentRead;
+import vn.edu.srp.billing.repository.ApartmentReadRepository;
+import vn.edu.srp.billing.exception.ApiException;
+import vn.edu.srp.billing.entity.FeeType;
+import vn.edu.srp.billing.repository.FeeTypeRepository;
+import vn.edu.srp.billing.entity.Invoice;
+import vn.edu.srp.billing.repository.InvoiceRepository;
+import vn.edu.srp.billing.service.InvoiceService;
+import vn.edu.srp.billing.repository.PaymentRepository;
+import vn.edu.srp.billing.repository.ResidentReadRepository;
+import vn.edu.srp.billing.service.ResidentService;
 
 /** Dong dien/nuoc tinh tien tu chi so x don gia — server tinh, khong tin amount client gui. */
 class ChiSoDienNuocTest {

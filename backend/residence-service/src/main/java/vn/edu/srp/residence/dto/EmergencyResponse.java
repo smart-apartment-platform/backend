@@ -1,8 +1,8 @@
 package vn.edu.srp.residence.dto;
 
-import vn.edu.srp.residence.Emergency;
-import vn.edu.srp.residence.EmergencyStatus;
-import vn.edu.srp.residence.EmergencyType;
+import vn.edu.srp.residence.entity.Emergency;
+import vn.edu.srp.residence.entity.EmergencyStatus;
+import vn.edu.srp.residence.entity.EmergencyType;
 
 import java.time.Instant;
 import java.util.UUID;

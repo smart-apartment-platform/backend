@@ -6,8 +6,9 @@ import org.springframework.ai.embedding.EmbeddingModel;
 import org.springframework.ai.openai.OpenAiChatOptions;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import vn.edu.srp.agent.guard.AbuseGuard.ClassifierCall;
-import vn.edu.srp.agent.knowledge.KnowledgeService;
+import vn.edu.srp.agent.service.AbuseGuard.ClassifierCall;
+import vn.edu.srp.agent.service.KnowledgeService;
+import vn.edu.srp.agent.service.AbuseGuard;
 
 /** Bean goi LLM that, tach khoi cac component de slice test khong can ChatModel. */
 @Configuration

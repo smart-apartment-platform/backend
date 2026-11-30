@@ -10,7 +10,7 @@ import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
 import org.springframework.stereotype.Component;
-import vn.edu.srp.agent.gateway.GatewayClient;
+import vn.edu.srp.agent.client.GatewayClient;
 
 @Component
 public class AdminTools {

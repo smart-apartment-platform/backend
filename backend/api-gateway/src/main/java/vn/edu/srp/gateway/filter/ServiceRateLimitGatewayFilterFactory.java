@@ -5,7 +5,7 @@ import org.springframework.cloud.gateway.filter.factory.AbstractGatewayFilterFac
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
-import vn.edu.srp.gateway.ProblemResponse;
+import vn.edu.srp.gateway.dto.ProblemResponse;
 
 /**
  * Tran tong cho MOI dich vu: tong so request toi mot dich vu (cong ca moi nguoi dung)

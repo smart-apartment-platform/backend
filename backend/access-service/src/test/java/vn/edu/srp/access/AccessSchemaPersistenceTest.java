@@ -13,6 +13,14 @@ import java.time.temporal.ChronoUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import vn.edu.srp.access.entity.AccessEvent;
+import vn.edu.srp.access.repository.AccessEventRepository;
+import vn.edu.srp.access.service.AccessSecurityService;
+import vn.edu.srp.access.entity.BillingOverdueRead;
+import vn.edu.srp.access.repository.BillingOverdueReadRepository;
+import vn.edu.srp.access.service.ScanService;
+import vn.edu.srp.access.entity.VisitorRead;
+import vn.edu.srp.access.repository.VisitorReadRepository;
 
 /**
  * Chot cac CHECK constraint cua access_event nam o tang DB, khong chi o tang service —

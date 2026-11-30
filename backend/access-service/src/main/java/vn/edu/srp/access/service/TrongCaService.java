@@ -1,0 +1,52 @@
+package vn.edu.srp.access.service;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDate;
+import java.util.Map;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import vn.edu.srp.access.entity.CaTruc;
+import vn.edu.srp.access.util.CaTrucClock;
+import vn.edu.srp.access.repository.CaTrucRepository;
+import vn.edu.srp.access.repository.PhanCongRepository;
+import vn.edu.srp.access.dto.TuanTraDto;
+
+/**
+ * Q5: bao ve co dang trong BAT KY ca nao khong (Q1, du 15'). Gateway hoi qua endpoint noi bo de
+ * khoa thao tac ghi ngoai ca; giao dien hoi qua /security/patrol/me/trong-ca de hien banner.
+ */
+@Service
+public class TrongCaService {
+
+    private final PhanCongRepository phanCong;
+    private final CaTrucRepository ca;
+    private final CaTrucClock clock;
+    private final boolean batBuoc;
+
+    TrongCaService(PhanCongRepository phanCong, CaTrucRepository ca, CaTrucClock clock,
+                   @Value("${patrol.enforce-shift:true}") boolean batBuoc) {
+        this.phanCong = phanCong;
+        this.ca = ca;
+        this.clock = clock;
+        this.batBuoc = batBuoc;
+    }
+
+    @Transactional(readOnly = true)
+    public TuanTraDto.TrongCa kiem(UUID baoVeId) {
+        LocalDate homNay = clock.homNay();
+        Map<UUID, CaTruc> caTheoId = ca.findAll().stream().collect(Collectors.toMap(CaTruc::getId, Function.identity()));
+        // Tu hom qua (ca dem dang chay) toi ngay mai (ca bat dau sau nua dem, da vao khoang du).
+        boolean dangTrongCa = phanCong.findByBaoVeIdAndNgayBetweenOrderByNgayAsc(baoVeId, homNay.minusDays(1), homNay.plusDays(1))
+                .stream()
+                .anyMatch(p -> {
+                    CaTruc c = caTheoId.get(p.getCaTrucId());
+                    return c != null && c.isDangDung()
+                            && clock.dangTrongCa(p.getNgay(), c.getGioBatDau(), c.getGioKetThuc());
+                });
+        return new TuanTraDto.TrongCa(dangTrongCa, batBuoc);
+    }
+}

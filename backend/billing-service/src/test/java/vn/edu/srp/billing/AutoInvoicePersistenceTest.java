@@ -26,6 +26,16 @@ import java.util.concurrent.*;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import vn.edu.srp.billing.entity.ApartmentRead;
+import vn.edu.srp.billing.repository.ApartmentReadRepository;
+import vn.edu.srp.billing.exception.ApiException;
+import vn.edu.srp.billing.service.AutoInvoiceService;
+import vn.edu.srp.billing.service.DueSoonJob;
+import vn.edu.srp.billing.entity.Invoice;
+import vn.edu.srp.billing.entity.InvoiceItem;
+import vn.edu.srp.billing.repository.InvoiceRepository;
+import vn.edu.srp.billing.service.InvoiceService;
+import vn.edu.srp.billing.service.ResidentService;
 
 /** Tu tao hoa don hang thang (#4) tren Postgres that: idempotent, UNIQUE(period) chan chay doi. */
 @DataJpaTest

@@ -14,6 +14,12 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import vn.edu.srp.residence.entity.ResidentServiceRequest;
+import vn.edu.srp.residence.repository.ResidentServiceRequestRepository;
+import vn.edu.srp.residence.entity.ServiceRequestAttachment;
+import vn.edu.srp.residence.repository.ServiceRequestAttachmentRepository;
+import vn.edu.srp.residence.entity.ServiceRequestHistory;
+import vn.edu.srp.residence.repository.ServiceRequestHistoryRepository;
 
 /** V30__phan_anh_chi_tiet.sql tren Postgres THAT (ddl-auto=validate). Moi test tu rollback. */
 @DataJpaTest
