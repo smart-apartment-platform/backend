@@ -53,11 +53,23 @@ rồi điền `AGENT_LLM_API_KEY` và `AGENT_EMBEDDING_API_KEY` (khóa Google Ge
 docker compose up -d --build
 ```
 
-Lần đầu mất khoảng 10–20 phút (build 6 dịch vụ Java, ai-service Python và giao diện React). Theo dõi đến khi các dịch vụ báo `healthy`:
+Lần đầu mất khoảng 10–20 phút (build 6 dịch vụ Java, ai-service Python và giao diện React). Kiểm tra trạng thái:
 
 ```bash
 docker compose ps
 ```
+
+Hạ tầng và `ai-service` hiện `healthy`; các dịch vụ Java hiện `Up` (residence-service chờ ai-service sẵn sàng mới khởi động). Khoảng 1 phút sau khi tất cả `Up`, http://localhost/api/v1/identity/actuator/health trả `{"status":"UP"}` là dùng được.
+
+> **Báo lỗi `address already in use` / `port is already allocated`?** Máy đã có chương trình khác (vd PostgreSQL cài sẵn) giữ cổng đó. Tạo `.env` (bước 2) và đổi cổng bị trùng, ví dụ:
+>
+> ```dotenv
+> POSTGRES_HOST_PORT=55432
+> MONGO_HOST_PORT=57017
+> REDIS_HOST_PORT=56379
+> ```
+>
+> rồi chạy lại lệnh trên. Các cổng này chỉ để công cụ trên máy kết nối vào CSDL; hệ thống bên trong Docker không bị ảnh hưởng.
 
 Bước này tự làm hết phần cơ sở dữ liệu:
 - `infra/postgres/init.sql` tạo 6 schema và 6 user PostgreSQL riêng cho từng dịch vụ;
