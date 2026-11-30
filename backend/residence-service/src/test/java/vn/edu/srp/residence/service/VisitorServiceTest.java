@@ -76,8 +76,8 @@ class VisitorServiceTest {
 
     private static Visitor visitorInvitedBy(UUID inviterId) {
         return new Visitor("A7K2M9QX3RTV", "Nguyen Van Khach", null, "51F-12345", "A1-101",
-                inviterId, "CU_DAN", Instant.parse("2026-09-11T08:00:00Z"),
-                Instant.parse("2026-09-11T18:00:00Z"), null);
+                inviterId, "CU_DAN", Instant.now().minusSeconds(3600),
+                Instant.now().plusSeconds(8 * 3600), null); // con hieu luc: luot het han bi chan duyet
     }
 
     @Test
@@ -371,6 +371,50 @@ class VisitorServiceTest {
         assertThat(result.items().get(0).code()).isEqualTo(visit.getCode());
     }
 
+    @Test
+    void findAllChoDuyetBoLuotDaHetHan() {
+        // Loc "Cho duyet" ma van tra luot da qua gio ket thuc thi quan ly thay nhan "Het han"
+        // kem nut Duyet/Tu choi: chan duoi cua khoang hieu luc phai la "bay gio".
+        when(visitors.findByFilter(any(), any(), any(), any(), any(), any()))
+                .thenReturn(new PageImpl<>(List.of()));
+        Instant before = Instant.now();
+
+        visitorService.findAll("MANAGER", null, "CHO_DUYET", "CU_DAN", null, null, null, null);
+
+        ArgumentCaptor<Instant> from = ArgumentCaptor.forClass(Instant.class);
+        verify(visitors).findByFilter(isNull(), eq("CHO_DUYET"), eq("CU_DAN"), from.capture(), any(), any());
+        assertThat(from.getValue()).isAfterOrEqualTo(before);
+    }
+
+    @Test
+    void findAllTrangThaiKhacVanThayLuotCu() {
+        when(visitors.findByFilter(any(), any(), any(), any(), any(), any()))
+                .thenReturn(new PageImpl<>(List.of()));
+        Instant from = Instant.parse("2026-01-01T00:00:00Z");
+
+        visitorService.findAll("MANAGER", null, "HIEU_LUC", null, from, null, null, null);
+        visitorService.findAll("MANAGER", null, null, null, null, null, null, null);
+
+        verify(visitors).findByFilter(isNull(), eq("HIEU_LUC"), isNull(), eq(from), any(), any());
+        verify(visitors).findByFilter(isNull(), isNull(), isNull(),
+                argThat(f -> f.isBefore(Instant.parse("2000-01-01T00:00:00Z"))), any(), any());
+    }
+
+    @Test
+    void managerApprovesExpiredVisit_409() {
+        Visitor v = new Visitor("HETHAN000001", "Khach Het Han", null, null, "A1-101",
+                UUID.randomUUID(), "CU_DAN", Instant.now().minusSeconds(7200),
+                Instant.now().minusSeconds(60), null);
+        when(visitors.findById(v.getId())).thenReturn(Optional.of(v));
+
+        assertThatThrownBy(() -> visitorService.decide(v.getId(),
+                new DecideVisitorRequest("DUYET", null, null), "MANAGER", UUID.randomUUID()))
+                .isInstanceOf(ApiException.class)
+                .extracting(e -> ((ApiException) e).getStatus())
+                .isEqualTo(HttpStatus.CONFLICT);
+        verify(visitors, never()).decideIfPending(any(), any(), any(), any(), any(), any(), any());
+    }
+
     private static Resident activeWithAccount(String name, String cccd) {
         Resident r = new Resident(name, "A1", "A1-101", "0902222222", null,
                 cccd, "FEMALE", "ACTIVE", LocalDate.of(2022, 3, 15), null);
@@ -467,8 +511,8 @@ class VisitorServiceTest {
 
     private static Visitor walkIn(String apartmentCode) {
         return new Visitor("WALKIN000001", "Khach Vang Lai", "0908888888", null, apartmentCode,
-                null, "BAO_VE", Instant.parse("2026-10-02T01:00:00Z"),
-                Instant.parse("2026-10-02T16:59:00Z"), null);
+                null, "BAO_VE", Instant.now().minusSeconds(3600),
+                Instant.now().plusSeconds(8 * 3600), null); // con hieu luc: luot het han bi chan duyet
     }
 
     /** Lan doc dau tra {@code v} (CHO_DUYET); lan doc lai sau UPDATE tra ban da o trang thai {@code after}. */
