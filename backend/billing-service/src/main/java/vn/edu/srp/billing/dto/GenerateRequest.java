@@ -21,7 +21,7 @@ import java.util.List;
  * @param apartmentCodes de trong nghia la moi can dang o (giu hanh vi cu cua endpoint)
  */
 public record GenerateRequest(
-        @NotBlank @Pattern(regexp = "\\d{4}-\\d{2}", message = "period phai dang YYYY-MM") String period,
+        @NotBlank @Pattern(regexp = "\\d{4}-(0[1-9]|1[0-2])", message = "period phai dang YYYY-MM") String period,
         @NotNull LocalDate dueDate,
         List<String> apartmentCodes) {
 }

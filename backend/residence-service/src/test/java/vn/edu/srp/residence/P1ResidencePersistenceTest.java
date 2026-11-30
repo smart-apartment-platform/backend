@@ -14,6 +14,8 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.http.HttpStatus;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -31,8 +33,24 @@ import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
+import vn.edu.srp.residence.entity.Apartment;
+import vn.edu.srp.residence.service.ApartmentExcelService;
+import vn.edu.srp.residence.repository.ApartmentRepository;
+import vn.edu.srp.residence.service.ApartmentService;
+import vn.edu.srp.residence.exception.ApiException;
+import vn.edu.srp.residence.dto.ConfirmCccdRequest;
+import vn.edu.srp.residence.dto.ImportResult;
+import vn.edu.srp.residence.service.NotificationEmailService;
+import vn.edu.srp.residence.service.OcrService;
+import vn.edu.srp.residence.entity.Resident;
+import vn.edu.srp.residence.service.ResidentExcelService;
+import vn.edu.srp.residence.entity.ResidentNotification;
+import vn.edu.srp.residence.repository.ResidentNotificationRepository;
+import vn.edu.srp.residence.repository.ResidentRepository;
+import vn.edu.srp.residence.service.ResidentService;
 
 /** P1 tren Postgres THAT: V38, email sau commit (#2), nhap Excel tat-ca-hoac-khong (#5). */
 @DataJpaTest
@@ -56,6 +74,9 @@ class P1ResidencePersistenceTest {
         registry.add("spring.flyway.create-schemas", () -> "true");
         registry.add("spring.jpa.hibernate.ddl-auto", () -> "validate");
         registry.add("spring.jpa.properties.hibernate.default_schema", () -> "residence");
+        // SQL tho trong test khong ghi schema. May dev chay bang user rieng cua dich vu (search_path do
+        // init.sql dat); CI chay bang user `srp` khong co search_path do -> dat cho tung ket noi.
+        registry.add("spring.datasource.hikari.connection-init-sql", () -> "SET search_path TO residence");
         registry.add("spring.datasource.hikari.maximum-pool-size", () -> "5");
         registry.add("spring.datasource.hikari.minimum-idle", () -> "1");
     }
@@ -75,6 +96,7 @@ class P1ResidencePersistenceTest {
     @MockitoBean OcrService ocr;
     @Autowired ResidentNotificationRepository notifications;
     @Autowired ResidentRepository residents;
+    @Autowired ResidentService residentService;
     @Autowired ApartmentRepository apartments;
     @Autowired ApartmentExcelService apartmentExcel;
     @Autowired ResidentExcelService residentExcel;
@@ -107,6 +129,26 @@ class P1ResidencePersistenceTest {
                 + " VALUES (?, ?, ?, 1, 50, 1, 1, 'VACANT', 0, now())", UUID.randomUUID(), code(0), block);
         return residents.save(new Resident("Tran B", block, code(0), null, email, null, "MALE", "ACTIVE",
                 LocalDate.of(2026, 1, 1), null));
+    }
+
+    @Test
+    void ocrFailureIsPersistedAndCannotConfirmPreviousPendingSession() {
+        cuDan("qa@x.vn");
+        UUID userId = UUID.randomUUID();
+        Resident r = new Resident("QA CCCD", block, code(0), null, null, cccd1, "MALE", "ACTIVE",
+                LocalDate.of(2026, 1, 1), null);
+        r.setUserId(userId);
+        r.setVerificationStatus("PENDING_VERIFICATION");
+        residents.saveAndFlush(r);
+        when(ocr.ocr(any(), any())).thenThrow(new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "QA offline"));
+        var file = new MockMultipartFile("image", "cccd.jpg", "image/jpeg", new byte[]{1});
+
+        assertThatThrownBy(() -> residentService.ocrCccd(userId, file, file)).isInstanceOf(ApiException.class);
+        assertThat(jdbc.queryForObject("SELECT verification_status FROM residence.resident WHERE id = ?", String.class, r.getId()))
+                .isEqualTo("VERIFICATION_FAILED");
+        assertThatThrownBy(() -> residentService.confirmCccd(userId,
+                new vn.edu.srp.residence.dto.ConfirmCccdRequest(cccd1, "QA CCCD", null, null, null, null, null, null, null)))
+                .isInstanceOf(ApiException.class).hasMessageContaining("Can quet OCR");
     }
 
     // ---------------------------------------------------------------- #2

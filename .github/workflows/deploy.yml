@@ -1,0 +1,44 @@
+# =============================================================================
+# Bam tay: deploy lai hoac quay ve mot ban DA CO image tren GHCR (tag v*, hoac main-<sha>).
+# =============================================================================
+name: Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Ban backend can chay (vd v1.0.0 hoac main-1a2b3c4)'
+        required: true
+        type: string
+      web_tag:
+        description: 'Ghi de tag image web (de trong = theo deploy/versions.env cua tag backend)'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: [self-hosted, srp-demo]
+    concurrency:
+      group: deploy-demo
+      cancel-in-progress: false
+    steps:
+      - name: Deploy len may chu demo
+        env:
+          TAG: ${{ inputs.tag }}
+          WEB_TAG_INPUT: ${{ inputs.web_tag }}
+        run: |
+          set -o pipefail
+          H="${SRP_HOME:-$HOME/srp}"
+          # Luon dung deploy.sh moi nhat tren main: ban cu co the chua hieu ten ban main-<sha>.
+          git -C "$H" fetch --tags --quiet origin
+          git -C "$H" show origin/main:tools/deploy/deploy.sh > "$RUNNER_TEMP/deploy.sh"
+          tuy_chon=()
+          if [ -n "$WEB_TAG_INPUT" ]; then tuy_chon=(--web-tag "$WEB_TAG_INPUT"); fi
+          SRP_HOME="$H" bash "$RUNNER_TEMP/deploy.sh" "$TAG" "${tuy_chon[@]}" 2>&1 | tee deploy.log
+      - name: Tom tat
+        if: always()
+        run: |
+          { echo '```'; tail -n 30 deploy.log 2>/dev/null || echo 'khong co log'; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

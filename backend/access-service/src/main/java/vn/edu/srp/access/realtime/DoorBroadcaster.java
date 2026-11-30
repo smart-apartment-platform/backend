@@ -7,9 +7,10 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
-import vn.edu.srp.access.DoorChanged;
+import vn.edu.srp.access.event.DoorChanged;
 
 import java.util.Map;
+import vn.edu.srp.access.config.RealtimeRedisConfig;
 
 /**
  * Trang thai cua len WebSocket (type door.state), cung duong Redis ws:broadcast voi canh bao.
@@ -17,7 +18,7 @@ import java.util.Map;
  * 2026-10-18 muc 9. Redis chet chi mat realtime: log WARN, khong nem.
  */
 @Component
-class DoorBroadcaster {
+public class DoorBroadcaster {
 
     private static final Logger log = LoggerFactory.getLogger(DoorBroadcaster.class);
 

@@ -5,9 +5,10 @@ import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import vn.edu.srp.agent.action.ActionCard;
-import vn.edu.srp.agent.knowledge.Citation;
-import vn.edu.srp.agent.web.RequestUser;
+import vn.edu.srp.agent.dto.ActionCard;
+import vn.edu.srp.agent.dto.Citation;
+import vn.edu.srp.agent.dto.RequestUser;
+import vn.edu.srp.agent.dto.ToolCallLog;
 
 /** Trang thai MOT luot chat, truyen vao tool qua ToolContext (khong gui cho LLM). */
 public class TurnContext {

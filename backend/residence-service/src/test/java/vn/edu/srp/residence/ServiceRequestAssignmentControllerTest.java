@@ -22,6 +22,11 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import vn.edu.srp.residence.exception.ApiException;
+import vn.edu.srp.residence.exception.ApiExceptionHandler;
+import vn.edu.srp.residence.controller.ResidentPortalController;
+import vn.edu.srp.residence.dto.ResidentPortalDto;
+import vn.edu.srp.residence.service.ResidentPortalService;
 
 @WebMvcTest(ResidentPortalController.class)
 @ContextConfiguration(classes = { ResidentPortalController.class, ApiExceptionHandler.class })

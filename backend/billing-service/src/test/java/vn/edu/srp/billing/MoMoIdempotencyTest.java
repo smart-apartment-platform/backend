@@ -5,7 +5,7 @@ import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import vn.edu.srp.billing.dto.RecordPaymentRequest;
-import vn.edu.srp.billing.payment.PaymentGateway;
+import vn.edu.srp.billing.client.PaymentGateway;
 import vn.edu.srp.common.outbox.OutboxRecorder;
 
 import java.time.Instant;
@@ -15,6 +15,15 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
+import vn.edu.srp.billing.exception.ApiException;
+import vn.edu.srp.billing.entity.Invoice;
+import vn.edu.srp.billing.repository.InvoiceRepository;
+import vn.edu.srp.billing.service.MoMoCheckoutService;
+import vn.edu.srp.billing.client.MoMoGateway;
+import vn.edu.srp.billing.entity.Payment;
+import vn.edu.srp.billing.service.PaymentIpnLogWriter;
+import vn.edu.srp.billing.repository.PaymentRepository;
+import vn.edu.srp.billing.service.PaymentService;
 
 class MoMoIdempotencyTest {
 
@@ -76,6 +85,7 @@ class MoMoIdempotencyTest {
         expired.setPayUrl("https://momo.vn/pay/cu");
         expired.setExpiresAt(Instant.now().minusSeconds(60));
         when(payments.findPendingMoMo(inv.getId())).thenReturn(Optional.of(expired));
+        when(payments.findByOurOrderIdForUpdate("ORD-cu")).thenReturn(Optional.of(expired));
         when(momo.queryStatus("ORD-cu"))
                 .thenReturn(new PaymentGateway.MoMoResult(true, 1006, null, 500_000, "{}"));
 
@@ -176,18 +186,16 @@ class MoMoIdempotencyTest {
     }
 
     /**
-     * C2 — bien an toan phai dat DUNG HUONG. MoMo dong don sau
-     * {@link vn.edu.srp.billing.payment.MoMoGateway#MOMO_ORDER_EXPIRY}; neu han cua ta NGAN hon thi
-     * co mot cua so ta coi don da chet (danh FAILED, mo don moi) trong khi MoMo van nhan tien cho
-     * don do — va IPN ve sau roi vao dung nhanh "payment khong con PENDING". Han cua ta phai DAI
-     * hon de "het han theo ta" luon xay ra SAU "het han theo MoMo".
+     * C2 — khoang tai su dung payUrl cua ta phai dai hon moc het han ma ta gui trong request.
+     * Day chi la moc bat dau query, khong duoc xem la bang chung don da ket thuc; payment chi
+     * chuyen FAILED khi MoMo tra resultCode that bai cuoi cung.
      *
      * <p>I3 (vong 2) — moc so sanh doc tu hang so chu KHONG viet cung con so o day: sua mot dau ma
      * quen dau kia thi test nay do, khong phai doi mot kich ban chay dung sai thoi diem.
      *
      * <p>Vong 3 — moc doi tu {@code PaymentService.TTL_MOMO} (mot GIA DINH ve MoMo, va la gia dinh
      * SAI: 15 phut la han URL lien ket vi trong tai lieu tokenization) sang gia tri ta CHU DONG
-     * gui cho MoMo qua {@code orderExpireTime}. Bien an toan nay chi con dung mot chieu.
+     * gui cho MoMo qua {@code orderExpireTime}.
      */
     @Test
     @DisplayName("C2/I3: han don cua ta phai DAI HON han ta bao MoMo (MoMoGateway.HAN_DON_GUI_MOMO)")
@@ -201,10 +209,10 @@ class MoMoIdempotencyTest {
         verify(payments).save(captor.capture());
         assertThat(captor.getValue().getExpiresAt())
                 .as("han cua ta phai vuot qua moc het han cua MoMo")
-                .isAfter(beforeCall.plus(vn.edu.srp.billing.payment.MoMoGateway.MOMO_ORDER_EXPIRY));
+                .isAfter(beforeCall.plus(vn.edu.srp.billing.client.MoMoGateway.MOMO_ORDER_EXPIRY));
         // Va quan he giua hai hang so, doc tuc thi khong qua mot loi goi nao — de ai rut HAN_DON
         // xuong deu do o day chu khong phai doi mot kich ban chay dung sai thoi diem.
         assertThat(PaymentService.ORDER_TTL)
-                .isGreaterThan(vn.edu.srp.billing.payment.MoMoGateway.MOMO_ORDER_EXPIRY);
+                .isGreaterThan(vn.edu.srp.billing.client.MoMoGateway.MOMO_ORDER_EXPIRY);
     }
 }

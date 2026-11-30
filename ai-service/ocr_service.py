@@ -1,15 +1,19 @@
 import logging
+import os
 import re
 import unicodedata
+import threading
 from typing import Dict, Any, Optional
 
 # Load NumPy before PaddleOCR's native extensions. This avoids an intermittent
 # zlib import error in fresh worker processes on the slim Docker image.
+import httpx
 import numpy as np
 from paddleocr import PaddleOCR
 from vietnamese_reader import VietnameseReader
 
 logger = logging.getLogger(__name__)
+_local_ocr_lock = threading.Lock()
 
 
 def normalize(text: str) -> str:
@@ -25,9 +29,91 @@ class OcrService:
         logger.info("Initializing PaddleOCR...")
         self.ocr = PaddleOCR(use_angle_cls=True, lang='vi', use_gpu=False, show_log=False)
         self.vietnamese_reader = VietnameseReader()
+        # FPT.AI is an optional primary provider. The local PaddleOCR pipeline remains
+        # the deterministic fallback so a missing key or a temporary FPT outage does
+        # not turn the whole OCR feature into a hard dependency.
+        self.fpt_api_key = os.getenv("FPT_AI_API_KEY", "").strip()
+        self.fpt_api_url = os.getenv(
+            "FPT_AI_URL", "https://api.fpt.ai/vision/idr/vnm/"
+        ).strip()
+        try:
+            self.fpt_timeout_seconds = float(os.getenv("FPT_AI_TIMEOUT_SECONDS", "8"))
+        except ValueError:
+            self.fpt_timeout_seconds = 8.0
         logger.info("PaddleOCR initialized successfully.")
 
     def extract_cccd_info(self, image_bytes: bytes, side: str = "front") -> Dict[str, Any]:
+        if getattr(self, "fpt_api_key", ""):
+            fpt_result = self._extract_fpt(image_bytes)
+            if fpt_result is not None:
+                return fpt_result
+            logger.warning("FPT.AI OCR failed; falling back to local PaddleOCR")
+        # Paddle's shared predictor must not be executed concurrently by worker threads.
+        with _local_ocr_lock:
+            return self._extract_local(image_bytes, side=side)
+
+    def _extract_fpt(self, image_bytes: bytes) -> Optional[Dict[str, Any]]:
+        """Gọi FPT.AI Reader và chuyển response về contract nội bộ.
+
+        FPT trả ``home`` cho quê quán, trong khi contract SmartRes dùng
+        ``hometown``. Giá trị ``N/A`` được coi là thiếu dữ liệu để không ghi
+        chuỗi giả vào hồ sơ. Mọi lỗi mạng/HTTP/JSON đều trả None để caller
+        chuyển sang PaddleOCR local.
+        """
+        if not image_bytes or not getattr(self, "fpt_api_url", ""):
+            return None
+        try:
+            response = httpx.post(
+                self.fpt_api_url,
+                headers={"api_key": self.fpt_api_key},
+                files={"image": ("cccd.jpg", image_bytes, "image/jpeg")},
+                timeout=getattr(self, "fpt_timeout_seconds", 8.0),
+            )
+            if response.status_code != 200:
+                logger.warning("FPT.AI OCR returned HTTP %s", response.status_code)
+                return None
+            payload = response.json()
+        except (httpx.HTTPError, ValueError, TypeError) as exc:
+            logger.warning("FPT.AI OCR request failed: %s", type(exc).__name__)
+            return None
+
+        if not isinstance(payload, dict):
+            logger.warning("FPT.AI OCR returned a non-object JSON payload")
+            return None
+        if payload.get("errorCode") != 0:
+            logger.warning(
+                "FPT.AI OCR returned errorCode=%s",
+                payload.get("errorCode"),
+            )
+            return None
+        rows = payload.get("data")
+        if not isinstance(rows, list) or not rows or not isinstance(rows[0], dict):
+            return None
+        row = rows[0]
+
+        def value(*keys: str) -> Optional[str]:
+            for key in keys:
+                raw = row.get(key)
+                if raw is None:
+                    continue
+                text = str(raw).strip()
+                if text and text.upper() != "N/A":
+                    return text
+            return None
+
+        return {
+            "id": value("id"),
+            "name": value("name"),
+            "dob": value("dob"),
+            "sex": value("sex"),
+            "nationality": value("nationality"),
+            "hometown": value("home", "hometown"),
+            "address": value("address"),
+            "issue_date": value("issue_date"),
+            "doe": value("doe"),
+        }
+
+    def _extract_local(self, image_bytes: bytes, side: str = "front") -> Dict[str, Any]:
         import cv2
 
         side = (side or "front").strip().lower()
@@ -57,6 +143,9 @@ class OcrService:
         return self._parse_text(raw_text, side=side, boxes=raw_boxes)
 
     def _parse_text(self, lines: list, side: str = "front", boxes: Optional[list] = None) -> Dict[str, Any]:
+        # Giữ invariant ở tầng parser, không chỉ ở extract_cccd_info(): test/consumer
+        # nội bộ có thể gọi trực tiếp với "BACK" hoặc có khoảng trắng quanh giá trị.
+        side = (side or "front").strip().lower()
         data = {
             "id": None,
             "name": None,

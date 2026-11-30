@@ -35,6 +35,9 @@ services:
       # Gateway khong co database rieng; chi dinh tuyen + rate-limit qua Redis (Muc 3.1)
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      # Audit log dung Mongo trong cung mang Docker; localhost trong container
+      # la chinh api-gateway, khong phai container srp-mongo.
+      MONGO_URI: mongodb://mongo:27017/srp_logs
       SERVICE_IDENTITY_URI: http://identity-service:8081
       SERVICE_RESIDENCE_URI: http://residence-service:8082
       SERVICE_ACCESS_URI: http://access-service:8083
@@ -44,6 +47,8 @@ services:
       SERVICE_AGENT_URI: http://agent-service:8085
     depends_on:
       redis:
+        condition: service_healthy
+      mongo:
         condition: service_healthy
     networks: [srp-net]
 
@@ -88,6 +93,7 @@ services:
       MONGO_URI: mongodb://mongo:27017/srp_logs
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      FPT_AI_API_KEY: ${FPT_AI_API_KEY:-}
       AI_SERVICE_URL: http://ai-service:8000/ocr/cccd
       AI_FACE_URL: http://ai-service:8000/api/v1/ai/face
     depends_on:
@@ -150,6 +156,20 @@ services:
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      MOMO_ENDPOINT: ${MOMO_ENDPOINT:-https://test-payment.momo.vn/v2/gateway/api}
+      MOMO_PARTNER_CODE: ${MOMO_PARTNER_CODE:-}
+      MOMO_ACCESS_KEY: ${MOMO_ACCESS_KEY:-}
+      MOMO_SECRET_KEY: ${MOMO_SECRET_KEY:-}
+      MOMO_REDIRECT_URL: ${MOMO_REDIRECT_URL:-}
+      MOMO_IPN_URL: ${MOMO_IPN_URL:-}
+      BANK_TRANSFER_BANK_ID: ${BANK_TRANSFER_BANK_ID:-}
+      BANK_TRANSFER_BANK_NAME: ${BANK_TRANSFER_BANK_NAME:-}
+      BANK_TRANSFER_ACCOUNT_NUMBER: ${BANK_TRANSFER_ACCOUNT_NUMBER:-}
+      BANK_TRANSFER_ACCOUNT_NAME: ${BANK_TRANSFER_ACCOUNT_NAME:-}
+      BANK_TRANSFER_DEMO_MODE: ${BANK_TRANSFER_DEMO_MODE:-false}
+      BANK_TRANSFER_MOMO_PHONE: ${BANK_TRANSFER_MOMO_PHONE:-}
+      BANK_TRANSFER_MOMO_ACCOUNT_NAME: ${BANK_TRANSFER_MOMO_ACCOUNT_NAME:-}
+      BANK_TRANSFER_MOMO_QR_PAYLOAD: ${BANK_TRANSFER_MOMO_QR_PAYLOAD:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -209,6 +229,14 @@ services:
       DB_URL: postgresql://postgres:5432/srp
       DB_USER: ai_user
       DB_PASSWORD: ai_dev          # DEV ONLY
+      # FPT.AI Reader là provider tùy chọn; không có key thì PaddleOCR nội bộ được dùng.
+      FPT_AI_API_KEY: ${FPT_AI_API_KEY:-}
+      FPT_AI_URL: ${FPT_AI_URL:-https://api.fpt.ai/vision/idr/vnm/}
+      FPT_AI_TIMEOUT_SECONDS: ${FPT_AI_TIMEOUT_SECONDS:-8}
+      # Only the opt-in Mobile enrollment policy uses these extra checks.
+      FACE_ENROLL_LIVENESS_MIN: ${FACE_ENROLL_LIVENESS_MIN:-0.60}
+      FACE_ENROLL_SHARPNESS_MIN: ${FACE_ENROLL_SHARPNESS_MIN:-35}
+      FACE_ENROLL_SAME_PERSON_MIN: ${FACE_ENROLL_SAME_PERSON_MIN:-0.35}
       # Nap san model khuon mat luc khoi dong (main.py, lifespan), khong doi request dau.
       FACE_PRELOAD: "1"
     depends_on:

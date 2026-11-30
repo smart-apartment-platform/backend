@@ -20,6 +20,14 @@ import java.util.concurrent.ThreadLocalRandom;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import vn.edu.srp.residence.entity.Lease;
+import vn.edu.srp.residence.repository.LeaseRepository;
+import vn.edu.srp.residence.entity.Resident;
+import vn.edu.srp.residence.entity.ResidentChangeRequest;
+import vn.edu.srp.residence.repository.ResidentChangeRequestRepository;
+import vn.edu.srp.residence.repository.ResidentRepository;
+import vn.edu.srp.residence.entity.ResidentServiceRequest;
+import vn.edu.srp.residence.repository.ResidentServiceRequestRepository;
 
 /** V35 (phan cong yeu cau), V36 (hop dong thue), V37 (de nghi doi thong tin) tren Postgres THAT. */
 @DataJpaTest
@@ -40,6 +48,9 @@ class BqlP0PersistenceTest {
         registry.add("spring.flyway.create-schemas", () -> "true");
         registry.add("spring.jpa.hibernate.ddl-auto", () -> "validate");
         registry.add("spring.jpa.properties.hibernate.default_schema", () -> "residence");
+        // SQL tho trong test khong ghi schema. May dev chay bang residence_user (search_path = residence
+        // do init.sql dat); CI chay bang user `srp` khong co search_path do -> dat cho tung ket noi.
+        registry.add("spring.datasource.hikari.connection-init-sql", () -> "SET search_path TO residence");
         registry.add("spring.datasource.hikari.maximum-pool-size", () -> "5");
         registry.add("spring.datasource.hikari.minimum-idle", () -> "1");
     }

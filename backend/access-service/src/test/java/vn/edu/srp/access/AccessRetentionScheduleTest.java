@@ -12,6 +12,8 @@ import org.springframework.scheduling.config.ScheduledTask;
 import org.springframework.scheduling.config.ScheduledTaskHolder;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import vn.edu.srp.access.repository.AccessEventRepository;
+import vn.edu.srp.access.service.AccessRetentionService;
 
 /**
  * Chot rang tac vu don nhat ky THUC SU duoc dang ky vao bo lap lich.

@@ -61,6 +61,23 @@ spring:
                     name: mackhoDichVu
                     fallbackUri: forward:/fallback
 
+            # Two OCR sides can each wait up to 25s. Keep this budget and breaker
+            # separate so registration does not time out at the normal 10s limit.
+            - id: residence-registration
+              uri: ${SERVICE_RESIDENCE_URI:http://localhost:8082}
+              predicates:
+                - Path=/api/v1/residence/residents/me/verify-cccd,/api/v1/residence/residents/me/faces,/api/v1/residence/residents/me/faces/check,/api/v1/residence/resident/household/members/*/faces,/api/v1/residence/resident/household/members/*/faces/check
+                - Method=POST
+              filters:
+                - StripPrefix=3
+                - name: CircuitBreaker
+                  args:
+                    name: mackhoDangKyCuDan
+                    fallbackUri: forward:/fallback
+              metadata:
+                response-timeout: 60000
+                connect-timeout: 2000
+
             - id: residence-service
               uri: ${SERVICE_RESIDENCE_URI:http://localhost:8082}
               predicates:
@@ -147,6 +164,9 @@ resilience4j:
       mackhoAgent:
         baseConfig: default
         slowCallDurationThreshold: 30s
+      mackhoDangKyCuDan:
+        baseConfig: default
+        slowCallDurationThreshold: 55s
   timelimiter:
     configs:
       default:
@@ -154,6 +174,8 @@ resilience4j:
     instances:
       mackhoAgent:
         timeoutDuration: 35s
+      mackhoDangKyCuDan:
+        timeoutDuration: 60s
 
 management:
   endpoints:

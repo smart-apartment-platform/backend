@@ -15,6 +15,13 @@ import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import vn.edu.srp.access.dto.AccessDto;
+import vn.edu.srp.access.entity.AccessEvent;
+import vn.edu.srp.access.repository.AccessEventRepository;
+import vn.edu.srp.access.service.AccessSecurityService;
+import vn.edu.srp.access.service.AlertService;
+import vn.edu.srp.access.entity.VisitorRead;
+import vn.edu.srp.access.repository.VisitorReadRepository;
 
 /**
  * GET /security/today tren Postgres that. DB dev dung chung nen so SAI KHAC truoc/sau
@@ -39,6 +46,9 @@ class TodayOverviewPersistenceTest {
         registry.add("spring.flyway.create-schemas", () -> "true");
         registry.add("spring.jpa.hibernate.ddl-auto", () -> "validate");
         registry.add("spring.jpa.properties.hibernate.default_schema", () -> "access");
+        // SQL tho trong test khong ghi schema. May dev chay bang user rieng cua dich vu (search_path do
+        // init.sql dat); CI chay bang user `srp` khong co search_path do -> dat cho tung ket noi.
+        registry.add("spring.datasource.hikari.connection-init-sql", () -> "SET search_path TO access");
         registry.add("spring.datasource.hikari.maximum-pool-size", () -> "5");
         registry.add("spring.datasource.hikari.minimum-idle", () -> "1");
     }
@@ -91,6 +101,17 @@ class TodayOverviewPersistenceTest {
 
         AccessEvent old = event(visitor(), "IN", "ALLOWED");
         jdbc.update("update access.access_event set occurred_at = now() - interval '2 days' where id = ?", old.getId());
+
+        assertThat(service.today().entriesToday()).isEqualTo(before.entriesToday());
+    }
+
+    @Test
+    @DisplayName("mo cua tay khong tinh la luot vao cua nguoi")
+    void manualDoorOpenIsNotEntry() {
+        AccessDto.TodayOverview before = service.today();
+
+        accessEvents.saveAndFlush(AccessEvent.moTay(
+                "DOOR_TEST", "Cua test", "CONG_CHINH", "kiem tra", GUARD));
 
         assertThat(service.today().entriesToday()).isEqualTo(before.entriesToday());
     }
