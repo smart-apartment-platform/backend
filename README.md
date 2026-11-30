@@ -1,30 +1,139 @@
 # Smart Residence Platform
 
-Nền tảng quản trị chung cư thông minh cho Ban quản lý: quản lý cư dân / căn hộ / phương tiện / khách thăm / hóa đơn dịch vụ, kiểm soát ra vào tại cổng bằng Computer Vision (nhận diện khuôn mặt + biển số), AI Agent trả lời bằng ngôn ngữ tự nhiên, và dashboard vận hành thời gian thực.
+Nền tảng quản trị chung cư thông minh: quản lý cư dân, căn hộ, hộ gia đình, phương tiện, khách thăm, tiện ích, hóa đơn và thanh toán; kiểm soát ra vào tại cổng bằng nhận diện khuôn mặt và quét QR; tuần tra bảo vệ; cảnh báo an ninh thời gian thực; trợ lý AI trả lời và thao tác thay người dùng bằng ngôn ngữ tự nhiên.
 
-Kiến trúc là nguồn chân lý duy nhất: **[`docs/kien-truc-he-thong.md`](docs/kien-truc-he-thong.md)** (v2.0 — đã chốt). Mọi thay đổi kiến trúc phải qua một ADR mới, không sửa ngầm trong lúc code.
-
-> 🆕 **Người mới vào dự án đọc [`ONBOARDING.md`](ONBOARDING.md)** — đường đi có thứ tự từ lúc clone đến khi gọi được API, kèm 7 lỗi hay gặp và quy ước làm việc.
-
-> 📋 **Muốn biết hôm nay chạy được cái gì đọc [`docs/chuc-nang-hien-co.md`](docs/chuc-nang-hien-co.md)** — từng chức năng kèm trạng thái, phần nào chỉ là giao diện, và lệnh tự kiểm chứng. Cắt theo vai trò người dùng thì đọc [`docs/chuc-nang-theo-vai-tro.md`](docs/chuc-nang-theo-vai-tro.md).
-
-> **Trạng thái hiện tại:** hết tuần 2. 5 dịch vụ Java + gateway khởi động được, kết nối đủ 4 kho dữ liệu, **xác thực JWT RS256 + rate-limit đã hoạt động**. **Chưa có nghiệp vụ cư dân/hóa đơn, chưa có `ai-service`.**
+| Tài liệu | Nội dung |
+|---|---|
+| [`docs/kien-truc-he-thong.md`](docs/kien-truc-he-thong.md) | Thiết kế kiến trúc (nguồn chân lý; thay đổi kiến trúc phải qua ADR trong `docs/adr/`) |
+| [`docs/chuc-nang-hien-co.md`](docs/chuc-nang-hien-co.md) | Từng chức năng đã chạy được, kèm lệnh tự kiểm chứng |
+| [`docs/chuc-nang-theo-vai-tro.md`](docs/chuc-nang-theo-vai-tro.md) | Chức năng theo 4 vai trò |
+| [`docs/postman/`](docs/postman/) | Postman collection 208 request (có ca lỗi 4xx) |
+| [`ONBOARDING.md`](ONBOARDING.md) | Dành cho người phát triển mới |
 
 ---
 
-## Công nghệ
+## Chạy nhanh (dành cho người chấm)
 
-| Thành phần | Phiên bản | Vai trò |
+Cách này dựng **toàn bộ hệ thống bằng Docker** — không cần cài Java hay Maven. Cơ sở dữ liệu tự được tạo khi khởi động.
+
+### Yêu cầu
+
+| Thứ | Ghi chú |
+|---|---|
+| Docker Desktop | Cấp cho Docker **≥ 8 GB RAM** (Settings → Resources). Hệ thống có 16 container (`kafka-init` tạo topic xong thì tự dừng). |
+| Git | Có quyền đọc hai repo `smart-apartment-platform/backend` và `smart-apartment-platform/frontend` |
+| Node.js ≥ 22 | Chỉ để nạp dữ liệu mẫu (bước 4) |
+| Cổng 80 trống | nginx là cổng duy nhất mở ra máy |
+
+### 1. Lấy mã nguồn
+
+Giao diện web nằm ở repo riêng, phải clone vào thư mục `frontend/` **bên trong** repo backend:
+
+```bash
+git clone https://github.com/smart-apartment-platform/backend.git smart-apartment-platform
+```
+
+```bash
+cd smart-apartment-platform && git clone https://github.com/smart-apartment-platform/frontend.git frontend
+```
+
+### 2. (Tùy chọn) Khóa cho trợ lý AI
+
+Mọi biến môi trường đều có giá trị mặc định, nên **bỏ qua bước này hệ thống vẫn chạy đủ** — chỉ riêng trợ lý AI trả lời "chưa được cấu hình". Muốn dùng trợ lý AI:
+
+```bash
+cp .env.example .env
+```
+
+rồi điền `AGENT_LLM_API_KEY` và `AGENT_EMBEDDING_API_KEY` (khóa Google Gemini) trong `.env`.
+
+### 3. Dựng và chạy
+
+```bash
+docker compose up -d --build
+```
+
+Lần đầu mất khoảng 10–20 phút (build 6 dịch vụ Java, ai-service Python và giao diện React). Theo dõi đến khi các dịch vụ báo `healthy`:
+
+```bash
+docker compose ps
+```
+
+Bước này tự làm hết phần cơ sở dữ liệu:
+- `infra/postgres/init.sql` tạo 6 schema và 6 user PostgreSQL riêng cho từng dịch vụ;
+- Flyway của từng dịch vụ tạo bảng (`backend/<dịch vụ>/src/main/resources/db/migration/`);
+- tài khoản quản trị `admin` / `admin123` được tạo sẵn;
+- Kafka topic được tạo bởi container `kafka-init`.
+
+### 4. Nạp dữ liệu mẫu
+
+Tạo tòa nhà, căn hộ, tài khoản theo vai trò, cư dân, hóa đơn, lịch tuần tra… bằng cách gọi API thật qua gateway (chạy lại nhiều lần không bị trùng):
+
+```bash
+SEED_GATEWAY=http://localhost node tools/seed/index.mjs
+```
+
+### 5. Dùng thử
+
+| Địa chỉ | Là gì |
+|---|---|
+| http://localhost | Giao diện web |
+| http://localhost/api/v1/docs | **Swagger UI** — tài liệu API của cả 5 dịch vụ (chọn dịch vụ ở góc trên bên phải) |
+| http://localhost/api/v1/identity/actuator/health | Kiểm tra nhanh backend còn sống |
+
+Tài khoản sau khi nạp dữ liệu mẫu:
+
+| Vai trò | Tài khoản | Mật khẩu |
 |---|---|---|
-| Java | 21 (LTS) | Runtime 5 dịch vụ backend |
-| Spring Boot | 3.5.16 | Khung ứng dụng |
-| Spring Cloud | 2025.0.3 (Gateway 4.3.5) | API Gateway |
-| Maven | 3.9.16 (qua wrapper `./mvnw`) | Build multi-module |
-| PostgreSQL + pgvector | 17 / 0.8.6 | Nguồn chân lý nghiệp vụ + embedding khuôn mặt |
-| MongoDB | 8 | Nhật ký và sự kiện AI |
-| Redis | 8 | Dữ liệu truy cập thường xuyên, pub/sub |
-| Kafka | 4.1.0 (KRaft) | Trao đổi sự kiện giữa dịch vụ |
-| Flyway | theo BOM Spring Boot | Migration schema, mỗi dịch vụ tự quản |
+| Quản trị hệ thống (ADMIN) | `admin` | `admin123` |
+| Ban quản lý (MANAGER) | `huong.tran` | `Seed@2026` |
+| Bảo vệ (SECURITY) | `hung.le` | `Seed@2026` |
+| Cư dân (RESIDENT), căn S1-101 | `hai.nguyen` | `Seed@2026` |
+
+Các mật khẩu trên chỉ dùng cho môi trường phát triển.
+
+> Bảo vệ chỉ được **ghi** (mở cửa, ghi nhận bưu kiện, chấm tuần tra…) khi đang trong ca trực. Muốn thử ngoài giờ, đặt `PATROL_ENFORCE_SHIFT=false` trong `.env` rồi chạy lại bước 3.
+
+Gọi API trong Swagger UI: đăng nhập qua `POST /auth/login` của **Identity Service**, chép `accessToken`, bấm **Authorize** và dán token.
+
+### Dừng và dọn dẹp
+
+```bash
+docker compose down
+```
+
+Xóa luôn dữ liệu (về trạng thái ban đầu):
+
+```bash
+docker compose down -v
+```
+
+---
+
+## Thành phần
+
+| Dịch vụ | Công nghệ | Vai trò |
+|---|---|---|
+| `api-gateway` | Spring Cloud Gateway | Cổng vào duy nhất: xác thực JWT, phân quyền theo đường dẫn, rate limit, audit log, Swagger UI gộp |
+| `identity-service` | Spring Boot | Tài khoản, đăng nhập, JWT RS256, quyền chi tiết |
+| `residence-service` | Spring Boot | Cư dân, căn hộ, hộ gia đình, hợp đồng thuê, phương tiện, khách, tiện ích, yêu cầu dịch vụ, bưu kiện, khẩn cấp |
+| `access-service` | Spring Boot | Ra vào tại cổng, quét mặt, cửa tự động (MQTT), camera, cảnh báo, sự cố, tuần tra |
+| `billing-service` | Spring Boot | Hóa đơn, loại phí, thanh toán (MoMo, chuyển khoản), báo cáo doanh thu |
+| `agent-service` | Spring Boot + Spring AI | Trợ lý AI: trả lời, tra cứu, soạn thao tác cho người dùng xác nhận; kho tri thức (pgvector) |
+| `ai-service` | Python (FastAPI) | Nhận diện khuôn mặt, chống ảnh giả, OCR CCCD |
+| `frontend` *(repo riêng)* | React + Vite | Giao diện web |
+
+| Hạ tầng | Phiên bản | Vai trò |
+|---|---|---|
+| PostgreSQL + pgvector | 17 | Dữ liệu nghiệp vụ, mỗi dịch vụ một schema; embedding |
+| MongoDB | 8 | Audit log, hội thoại trợ lý AI |
+| Redis | 8 | Rate limit, blacklist token, pub/sub WebSocket |
+| Kafka (KRaft) | 4.1 | Sự kiện giữa các dịch vụ (Transactional Outbox) |
+| Mosquitto | 2.0 | MQTT tới bộ điều khiển cửa ESP32 |
+| go2rtc | 1.9 | Chuyển luồng camera RTSP lên web (MediaMTX phát camera giả, bật bằng profile `camera-gia`) |
+| Mailpit | 1.20 | Hộp thư giả lập — xem thư tại http://localhost:8025 |
+
+Ngôn ngữ và khung: Java 21, Spring Boot 3.5, Spring Cloud 2025.0, Maven (qua `./mvnw`), Flyway.
 
 ---
 
@@ -32,296 +141,138 @@ Kiến trúc là nguồn chân lý duy nhất: **[`docs/kien-truc-he-thong.md`](
 
 ```
 smart-apartment-platform/
-├── backend/                    # Maven multi-module
-│   ├── pom.xml                 # POM cha
-│   ├── mvnw, mvnw.cmd          # Maven Wrapper (script-only)
-│   ├── common-lib/             # DTO sự kiện + Transactional Outbox (mục 5.5)
-│   ├── api-gateway/            # cổng 8080          — kèm Dockerfile riêng
-│   ├── identity-service/       # cổng 8081 — schema `identity`
-│   ├── residence-service/      # cổng 8082 — schema `residence`
-│   ├── access-service/         # cổng 8083 — schema `access`
-│   └── billing-service/        # cổng 8084 — schema `billing`
-├── infra/
-│   ├── postgres/init.sql       # 5 schema + 5 user riêng (mục 6.2)
-│   ├── kafka/create-topics.sh  # 8 topic (mục 5.3)
-│   └── nginx/                  # TLS + static React (mục 10.3)
-├── docs/
-│   ├── kien-truc-he-thong.md   # thiết kế (nguồn chân lý)
-│   └── chuc-nang-hien-co.md    # hiện trạng: cái gì đã chạy được
-├── docker-compose.infra.yml    # chỉ hạ tầng
-├── docker-compose.yml          # toàn bộ hệ thống
-└── .github/workflows/ci.yml
+├── backend/                      # Maven multi-module
+│   ├── common-lib/               # sự kiện dùng chung + Transactional Outbox
+│   ├── common-web/               # tiện ích web dùng chung (phân trang)
+│   ├── api-gateway/              # cổng 8080
+│   ├── identity-service/         # cổng 8081 — schema identity
+│   ├── residence-service/        # cổng 8082 — schema residence
+│   ├── access-service/           # cổng 8083 — schema access
+│   ├── billing-service/          # cổng 8084 — schema billing
+│   └── agent-service/            # cổng 8085 — schema agent
+├── ai-service/                   # Python, cổng 8000
+├── frontend/                     # (clone repo frontend vào đây — đã nằm trong .gitignore)
+├── firmware/door-esp32/          # bộ điều khiển cửa ESP32
+├── infra/                        # init.sql PostgreSQL, tạo topic Kafka, nginx, mosquitto
+├── tools/seed/                   # nạp dữ liệu mẫu qua API
+├── docs/                         # kiến trúc, ADR, chức năng, Postman, sơ đồ
+├── docker-compose.infra.yml      # chỉ hạ tầng
+├── docker-compose.yml            # toàn bộ hệ thống (include hạ tầng)
+└── docker-compose.prod.yml       # ghi đè cho máy chủ demo (image dựng sẵn)
 ```
 
-Trợ lý AI là `backend/agent-service` (Spring AI, cổng 8085). Phần Computer Vision (`ai-service/`, Python) chưa có trong repo.
-
-`frontend/` (React) nằm ở **repo riêng** [`smart-apartment-platform/frontend`](https://github.com/smart-apartment-platform/frontend). Clone vào `./frontend` để chạy chung — thư mục này đã nằm trong `.gitignore` của repo backend.
+Mỗi dịch vụ Java chia theo tầng: `controller/` → `service/` → `repository/`, cùng `entity/`, `dto/`, `exception/`, `config/` (và `client/`, `event/`, `tools/` khi có).
 
 ---
 
-## Yêu cầu máy
+## Tài liệu API
 
-- **RAM tối thiểu 16GB** nếu chạy toàn bộ 11 container ([mục 10.2](docs/kien-truc-he-thong.md#102--yêu-cầu-máy-phát-triển)). Máy 8GB bắt buộc dùng Cách 1 bên dưới.
-- **Java 21** — kiểm tra bằng `java -version`. Spring Boot 3.5 không chạy đúng trên JDK quá mới; nếu máy có nhiều JDK, đặt `JAVA_HOME` trỏ Java 21 trước khi build.
-- Docker Desktop.
+- **Swagger UI gộp ở gateway**: `/api/v1/docs` — http://localhost/api/v1/docs khi chạy bằng Docker, http://localhost:8080/api/v1/docs khi chạy dịch vụ từ IDE. Chọn dịch vụ ở ô "Select a definition".
+- **OpenAPI JSON** của từng dịch vụ: `/api/v1/<dịch vụ>/v3/api-docs` (`identity`, `residence`, `access`, `billing`, `agent`).
+- **Postman**: import [`docs/postman/SRP.postman_collection.json`](docs/postman/) cùng một environment trong thư mục đó; hướng dẫn trong [`docs/postman/README.md`](docs/postman/README.md).
+
+Tài liệu API mở công khai để tiện phát triển và chấm bài; cần đóng lại trước khi triển khai thật.
 
 ---
 
-## Cách 1 — Hạ tầng trong Docker, dịch vụ Java chạy từ IDE *(khuyến nghị)*
+## Chạy để phát triển
 
-Nhẹ RAM nhất, hot-reload nhanh nhất khi đang code.
+Hạ tầng trong Docker, dịch vụ Java chạy từ IDE hoặc dòng lệnh — nhẹ RAM và sửa code nhanh hơn. Cần **Java 21** (`java -version`).
 
 ```bash
-cp .env.example .env          # sửa nếu port bị trùng, xem mục "Đụng port" bên dưới
+cp .env.example .env              # sửa cổng nếu bị trùng, xem bên dưới
 docker compose -f docker-compose.infra.yml up -d
 ```
 
-Chờ tới khi tất cả `healthy`:
-
 ```bash
-docker compose -f docker-compose.infra.yml ps
+cd backend && ./mvnw -B install -DskipTests    # chạy một lần, và sau mỗi lần sửa common-lib
 ```
 
-Rồi chạy từng dịch vụ (từ IDE, hoặc dòng lệnh):
+Mỗi dịch vụ một cửa sổ terminal:
 
 ```bash
-cd backend
-./mvnw -B install -DskipTests     # CHẠY MỘT LẦN — đưa common-lib vào ~/.m2
+./mvnw -pl identity-service spring-boot:run
 ```
 
-Sau đó mỗi dịch vụ chạy ở một cửa sổ terminal riêng:
+(lặp lại với `residence-service`, `access-service`, `billing-service`, `agent-service`, `api-gateway`). Đừng thêm `-am` vào `spring-boot:run` — Maven sẽ chạy goal trên POM cha và báo `Unable to find a suitable main class`.
 
-```bash
-./mvnw -pl identity-service  spring-boot:run
-./mvnw -pl residence-service spring-boot:run
-./mvnw -pl access-service    spring-boot:run
-./mvnw -pl billing-service   spring-boot:run
-./mvnw -pl api-gateway       spring-boot:run
-```
+Giao diện: trong `frontend/` chạy `npm ci && npm run dev`, mở http://localhost:5173 (Vite tự chuyển `/api` tới gateway 8080). Nạp dữ liệu mẫu: `node tools/seed/index.mjs` (mặc định gọi gateway 8080).
 
-> **Đừng thêm `-am` vào `spring-boot:run`.** `-am` kéo cả POM cha vào reactor, Maven sẽ chạy goal `run` trên POM cha và hỏng với `Unable to find a suitable main class`. `-am` chỉ dùng với `package` / `install`.
->
-> Bước `install` ở trên là bắt buộc cho `residence`, `access`, `billing` — ba dịch vụ này phụ thuộc `common-lib`; thiếu nó Maven báo không tìm thấy `common-lib:0.1.0-SNAPSHOT`. Chạy lại `install` mỗi khi sửa `common-lib`.
+**Spring không tự đọc `.env`.** Nếu đổi cổng hạ tầng trong `.env` (vd `POSTGRES_HOST_PORT=55432`), phải đặt biến tương ứng trong môi trường của tiến trình Java: `DB_PORT=55432`, `REDIS_PORT=56379`, `MONGO_URI=mongodb://localhost:57017/srp_logs`, `KAFKA_BOOTSTRAP_SERVERS=localhost:29092`.
 
-Kiểm chứng — gọi **xuyên gateway** tới từng dịch vụ:
+### Bảng cổng
 
-```bash
-curl -s localhost:8080/api/v1/identity/actuator/health
-curl -s localhost:8080/api/v1/residence/actuator/health
-curl -s localhost:8080/api/v1/access/actuator/health
-curl -s localhost:8080/api/v1/billing/actuator/health
-```
-
-Cả 4 phải trả `{"status":"UP", ...}`. Đó chính là chốt chặn cuối tuần 2 trong [lộ trình](docs/kien-truc-he-thong.md#111-kế-hoạch-16-tuần).
-
-## Cách 2 — Chạy toàn bộ bằng Docker
-
-```bash
-docker compose up -d --build     # lần đầu build 5 image Java, khá lâu
-curl -s localhost/api/v1/residence/actuator/health
-```
-
-Ở chế độ này chỉ **nginx** mở cổng 80 ra host. Các dịch vụ Java không publish cổng nào — đúng nguyên tắc [mục 9.1](docs/kien-truc-he-thong.md#91-xác-thực-và-phân-quyền): chỉ gateway nằm sau nginx, dịch vụ nội bộ không expose ra ngoài.
-
----
-
-## Bảng cổng
-
-| Dịch vụ | Trong mạng Docker | Trên host (Cách 1) |
+| Dịch vụ | Trong mạng Docker | Trên máy khi chạy từ IDE |
 |---|---|---|
-| nginx | 80 | 80 |
+| nginx (web + `/api` + `/ws`) | 80 | — |
 | api-gateway | 8080 | 8080 |
-| identity-service | 8081 | 8081 |
-| residence-service | 8082 | 8082 |
-| access-service | 8083 | 8083 |
-| billing-service | 8084 | 8084 |
-| agent-service | 8085 | 8085 |
-| ai-service *(CV, chưa có)* | 8000 | 8000 |
+| identity / residence / access / billing / agent | 8081 / 8082 / 8083 / 8084 / 8085 | như trong Docker |
+| ai-service | 8000 | 8000 |
 | PostgreSQL | 5432 | `POSTGRES_HOST_PORT` |
 | MongoDB | 27017 | `MONGO_HOST_PORT` |
 | Redis | 6379 | `REDIS_HOST_PORT` |
-| Kafka | `kafka:9092` | `KAFKA_HOST_PORT` → 29092 |
+| Kafka | `kafka:9092` | `KAFKA_HOST_PORT` (29092) |
+| MQTT | 1883 | `MQTT_HOST_PORT` |
 
-Kafka có hai listener ([mục 10.3](docs/kien-truc-he-thong.md#103-cấu-hình-môi-trường)): `kafka:9092` cho container, `localhost:29092` cho dịch vụ chạy từ IDE. Cổng 9092 **cố tình không publish** ra host vì listener đó quảng bá tên `kafka:9092`, client trên host sẽ không phân giải được.
+Khi chạy toàn bộ bằng Docker, chỉ nginx mở cổng ra máy; các dịch vụ chỉ gọi được nhau trong mạng `srp-net`.
 
-### Trợ lý AI (agent-service)
+### Trợ lý AI
 
-Chạy như các dịch vụ Java khác (`./mvnw -pl agent-service spring-boot:run`), truy cập qua gateway tại `/api/v1/agent/**`. Dịch vụ cần PostgreSQL (schema `agent`, có pgvector), MongoDB và Redis, cùng các biến môi trường sau (đặt trong môi trường tiến trình, Spring không tự đọc `.env`):
+Biến môi trường của `agent-service` (đặt trong `.env` khi chạy Docker, trong môi trường tiến trình khi chạy từ IDE):
 
 | Biến | Ý nghĩa |
 |---|---|
-| `AGENT_LLM_API_KEY` | Khóa API của LLM |
-| `AGENT_LLM_MODEL` | Tên mô hình chat |
-| `AGENT_LLM_BASE_URL` | Địa chỉ API của LLM (Grok: `https://api.x.ai`) |
-| `AGENT_LLM_COMPLETIONS_PATH` | Đường dẫn completions (Grok: `/v1/chat/completions`) |
-| `AGENT_CLASSIFIER_MODEL` | Mô hình nhỏ phân loại chủ đề. Khi dùng Grok phải đặt thành model Grok (vd bằng `AGENT_LLM_MODEL`), nếu không x.ai trả 404 và phân loại chủ đề bị tắt ngầm |
-| `AGENT_EMBEDDING_API_KEY` | Khóa API embedding (luôn dùng Gemini) |
-| `AGENT_EMBEDDING_MODEL` | Tên mô hình embedding (mặc định `gemini-embedding-001`, 768 chiều) |
+| `AGENT_LLM_API_KEY` | Khóa API của LLM (để trống: trợ lý báo chưa cấu hình) |
+| `AGENT_LLM_MODEL`, `AGENT_CLASSIFIER_MODEL` | Mô hình chat và mô hình phân loại câu hỏi |
+| `AGENT_LLM_FALLBACK_MODELS` | Mô hình dự phòng khi mô hình chính quá tải (cách nhau dấu phẩy) |
+| `AGENT_LLM_BASE_URL`, `AGENT_LLM_COMPLETIONS_PATH` | Đổi nhà cung cấp (vd Grok: `https://api.x.ai`, `/v1/chat/completions`) |
+| `AGENT_EMBEDDING_API_KEY`, `AGENT_EMBEDDING_MODEL` | Embedding cho kho tri thức (Gemini) |
 
-Nội quy mẫu để nạp kho tri thức: [`docs/noi-quy-mau.md`](docs/noi-quy-mau.md). Đánh giá nhanh chất lượng (cần `curl`, `jq`, hệ thống đang chạy): `tools/agent-eval/chay-danh-gia.sh [gemini|grok]`. Thiết kế chi tiết: [mục 8](docs/kien-truc-he-thong.md#8-thiết-kế-ai-agent).
-
-### Đụng port với dự án khác
-
-Nếu máy đã có container khác giữ 5432 / 6379 / 27017, đổi trong `.env`:
-
-```dotenv
-POSTGRES_HOST_PORT=55432
-MONGO_HOST_PORT=57017
-REDIS_HOST_PORT=56379
-```
-
-Rồi khi chạy dịch vụ Java từ IDE, đặt biến môi trường tương ứng trong run config:
-
-```
-DB_PORT=55432
-REDIS_PORT=56379
-MONGO_URI=mongodb://localhost:57017/srp_logs
-```
-
-Spring **không** tự đọc file `.env` — biến phải nằm trong môi trường của tiến trình.
+Nội quy mẫu để nạp kho tri thức: [`docs/noi-quy-mau.md`](docs/noi-quy-mau.md).
 
 ---
 
 ## Xác thực và phân quyền
 
-Gateway verify JWT **một lần** tại biên rồi chuyển claims xuống dịch vụ phía sau qua header `X-User-Id` / `X-Roles` ([mục 9.1](docs/kien-truc-he-thong.md#91-xác-thực-và-phân-quyền)). Dịch vụ phía sau không tự verify chữ ký.
+Gateway kiểm JWT (RS256, khóa công khai lấy từ JWKS của identity-service) **một lần** tại biên, rồi chuyển danh tính xuống dịch vụ phía sau qua header `X-User-Id` / `X-Roles` / `X-Perms`. Header do client tự gửi bị gateway xóa trước, nên không thể tự xưng vai trò khác.
 
 | Method | Đường dẫn qua gateway | Cần token | Ghi chú |
 |---|---|---|---|
-| POST | `/api/v1/identity/auth/register` | không | tạo tài khoản, vai trò mặc định `RESIDENT` |
 | POST | `/api/v1/identity/auth/login` | không | trả `accessToken` (15 phút) + `refreshToken` (7 ngày) |
-| POST | `/api/v1/identity/auth/refresh` | không | **xoay vòng**: token cũ bị vô hiệu ngay |
-| POST | `/api/v1/identity/auth/logout` | có | đưa `jti` vào blacklist Redis |
-| GET | `/api/v1/identity/auth/me` | có | đọc `X-User-Id`/`X-Roles` do gateway đặt |
-| GET | `/api/v1/identity/.well-known/jwks.json` | không | khóa công khai để verify |
+| POST | `/api/v1/identity/auth/refresh` | không | xoay vòng: token cũ hết hiệu lực ngay |
+| POST | `/api/v1/identity/auth/logout` | có | đưa `jti` vào blacklist trên Redis |
+| GET | `/api/v1/identity/auth/me` | có | thông tin người đang đăng nhập |
 
-Thử nhanh (hạ tầng + identity + gateway đang chạy):
+Bốn vai trò: `ADMIN` (quản trị hệ thống), `MANAGER` (ban quản lý), `SECURITY` (bảo vệ), `RESIDENT` (cư dân). Gateway chặn theo đường dẫn và phương thức; từng dịch vụ kiểm thêm quyền chi tiết và phạm vi bản ghi (cư dân chỉ thấy dữ liệu của căn mình). Bảo vệ ngoài ca trực bị khóa thao tác ghi.
 
-```bash
-curl -X POST localhost:8080/api/v1/identity/auth/login -H 'Content-Type: application/json' \
-     -d '{"username":"admin","password":"admin123"}'
+**Định dạng lỗi** theo RFC 7807 (`application/problem+json`) ở mọi dịch vụ, kể cả lỗi do gateway sinh ra. Lỗi validation liệt kê mọi trường sai trong trường `errors`.
 
-curl -H "Authorization: Bearer <accessToken>" localhost:8080/api/v1/identity/auth/me
-```
-
-Tài khoản `admin` / `admin123` được seed sẵn trong `V2__auth.sql` — **DEV ONLY**, đổi trước khi demo.
-
-### Phân quyền theo vai trò
-
-Bốn vai trò ([mục 9.2](docs/kien-truc-he-thong.md#92-phân-quyền-theo-vai-trò)) tương ứng bảng chức năng của đề tài: `ADMIN` = System Administrator, `MANAGER` = Ban quản lý, `SECURITY` = Bảo vệ, `RESIDENT` = Cư dân.
-
-Gateway chặn theo **đường dẫn**, đã kiểm chứng bằng token thật của cả 4 vai trò:
-
-| Đường dẫn | ADMIN | MANAGER | SECURITY | RESIDENT |
-|---|:---:|:---:|:---:|:---:|
-| `/api/v1/billing/**` — hóa đơn, doanh thu | ✅ | ✅ | **⛔ 403** | ✅ |
-| `/api/v1/access/**`, `/ws/**` — ra vào, cảnh báo | ✅ | ✅ | ✅ | **⛔ 403** |
-| `/api/v1/identity/**` — quản trị tài khoản | ✅ | ⛔ | ⛔ | ⛔ |
-| `/api/v1/identity/auth/me`, `/auth/logout` | ✅ | ✅ | ✅ | ✅ |
-| `/api/v1/residence/**`, `/api/v1/ai/**` | ✅ | ✅ | ✅ | ✅ |
-
-Ô `SECURITY` × `billing` chính là cam kết ở [mục 8.2](docs/kien-truc-he-thong.md#82-nguyên-tắc-thiết-kế): bảo vệ hỏi doanh thu sẽ không nhận được câu trả lời — kể cả khi hỏi qua AI Agent, vì agent gọi API bằng chính token của người đang đăng nhập.
-
-JWT mang claim `roles: ["ADMIN"]`, còn Spring Security mặc định chỉ đọc `scope` với tiền tố `SCOPE_`. Gateway phải cấu hình `JwtGrantedAuthoritiesConverter` đọc claim `roles` và gắn tiền tố `ROLE_` — thiếu bước này thì `hasRole()` không bao giờ khớp và **mọi** request đều `403` dù token ghi đúng vai trò.
-
-> **Chưa làm — lọc theo bản ghi.** Hai dòng cuối bảng cho cả 4 vai trò vào cùng một đường dẫn vì khác biệt nằm ở *phạm vi bản ghi* (cư dân chỉ được thấy dữ liệu của chính mình), mà gateway không biết bản ghi thuộc về ai. Phần này phải làm trong từng dịch vụ, cùng lúc với endpoint nghiệp vụ tương ứng.
-
-### Định dạng lỗi
-
-Toàn hệ thống trả lỗi theo **RFC 7807** (`application/problem+json`), kể cả lỗi do chính gateway sinh ra:
-
-```json
-{
-  "type": "https://smart-apartment-platform/errors/forbidden",
-  "title": "Forbidden",
-  "status": 403,
-  "detail": "khong du quyen truy cap tai nguyen nay"
-}
-```
-
-Lỗi validation trả về **toàn bộ** các trường sai trong một lần, ở trường mở rộng `errors`:
-
-```json
-{ "status": 400, "detail": "du lieu gui len khong hop le",
-  "errors": { "username": "size must be between 3 and 50",
-              "password": "size must be between 8 and 2147483647",
-              "email": "must be a well-formed email address" } }
-```
-
-Phản hồi `429` kèm `Retry-After` và các header `X-RateLimit-*`.
-
-Tài liệu API: **`/api/v1/identity/swagger-ui/index.html`** (springdoc). Đang mở công khai cho tiện phát triển — phải đóng trước khi triển khai thật.
-
-### Ba lớp bảo vệ đã kiểm chứng
-
-1. **Chặn tại biên** — gọi `/api/v1/residence/**` không kèm token trả `401`; token hỏng cũng `401`.
-2. **Chống giả mạo header** — gateway **xóa** `X-User-Id`/`X-Roles` do client tự gửi trước khi đặt lại từ JWT. Đăng nhập bằng tài khoản `RESIDENT` rồi tự thêm `X-Roles: ADMIN` vẫn chỉ nhận về `RESIDENT`. Không có bước này thì bất kỳ ai cũng tự xưng ADMIN.
-3. **Thu hồi token** — sau `logout`, `jti` nằm trong `jwt:blacklist:{jti}` trên Redis; access token tuy còn hạn nhưng bị gateway chặn `401`. Đây là cách xử lý điểm yếu cố hữu của JWT.
-
-### Rate limit
-
-`RequestRateLimiter` của Spring Cloud Gateway chạy token bucket trên Redis, áp cho **mọi route** qua `default-filters`. Vượt hạn mức trả `429`.
-
-| Biến | Mặc định | Ý nghĩa |
-|---|---|---|
-| `RATE_LIMIT_RPS` | 10 | số request bù mỗi giây |
-| `RATE_LIMIT_BURST` | 20 | sức chứa tối đa của bình token |
-
-Khóa rate-limit tính theo **user id** nếu đã đăng nhập, theo **địa chỉ IP** nếu chưa — nhánh IP giới hạn tốc độ gọi `/auth/login`. Sai mật khẩu luôn trả `401` và không khóa riêng tài khoản; vượt giới hạn request chỉ bị `429` tạm thời theo IP, tự hồi token theo thời gian. Vì trạng thái nằm trên Redis nên nhiều instance gateway dùng chung một hạn mức.
-
-IP lấy từ phần tử **cuối** của `X-Forwarded-For` (do nginx tự nối vào nên client không giả được), không phải IP của nginx — nếu không mọi khách chưa đăng nhập sẽ dùng chung một bình.
-
-Ngoài hạn mức theo từng client, mỗi dịch vụ còn có **trần tổng** (cộng mọi người dùng) để không bị sập vì quá tải. Vượt trần → `503` kèm `Retry-After: 1`, request không tới dịch vụ.
-
-| Biến | Mặc định | Ý nghĩa |
-|---|---|---|
-| `SERVICE_RATE_LIMIT_RPS` | 100 | số request/giây tối đa vào mỗi dịch vụ, đếm trong bộ nhớ của từng instance gateway |
+**Rate limit** (token bucket trên Redis): mặc định 10 request/giây, tối đa 20 dồn một lúc, tính theo người dùng (chưa đăng nhập thì theo IP). Đăng nhập, đăng ký, quên mật khẩu có hạn mức riêng chặt hơn theo IP. Vượt hạn mức trả `429` kèm `Retry-After`. Mỗi dịch vụ còn có trần tổng `SERVICE_RATE_LIMIT_RPS` (mặc định 100 request/giây), vượt trả `503`.
 
 ---
 
 ## Cơ sở dữ liệu
 
-Một instance PostgreSQL, **5 schema và 5 user riêng biệt** ([mục 6.2](docs/kien-truc-he-thong.md#62-phân-chia-schema-postgresql)). Mỗi user chỉ có quyền trên schema của mình, nên việc vi phạm ranh giới dữ liệu thất bại ngay ở tầng database:
+Một instance PostgreSQL, **mỗi dịch vụ một schema và một user riêng** — user của dịch vụ này không có quyền trên schema của dịch vụ khác, nên vi phạm ranh giới dữ liệu bị chặn ngay ở tầng database. Script tạo schema và user: [`infra/postgres/init.sql`](infra/postgres/init.sql) (tự chạy khi container PostgreSQL khởi động lần đầu).
 
-```
-$ psql -U residence_user -d srp -c "create table billing.hack(i int)"
-ERROR:  permission denied for schema billing
-```
+Cấu trúc bảng do **Flyway** quản lý trong `backend/<dịch vụ>/src/main/resources/db/migration/`; Hibernate chạy `ddl-auto: validate` (chỉ đối chiếu, không tự sửa bảng). Không sửa migration đã chạy — thêm file `V<n>__...sql` mới.
 
-Schema do **Flyway** quản lý (`backend/<service>/src/main/resources/db/migration/`), Hibernate chạy `ddl-auto: validate` — chỉ đối chiếu, không tự sửa cấu trúc bảng.
-
-Mật khẩu trong `infra/postgres/init.sql` và `.env.example` là **DEV ONLY**. Môi trường demo/prod dùng IAM Role và secret manager ([mục 6.6.7](docs/kien-truc-he-thong.md#667-quản-lý-credential)).
+Mật khẩu trong `init.sql` và `.env.example` chỉ dùng cho môi trường phát triển.
 
 ---
 
 ## Build và kiểm thử
 
 ```bash
-cd backend
-./mvnw clean verify           # build cả 7 module + chạy test
-./mvnw -pl access-service -am package -DskipTests
+cd backend && ./mvnw clean verify
 ```
 
-CI (`.github/workflows/ci.yml`) dùng `dorny/paths-filter` để chỉ build lại phần thay đổi ([mục 10.4](docs/kien-truc-he-thong.md#104-cicd)).
+Phần lớn test là unit test và test web (MockMvc/WebTestClient). Các test `*PersistenceTest` / integration cần PostgreSQL ở `localhost:55432` (đổi bằng `TEST_DB_URL`), MongoDB `57017`, Redis `56379` — dựng bằng `docker-compose.infra.yml` với các cổng đó trong `.env`. CI chạy toàn bộ trong [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
 
-### Dockerfile
-
-Mỗi dịch vụ có `Dockerfile` riêng trong thư mục của mình. **Build context vẫn là `backend/`**, không phải thư mục dịch vụ — vì đây là Maven multi-module, bước build cần POM cha và `common-lib` nằm ngoài thư mục đó:
+Mỗi dịch vụ có `Dockerfile` riêng nhưng **build context là `backend/`** (cần POM cha và `common-lib`):
 
 ```bash
 docker build -f backend/identity-service/Dockerfile -t srp/identity-service ./backend
 ```
 
-Sai lầm dễ mắc: chạy `docker build ./backend/identity-service` — sẽ hỏng vì trong context đó không có `pom.xml` cha lẫn `common-lib`.
-
----
-
-## Việc tiếp theo
-
-| Tuần | Việc | Tham chiếu |
-|---|---|---|
-| 3–5 | Nghiệp vụ `residence-service` + publish Kafka; `access-service` consume dựng local read model | mục 5.2 |
-| 6–9 | `ai-service` (Python) và pipeline CV end-to-end | mục 7 |
-| 10–11 | `billing-service` | mục 4.3 |
-
-Các điểm cần xử lý đã ghi sẵn dưới dạng `TODO tuần N` trong `application.yml` và file migration của từng dịch vụ.
+Triển khai lên máy chủ demo và CI/CD: [`docs/van-hanh-demo.md`](docs/van-hanh-demo.md).

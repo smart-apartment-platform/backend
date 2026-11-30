@@ -81,6 +81,12 @@ ai:
     timeout-ms: ${AI_TIMEOUT_MS:5000}
 
 srp:
+  # Tai lieu OpenAPI tai /v3/api-docs (common-web SrpOpenApiAutoConfiguration).
+  # Swagger UI gom chung o Gateway: /api/v1/docs.
+  openapi:
+    title: Residence Service API
+    description: "Cư dân, căn hộ, hộ gia đình, khách, bưu kiện, yêu cầu và xác thực CCCD/khuôn mặt."
+    server-url: /api/v1/residence
   mail:
     enabled: ${MAIL_ENABLED:true}
     from: ${MAIL_FROM:SmartRes <no-reply@smartres.local>}

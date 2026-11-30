@@ -29,6 +29,8 @@
     </dependencyManagement>
 
     <dependencies>
+        <!-- Cau hinh OpenAPI chung (/v3/api-docs) -->
+        <dependency><groupId>vn.edu.srp</groupId><artifactId>common-web</artifactId></dependency>
         <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-web</artifactId></dependency>
         <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-validation</artifactId></dependency>
         <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-actuator</artifactId></dependency>

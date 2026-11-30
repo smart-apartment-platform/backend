@@ -159,6 +159,7 @@ services:
   # --- Web: image `web` cua repo frontend (nginx + dist), cau hinh nginx cua repo nay
   nginx:
     image: ghcr.io/smart-apartment-platform/web:${WEB_TAG:?thieu WEB_TAG}
+    build: !reset null   # web lay image da build san; may chu khong co ./frontend
     restart: unless-stopped
     volumes: !override
       - ./infra/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
