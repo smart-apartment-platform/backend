@@ -64,6 +64,8 @@ services:
       DB_USER: identity_user
       DB_PASSWORD: identity_dev        # DEV ONLY
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      # Dang ky bang ma moi: hoi residence ma/ngay sinh truoc khi luu tai khoan.
+      RESIDENCE_SERVICE_URI: http://residence-service:8082
       MONGO_URI: mongodb://mongo:27017/srp_logs
       REDIS_HOST: redis
       REDIS_PORT: 6379

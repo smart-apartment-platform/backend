@@ -111,3 +111,7 @@ logging:
 # (khong ma moi -> tao ho so cu dan ACTIVE ngay, khong qua ban quan ly duyet).
 identity:
   open-registration: ${IDENTITY_OPEN_REGISTRATION:false}
+
+# Dang ky bang ma moi: kiem ma + ngay sinh o residence TRUOC khi luu tai khoan (MaMoiClient).
+services:
+  residence-uri: ${RESIDENCE_SERVICE_URI:http://localhost:8082}

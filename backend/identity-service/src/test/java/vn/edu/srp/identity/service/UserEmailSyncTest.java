@@ -67,7 +67,7 @@ class UserEmailSyncTest {
         OutboxRecorder recorder = new OutboxRecorder(outboxRepo, mapper);
         JwtProperties props = new JwtProperties("srp-identity", Duration.ofMinutes(15), Duration.ofDays(7), "", "");
         authService = new AuthService(users, passwordEncoder, jwtEncoder, jwtDecoder, redis, props, recorder, grants,
-                false);
+                false, null);
         userService = new UserService(users, passwordEncoder, recorder, grants, authService);
         user = new AppUser("cudan01", "hash", "Nguyen Van A", "a@srp.local", Set.of("RESIDENT"));
         when(users.findById(user.getId())).thenReturn(Optional.of(user));

@@ -223,4 +223,35 @@ class HouseholdInviteServiceTest {
                 .satisfies(t -> assertThat(status(t)).isEqualTo(404));
         verify(invites, never()).save(any());
     }
+
+    @Test
+    void kiem_tra_truoc_dang_ky_hop_le_thi_null_va_khong_danh_dau_ma() {
+        HouseholdInvite[] moi = new HouseholdInvite[1];
+        conCoMa(moi, Instant.now().plus(Duration.ofDays(1)));
+
+        assertThat(service.kiemTra(" abcd2345ef ", DOB)).isNull();
+        verify(invites, never()).dungMa(any(), any());
+        verify(residents, never()).ganUserIdNeuTrong(any(), any());
+    }
+
+    @Test
+    void kiem_tra_sai_ngay_sinh_va_ma_khong_ton_tai_tra_cung_mot_cau() {
+        HouseholdInvite[] moi = new HouseholdInvite[1];
+        conCoMa(moi, Instant.now().plus(Duration.ofDays(1)));
+        when(invites.findById("ZZZZZZZZZZ")).thenReturn(Optional.empty());
+
+        String saiNgay = service.kiemTra("ABCD2345EF", LocalDate.of(2004, 11, 30));
+        assertThat(saiNgay).isEqualTo("ma moi hoac ngay sinh khong dung");
+        assertThat(service.kiemTra("ZZZZZZZZZZ", DOB)).isEqualTo(saiNgay);
+    }
+
+    @Test
+    void kiem_tra_ma_het_han_hoac_da_dung_thi_bao_ro() {
+        HouseholdInvite[] moi = new HouseholdInvite[1];
+        conCoMa(moi, Instant.now().minusSeconds(5));
+        assertThat(service.kiemTra("ABCD2345EF", DOB)).contains("het han");
+
+        moi[0].markUsed(Instant.now());
+        assertThat(service.kiemTra("ABCD2345EF", DOB)).contains("da duoc su dung");
+    }
 }

@@ -59,13 +59,16 @@ public class AuthService {
     private final UserPermissionRepository grants;
     private final SecureRandom random = new SecureRandom();
     private final boolean openRegistration;
+    private final MaMoiClient maMoi;
 
     @org.springframework.beans.factory.annotation.Autowired
     AuthService(AppUserRepository users, PasswordEncoder passwordEncoder, JwtEncoder jwtEncoder,
                 JwtDecoder jwtDecoder, StringRedisTemplate redis, JwtProperties jwtProps,
                 vn.edu.srp.common.outbox.OutboxRecorder outbox, UserPermissionRepository grants,
-                @org.springframework.beans.factory.annotation.Value("${identity.open-registration:false}") boolean openRegistration) {
+                @org.springframework.beans.factory.annotation.Value("${identity.open-registration:false}") boolean openRegistration,
+                MaMoiClient maMoi) {
         this.openRegistration = openRegistration;
+        this.maMoi = maMoi;
         this.users = users;
         this.passwordEncoder = passwordEncoder;
         this.jwtEncoder = jwtEncoder;
@@ -98,6 +101,8 @@ public class AuthService {
         if (req.email() != null && users.existsByEmail(req.email())) {
             throw new ApiException(HttpStatus.CONFLICT, "email da ton tai");
         }
+        // Ma/ngay sinh sai thi tu choi o day, KHONG luu tai khoan (xem MaMoiClient).
+        if (inviteCode != null) maMoi.kiemTra(inviteCode, req.ngaySinh());
         AppUser user = users.save(new AppUser(
                 req.username(),
                 passwordEncoder.encode(req.password()),

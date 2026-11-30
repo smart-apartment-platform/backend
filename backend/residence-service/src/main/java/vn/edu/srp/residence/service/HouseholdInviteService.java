@@ -89,22 +89,59 @@ public class HouseholdInviteService {
      * <p>Dung ma va gan userId deu la UPDATE co dieu kien (kiem so dong): hai su kien cung
      * ma xu ly dong thoi thi chi mot ben thang, ben kia ghi DLQ.
      */
-    @Transactional
-    public String lienKet(String maTho, UUID userId, LocalDate ngaySinh) {
-        String code = maTho == null ? "" : maTho.trim().toUpperCase(Locale.ROOT);
+    /**
+     * identity goi TRUOC khi luu tai khoan: ma sai thi dang ky bi tu choi ngay, khong de lai
+     * tai khoan mo coi khong ho so. Chi doc, khong danh dau ma — lienKet van kiem lai vi
+     * giua hai buoc ma co the bi dung/het han.
+     *
+     * @return null neu hop le, nguoc lai la thong bao hien cho nguoi dang ky. Ma khong ton
+     *         tai va sai ngay sinh tra CUNG mot cau: khong cho ke co ma bi lo do ngay sinh.
+     */
+    @Transactional(readOnly = true)
+    public String kiemTra(String maTho, LocalDate ngaySinh) {
+        String loi = doiChieu(chuanHoa(maTho), ngaySinh).loi();
+        if (loi == null) return null;
+        return switch (loi) {
+            case "ma moi da duoc su dung" -> "ma moi da duoc su dung";
+            case "ma moi da het han" -> "ma moi da het han, nho chu ho tao ma moi";
+            case "ma moi khong ton tai", "ngay sinh khong khop ho so" -> "ma moi hoac ngay sinh khong dung";
+            default -> "ma moi khong con dung duoc, lien he chu ho";
+        };
+    }
+
+    private record DoiChieu(String loi, Resident r, Household ho) {
+        static DoiChieu loi(String loi) { return new DoiChieu(loi, null, null); }
+    }
+
+    private static String chuanHoa(String maTho) {
+        return maTho == null ? "" : maTho.trim().toUpperCase(Locale.ROOT);
+    }
+
+    /** Cac dieu kien cua ma khong phu thuoc tai khoan dang ky. */
+    private DoiChieu doiChieu(String code, LocalDate ngaySinh) {
         HouseholdInvite moi = invites.findById(code).orElse(null);
-        if (moi == null) return "ma moi khong ton tai";
-        if (moi.getUsedAt() != null) return "ma moi da duoc su dung";
-        if (!moi.getExpiresAt().isAfter(Instant.now())) return "ma moi da het han";
+        if (moi == null) return DoiChieu.loi("ma moi khong ton tai");
+        if (moi.getUsedAt() != null) return DoiChieu.loi("ma moi da duoc su dung");
+        if (!moi.getExpiresAt().isAfter(Instant.now())) return DoiChieu.loi("ma moi da het han");
         Resident r = residents.findById(moi.getResidentId()).orElse(null);
-        if (r == null || !"ACTIVE".equals(r.getStatus())) return "ho so trong ma moi khong con hoat dong";
-        if (r.getUserId() != null) return "ho so trong ma moi da co tai khoan";
-        if (residents.findByUserId(userId).isPresent()) return "tai khoan da lien ket ho so khac";
+        if (r == null || !"ACTIVE".equals(r.getStatus())) return DoiChieu.loi("ho so trong ma moi khong con hoat dong");
+        if (r.getUserId() != null) return DoiChieu.loi("ho so trong ma moi da co tai khoan");
         Household ho = households.findByResidentIdAndStatus(r.getId(), "APPROVED").stream().findFirst().orElse(null);
         HouseholdMember m = ho == null ? null : ho.getMembers().stream()
                 .filter(x -> r.getId().equals(x.getResidentId())).findFirst().orElse(null);
-        if (m == null) return "ho so trong ma moi khong con trong so ho";
-        if (ngaySinh == null || !ngaySinh.equals(m.getDob())) return "ngay sinh khong khop ho so";
+        if (m == null) return DoiChieu.loi("ho so trong ma moi khong con trong so ho");
+        if (ngaySinh == null || !ngaySinh.equals(m.getDob())) return DoiChieu.loi("ngay sinh khong khop ho so");
+        return new DoiChieu(null, r, ho);
+    }
+
+    @Transactional
+    public String lienKet(String maTho, UUID userId, LocalDate ngaySinh) {
+        String code = chuanHoa(maTho);
+        DoiChieu dc = doiChieu(code, ngaySinh);
+        if (dc.loi() != null) return dc.loi();
+        Resident r = dc.r();
+        Household ho = dc.ho();
+        if (residents.findByUserId(userId).isPresent()) return "tai khoan da lien ket ho so khac";
         // Lay chu ho TRUOC cac UPDATE ben duoi (clearAutomatically lam entity tach khoi context).
         UUID chuHoUserId = ho.getMembers().stream().filter(HouseholdMember::isHead)
                 .map(HouseholdMember::getResidentId).filter(java.util.Objects::nonNull).findFirst()

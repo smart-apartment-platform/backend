@@ -44,6 +44,7 @@ class AuthServiceRegisterTest {
     @Mock JwtDecoder jwtDecoder;
     @Mock StringRedisTemplate redis;
     @Mock OutboxRecorder outbox;
+    @Mock MaMoiClient maMoi;
 
     AuthService authService;
     /** Cung dich vu nhung bat identity.open-registration. */
@@ -52,8 +53,8 @@ class AuthServiceRegisterTest {
     @BeforeEach
     void setUp() {
         JwtProperties props = new JwtProperties("srp-identity", Duration.ofMinutes(15), Duration.ofDays(7), "", "");
-        authService = new AuthService(users, passwordEncoder, jwtEncoder, jwtDecoder, redis, props, outbox, grants, false);
-        moTuDo = new AuthService(users, passwordEncoder, jwtEncoder, jwtDecoder, redis, props, outbox, grants, true);
+        authService = new AuthService(users, passwordEncoder, jwtEncoder, jwtDecoder, redis, props, outbox, grants, false, maMoi);
+        moTuDo = new AuthService(users, passwordEncoder, jwtEncoder, jwtDecoder, redis, props, outbox, grants, true, maMoi);
         when(passwordEncoder.encode(any())).thenReturn("$2a$hash");
         when(users.save(any(AppUser.class))).thenAnswer(i -> i.getArgument(0));
     }
@@ -142,5 +143,33 @@ class AuthServiceRegisterTest {
                 .isInstanceOf(ApiException.class)
                 .hasMessage("Mật khẩu không được trùng tên đăng nhập");
         verify(users, org.mockito.Mockito.never()).save(any());
+    }
+
+    @Test
+    @DisplayName("ma moi/ngay sinh sai -> loi ngay, KHONG luu tai khoan, KHONG phat event")
+    void inviteRejectedDoesNotSaveAccount() {
+        org.mockito.Mockito.doThrow(new ApiException(HttpStatus.BAD_REQUEST, "ma moi hoac ngay sinh khong dung"))
+                .when(maMoi).kiemTra("ABCD2345EF", DOB);
+
+        assertThatThrownBy(() -> authService.register(new RegisterRequest("be01", "matkhau123", "Nguyen Van Be", null,
+                null, null, null, null, "ABCD2345EF", DOB)))
+                .isInstanceOf(ApiException.class)
+                .hasMessage("ma moi hoac ngay sinh khong dung");
+        verify(users, never()).save(any());
+        verify(outbox, never()).record(any());
+    }
+
+    @Test
+    @DisplayName("co ma moi -> hoi residence truoc khi luu; khong ma moi -> khong hoi")
+    void inviteCheckedBeforeSave() {
+        authService.register(new RegisterRequest("be01", "matkhau123", "Nguyen Van Be", null,
+                null, null, null, null, "ABCD2345EF", DOB));
+        org.mockito.InOrder thuTu = org.mockito.Mockito.inOrder(maMoi, users);
+        thuTu.verify(maMoi).kiemTra("ABCD2345EF", DOB);
+        thuTu.verify(users).save(any());
+
+        moTuDo.register(new RegisterRequest("cudan01", "matkhau123", "Nguyen Van A", null,
+                "012345678901", "A1-101", "A1", "MALE", null, null));
+        org.mockito.Mockito.verifyNoMoreInteractions(maMoi);
     }
 }

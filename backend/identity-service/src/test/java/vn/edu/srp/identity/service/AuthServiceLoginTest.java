@@ -58,7 +58,7 @@ class AuthServiceLoginTest {
     @BeforeEach
     void setUp() {
         JwtProperties props = new JwtProperties("srp-identity", Duration.ofMinutes(15), Duration.ofDays(7), "", "");
-        authService = new AuthService(users, passwordEncoder, jwtEncoder, jwtDecoder, redis, props, outbox, grants, false);
+        authService = new AuthService(users, passwordEncoder, jwtEncoder, jwtDecoder, redis, props, outbox, grants, false, null);
         user = new AppUser("cudan01", "$2a$hash", "Nguyen Van A", "a@srp.local", Set.of("RESIDENT"));
         when(users.findByUsername("cudan01")).thenReturn(Optional.of(user));
         when(passwordEncoder.matches("dung12345", "$2a$hash")).thenReturn(true);

@@ -57,7 +57,7 @@ class AuthServiceUpdateMeTest {
     void setUp() {
         JwtProperties props = new JwtProperties("srp-identity", Duration.ofMinutes(15), Duration.ofDays(7), "", "");
         authService = new AuthService(users, passwordEncoder, jwtEncoder, jwtDecoder, redis, props, outbox, grants,
-                false);
+                false, null);
         user = new AppUser("cudan01", "$2a$10$hashCu", "Nguyen Van A", "a@srp.local", Set.of("RESIDENT"));
         when(users.findById(user.getId())).thenReturn(Optional.of(user));
     }
