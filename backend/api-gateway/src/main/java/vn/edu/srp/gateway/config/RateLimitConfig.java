@@ -7,8 +7,10 @@ import org.springframework.cloud.gateway.support.ipresolver.RemoteAddressResolve
 import org.springframework.cloud.gateway.support.ipresolver.XForwardedRemoteAddressResolver;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Primary;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.server.ServerWebExchange;
+import reactor.core.publisher.Mono;
 
 /**
  * Rate-limit tai Gateway bang Redis (muc 3.1, 6.5).
@@ -41,12 +43,23 @@ public class RateLimitConfig {
      * <p>Khong bao gio tra Mono.empty(): rong nghia la Gateway bo qua rate-limit cho request do.
      */
     @Bean
+    @Primary   // RequestRateLimiter can MOT KeyResolver mac dinh; authIpKeyResolver chi dung khi route goi ten.
     KeyResolver userOrIpKeyResolver() {
         return exchange -> exchange.getPrincipal()
                 .ofType(JwtAuthenticationToken.class)
                 .map(auth -> "user:" + auth.getToken().getSubject())
                 // Tien to user:/ip: de hai khong gian khoa khong dam nhau.
                 .defaultIfEmpty("ip:" + clientIp(exchange));
+    }
+
+    /**
+     * Han muc RIENG, chat hon cho dang nhap/dang ky/quen mat khau (route identity-auth-cong-khai):
+     * luon dem theo IP, ke ca khi request kem token. Tien to rieng de khong dung chung bucket voi
+     * RequestRateLimiter mac dinh cung chay tren route do (cung routeId + cung khoa = tru token hai lan).
+     */
+    @Bean
+    KeyResolver authIpKeyResolver() {
+        return exchange -> Mono.just("auth-ip:" + clientIp(exchange));
     }
 
     /** Du phong "unknown" khi khong doc duoc dia chi — thua con hon bo qua rate-limit. */

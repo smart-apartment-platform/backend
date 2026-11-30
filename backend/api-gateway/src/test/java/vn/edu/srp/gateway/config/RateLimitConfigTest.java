@@ -58,6 +58,16 @@ class RateLimitConfigTest {
     }
 
     @Test
+    @DisplayName("han muc dang nhap -> luon theo IP that, khoa tach khoi han muc chung")
+    void authKeyIsClientIpWithOwnPrefix() {
+        String key = new RateLimitConfig().authIpKeyResolver().resolve(MockServerWebExchange.from(
+                MockServerHttpRequest.post("/api/v1/identity/auth/login").remoteAddress(NGINX)
+                        .header("X-Forwarded-For", "1.1.1.1, 203.0.113.7"))).block();
+
+        assertThat(key).isEqualTo("auth-ip:203.0.113.7");
+    }
+
+    @Test
     @DisplayName("goi thang gateway, khong qua nginx -> dem theo dia chi ket noi")
     void fallsBackToRemoteAddress() {
         String key = keyOf(MockServerHttpRequest.get("/")

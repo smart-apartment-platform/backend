@@ -15,23 +15,40 @@ const TIEN_ICH = [
 
 // Đặt chỗ: mỗi cư dân một lịch sắp tới; chưa có lịch còn hiệu lực (ngày >= hôm nay, chưa hủy) mới tạo.
 const DAT_CHO = [
-  { user: 'seed.cudan.a', facility: 'Hồ bơi', offset: 1, startTime: '07:00', endTime: '08:00', duyet: true },
-  { user: 'seed.cudan.b', facility: 'Phòng sinh hoạt chung', offset: 4, startTime: '18:00', endTime: '21:00', duyet: false },
-  { user: 'seed.cudan.c', facility: 'Phòng gym', offset: 2, startTime: '06:00', endTime: '07:00', duyet: false },
+  { user: 'hai.nguyen', facility: 'Hồ bơi', offset: 1, startTime: '07:00', endTime: '08:00', duyet: true },
+  { user: 'ngoc.hoang', facility: 'Phòng sinh hoạt chung', offset: 4, startTime: '18:00', endTime: '21:00', duyet: false },
+  { user: 'khanh.do', facility: 'Phòng gym', offset: 2, startTime: '06:00', endTime: '07:00', duyet: false },
+  { user: 'long.vu', facility: 'Hồ bơi', offset: 2, startTime: '17:00', endTime: '18:00', duyet: true },
+  { user: 'yen.huynh', facility: 'Phòng sinh hoạt chung', offset: 6, startTime: '09:00', endTime: '11:00', duyet: true },
+  { user: 'bao.lam', facility: 'Phòng gym', offset: 1, startTime: '19:00', endTime: '20:30', duyet: true },
+  { user: 'trang.bui', facility: 'Phòng gym', offset: 3, startTime: '06:00', endTime: '07:00', duyet: false },
 ];
 
 // Trạng thái đích: NEW | PROCESSING | DONE | CANCELLED (cư dân tự hủy).
 const PHAN_ANH = [
-  { user: 'seed.cudan.c', title: 'Rò nước nhà tắm', category: 'NUOC', detail: 'Ống nước dưới lavabo nhà tắm rò rỉ, nước đọng ra sàn.',
+  { user: 'khanh.do', title: 'Rò nước nhà tắm', category: 'NUOC', detail: 'Ống nước dưới lavabo nhà tắm rò rỉ, nước đọng ra sàn.',
     dich: 'DONE', ghiChu: 'Đã thay gioăng, hết rò', rating: 5, comment: 'Thợ đến nhanh, xử lý gọn' },
-  { user: 'seed.cudan.a', title: 'Bóng đèn hành lang tầng 1 bị cháy', category: 'DIEN', detail: 'Đèn trước cửa căn S1-101 tắt hẳn từ tối qua, hành lang rất tối.',
+  { user: 'hai.nguyen', title: 'Bóng đèn hành lang tầng 1 bị cháy', category: 'DIEN', detail: 'Đèn trước cửa căn S1-101 tắt hẳn từ tối qua, hành lang rất tối.',
     dich: 'NEW' },
-  { user: 'seed.cudan.b', title: 'Điều hòa phòng ngủ chảy nước', category: 'THIET_BI', detail: 'Dàn lạnh nhỏ nước xuống giường, nghi tắc ống thoát nước ngưng.',
+  { user: 'ngoc.hoang', title: 'Điều hòa phòng ngủ chảy nước', category: 'THIET_BI', detail: 'Dàn lạnh nhỏ nước xuống giường, nghi tắc ống thoát nước ngưng.',
     dich: 'PROCESSING', ghiChu: 'Đã hẹn thợ điện lạnh chiều mai', phanCong: { priority: 'HIGH', hanNgay: 2 } },
-  { user: 'seed.cudan.a', title: 'Thang máy số 2 kêu to khi lên xuống', category: 'THANG_MAY', detail: 'Thang số 2 tòa S1 rung và có tiếng rít khi qua tầng 3–4.',
+  { user: 'hai.nguyen', title: 'Thang máy số 2 kêu to khi lên xuống', category: 'THANG_MAY', detail: 'Thang số 2 tòa S1 rung và có tiếng rít khi qua tầng 3–4.',
     dich: 'DONE', ghiChu: 'Đơn vị bảo trì đã tra dầu ray và cân chỉnh cabin', rating: 4, comment: 'Đã êm hơn, mong kiểm tra định kỳ' },
-  { user: 'seed.cudan.c', title: 'Tiếng ồn khoan đục sau 22h', category: 'TIENG_ON', detail: 'Căn tầng trên khoan tường sau 22h nhiều ngày liền.',
+  { user: 'viet.dang', title: 'Nước máy có màu vàng đục', category: 'NUOC', detail: 'Sáng nay vòi nước bếp căn S1-606 ra nước vàng, để một lúc mới trong.',
+    dich: 'PROCESSING', ghiChu: 'Kỹ thuật đang xúc rửa bồn nước mái tòa S1', phanCong: { priority: 'NORMAL', hanNgay: 1 } },
+  { user: 'yen.huynh', title: 'Xe máy để sai chỗ ở hầm B1', category: 'KHAC', detail: 'Có xe máy đậu chắn lối đi bộ cạnh thang máy hầm B1 nhiều ngày.',
+    dich: 'NEW' },
+  { user: 'nhung.cao', title: 'Cửa từ sảnh S2 đóng chậm', category: 'THIET_BI', detail: 'Cửa từ sảnh tòa S2 đóng rất chậm, đôi khi không tự khóa lại.',
+    dich: 'DONE', ghiChu: 'Đã thay bản lề thủy lực cửa sảnh', rating: 5, comment: 'Xử lý trong ngày, cảm ơn ban quản lý' },
+  { user: 'phuc.mai', title: 'Hành lang tầng 5 tòa S2 chưa được lau', category: 'VE_SINH', detail: 'Hai ngày nay hành lang tầng 5 không thấy nhân viên vệ sinh lau dọn.',
+    dich: 'DONE', ghiChu: 'Đã nhắc đơn vị vệ sinh bổ sung lịch lau tầng 5', rating: 3, comment: 'Đã sạch hơn nhưng nên duy trì đều' },
+  { user: 'khanh.do', title: 'Tiếng ồn khoan đục sau 22h', category: 'TIENG_ON', detail: 'Căn tầng trên khoan tường sau 22h nhiều ngày liền.',
     dich: 'CANCELLED' },
+];
+
+const THONG_BAO_THEM = [
+  { title: 'Lịch họp cư dân quý IV', content: 'Ban quản lý tổ chức họp cư dân lúc 19h30 thứ Bảy tuần sau tại phòng sinh hoạt chung tòa S2. Nội dung: báo cáo thu chi quý III và kế hoạch bảo trì cuối năm.' },
+  { title: 'Kiểm tra hệ thống phòng cháy chữa cháy', content: 'Đơn vị PCCC kiểm tra chuông báo cháy và vòi chữa cháy từ 9h–11h thứ Năm. Chuông có thể kêu thử trong vài phút, cư dân không cần di chuyển.' },
 ];
 
 const THONG_BAO = [
@@ -48,9 +65,9 @@ const LICH = [
 ];
 
 export async function seed(_admin, ctx) {
-  const ql = await login('seed.quanly');
+  const ql = await login('huong.tran');
   const cd = {};
-  for (const u of ['seed.cudan.a', 'seed.cudan.b', 'seed.cudan.c']) cd[u] = await login(u);
+  for (const u of new Set([...DAT_CHO.map(x => x.user), ...PHAN_ANH.map(x => x.user)])) cd[u] = await login(u);
 
   // --- Tiện ích ---
   const facs = await step('ds tiện ích', () => ql.get(`${R}/admin/facilities`)) ?? [];
@@ -79,7 +96,7 @@ export async function seed(_admin, ctx) {
   }
 
   // --- Phản ánh ---
-  const quanLyId = ctx.userIds['seed.quanly'];
+  const quanLyId = ctx.userIds['thang.ngo'];
   for (const p of PHAN_ANH) {
     await step(`phản ánh "${p.title}"`, async () => {
       const api = cd[p.user];
@@ -98,7 +115,7 @@ export async function seed(_admin, ctx) {
         const adm = (await ql.get(`${R}/admin/requests`)).find(x => x.id === r.id);
         if (!adm?.assigneeId) {
           await ql.patch(`${R}/admin/requests/${r.id}/assignment`, {
-            assigneeId: quanLyId, assigneeName: 'Trần Thu Quản', priority: p.phanCong.priority, dueAt: luc(p.phanCong.hanNgay, 17, 0) });
+            assigneeId: quanLyId, assigneeName: 'Ngô Đức Thắng', priority: p.phanCong.priority, dueAt: luc(p.phanCong.hanNgay, 17, 0) });
         }
       }
       let st = r.status;
@@ -109,8 +126,8 @@ export async function seed(_admin, ctx) {
   }
 
   // --- Thông báo chung --- (đối chiếu qua góc nhìn cư dân: danh sách quản trị chỉ trả 100 bản mới nhất)
-  const daCo = await step('ds thông báo', () => cd['seed.cudan.a'].get(`${R}/notifications`)) ?? [];
-  for (const t of THONG_BAO) {
+  const daCo = await step('ds thông báo', () => cd['hai.nguyen'].get(`${R}/notifications`)) ?? [];
+  for (const t of [...THONG_BAO, ...THONG_BAO_THEM]) {
     await step(`thông báo "${t.title}"`, () => ensure(`thông báo "${t.title}"`, daCo, x => x.title === t.title,
       () => ql.post(`${R}/admin/notifications`, { audience: 'GENERAL', title: t.title, content: t.content, type: 'GENERAL' })));
   }

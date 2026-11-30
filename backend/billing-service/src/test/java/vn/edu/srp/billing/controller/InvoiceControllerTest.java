@@ -59,7 +59,7 @@ class InvoiceControllerTest {
     void filterParams() throws Exception {
         mockMvc.perform(get("/invoices").param("status", "UNPAID,OVERDUE").header("X-Roles", "MANAGER"))
                 .andExpect(status().isOk());
-        verify(service).list("MANAGER", java.util.List.of("UNPAID", "OVERDUE"), null, null);
+        verify(service).list("MANAGER", java.util.List.of("UNPAID", "OVERDUE"), null, null, null, null);
 
         mockMvc.perform(get("/invoices/summary").param("period", "2026-10").header("X-Roles", "MANAGER"))
                 .andExpect(status().isOk());

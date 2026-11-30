@@ -12,6 +12,15 @@ import vn.edu.srp.billing.service.OverdueReminderJob;
 public interface InvoiceRepository extends JpaRepository<Invoice, UUID> {
     Page<Invoice> findAllBy(Pageable pageable);
     Page<Invoice> findByStatusIn(java.util.Collection<String> statuses, Pageable pageable);
+
+    /** Loc theo can (khong phan biet hoa thuong) va/hoac ky; chuoi rong = khong loc truong do. */
+    @org.springframework.data.jpa.repository.Query("""
+            select i from Invoice i where i.status in :statuses
+              and (:apartmentCode = '' or upper(i.apartmentCode) = :apartmentCode)
+              and (:period = '' or i.period = :period)""")
+    Page<Invoice> timTheoCanKy(@org.springframework.data.repository.query.Param("statuses") java.util.Collection<String> statuses,
+                               @org.springframework.data.repository.query.Param("apartmentCode") String apartmentCode,
+                               @org.springframework.data.repository.query.Param("period") String period, Pageable pageable);
     long countByStatus(String status);
     long countByPeriod(String period);
     long countByPeriodAndStatus(String period, String status);

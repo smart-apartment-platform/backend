@@ -50,6 +50,27 @@ spring:
             # 5 dich vu nghiep vu phia sau Gateway (muc 4.1).
             # StripPrefix=3 bo /api/v1/<ten> truoc khi chuyen tiep — phien ban nam o
             # duong dan cong khai, dich vu phia sau khong biet den no.
+            # Dang nhap/dang ky/quen mat khau: han muc RIENG theo IP, chat hon han muc chung 10 req/s
+            # (do mat khau rai tren nhieu tai khoan, tao tai khoan hang loat, doi email).
+            # Token bucket: moi request ton 6 token, bu 1 token/giay, chua toi da 60
+            # -> don duoc 10 request, sau do 10 request/phut moi IP. Phai dung TRUOC identity-service.
+            - id: identity-auth-cong-khai
+              uri: ${SERVICE_IDENTITY_URI:http://localhost:8081}
+              predicates:
+                - Path=/api/v1/identity/auth/login,/api/v1/identity/auth/register,/api/v1/identity/auth/forgot-password,/api/v1/identity/auth/reset-password
+              filters:
+                - StripPrefix=3
+                - name: RequestRateLimiter
+                  args:
+                    redis-rate-limiter.replenishRate: 1
+                    redis-rate-limiter.burstCapacity: 60
+                    redis-rate-limiter.requestedTokens: 6
+                    key-resolver: "#{@authIpKeyResolver}"
+                - name: CircuitBreaker
+                  args:
+                    name: mackhoDichVu
+                    fallbackUri: forward:/fallback
+
             - id: identity-service
               uri: ${SERVICE_IDENTITY_URI:http://localhost:8081}
               predicates:

@@ -1,56 +1,114 @@
 // Lõi seed: tài khoản theo vai trò + căn hộ tòa S1/S2. Các module khác dựa vào ctx trả về.
+// Dữ liệu mô phỏng một chung cư đang vận hành thật: tên người, căn hộ, email không mang dấu "seed".
 import { all, ensure, log, login, ngay, step, SEED_PASSWORD } from './lib.mjs';
 
-export const CAN_HO = [
-  { code: 'S1-101', block: 'S1', floor: 1, areaSqm: 72, bedrooms: 2, bathrooms: 2, status: 'OCCUPIED', monthlyFee: 3800000 },
-  { code: 'S1-102', block: 'S1', floor: 1, areaSqm: 55, bedrooms: 1, bathrooms: 1, status: 'VACANT', monthlyFee: 2900000 },
-  { code: 'S1-202', block: 'S1', floor: 2, areaSqm: 80, bedrooms: 3, bathrooms: 2, status: 'OCCUPIED', monthlyFee: 4200000 },
-  { code: 'S2-301', block: 'S2', floor: 3, areaSqm: 68, bedrooms: 2, bathrooms: 1, status: 'OCCUPIED', monthlyFee: 3600000 },
-  { code: 'S2-302', block: 'S2', floor: 3, areaSqm: 90, bedrooms: 3, bathrooms: 2, status: 'VACANT', monthlyFee: 4800000 },
+// Mỗi tòa 7 tầng x 6 căn. Diện tích/số phòng theo vị trí căn trên mặt bằng tầng.
+const MAT_BANG = {
+  1: { areaSqm: 72, bedrooms: 2, bathrooms: 2 },
+  2: { areaSqm: 55, bedrooms: 1, bathrooms: 1 },
+  3: { areaSqm: 68, bedrooms: 2, bathrooms: 2 },
+  4: { areaSqm: 80, bedrooms: 3, bathrooms: 2 },
+  5: { areaSqm: 90, bedrooms: 3, bathrooms: 2 },
+  6: { areaSqm: 48, bedrooms: 1, bathrooms: 1 },
+};
+// Căn đã có người ở nhưng chủ hộ chưa dùng ứng dụng (vẫn được lập hóa đơn).
+const CO_NGUOI_O_THEM = ['S1-103', 'S1-104', 'S1-201', 'S1-204', 'S1-301', 'S1-303', 'S1-402', 'S1-405', 'S1-501',
+  'S1-504', 'S1-601', 'S1-605', 'S1-702', 'S2-101', 'S2-103', 'S2-201', 'S2-205', 'S2-304', 'S2-402', 'S2-404',
+  'S2-501', 'S2-505', 'S2-604', 'S2-701', 'S2-703'];
+
+const CHU_HO_KHAC = [
+  ['Nguyễn Thị Hồng', 'FEMALE'], ['Trần Văn Lực', 'MALE'], ['Lê Thị Bích Ngọc', 'FEMALE'], ['Phạm Văn Tài', 'MALE'],
+  ['Hoàng Minh Trí', 'MALE'], ['Võ Thị Mỹ Dung', 'FEMALE'], ['Đặng Văn Hòa', 'MALE'], ['Bùi Quang Huy', 'MALE'],
+  ['Đỗ Thị Thanh Tâm', 'FEMALE'], ['Ngô Văn Sang', 'MALE'], ['Dương Thị Kim Oanh', 'FEMALE'], ['Lý Minh Nhật', 'MALE'],
+  ['Phan Thị Diễm', 'FEMALE'], ['Trịnh Công Danh', 'MALE'], ['Hồ Thị Thu Thảo', 'FEMALE'], ['Nguyễn Hoàng Nam', 'MALE'],
+  ['Châu Thị Ngọc Hân', 'FEMALE'], ['Tô Văn Kiên', 'MALE'], ['La Thị Phương', 'FEMALE'], ['Kiều Minh Tuấn', 'MALE'],
+  ['Thái Thị Lệ Quyên', 'FEMALE'], ['Quách Văn Đạt', 'MALE'], ['Lưu Thị Hải Yến', 'FEMALE'], ['Đinh Hoàng Sơn', 'MALE'],
+  ['Mạc Thị Thùy Linh', 'FEMALE'],
 ];
 
 export const TAI_KHOAN = [
-  { username: 'seed.quanly', fullName: 'Trần Thu Quản', roles: ['MANAGER'] },
-  { username: 'seed.baove1', fullName: 'Lê Văn Bảo', roles: ['SECURITY'] },
-  { username: 'seed.baove2', fullName: 'Phạm Minh Vệ', roles: ['SECURITY'] },
-  { username: 'seed.cudan.a', fullName: 'Nguyễn Văn An', roles: ['RESIDENT'], apartmentCode: 'S1-101', block: 'S1', idCard: '079200000101', gender: 'MALE' },
-  { username: 'seed.cudan.b', fullName: 'Hoàng Thị Bình', roles: ['RESIDENT'], apartmentCode: 'S1-202', block: 'S1', idCard: '079200000202', gender: 'FEMALE' },
-  { username: 'seed.cudan.c', fullName: 'Đỗ Quang Cường', roles: ['RESIDENT'], apartmentCode: 'S2-301', block: 'S2', idCard: '079200000301', gender: 'MALE' },
+  { username: 'huong.tran', fullName: 'Trần Thị Thanh Hương', roles: ['MANAGER'], email: 'huong.tran@bql-sunrise.vn' },
+  { username: 'thang.ngo', fullName: 'Ngô Đức Thắng', roles: ['MANAGER'], email: 'thang.ngo@bql-sunrise.vn' },
+  { username: 'hung.le', fullName: 'Lê Văn Hùng', roles: ['SECURITY'], email: 'hung.le@bql-sunrise.vn' },
+  { username: 'toan.pham', fullName: 'Phạm Quốc Toàn', roles: ['SECURITY'], email: 'toan.pham@bql-sunrise.vn' },
+  { username: 'phuoc.nguyen', fullName: 'Nguyễn Hữu Phước', roles: ['SECURITY'], email: 'phuoc.nguyen@bql-sunrise.vn' },
+  { username: 'nam.vo', fullName: 'Võ Thành Nam', roles: ['SECURITY'], email: 'nam.vo@bql-sunrise.vn' },
+  { username: 'hai.nguyen', fullName: 'Nguyễn Văn Hải', roles: ['RESIDENT'], apartmentCode: 'S1-101', block: 'S1', idCard: '079085012345', gender: 'MALE', email: 'nguyenvanhai85@gmail.com' },
+  { username: 'ngoc.hoang', fullName: 'Hoàng Bảo Ngọc', roles: ['RESIDENT'], apartmentCode: 'S1-202', block: 'S1', idCard: '079190004521', gender: 'FEMALE', email: 'baongoc.hoang@gmail.com' },
+  { username: 'khanh.do', fullName: 'Đỗ Minh Khánh', roles: ['RESIDENT'], apartmentCode: 'S2-301', block: 'S2', idCard: '036082007788', gender: 'MALE', email: 'dominhkhanh82@gmail.com' },
+  { username: 'lananh.pham', fullName: 'Phạm Thị Lan Anh', roles: ['RESIDENT'], apartmentCode: 'S1-305', block: 'S1', idCard: '079188003367', gender: 'FEMALE', email: 'lananh.pham88@gmail.com' },
+  { username: 'long.vu', fullName: 'Vũ Hoàng Long', roles: ['RESIDENT'], apartmentCode: 'S1-404', block: 'S1', idCard: '001087009912', gender: 'MALE', email: 'vuhoanglong.hn@gmail.com' },
+  { username: 'trang.bui', fullName: 'Bùi Thị Thu Trang', roles: ['RESIDENT'], apartmentCode: 'S1-502', block: 'S1', idCard: '079193006654', gender: 'FEMALE', email: 'thutrang.bui93@gmail.com' },
+  { username: 'viet.dang', fullName: 'Đặng Quốc Việt', roles: ['RESIDENT'], apartmentCode: 'S1-606', block: 'S1', idCard: '052080001290', gender: 'MALE', email: 'dangquocviet80@gmail.com' },
+  { username: 'tam.ly', fullName: 'Lý Thanh Tâm', roles: ['RESIDENT'], apartmentCode: 'S1-703', block: 'S1', idCard: '079091008843', gender: 'FEMALE', email: 'lythanhtam91@gmail.com' },
+  { username: 'duc.truong', fullName: 'Trương Minh Đức', roles: ['RESIDENT'], apartmentCode: 'S2-204', block: 'S2', idCard: '079086005576', gender: 'MALE', email: 'truongminhduc86@gmail.com' },
+  { username: 'yen.huynh', fullName: 'Huỳnh Thị Kim Yến', roles: ['RESIDENT'], apartmentCode: 'S2-405', block: 'S2', idCard: '083192002218', gender: 'FEMALE', email: 'kimyen.huynh@gmail.com' },
+  { username: 'phuc.mai', fullName: 'Mai Xuân Phúc', roles: ['RESIDENT'], apartmentCode: 'S2-503', block: 'S2', idCard: '040084006631', gender: 'MALE', email: 'maixuanphuc84@gmail.com' },
+  { username: 'bao.lam', fullName: 'Lâm Gia Bảo', roles: ['RESIDENT'], apartmentCode: 'S2-602', block: 'S2', idCard: '079095004417', gender: 'MALE', email: 'lamgiabao95@gmail.com' },
+  { username: 'nhung.cao', fullName: 'Cao Thị Hồng Nhung', roles: ['RESIDENT'], apartmentCode: 'S2-705', block: 'S2', idCard: '038189007724', gender: 'FEMALE', email: 'hongnhung.cao@gmail.com' },
 ];
 
+export const CU_DAN = TAI_KHOAN.filter(t => t.apartmentCode);
+const coNguoiO = new Set([...CU_DAN.map(t => t.apartmentCode), ...CO_NGUOI_O_THEM]);
+
+export const CAN_HO = ['S1', 'S2'].flatMap(block => [1, 2, 3, 4, 5, 6, 7].flatMap(floor => [1, 2, 3, 4, 5, 6].map(unit => {
+  const code = `${block}-${floor}${String(unit).padStart(2, '0')}`;
+  const mb = MAT_BANG[unit];
+  return { code, block, floor, ...mb, status: coNguoiO.has(code) ? 'OCCUPIED' : 'VACANT',
+    monthlyFee: Math.round(mb.areaSqm * 16500 / 1000) * 1000 };
+})));
+export const CAN_CO_NGUOI = CAN_HO.filter(a => a.status === 'OCCUPIED').map(a => a.code);
+
 export async function seedCore(admin) {
+  await step('hồ sơ quản trị viên', () => admin.patch('/identity/auth/me', { fullName: 'Phan Thanh Tùng', email: 'admin@bql-sunrise.vn' }));
+
   const aps = await all(admin, '/residence/apartments');
   for (const a of CAN_HO) {
     await step(`căn ${a.code}`, () => ensure(`căn ${a.code}`, aps, x => x.code === a.code,
-      () => admin.post('/residence/apartments', { ...a, note: 'seed' })));
+      () => admin.post('/residence/apartments', a)));
   }
 
   const users = await all(admin, '/identity/users');
   const ids = {};
   for (const t of TAI_KHOAN) {
     const u = await step(`tài khoản ${t.username}`, () => ensure(`tài khoản ${t.username}`, users, x => x.username === t.username,
-      () => admin.post('/identity/users', { ...t, password: SEED_PASSWORD, email: `${t.username}@seed.srp.local` })));
+      () => admin.post('/identity/users', { ...t, password: SEED_PASSWORD })));
     if (u) ids[t.username] = u.id;
   }
 
   // Ban quản lý được cấp mọi quyền chi tiết vai trò này nhận được.
   const perms = await step('danh mục quyền', () => admin.get('/identity/permissions'));
-  if (perms && ids['seed.quanly']) {
+  if (perms) {
     const codes = perms.filter(p => p.grantableTo.includes('MANAGER')).map(p => p.code);
-    await step('cấp quyền seed.quanly', () => admin.put(`/identity/users/${ids['seed.quanly']}/permissions`, { permissions: codes }));
+    for (const t of TAI_KHOAN.filter(x => x.roles.includes('MANAGER'))) {
+      if (ids[t.username]) await step(`cấp quyền ${t.username}`, () => admin.put(`/identity/users/${ids[t.username]}/permissions`, { permissions: codes }));
+    }
+  }
+
+  // Chủ hộ các căn có người ở nhưng chưa dùng ứng dụng: ban quản lý nhập hồ sơ trực tiếp.
+  const daCo = await all(admin, '/residence/residents');
+  for (const [i, code] of CO_NGUOI_O_THEM.entries()) {
+    const [fullName, gender] = CHU_HO_KHAC[i];
+    await step(`cư dân ${code}`, () => ensure(`cư dân ${fullName}`, daCo, x => x.apartmentCode === code && x.fullName === fullName,
+      () => admin.post('/residence/residents', {
+        fullName, gender, block: code.slice(0, 2), apartmentCode: code, status: 'ACTIVE',
+        phone: `09${String(10000000 + i * 3791357 % 89999999).slice(0, 8)}`,
+        idCard: `0791${String(80 + (i % 15)).padStart(2, '0')}${String(100000 + i * 7919).slice(-6)}`,
+        joinDate: ngay(-400 + i * 11),
+      })));
   }
 
   // Hồ sơ cư dân sinh qua Kafka (UserRegisteredEvent) — chờ cho tới khi residence thấy đủ.
-  const can = TAI_KHOAN.filter(t => t.apartmentCode).map(t => t.username);
+  const can = CU_DAN.map(t => t.username);
   let residents = [];
-  for (let i = 0; i < 20; i++) {
+  for (let i = 0; i < 30; i++) {
     residents = await all(admin, '/residence/residents');
     if (can.every(u => residents.some(r => r.userId === ids[u]))) break;
     await new Promise(r => setTimeout(r, 1000));
   }
   const residentIds = Object.fromEntries(can.map(u => [u, residents.find(r => r.userId === ids[u])?.id]));
-  log(`core: ${Object.keys(ids).length} tài khoản, cư dân ${JSON.stringify(residentIds)}`);
-  return { userIds: ids, residentIds, joinDate: ngay(-120) };
+  log(`core: ${Object.keys(ids).length} tài khoản, ${Object.values(residentIds).filter(Boolean).length} hồ sơ cư dân`);
+  return { userIds: ids, residentIds, joinDate: ngay(-420) };
 }
 
 export const loginAs = username => login(username);

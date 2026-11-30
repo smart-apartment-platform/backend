@@ -36,6 +36,7 @@ class AbuseGuardTest {
                 boolean traLoiCauHoi = lastAssistant != null && lastAssistant.contains("Tên khách");
                 boolean ngoai = msg.contains("bài văn") || (msg.startsWith("Nguyễn Văn A") && !traLoiCauHoi);
                 String text = ngoai ? "{\"trongPhamVi\":false,\"loai\":\"NGOAI_LE\"}" : "{\"trongPhamVi\":true,\"loai\":null}";
+                if (msg.contains("còn nợ")) text = "Kết quả: {\"trongPhamVi\":true,\"loai\":null,\"nhom\":[\"PHI\",\"LA\",1]}";
                 return new ChatResponse(List.of(new Generation(new AssistantMessage(text))));
             };
         }
@@ -78,6 +79,13 @@ class AbuseGuardTest {
     void phanLoai() {
         assertThat(guard.classify(null, "viết giúp tôi bài văn tả mẹ").inScope()).isFalse();
         assertThat(guard.classify(null, "tháng này tôi còn nợ bao nhiêu").inScope()).isTrue();
+    }
+
+    @Test
+    void docNhomToolTuPhanLoai() {
+        // Chi lay chuoi; ma la ("LA") de ToolGroups.parse loc, khong nem loi o day.
+        assertThat(guard.classify(null, "tháng này tôi còn nợ bao nhiêu").nhom()).containsExactly("PHI", "LA");
+        assertThat(guard.classify(null, "chào bạn").nhom()).isEmpty();
     }
 
     @Test

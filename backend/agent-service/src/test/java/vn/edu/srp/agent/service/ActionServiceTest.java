@@ -48,7 +48,7 @@ class ActionServiceTest {
     void xacNhanGoiApiThatBangTokenNguoiDung() {
         when(store.peek("a1")).thenReturn(Optional.of(a(chu)));
         when(store.take("a1")).thenReturn(Optional.of(a(chu)));
-        when(gw.send(eq(u), eq(HttpMethod.POST), eq("/api/v1/residence/visitors"), any())).thenReturn(om.createObjectNode().put("id", "v1"));
+        when(gw.send(eq(u), eq(HttpMethod.POST), eq("/api/v1/residence/visitors"), any(), eq("a1"))).thenReturn(om.createObjectNode().put("id", "v1"));
         var r = svc.confirm(u, "a1");
         assertThat(r.ok()).isTrue();
     }
@@ -57,7 +57,7 @@ class ActionServiceTest {
     void khacNguoiLa403VaKhongGoiApi() {
         when(store.peek("a1")).thenReturn(Optional.of(a(UUID.randomUUID())));
         assertThatThrownBy(() -> svc.confirm(u, "a1")).isInstanceOf(AgentException.class).extracting("status").hasToString("403 FORBIDDEN");
-        verify(gw, never()).send(any(), any(), any(String.class), any());
+        verify(gw, never()).send(any(), any(), any(String.class), any(), any());
     }
 
     @Test
@@ -70,7 +70,7 @@ class ActionServiceTest {
     void apiLoiTraOkFalseKemCauDeHieu() {
         when(store.peek("a1")).thenReturn(Optional.of(a(chu)));
         when(store.take("a1")).thenReturn(Optional.of(a(chu)));
-        when(gw.send(any(), any(), any(String.class), any())).thenThrow(new GatewayCallException(409, "khung gio nay da co nguoi dat"));
+        when(gw.send(any(), any(), any(String.class), any(), any())).thenThrow(new GatewayCallException(409, "khung gio nay da co nguoi dat"));
         var r = svc.confirm(u, "a1");
         assertThat(r.ok()).isFalse();
         assertThat(r.message()).contains("khung gio nay da co nguoi dat");
@@ -80,7 +80,7 @@ class ActionServiceTest {
     void loi5xxKhongLoChiTietNoiBo() {
         when(store.peek("a1")).thenReturn(Optional.of(a(chu)));
         when(store.take("a1")).thenReturn(Optional.of(a(chu)));
-        when(gw.send(any(), any(), any(String.class), any())).thenThrow(new GatewayCallException(503, "ResourceAccessException: I/O error"));
+        when(gw.send(any(), any(), any(String.class), any(), any())).thenThrow(new GatewayCallException(503, "ResourceAccessException: I/O error"));
         var r = svc.confirm(u, "a1");
         assertThat(r.message()).contains("hệ thống đang bận").doesNotContain("Exception");
     }
@@ -91,7 +91,7 @@ class ActionServiceTest {
         assertThatThrownBy(() -> svc.confirm(u, "a1")).isInstanceOf(AgentException.class).extracting("status").hasToString("403 FORBIDDEN");
         assertThatThrownBy(() -> svc.cancel(u, "a1")).isInstanceOf(AgentException.class).extracting("status").hasToString("403 FORBIDDEN");
         verify(store, never()).take(any());
-        verify(gw, never()).send(any(), any(), any(String.class), any());
+        verify(gw, never()).send(any(), any(), any(String.class), any(), any());
     }
 
     @Test
@@ -111,9 +111,9 @@ class ActionServiceTest {
     void theGomChayTungLenhLoiMotDongVanChayTiep() {
         when(store.peek("a1")).thenReturn(Optional.of(gom("d1", "d2", "d3")));
         when(store.take("a1")).thenReturn(Optional.of(gom("d1", "d2", "d3")));
-        when(gw.send(any(), eq(HttpMethod.POST), eq("/api/v1/x/d2"), any())).thenThrow(new GatewayCallException(409, "bao ve da duoc phan cong"));
+        when(gw.send(any(), eq(HttpMethod.POST), eq("/api/v1/x/d2"), any(), any())).thenThrow(new GatewayCallException(409, "bao ve da duoc phan cong"));
         var r = svc.confirm(u, "a1");
-        verify(gw).send(any(), any(), eq("/api/v1/x/d3"), any());
+        verify(gw).send(any(), any(), eq("/api/v1/x/d3"), any(), eq("a1-2"));
         assertThat(r.ok()).isFalse();
         assertThat(r.message()).contains("2/3 thành công").contains("d2: bao ve da duoc phan cong");
     }
@@ -122,9 +122,9 @@ class ActionServiceTest {
     void theGomBi403ThiDungLuon() {
         when(store.peek("a1")).thenReturn(Optional.of(gom("d1", "d2", "d3")));
         when(store.take("a1")).thenReturn(Optional.of(gom("d1", "d2", "d3")));
-        when(gw.send(any(), any(), eq("/api/v1/x/d1"), any())).thenThrow(new GatewayCallException(403, null));
+        when(gw.send(any(), any(), eq("/api/v1/x/d1"), any(), any())).thenThrow(new GatewayCallException(403, null));
         var r = svc.confirm(u, "a1");
-        verify(gw, never()).send(any(), any(), eq("/api/v1/x/d2"), any());
+        verify(gw, never()).send(any(), any(), eq("/api/v1/x/d2"), any(), any());
         assertThat(r.message()).startsWith("Chưa thực hiện được").contains("2 thao tác còn lại chưa chạy");
     }
 
@@ -143,5 +143,13 @@ class ActionServiceTest {
         when(store.take("a1")).thenReturn(Optional.of(a(chu)));
         svc.cancel(u, "a1");
         verify(sink).appendActionResult("c1", chu, "Đã hủy: Đăng ký khách.");
+    }
+
+    @Test
+    void ngoaiCaTrucBaoDungLyDo() {
+        when(store.peek("a1")).thenReturn(Optional.of(a(chu)));
+        when(store.take("a1")).thenReturn(Optional.of(a(chu)));
+        when(gw.send(any(), any(), any(String.class), any(), any())).thenThrow(new GatewayCallException(403, "ban khong trong ca truc, chi xem duoc"));
+        assertThat(svc.confirm(u, "a1").message()).contains("ngoài ca trực");
     }
 }

@@ -1,0 +1,561 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xmi:XMI xmi:version="2.1" xmlns:xmi="http://schema.omg.org/spec/XMI/2.1" xmlns:uml="http://schema.omg.org/spec/UML/2.1">
+<uml:Model xmi:type="uml:Model" xmi:id="M" name="Smart Residence Platform — Biểu đồ lớp">
+<packagedElement xmi:type="uml:Package" xmi:id="P0" name="identity-service · Danh tính &amp; phân quyền">
+<packagedElement xmi:type="uml:Class" xmi:id="C_AppUser" name="AppUser">
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_AppUser_a0" name="username" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_AppUser_a1" name="passwordHash" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_AppUser_a2" name="fullName" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_AppUser_a3" name="email" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_AppUser_a4" name="enabled" visibility="private" type="T1"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_AppUser_a5" name="failedLoginCount" visibility="private" type="T2"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_AppUser_a6" name="lockedUntil" visibility="private" type="T3"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_AppUser_a7" name="aiAgentEnabled" visibility="private" type="T1"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_AppUser_a8" name="aiDailyMessageLimit" visibility="private" type="T4"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_AppUser_a9" name="aiDailyTokenLimit" visibility="private" type="T4"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_AppUser_a10" name="roles" visibility="private" type="E_Role"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="C_AppUser_a10_l" value="1"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="C_AppUser_a10_u" value="*"/></ownedAttribute>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_AppUser_o0" name="register" visibility="public"><ownedParameter xmi:type="uml:Parameter" xmi:id="C_AppUser_o0_p0" name="username" direction="in" type="T0"/><ownedParameter xmi:type="uml:Parameter" xmi:id="C_AppUser_o0_p1" name="password" direction="in" type="T0"/><ownedParameter xmi:type="uml:Parameter" xmi:id="C_AppUser_o0_p2" name="inviteCode" direction="in" type="T0"/><ownedParameter xmi:type="uml:Parameter" xmi:id="C_AppUser_o0_r" direction="return" type="C_AppUser"/></ownedOperation>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_AppUser_o1" name="login" visibility="public"><ownedParameter xmi:type="uml:Parameter" xmi:id="C_AppUser_o1_p0" name="username" direction="in" type="T0"/><ownedParameter xmi:type="uml:Parameter" xmi:id="C_AppUser_o1_p1" name="password" direction="in" type="T0"/><ownedParameter xmi:type="uml:Parameter" xmi:id="C_AppUser_o1_r" direction="return" type="T0"/></ownedOperation>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_AppUser_o2" name="refresh" visibility="public"><ownedParameter xmi:type="uml:Parameter" xmi:id="C_AppUser_o2_p0" name="refreshToken" direction="in" type="T0"/><ownedParameter xmi:type="uml:Parameter" xmi:id="C_AppUser_o2_r" direction="return" type="T0"/></ownedOperation>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_AppUser_o3" name="logout" visibility="public"></ownedOperation>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_AppUser_o4" name="updateMe" visibility="public"><ownedParameter xmi:type="uml:Parameter" xmi:id="C_AppUser_o4_p0" name="fullName" direction="in" type="T0"/><ownedParameter xmi:type="uml:Parameter" xmi:id="C_AppUser_o4_p1" name="email" direction="in" type="T0"/></ownedOperation>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_AppUser_o5" name="setAiEnabled" visibility="public"><ownedParameter xmi:type="uml:Parameter" xmi:id="C_AppUser_o5_p0" name="enabled" direction="in" type="T1"/></ownedOperation>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_AppUser_o6" name="setAiQuota" visibility="public"><ownedParameter xmi:type="uml:Parameter" xmi:id="C_AppUser_o6_p0" name="messages" direction="in" type="T2"/><ownedParameter xmi:type="uml:Parameter" xmi:id="C_AppUser_o6_p1" name="tokens" direction="in" type="T2"/></ownedOperation>
+</packagedElement>
+<packagedElement xmi:type="uml:Class" xmi:id="C_UserPermission" name="UserPermission">
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_UserPermission_a0" name="permissionCode" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_UserPermission_a1" name="grantedAt" visibility="private" type="T3"></ownedAttribute>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_UserPermission_o0" name="replace" visibility="public"><ownedParameter xmi:type="uml:Parameter" xmi:id="C_UserPermission_o0_p0" name="codes" direction="in" type="T5"/></ownedOperation>
+</packagedElement>
+<packagedElement xmi:type="uml:Class" xmi:id="C_PasswordResetToken" name="PasswordResetToken">
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_PasswordResetToken_a0" name="tokenHash" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_PasswordResetToken_a1" name="expiresAt" visibility="private" type="T3"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_PasswordResetToken_a2" name="usedAt" visibility="private" type="T3"></ownedAttribute>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_PasswordResetToken_o0" name="forgot" visibility="public"><ownedParameter xmi:type="uml:Parameter" xmi:id="C_PasswordResetToken_o0_p0" name="email" direction="in" type="T0"/></ownedOperation>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_PasswordResetToken_o1" name="reset" visibility="public"><ownedParameter xmi:type="uml:Parameter" xmi:id="C_PasswordResetToken_o1_p0" name="token" direction="in" type="T0"/><ownedParameter xmi:type="uml:Parameter" xmi:id="C_PasswordResetToken_o1_p1" name="newPassword" direction="in" type="T0"/></ownedOperation>
+</packagedElement>
+<packagedElement xmi:type="uml:Enumeration" xmi:id="E_Role" name="Role"><ownedLiteral xmi:type="uml:EnumerationLiteral" xmi:id="E_Role_ADMIN" name="ADMIN"/><ownedLiteral xmi:type="uml:EnumerationLiteral" xmi:id="E_Role_MANAGER" name="MANAGER"/><ownedLiteral xmi:type="uml:EnumerationLiteral" xmi:id="E_Role_RESIDENT" name="RESIDENT"/><ownedLiteral xmi:type="uml:EnumerationLiteral" xmi:id="E_Role_SECURITY" name="SECURITY"/></packagedElement>
+</packagedElement>
+<packagedElement xmi:type="uml:Package" xmi:id="P1" name="residence-service · Cư trú">
+<packagedElement xmi:type="uml:Class" xmi:id="C_Apartment" name="Apartment">
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Apartment_a0" name="code" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Apartment_a1" name="block" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Apartment_a2" name="floor" visibility="private" type="T6"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Apartment_a3" name="areaSqm" visibility="private" type="T7"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Apartment_a4" name="bedrooms" visibility="private" type="T6"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Apartment_a5" name="bathrooms" visibility="private" type="T6"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Apartment_a6" name="status" visibility="private" type="E_ApartmentStatus"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Apartment_a7" name="monthlyFee" visibility="private" type="T8"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Apartment_a8" name="note" visibility="private" type="T0"></ownedAttribute>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_Apartment_o0" name="create" visibility="public"><ownedParameter xmi:type="uml:Parameter" xmi:id="C_Apartment_o0_r" direction="return" type="C_Apartment"/></ownedOperation>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_Apartment_o1" name="update" visibility="public"></ownedOperation>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_Apartment_o2" name="delete" visibility="public"></ownedOperation>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_Apartment_o3" name="importFile" visibility="public"><ownedParameter xmi:type="uml:Parameter" xmi:id="C_Apartment_o3_p0" name="file" direction="in" type="T9"/><ownedParameter xmi:type="uml:Parameter" xmi:id="C_Apartment_o3_r" direction="return" type="T2"/></ownedOperation>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_Apartment_o4" name="export" visibility="public"><ownedParameter xmi:type="uml:Parameter" xmi:id="C_Apartment_o4_r" direction="return" type="T9"/></ownedOperation>
+</packagedElement>
+<packagedElement xmi:type="uml:Class" xmi:id="C_Resident" name="Resident">
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Resident_a0" name="fullName" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Resident_a1" name="phone" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Resident_a2" name="email" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Resident_a3" name="idCard" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Resident_a4" name="gender" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Resident_a5" name="dateOfBirth" visibility="private" type="T10"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Resident_a6" name="nationality" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Resident_a7" name="hometown" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Resident_a8" name="address" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Resident_a9" name="status" visibility="private" type="E_ResidentStatus"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Resident_a10" name="verificationStatus" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Resident_a11" name="joinDate" visibility="private" type="T10"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Resident_a12" name="faceEnrolledCount" visibility="private" type="T6"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Resident_a13" name="emailNotifications" visibility="private" type="T1"></ownedAttribute>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_Resident_o0" name="create" visibility="public"><ownedParameter xmi:type="uml:Parameter" xmi:id="C_Resident_o0_r" direction="return" type="C_Resident"/></ownedOperation>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_Resident_o1" name="update" visibility="public"></ownedOperation>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_Resident_o2" name="delete" visibility="public"></ownedOperation>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_Resident_o3" name="ocrCccd" visibility="public"><ownedParameter xmi:type="uml:Parameter" xmi:id="C_Resident_o3_p0" name="image" direction="in" type="T9"/><ownedParameter xmi:type="uml:Parameter" xmi:id="C_Resident_o3_r" direction="return" type="T0"/></ownedOperation>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_Resident_o4" name="confirmCccd" visibility="public"></ownedOperation>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_Resident_o5" name="dangKyKhuonMat" visibility="public"><ownedParameter xmi:type="uml:Parameter" xmi:id="C_Resident_o5_p0" name="images" direction="in" type="T11"/></ownedOperation>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_Resident_o6" name="updateNotificationSettings" visibility="public"><ownedParameter xmi:type="uml:Parameter" xmi:id="C_Resident_o6_p0" name="enabled" direction="in" type="T1"/></ownedOperation>
+</packagedElement>
+<packagedElement xmi:type="uml:Class" xmi:id="C_Household" name="Household">
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Household_a0" name="moveInDate" visibility="private" type="T10"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Household_a1" name="status" visibility="private" type="E_HouseholdStatus"></ownedAttribute>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_Household_o0" name="create" visibility="public"><ownedParameter xmi:type="uml:Parameter" xmi:id="C_Household_o0_r" direction="return" type="C_Household"/></ownedOperation>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_Household_o1" name="update" visibility="public"></ownedOperation>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_Household_o2" name="delete" visibility="public"></ownedOperation>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_Household_o3" name="xoaThanhVien" visibility="public"><ownedParameter xmi:type="uml:Parameter" xmi:id="C_Household_o3_p0" name="member" direction="in" type="C_HouseholdMember"/></ownedOperation>
+</packagedElement>
+<packagedElement xmi:type="uml:Class" xmi:id="C_HouseholdMember" name="HouseholdMember">
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_HouseholdMember_a0" name="fullName" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_HouseholdMember_a1" name="head" visibility="private" type="T1"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_HouseholdMember_a2" name="relation" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_HouseholdMember_a3" name="dob" visibility="private" type="T10"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_HouseholdMember_a4" name="phone" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_HouseholdMember_a5" name="job" visibility="private" type="T0"></ownedAttribute>
+</packagedElement>
+<packagedElement xmi:type="uml:Class" xmi:id="C_HouseholdInvite" name="HouseholdInvite">
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_HouseholdInvite_a0" name="code" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_HouseholdInvite_a1" name="expiresAt" visibility="private" type="T3"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_HouseholdInvite_a2" name="usedAt" visibility="private" type="T3"></ownedAttribute>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_HouseholdInvite_o0" name="sinhMa" visibility="public"><ownedParameter xmi:type="uml:Parameter" xmi:id="C_HouseholdInvite_o0_r" direction="return" type="T0"/></ownedOperation>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_HouseholdInvite_o1" name="lienKet" visibility="public"><ownedParameter xmi:type="uml:Parameter" xmi:id="C_HouseholdInvite_o1_p0" name="code" direction="in" type="T0"/></ownedOperation>
+</packagedElement>
+<packagedElement xmi:type="uml:Class" xmi:id="C_Lease" name="Lease">
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Lease_a0" name="tenantName" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Lease_a1" name="tenantPhone" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Lease_a2" name="startDate" visibility="private" type="T10"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Lease_a3" name="endDate" visibility="private" type="T10"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Lease_a4" name="monthlyRent" visibility="private" type="T8"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Lease_a5" name="deposit" visibility="private" type="T8"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Lease_a6" name="status" visibility="private" type="E_LeaseStatus"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Lease_a7" name="terminatedAt" visibility="private" type="T10"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Lease_a8" name="note" visibility="private" type="T0"></ownedAttribute>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_Lease_o0" name="create" visibility="public"><ownedParameter xmi:type="uml:Parameter" xmi:id="C_Lease_o0_r" direction="return" type="C_Lease"/></ownedOperation>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_Lease_o1" name="terminate" visibility="public"><ownedParameter xmi:type="uml:Parameter" xmi:id="C_Lease_o1_p0" name="date" direction="in" type="T10"/></ownedOperation>
+</packagedElement>
+<packagedElement xmi:type="uml:Class" xmi:id="C_ResidentChangeRequest" name="ResidentChangeRequest">
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_ResidentChangeRequest_a0" name="changes" visibility="private" type="T12"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_ResidentChangeRequest_a1" name="oldValues" visibility="private" type="T12"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_ResidentChangeRequest_a2" name="reason" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_ResidentChangeRequest_a3" name="status" visibility="private" type="E_ApprovalStatus"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_ResidentChangeRequest_a4" name="reviewNote" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_ResidentChangeRequest_a5" name="reviewedAt" visibility="private" type="T3"></ownedAttribute>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_ResidentChangeRequest_o0" name="submit" visibility="public"></ownedOperation>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_ResidentChangeRequest_o1" name="cancel" visibility="public"></ownedOperation>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_ResidentChangeRequest_o2" name="approve" visibility="public"><ownedParameter xmi:type="uml:Parameter" xmi:id="C_ResidentChangeRequest_o2_p0" name="note" direction="in" type="T0"/></ownedOperation>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_ResidentChangeRequest_o3" name="reject" visibility="public"><ownedParameter xmi:type="uml:Parameter" xmi:id="C_ResidentChangeRequest_o3_p0" name="note" direction="in" type="T0"/></ownedOperation>
+</packagedElement>
+<packagedElement xmi:type="uml:Class" xmi:id="C_ResidentVehicle" name="ResidentVehicle">
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_ResidentVehicle_a0" name="vehicleType" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_ResidentVehicle_a1" name="brand" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_ResidentVehicle_a2" name="color" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_ResidentVehicle_a3" name="licensePlate" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_ResidentVehicle_a4" name="licensePlateColor" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_ResidentVehicle_a5" name="status" visibility="private" type="E_ApprovalStatus"></ownedAttribute>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_ResidentVehicle_o0" name="register" visibility="public"></ownedOperation>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_ResidentVehicle_o1" name="approve" visibility="public"></ownedOperation>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_ResidentVehicle_o2" name="reject" visibility="public"><ownedParameter xmi:type="uml:Parameter" xmi:id="C_ResidentVehicle_o2_p0" name="reason" direction="in" type="T0"/></ownedOperation>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_ResidentVehicle_o3" name="deleteVehicle" visibility="public"></ownedOperation>
+</packagedElement>
+<packagedElement xmi:type="uml:Enumeration" xmi:id="E_ApartmentStatus" name="ApartmentStatus"><ownedLiteral xmi:type="uml:EnumerationLiteral" xmi:id="E_ApartmentStatus_OCCUPIED" name="OCCUPIED"/><ownedLiteral xmi:type="uml:EnumerationLiteral" xmi:id="E_ApartmentStatus_VACANT" name="VACANT"/><ownedLiteral xmi:type="uml:EnumerationLiteral" xmi:id="E_ApartmentStatus_MAINTENANCE" name="MAINTENANCE"/></packagedElement>
+<packagedElement xmi:type="uml:Enumeration" xmi:id="E_ResidentStatus" name="ResidentStatus"><ownedLiteral xmi:type="uml:EnumerationLiteral" xmi:id="E_ResidentStatus_ACTIVE" name="ACTIVE"/><ownedLiteral xmi:type="uml:EnumerationLiteral" xmi:id="E_ResidentStatus_MOVED_OUT" name="MOVED_OUT"/></packagedElement>
+<packagedElement xmi:type="uml:Enumeration" xmi:id="E_HouseholdStatus" name="HouseholdStatus"><ownedLiteral xmi:type="uml:EnumerationLiteral" xmi:id="E_HouseholdStatus_PENDING" name="PENDING"/><ownedLiteral xmi:type="uml:EnumerationLiteral" xmi:id="E_HouseholdStatus_APPROVED" name="APPROVED"/><ownedLiteral xmi:type="uml:EnumerationLiteral" xmi:id="E_HouseholdStatus_MOVED_OUT" name="MOVED_OUT"/></packagedElement>
+<packagedElement xmi:type="uml:Enumeration" xmi:id="E_LeaseStatus" name="LeaseStatus"><ownedLiteral xmi:type="uml:EnumerationLiteral" xmi:id="E_LeaseStatus_ACTIVE" name="ACTIVE"/><ownedLiteral xmi:type="uml:EnumerationLiteral" xmi:id="E_LeaseStatus_ENDED" name="ENDED"/><ownedLiteral xmi:type="uml:EnumerationLiteral" xmi:id="E_LeaseStatus_TERMINATED" name="TERMINATED"/></packagedElement>
+<packagedElement xmi:type="uml:Enumeration" xmi:id="E_ApprovalStatus" name="ApprovalStatus"><ownedLiteral xmi:type="uml:EnumerationLiteral" xmi:id="E_ApprovalStatus_PENDING" name="PENDING"/><ownedLiteral xmi:type="uml:EnumerationLiteral" xmi:id="E_ApprovalStatus_APPROVED" name="APPROVED"/><ownedLiteral xmi:type="uml:EnumerationLiteral" xmi:id="E_ApprovalStatus_REJECTED" name="REJECTED"/></packagedElement>
+</packagedElement>
+<packagedElement xmi:type="uml:Package" xmi:id="P2" name="residence-service · Tiện ích cư dân">
+<packagedElement xmi:type="uml:Class" xmi:id="C_Visitor" name="Visitor">
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Visitor_a0" name="code" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Visitor_a1" name="fullName" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Visitor_a2" name="phoneNumber" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Visitor_a3" name="plateNumber" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Visitor_a4" name="validFrom" visibility="private" type="T3"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Visitor_a5" name="validTo" visibility="private" type="T3"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Visitor_a6" name="status" visibility="private" type="E_VisitorStatus"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Visitor_a7" name="approvalMethod" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Visitor_a8" name="rejectReason" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Visitor_a9" name="overnight" visibility="private" type="T1"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Visitor_a10" name="guestIdCard" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Visitor_a11" name="note" visibility="private" type="T0"></ownedAttribute>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_Visitor_o0" name="register" visibility="public"><ownedParameter xmi:type="uml:Parameter" xmi:id="C_Visitor_o0_r" direction="return" type="C_Visitor"/></ownedOperation>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_Visitor_o1" name="cancel" visibility="public"></ownedOperation>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_Visitor_o2" name="decide" visibility="public"><ownedParameter xmi:type="uml:Parameter" xmi:id="C_Visitor_o2_p0" name="approve" direction="in" type="T1"/><ownedParameter xmi:type="uml:Parameter" xmi:id="C_Visitor_o2_p1" name="reason" direction="in" type="T0"/></ownedOperation>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_Visitor_o3" name="checkIn" visibility="public"><ownedParameter xmi:type="uml:Parameter" xmi:id="C_Visitor_o3_p0" name="gate" direction="in" type="T0"/></ownedOperation>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_Visitor_o4" name="checkOut" visibility="public"><ownedParameter xmi:type="uml:Parameter" xmi:id="C_Visitor_o4_p0" name="gate" direction="in" type="T0"/></ownedOperation>
+</packagedElement>
+<packagedElement xmi:type="uml:Class" xmi:id="C_Parcel" name="Parcel">
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Parcel_a0" name="residentName" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Parcel_a1" name="quantity" visibility="private" type="T2"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Parcel_a2" name="note" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Parcel_a3" name="status" visibility="private" type="E_ParcelStatus"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Parcel_a4" name="receivedAt" visibility="private" type="T3"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Parcel_a5" name="requestedAt" visibility="private" type="T3"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Parcel_a6" name="closedAt" visibility="private" type="T3"></ownedAttribute>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_Parcel_o0" name="create" visibility="public"><ownedParameter xmi:type="uml:Parameter" xmi:id="C_Parcel_o0_r" direction="return" type="C_Parcel"/></ownedOperation>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_Parcel_o1" name="requestPickup" visibility="public"></ownedOperation>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_Parcel_o2" name="handOver" visibility="public"></ownedOperation>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_Parcel_o3" name="cancel" visibility="public"></ownedOperation>
+</packagedElement>
+<packagedElement xmi:type="uml:Class" xmi:id="C_ResidentServiceRequest" name="ResidentServiceRequest">
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_ResidentServiceRequest_a0" name="title" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_ResidentServiceRequest_a1" name="category" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_ResidentServiceRequest_a2" name="detail" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_ResidentServiceRequest_a3" name="status" visibility="private" type="E_RequestStatus"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_ResidentServiceRequest_a4" name="priority" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_ResidentServiceRequest_a5" name="dueAt" visibility="private" type="T3"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_ResidentServiceRequest_a6" name="rating" visibility="private" type="T13"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_ResidentServiceRequest_a7" name="ratingComment" visibility="private" type="T0"></ownedAttribute>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_ResidentServiceRequest_o0" name="create" visibility="public"><ownedParameter xmi:type="uml:Parameter" xmi:id="C_ResidentServiceRequest_o0_r" direction="return" type="C_ResidentServiceRequest"/></ownedOperation>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_ResidentServiceRequest_o1" name="assign" visibility="public"><ownedParameter xmi:type="uml:Parameter" xmi:id="C_ResidentServiceRequest_o1_p0" name="staff" direction="in" type="C_AppUser"/><ownedParameter xmi:type="uml:Parameter" xmi:id="C_ResidentServiceRequest_o1_p1" name="priority" direction="in" type="T0"/><ownedParameter xmi:type="uml:Parameter" xmi:id="C_ResidentServiceRequest_o1_p2" name="dueAt" direction="in" type="T3"/></ownedOperation>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_ResidentServiceRequest_o2" name="updateStatus" visibility="public"><ownedParameter xmi:type="uml:Parameter" xmi:id="C_ResidentServiceRequest_o2_p0" name="status" direction="in" type="E_RequestStatus"/></ownedOperation>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_ResidentServiceRequest_o3" name="rate" visibility="public"><ownedParameter xmi:type="uml:Parameter" xmi:id="C_ResidentServiceRequest_o3_p0" name="stars" direction="in" type="T2"/><ownedParameter xmi:type="uml:Parameter" xmi:id="C_ResidentServiceRequest_o3_p1" name="comment" direction="in" type="T0"/></ownedOperation>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_ResidentServiceRequest_o4" name="cancelRequest" visibility="public"></ownedOperation>
+</packagedElement>
+<packagedElement xmi:type="uml:Class" xmi:id="C_ServiceRequestAttachment" name="ServiceRequestAttachment">
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_ServiceRequestAttachment_a0" name="url" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_ServiceRequestAttachment_a1" name="kind" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_ServiceRequestAttachment_a2" name="sortOrder" visibility="private" type="T6"></ownedAttribute>
+</packagedElement>
+<packagedElement xmi:type="uml:Class" xmi:id="C_ServiceRequestHistory" name="ServiceRequestHistory">
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_ServiceRequestHistory_a0" name="status" visibility="private" type="E_RequestStatus"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_ServiceRequestHistory_a1" name="note" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_ServiceRequestHistory_a2" name="actorRole" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_ServiceRequestHistory_a3" name="createdAt" visibility="private" type="T3"></ownedAttribute>
+</packagedElement>
+<packagedElement xmi:type="uml:Class" xmi:id="C_Facility" name="Facility">
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Facility_a0" name="name" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Facility_a1" name="description" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Facility_a2" name="location" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Facility_a3" name="openTime" visibility="private" type="T14"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Facility_a4" name="closeTime" visibility="private" type="T14"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Facility_a5" name="bookingRequired" visibility="private" type="T1"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Facility_a6" name="imageUrl" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Facility_a7" name="active" visibility="private" type="T1"></ownedAttribute>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_Facility_o0" name="create" visibility="public"><ownedParameter xmi:type="uml:Parameter" xmi:id="C_Facility_o0_r" direction="return" type="C_Facility"/></ownedOperation>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_Facility_o1" name="update" visibility="public"></ownedOperation>
+</packagedElement>
+<packagedElement xmi:type="uml:Class" xmi:id="C_FacilityBooking" name="FacilityBooking">
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_FacilityBooking_a0" name="bookingDate" visibility="private" type="T10"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_FacilityBooking_a1" name="startTime" visibility="private" type="T14"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_FacilityBooking_a2" name="endTime" visibility="private" type="T14"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_FacilityBooking_a3" name="status" visibility="private" type="E_BookingStatus"></ownedAttribute>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_FacilityBooking_o0" name="book" visibility="public"><ownedParameter xmi:type="uml:Parameter" xmi:id="C_FacilityBooking_o0_r" direction="return" type="C_FacilityBooking"/></ownedOperation>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_FacilityBooking_o1" name="approve" visibility="public"></ownedOperation>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_FacilityBooking_o2" name="cancel" visibility="public"></ownedOperation>
+</packagedElement>
+<packagedElement xmi:type="uml:Class" xmi:id="C_ResidentNotification" name="ResidentNotification">
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_ResidentNotification_a0" name="audience" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_ResidentNotification_a1" name="title" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_ResidentNotification_a2" name="content" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_ResidentNotification_a3" name="type" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_ResidentNotification_a4" name="createdAt" visibility="private" type="T3"></ownedAttribute>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_ResidentNotification_o0" name="send" visibility="public"></ownedOperation>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_ResidentNotification_o1" name="markNotificationRead" visibility="public"><ownedParameter xmi:type="uml:Parameter" xmi:id="C_ResidentNotification_o1_p0" name="user" direction="in" type="C_AppUser"/></ownedOperation>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_ResidentNotification_o2" name="markAllNotificationsRead" visibility="public"><ownedParameter xmi:type="uml:Parameter" xmi:id="C_ResidentNotification_o2_p0" name="user" direction="in" type="C_AppUser"/></ownedOperation>
+</packagedElement>
+<packagedElement xmi:type="uml:Class" xmi:id="C_MaintenanceSchedule" name="MaintenanceSchedule">
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_MaintenanceSchedule_a0" name="loai" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_MaintenanceSchedule_a1" name="tieuDe" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_MaintenanceSchedule_a2" name="noiDung" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_MaintenanceSchedule_a3" name="batDau" visibility="private" type="T3"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_MaintenanceSchedule_a4" name="ketThuc" visibility="private" type="T3"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_MaintenanceSchedule_a5" name="phamVi" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_MaintenanceSchedule_a6" name="toa" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_MaintenanceSchedule_a7" name="huyLuc" visibility="private" type="T3"></ownedAttribute>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_MaintenanceSchedule_o0" name="create" visibility="public"><ownedParameter xmi:type="uml:Parameter" xmi:id="C_MaintenanceSchedule_o0_r" direction="return" type="C_MaintenanceSchedule"/></ownedOperation>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_MaintenanceSchedule_o1" name="cancel" visibility="public"></ownedOperation>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_MaintenanceSchedule_o2" name="thongBao" visibility="public"></ownedOperation>
+</packagedElement>
+<packagedElement xmi:type="uml:Class" xmi:id="C_Emergency" name="Emergency">
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Emergency_a0" name="type" visibility="private" type="E_EmergencyType"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Emergency_a1" name="note" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Emergency_a2" name="block" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Emergency_a3" name="floor" visibility="private" type="T13"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Emergency_a4" name="reporterName" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Emergency_a5" name="reporterPhone" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Emergency_a6" name="status" visibility="private" type="E_EmergencyStatus"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Emergency_a7" name="acknowledgedAt" visibility="private" type="T3"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Emergency_a8" name="resolvedAt" visibility="private" type="T3"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Emergency_a9" name="resolutionNote" visibility="private" type="T0"></ownedAttribute>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_Emergency_o0" name="raise" visibility="public"><ownedParameter xmi:type="uml:Parameter" xmi:id="C_Emergency_o0_r" direction="return" type="C_Emergency"/></ownedOperation>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_Emergency_o1" name="acknowledge" visibility="public"></ownedOperation>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_Emergency_o2" name="resolve" visibility="public"><ownedParameter xmi:type="uml:Parameter" xmi:id="C_Emergency_o2_p0" name="note" direction="in" type="T0"/></ownedOperation>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_Emergency_o3" name="cancel" visibility="public"></ownedOperation>
+</packagedElement>
+<packagedElement xmi:type="uml:Enumeration" xmi:id="E_VisitorStatus" name="VisitorStatus"><ownedLiteral xmi:type="uml:EnumerationLiteral" xmi:id="E_VisitorStatus_CHO_DUYET" name="CHO_DUYET"/><ownedLiteral xmi:type="uml:EnumerationLiteral" xmi:id="E_VisitorStatus_HIEU_LUC" name="HIEU_LUC"/><ownedLiteral xmi:type="uml:EnumerationLiteral" xmi:id="E_VisitorStatus_TU_CHOI" name="TU_CHOI"/><ownedLiteral xmi:type="uml:EnumerationLiteral" xmi:id="E_VisitorStatus_DA_HUY" name="DA_HUY"/></packagedElement>
+<packagedElement xmi:type="uml:Enumeration" xmi:id="E_ParcelStatus" name="ParcelStatus"><ownedLiteral xmi:type="uml:EnumerationLiteral" xmi:id="E_ParcelStatus_WAITING" name="WAITING"/><ownedLiteral xmi:type="uml:EnumerationLiteral" xmi:id="E_ParcelStatus_REQUESTED" name="REQUESTED"/><ownedLiteral xmi:type="uml:EnumerationLiteral" xmi:id="E_ParcelStatus_PICKED_UP" name="PICKED_UP"/><ownedLiteral xmi:type="uml:EnumerationLiteral" xmi:id="E_ParcelStatus_CANCELLED" name="CANCELLED"/></packagedElement>
+<packagedElement xmi:type="uml:Enumeration" xmi:id="E_RequestStatus" name="RequestStatus"><ownedLiteral xmi:type="uml:EnumerationLiteral" xmi:id="E_RequestStatus_NEW" name="NEW"/><ownedLiteral xmi:type="uml:EnumerationLiteral" xmi:id="E_RequestStatus_PROCESSING" name="PROCESSING"/><ownedLiteral xmi:type="uml:EnumerationLiteral" xmi:id="E_RequestStatus_DONE" name="DONE"/><ownedLiteral xmi:type="uml:EnumerationLiteral" xmi:id="E_RequestStatus_CANCELLED" name="CANCELLED"/></packagedElement>
+<packagedElement xmi:type="uml:Enumeration" xmi:id="E_BookingStatus" name="BookingStatus"><ownedLiteral xmi:type="uml:EnumerationLiteral" xmi:id="E_BookingStatus_PENDING" name="PENDING"/><ownedLiteral xmi:type="uml:EnumerationLiteral" xmi:id="E_BookingStatus_CONFIRMED" name="CONFIRMED"/><ownedLiteral xmi:type="uml:EnumerationLiteral" xmi:id="E_BookingStatus_CANCELLED" name="CANCELLED"/></packagedElement>
+<packagedElement xmi:type="uml:Enumeration" xmi:id="E_EmergencyType" name="EmergencyType"><ownedLiteral xmi:type="uml:EnumerationLiteral" xmi:id="E_EmergencyType_FIRE" name="FIRE"/><ownedLiteral xmi:type="uml:EnumerationLiteral" xmi:id="E_EmergencyType_MEDICAL" name="MEDICAL"/><ownedLiteral xmi:type="uml:EnumerationLiteral" xmi:id="E_EmergencyType_SECURITY" name="SECURITY"/><ownedLiteral xmi:type="uml:EnumerationLiteral" xmi:id="E_EmergencyType_GAS_LEAK" name="GAS_LEAK"/><ownedLiteral xmi:type="uml:EnumerationLiteral" xmi:id="E_EmergencyType_OTHER" name="OTHER"/></packagedElement>
+<packagedElement xmi:type="uml:Enumeration" xmi:id="E_EmergencyStatus" name="EmergencyStatus"><ownedLiteral xmi:type="uml:EnumerationLiteral" xmi:id="E_EmergencyStatus_NEW" name="NEW"/><ownedLiteral xmi:type="uml:EnumerationLiteral" xmi:id="E_EmergencyStatus_ACKNOWLEDGED" name="ACKNOWLEDGED"/><ownedLiteral xmi:type="uml:EnumerationLiteral" xmi:id="E_EmergencyStatus_RESOLVED" name="RESOLVED"/><ownedLiteral xmi:type="uml:EnumerationLiteral" xmi:id="E_EmergencyStatus_CANCELLED" name="CANCELLED"/></packagedElement>
+</packagedElement>
+<packagedElement xmi:type="uml:Package" xmi:id="P3" name="billing-service · Phí &amp; thanh toán">
+<packagedElement xmi:type="uml:Class" xmi:id="C_FeeType" name="FeeType">
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_FeeType_a0" name="code" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_FeeType_a1" name="name" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_FeeType_a2" name="unit" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_FeeType_a3" name="unitPrice" visibility="private" type="T8"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_FeeType_a4" name="active" visibility="private" type="T1"></ownedAttribute>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_FeeType_o0" name="update" visibility="public"></ownedOperation>
+</packagedElement>
+<packagedElement xmi:type="uml:Class" xmi:id="C_Invoice" name="Invoice">
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Invoice_a0" name="code" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Invoice_a1" name="period" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Invoice_a2" name="status" visibility="private" type="E_InvoiceStatus"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Invoice_a3" name="issueDate" visibility="private" type="T10"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Invoice_a4" name="dueDate" visibility="private" type="T10"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Invoice_a5" name="totalAmount" visibility="private" type="T8"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Invoice_a6" name="note" visibility="private" type="T0"></ownedAttribute>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_Invoice_o0" name="generate" visibility="public"><ownedParameter xmi:type="uml:Parameter" xmi:id="C_Invoice_o0_p0" name="period" direction="in" type="T0"/><ownedParameter xmi:type="uml:Parameter" xmi:id="C_Invoice_o0_r" direction="return" type="T2"/></ownedOperation>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_Invoice_o1" name="create" visibility="public"><ownedParameter xmi:type="uml:Parameter" xmi:id="C_Invoice_o1_r" direction="return" type="C_Invoice"/></ownedOperation>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_Invoice_o2" name="update" visibility="public"></ownedOperation>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_Invoice_o3" name="revenueSummary" visibility="public"><ownedParameter xmi:type="uml:Parameter" xmi:id="C_Invoice_o3_p0" name="period" direction="in" type="T0"/><ownedParameter xmi:type="uml:Parameter" xmi:id="C_Invoice_o3_r" direction="return" type="T8"/></ownedOperation>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_Invoice_o4" name="renderPdf" visibility="public"><ownedParameter xmi:type="uml:Parameter" xmi:id="C_Invoice_o4_r" direction="return" type="T9"/></ownedOperation>
+</packagedElement>
+<packagedElement xmi:type="uml:Class" xmi:id="C_InvoiceItem" name="InvoiceItem">
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_InvoiceItem_a0" name="name" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_InvoiceItem_a1" name="amount" visibility="private" type="T8"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_InvoiceItem_a2" name="unit" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_InvoiceItem_a3" name="chiSoCu" visibility="private" type="T7"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_InvoiceItem_a4" name="chiSoMoi" visibility="private" type="T7"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_InvoiceItem_a5" name="soLuong" visibility="private" type="T7"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_InvoiceItem_a6" name="donGia" visibility="private" type="T15"></ownedAttribute>
+</packagedElement>
+<packagedElement xmi:type="uml:Class" xmi:id="C_Payment" name="Payment">
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Payment_a0" name="amount" visibility="private" type="T8"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Payment_a1" name="method" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Payment_a2" name="status" visibility="private" type="E_PaymentStatus"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Payment_a3" name="ourOrderId" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Payment_a4" name="providerTxnId" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Payment_a5" name="payUrl" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Payment_a6" name="paidAt" visibility="private" type="T3"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Payment_a7" name="expiresAt" visibility="private" type="T3"></ownedAttribute>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_Payment_o0" name="recordManual" visibility="public"><ownedParameter xmi:type="uml:Parameter" xmi:id="C_Payment_o0_p0" name="amount" direction="in" type="T8"/><ownedParameter xmi:type="uml:Parameter" xmi:id="C_Payment_o0_p1" name="method" direction="in" type="T0"/><ownedParameter xmi:type="uml:Parameter" xmi:id="C_Payment_o0_r" direction="return" type="C_Payment"/></ownedOperation>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_Payment_o1" name="startMoMo" visibility="public"><ownedParameter xmi:type="uml:Parameter" xmi:id="C_Payment_o1_r" direction="return" type="T0"/></ownedOperation>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_Payment_o2" name="handleIpn" visibility="public"><ownedParameter xmi:type="uml:Parameter" xmi:id="C_Payment_o2_p0" name="body" direction="in" type="T0"/></ownedOperation>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_Payment_o3" name="markFailed" visibility="public"></ownedOperation>
+</packagedElement>
+<packagedElement xmi:type="uml:Enumeration" xmi:id="E_InvoiceStatus" name="InvoiceStatus"><ownedLiteral xmi:type="uml:EnumerationLiteral" xmi:id="E_InvoiceStatus_UNPAID" name="UNPAID"/><ownedLiteral xmi:type="uml:EnumerationLiteral" xmi:id="E_InvoiceStatus_PROCESSING" name="PROCESSING"/><ownedLiteral xmi:type="uml:EnumerationLiteral" xmi:id="E_InvoiceStatus_PAID" name="PAID"/><ownedLiteral xmi:type="uml:EnumerationLiteral" xmi:id="E_InvoiceStatus_OVERDUE" name="OVERDUE"/><ownedLiteral xmi:type="uml:EnumerationLiteral" xmi:id="E_InvoiceStatus_CANCELLED" name="CANCELLED"/></packagedElement>
+<packagedElement xmi:type="uml:Enumeration" xmi:id="E_PaymentStatus" name="PaymentStatus"><ownedLiteral xmi:type="uml:EnumerationLiteral" xmi:id="E_PaymentStatus_PENDING" name="PENDING"/><ownedLiteral xmi:type="uml:EnumerationLiteral" xmi:id="E_PaymentStatus_SUCCEEDED" name="SUCCEEDED"/><ownedLiteral xmi:type="uml:EnumerationLiteral" xmi:id="E_PaymentStatus_FAILED" name="FAILED"/></packagedElement>
+</packagedElement>
+<packagedElement xmi:type="uml:Package" xmi:id="P4" name="access-service · Kiểm soát ra vào &amp; an ninh">
+<packagedElement xmi:type="uml:Class" xmi:id="C_Gate" name="Gate">
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Gate_a0" name="ma" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Gate_a1" name="ten" visibility="private" type="T0"></ownedAttribute>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_Gate_o0" name="moTuDong" visibility="public"></ownedOperation>
+</packagedElement>
+<packagedElement xmi:type="uml:Class" xmi:id="C_DoorDevice" name="DoorDevice">
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_DoorDevice_a0" name="deviceId" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_DoorDevice_a1" name="ten" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_DoorDevice_a2" name="trangThai" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_DoorDevice_a3" name="trucTuyen" visibility="private" type="T1"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_DoorDevice_a4" name="dangKhoa" visibility="private" type="T16"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_DoorDevice_a5" name="cuaDangMo" visibility="private" type="T16"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_DoorDevice_a6" name="firmware" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_DoorDevice_a7" name="ip" visibility="private" type="T0"></ownedAttribute>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_DoorDevice_o0" name="nhanTrangThai" visibility="public"><ownedParameter xmi:type="uml:Parameter" xmi:id="C_DoorDevice_o0_p0" name="trangThai" direction="in" type="T0"/></ownedOperation>
+</packagedElement>
+<packagedElement xmi:type="uml:Class" xmi:id="C_GateCamera" name="GateCamera">
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_GateCamera_a0" name="ten" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_GateCamera_a1" name="loai" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_GateCamera_a2" name="rtspUrl" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_GateCamera_a3" name="direction" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_GateCamera_a4" name="trucTuyen" visibility="private" type="T1"></ownedAttribute>
+</packagedElement>
+<packagedElement xmi:type="uml:Class" xmi:id="C_SecurityCamera" name="SecurityCamera">
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_SecurityCamera_a0" name="name" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_SecurityCamera_a1" name="location" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_SecurityCamera_a2" name="status" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_SecurityCamera_a3" name="ipAddress" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_SecurityCamera_a4" name="resolution" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_SecurityCamera_a5" name="brand" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_SecurityCamera_a6" name="rtspUrl" visibility="private" type="T0"></ownedAttribute>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_SecurityCamera_o0" name="create" visibility="public"><ownedParameter xmi:type="uml:Parameter" xmi:id="C_SecurityCamera_o0_r" direction="return" type="C_SecurityCamera"/></ownedOperation>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_SecurityCamera_o1" name="deleteCamera" visibility="public"></ownedOperation>
+</packagedElement>
+<packagedElement xmi:type="uml:Class" xmi:id="C_AccessEvent" name="AccessEvent">
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_AccessEvent_a0" name="subjectType" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_AccessEvent_a1" name="subjectName" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_AccessEvent_a2" name="identifier" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_AccessEvent_a3" name="accessMethod" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_AccessEvent_a4" name="direction" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_AccessEvent_a5" name="decision" visibility="private" type="E_AccessDecision"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_AccessEvent_a6" name="note" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_AccessEvent_a7" name="occurredAt" visibility="private" type="T3"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_AccessEvent_a8" name="matchScore" visibility="private" type="T17"></ownedAttribute>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_AccessEvent_o0" name="scan" visibility="public"><ownedParameter xmi:type="uml:Parameter" xmi:id="C_AccessEvent_o0_p0" name="code" direction="in" type="T0"/><ownedParameter xmi:type="uml:Parameter" xmi:id="C_AccessEvent_o0_r" direction="return" type="C_AccessEvent"/></ownedOperation>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_AccessEvent_o1" name="verifyResident" visibility="public"><ownedParameter xmi:type="uml:Parameter" xmi:id="C_AccessEvent_o1_p0" name="idCard" direction="in" type="T0"/><ownedParameter xmi:type="uml:Parameter" xmi:id="C_AccessEvent_o1_r" direction="return" type="C_AccessEvent"/></ownedOperation>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_AccessEvent_o2" name="verifyVehicle" visibility="public"><ownedParameter xmi:type="uml:Parameter" xmi:id="C_AccessEvent_o2_p0" name="plate" direction="in" type="T0"/><ownedParameter xmi:type="uml:Parameter" xmi:id="C_AccessEvent_o2_r" direction="return" type="C_AccessEvent"/></ownedOperation>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_AccessEvent_o3" name="appendNote" visibility="public"><ownedParameter xmi:type="uml:Parameter" xmi:id="C_AccessEvent_o3_p0" name="note" direction="in" type="T0"/></ownedOperation>
+</packagedElement>
+<packagedElement xmi:type="uml:Class" xmi:id="C_SecurityAlert" name="SecurityAlert">
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_SecurityAlert_a0" name="loai" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_SecurityAlert_a1" name="mucDo" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_SecurityAlert_a2" name="dinhDanh" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_SecurityAlert_a3" name="tenDoiTuong" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_SecurityAlert_a4" name="canHo" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_SecurityAlert_a5" name="cong" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_SecurityAlert_a6" name="moTa" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_SecurityAlert_a7" name="soLan" visibility="private" type="T2"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_SecurityAlert_a8" name="lanDau" visibility="private" type="T3"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_SecurityAlert_a9" name="lanCuoi" visibility="private" type="T3"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_SecurityAlert_a10" name="trangThai" visibility="private" type="E_AlertStatus"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_SecurityAlert_a11" name="ghiChu" visibility="private" type="T0"></ownedAttribute>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_SecurityAlert_o0" name="gopHoacTao" visibility="public"><ownedParameter xmi:type="uml:Parameter" xmi:id="C_SecurityAlert_o0_p0" name="event" direction="in" type="C_AccessEvent"/><ownedParameter xmi:type="uml:Parameter" xmi:id="C_SecurityAlert_o0_r" direction="return" type="C_SecurityAlert"/></ownedOperation>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_SecurityAlert_o1" name="xuLy" visibility="public"><ownedParameter xmi:type="uml:Parameter" xmi:id="C_SecurityAlert_o1_p0" name="ghiChu" direction="in" type="T0"/></ownedOperation>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_SecurityAlert_o2" name="chuyenSuCo" visibility="public"><ownedParameter xmi:type="uml:Parameter" xmi:id="C_SecurityAlert_o2_r" direction="return" type="C_SecurityIncident"/></ownedOperation>
+</packagedElement>
+<packagedElement xmi:type="uml:Class" xmi:id="C_SecurityIncident" name="SecurityIncident">
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_SecurityIncident_a0" name="title" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_SecurityIncident_a1" name="incidentType" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_SecurityIncident_a2" name="severity" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_SecurityIncident_a3" name="location" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_SecurityIncident_a4" name="description" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_SecurityIncident_a5" name="status" visibility="private" type="T0"></ownedAttribute>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_SecurityIncident_o0" name="create" visibility="public"><ownedParameter xmi:type="uml:Parameter" xmi:id="C_SecurityIncident_o0_r" direction="return" type="C_SecurityIncident"/></ownedOperation>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_SecurityIncident_o1" name="updateStatus" visibility="public"><ownedParameter xmi:type="uml:Parameter" xmi:id="C_SecurityIncident_o1_p0" name="status" direction="in" type="T0"/></ownedOperation>
+</packagedElement>
+<packagedElement xmi:type="uml:Enumeration" xmi:id="E_AccessDecision" name="AccessDecision"><ownedLiteral xmi:type="uml:EnumerationLiteral" xmi:id="E_AccessDecision_ALLOWED" name="ALLOWED"/><ownedLiteral xmi:type="uml:EnumerationLiteral" xmi:id="E_AccessDecision_DENIED" name="DENIED"/></packagedElement>
+<packagedElement xmi:type="uml:Enumeration" xmi:id="E_AlertStatus" name="AlertStatus"><ownedLiteral xmi:type="uml:EnumerationLiteral" xmi:id="E_AlertStatus_MOI" name="MOI"/><ownedLiteral xmi:type="uml:EnumerationLiteral" xmi:id="E_AlertStatus_DA_XU_LY" name="DA_XU_LY"/><ownedLiteral xmi:type="uml:EnumerationLiteral" xmi:id="E_AlertStatus_DA_CHUYEN_SU_CO" name="DA_CHUYEN_SU_CO"/></packagedElement>
+</packagedElement>
+<packagedElement xmi:type="uml:Package" xmi:id="P5" name="access-service · Tuần tra">
+<packagedElement xmi:type="uml:Class" xmi:id="C_KhuVuc" name="KhuVuc">
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_KhuVuc_a0" name="ten" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_KhuVuc_a1" name="moTa" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_KhuVuc_a2" name="dangDung" visibility="private" type="T1"></ownedAttribute>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_KhuVuc_o0" name="traKhuVuc" visibility="public"></ownedOperation>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_KhuVuc_o1" name="tatKhuVuc" visibility="public"></ownedOperation>
+</packagedElement>
+<packagedElement xmi:type="uml:Class" xmi:id="C_DiemKiemTra" name="DiemKiemTra">
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_DiemKiemTra_a0" name="ten" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_DiemKiemTra_a1" name="huongDan" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_DiemKiemTra_a2" name="thuTu" visibility="private" type="T2"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_DiemKiemTra_a3" name="dangDung" visibility="private" type="T1"></ownedAttribute>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_DiemKiemTra_o0" name="tatDiem" visibility="public"></ownedOperation>
+</packagedElement>
+<packagedElement xmi:type="uml:Class" xmi:id="C_CaTruc" name="CaTruc">
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_CaTruc_a0" name="ten" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_CaTruc_a1" name="gioBatDau" visibility="private" type="T14"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_CaTruc_a2" name="gioKetThuc" visibility="private" type="T14"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_CaTruc_a3" name="dangDung" visibility="private" type="T1"></ownedAttribute>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_CaTruc_o0" name="tatCa" visibility="public"></ownedOperation>
+</packagedElement>
+<packagedElement xmi:type="uml:Class" xmi:id="C_PhanCong" name="PhanCong">
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_PhanCong_a0" name="ngay" visibility="private" type="T10"></ownedAttribute>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_PhanCong_o0" name="xoaPhanCong" visibility="public"></ownedOperation>
+</packagedElement>
+<packagedElement xmi:type="uml:Class" xmi:id="C_KetQuaKiemTra" name="KetQuaKiemTra">
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_KetQuaKiemTra_a0" name="trangThai" visibility="private" type="E_KetQuaTrangThai"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_KetQuaKiemTra_a1" name="ghiChu" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_KetQuaKiemTra_a2" name="anhUrl" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_KetQuaKiemTra_a3" name="kiemTraLuc" visibility="private" type="T3"></ownedAttribute>
+</packagedElement>
+<packagedElement xmi:type="uml:Class" xmi:id="C_BanGiao" name="BanGiao">
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_BanGiao_a0" name="nhanNgay" visibility="private" type="T10"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_BanGiao_a1" name="noiDung" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_BanGiao_a2" name="ghiChu" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_BanGiao_a3" name="giaoLuc" visibility="private" type="T3"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_BanGiao_a4" name="nhanLuc" visibility="private" type="T3"></ownedAttribute>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_BanGiao_o0" name="giao" visibility="public"><ownedParameter xmi:type="uml:Parameter" xmi:id="C_BanGiao_o0_r" direction="return" type="C_BanGiao"/></ownedOperation>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_BanGiao_o1" name="nhan" visibility="public"></ownedOperation>
+</packagedElement>
+<packagedElement xmi:type="uml:Enumeration" xmi:id="E_KetQuaTrangThai" name="KetQuaTrangThai"><ownedLiteral xmi:type="uml:EnumerationLiteral" xmi:id="E_KetQuaTrangThai_OK" name="OK"/><ownedLiteral xmi:type="uml:EnumerationLiteral" xmi:id="E_KetQuaTrangThai_VAN_DE" name="VAN_DE"/></packagedElement>
+</packagedElement>
+<packagedElement xmi:type="uml:Package" xmi:id="P6" name="agent-service · Trợ lý AI">
+<packagedElement xmi:type="uml:Class" xmi:id="C_Conversation" name="Conversation">
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Conversation_a0" name="title" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Conversation_a1" name="roles" visibility="private" type="T5"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Conversation_a2" name="messageCount" visibility="private" type="T2"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Conversation_a3" name="refusedCount" visibility="private" type="T2"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Conversation_a4" name="createdAt" visibility="private" type="T3"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Conversation_a5" name="updatedAt" visibility="private" type="T3"></ownedAttribute>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_Conversation_o0" name="chat" visibility="public"><ownedParameter xmi:type="uml:Parameter" xmi:id="C_Conversation_o0_p0" name="message" direction="in" type="T0"/><ownedParameter xmi:type="uml:Parameter" xmi:id="C_Conversation_o0_r" direction="return" type="C_Message"/></ownedOperation>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_Conversation_o1" name="stream" visibility="public"><ownedParameter xmi:type="uml:Parameter" xmi:id="C_Conversation_o1_p0" name="message" direction="in" type="T0"/></ownedOperation>
+</packagedElement>
+<packagedElement xmi:type="uml:Class" xmi:id="C_Message" name="Message">
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Message_a0" name="role" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Message_a1" name="content" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Message_a2" name="model" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Message_a3" name="tokensIn" visibility="private" type="T4"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Message_a4" name="tokensOut" visibility="private" type="T4"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Message_a5" name="latencyMs" visibility="private" type="T15"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Message_a6" name="refused" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Message_a7" name="kind" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_Message_a8" name="feedback" visibility="private" type="T0"></ownedAttribute>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_Message_o0" name="confirm" visibility="public"><ownedParameter xmi:type="uml:Parameter" xmi:id="C_Message_o0_p0" name="cardId" direction="in" type="T0"/></ownedOperation>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_Message_o1" name="cancel" visibility="public"><ownedParameter xmi:type="uml:Parameter" xmi:id="C_Message_o1_p0" name="cardId" direction="in" type="T0"/></ownedOperation>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_Message_o2" name="giveFeedback" visibility="public"><ownedParameter xmi:type="uml:Parameter" xmi:id="C_Message_o2_p0" name="value" direction="in" type="T0"/><ownedParameter xmi:type="uml:Parameter" xmi:id="C_Message_o2_p1" name="comment" direction="in" type="T0"/></ownedOperation>
+</packagedElement>
+<packagedElement xmi:type="uml:Class" xmi:id="C_KnowledgeVersion" name="KnowledgeVersion">
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_KnowledgeVersion_a0" name="fileName" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_KnowledgeVersion_a1" name="uploadedBy" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_KnowledgeVersion_a2" name="uploadedAt" visibility="private" type="T3"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_KnowledgeVersion_a3" name="chunkCount" visibility="private" type="T2"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_KnowledgeVersion_a4" name="active" visibility="private" type="T1"></ownedAttribute>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_KnowledgeVersion_o0" name="replace" visibility="public"><ownedParameter xmi:type="uml:Parameter" xmi:id="C_KnowledgeVersion_o0_p0" name="file" direction="in" type="T9"/><ownedParameter xmi:type="uml:Parameter" xmi:id="C_KnowledgeVersion_o0_r" direction="return" type="C_KnowledgeVersion"/></ownedOperation>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_KnowledgeVersion_o1" name="search" visibility="public"><ownedParameter xmi:type="uml:Parameter" xmi:id="C_KnowledgeVersion_o1_p0" name="query" direction="in" type="T0"/><ownedParameter xmi:type="uml:Parameter" xmi:id="C_KnowledgeVersion_o1_p1" name="k" direction="in" type="T2"/><ownedParameter xmi:type="uml:Parameter" xmi:id="C_KnowledgeVersion_o1_r" direction="return" type="T18"/></ownedOperation>
+</packagedElement>
+<packagedElement xmi:type="uml:Class" xmi:id="C_KnowledgeChunk" name="KnowledgeChunk">
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_KnowledgeChunk_a0" name="headingPath" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_KnowledgeChunk_a1" name="content" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_KnowledgeChunk_a2" name="embedding" visibility="private" type="T19"></ownedAttribute>
+</packagedElement>
+<packagedElement xmi:type="uml:Class" xmi:id="C_QuotaDefault" name="QuotaDefault">
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_QuotaDefault_a0" name="roleGroup" visibility="private" type="T0"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_QuotaDefault_a1" name="per5Min" visibility="private" type="T2"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_QuotaDefault_a2" name="dailyMessages" visibility="private" type="T2"></ownedAttribute>
+<ownedAttribute xmi:type="uml:Property" xmi:id="C_QuotaDefault_a3" name="dailyTokens" visibility="private" type="T2"></ownedAttribute>
+<ownedOperation xmi:type="uml:Operation" xmi:id="C_QuotaDefault_o0" name="save" visibility="public"></ownedOperation>
+</packagedElement>
+</packagedElement>
+<packagedElement xmi:type="uml:Association" xmi:id="A0" name="được cấp" memberEnd="A0_a A0_b"><ownedEnd xmi:type="uml:Property" xmi:id="A0_a" type="C_AppUser" association="A0"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A0_a_l" value="1"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A0_a_u" value="1"/></ownedEnd><ownedEnd xmi:type="uml:Property" xmi:id="A0_b" type="C_UserPermission" association="A0" aggregation="composite"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A0_b_l" value="0"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A0_b_u" value="*"/></ownedEnd></packagedElement>
+<packagedElement xmi:type="uml:Association" xmi:id="A1" name="yêu cầu" memberEnd="A1_a A1_b"><ownedEnd xmi:type="uml:Property" xmi:id="A1_a" type="C_AppUser" association="A1"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A1_a_l" value="1"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A1_a_u" value="1"/></ownedEnd><ownedEnd xmi:type="uml:Property" xmi:id="A1_b" type="C_PasswordResetToken" association="A1"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A1_b_l" value="0"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A1_b_u" value="*"/></ownedEnd></packagedElement>
+<packagedElement xmi:type="uml:Association" xmi:id="A2" name="là tài khoản của" memberEnd="A2_a A2_b"><ownedEnd xmi:type="uml:Property" xmi:id="A2_a" type="C_AppUser" association="A2"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A2_a_l" value="1"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A2_a_u" value="1"/></ownedEnd><ownedEnd xmi:type="uml:Property" xmi:id="A2_b" type="C_Resident" association="A2"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A2_b_l" value="0"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A2_b_u" value="1"/></ownedEnd></packagedElement>
+<packagedElement xmi:type="uml:Association" xmi:id="A3" name="có cư dân" memberEnd="A3_a A3_b"><ownedEnd xmi:type="uml:Property" xmi:id="A3_a" type="C_Apartment" association="A3"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A3_a_l" value="1"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A3_a_u" value="1"/></ownedEnd><ownedEnd xmi:type="uml:Property" xmi:id="A3_b" type="C_Resident" association="A3"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A3_b_l" value="0"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A3_b_u" value="*"/></ownedEnd></packagedElement>
+<packagedElement xmi:type="uml:Association" xmi:id="A4" name="có" memberEnd="A4_a A4_b"><ownedEnd xmi:type="uml:Property" xmi:id="A4_a" type="C_Apartment" association="A4"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A4_a_l" value="1"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A4_a_u" value="1"/></ownedEnd><ownedEnd xmi:type="uml:Property" xmi:id="A4_b" type="C_Household" association="A4"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A4_b_l" value="0"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A4_b_u" value="*"/></ownedEnd></packagedElement>
+<packagedElement xmi:type="uml:Association" xmi:id="A5" name="gồm" memberEnd="A5_a A5_b"><ownedEnd xmi:type="uml:Property" xmi:id="A5_a" type="C_Household" association="A5"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A5_a_l" value="1"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A5_a_u" value="1"/></ownedEnd><ownedEnd xmi:type="uml:Property" xmi:id="A5_b" type="C_HouseholdMember" association="A5" aggregation="composite"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A5_b_l" value="1"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A5_b_u" value="*"/></ownedEnd></packagedElement>
+<packagedElement xmi:type="uml:Association" xmi:id="A6" name="ứng với" memberEnd="A6_a A6_b"><ownedEnd xmi:type="uml:Property" xmi:id="A6_a" type="C_Resident" association="A6"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A6_a_l" value="0"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A6_a_u" value="1"/></ownedEnd><ownedEnd xmi:type="uml:Property" xmi:id="A6_b" type="C_HouseholdMember" association="A6"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A6_b_l" value="0"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A6_b_u" value="*"/></ownedEnd></packagedElement>
+<packagedElement xmi:type="uml:Association" xmi:id="A7" name="tạo" memberEnd="A7_a A7_b"><ownedEnd xmi:type="uml:Property" xmi:id="A7_a" type="C_Resident" association="A7"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A7_a_l" value="1"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A7_a_u" value="1"/></ownedEnd><ownedEnd xmi:type="uml:Property" xmi:id="A7_b" type="C_HouseholdInvite" association="A7"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A7_b_l" value="0"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A7_b_u" value="*"/></ownedEnd></packagedElement>
+<packagedElement xmi:type="uml:Association" xmi:id="A8" name="cho thuê theo" memberEnd="A8_a A8_b"><ownedEnd xmi:type="uml:Property" xmi:id="A8_a" type="C_Apartment" association="A8"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A8_a_l" value="1"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A8_a_u" value="1"/></ownedEnd><ownedEnd xmi:type="uml:Property" xmi:id="A8_b" type="C_Lease" association="A8"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A8_b_l" value="0"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A8_b_u" value="*"/></ownedEnd></packagedElement>
+<packagedElement xmi:type="uml:Association" xmi:id="A9" name="thuê" memberEnd="A9_a A9_b"><ownedEnd xmi:type="uml:Property" xmi:id="A9_a" type="C_Resident" association="A9"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A9_a_l" value="0"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A9_a_u" value="1"/></ownedEnd><ownedEnd xmi:type="uml:Property" xmi:id="A9_b" type="C_Lease" association="A9"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A9_b_l" value="0"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A9_b_u" value="*"/></ownedEnd></packagedElement>
+<packagedElement xmi:type="uml:Association" xmi:id="A10" name="gửi" memberEnd="A10_a A10_b"><ownedEnd xmi:type="uml:Property" xmi:id="A10_a" type="C_Resident" association="A10"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A10_a_l" value="1"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A10_a_u" value="1"/></ownedEnd><ownedEnd xmi:type="uml:Property" xmi:id="A10_b" type="C_ResidentChangeRequest" association="A10"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A10_b_l" value="0"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A10_b_u" value="*"/></ownedEnd></packagedElement>
+<packagedElement xmi:type="uml:Association" xmi:id="A11" name="đăng ký" memberEnd="A11_a A11_b"><ownedEnd xmi:type="uml:Property" xmi:id="A11_a" type="C_AppUser" association="A11"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A11_a_l" value="1"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A11_a_u" value="1"/></ownedEnd><ownedEnd xmi:type="uml:Property" xmi:id="A11_b" type="C_ResidentVehicle" association="A11"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A11_b_l" value="0"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A11_b_u" value="*"/></ownedEnd></packagedElement>
+<packagedElement xmi:type="uml:Association" xmi:id="A12" name="mời" memberEnd="A12_a A12_b"><ownedEnd xmi:type="uml:Property" xmi:id="A12_a" type="C_Resident" association="A12"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A12_a_l" value="0"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A12_a_u" value="1"/></ownedEnd><ownedEnd xmi:type="uml:Property" xmi:id="A12_b" type="C_Visitor" association="A12"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A12_b_l" value="0"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A12_b_u" value="*"/></ownedEnd></packagedElement>
+<packagedElement xmi:type="uml:Association" xmi:id="A13" name="được thăm bởi" memberEnd="A13_a A13_b"><ownedEnd xmi:type="uml:Property" xmi:id="A13_a" type="C_Apartment" association="A13"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A13_a_l" value="1"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A13_a_u" value="1"/></ownedEnd><ownedEnd xmi:type="uml:Property" xmi:id="A13_b" type="C_Visitor" association="A13"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A13_b_l" value="0"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A13_b_u" value="*"/></ownedEnd></packagedElement>
+<packagedElement xmi:type="uml:Association" xmi:id="A14" name="nhận" memberEnd="A14_a A14_b"><ownedEnd xmi:type="uml:Property" xmi:id="A14_a" type="C_Resident" association="A14"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A14_a_l" value="1"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A14_a_u" value="1"/></ownedEnd><ownedEnd xmi:type="uml:Property" xmi:id="A14_b" type="C_Parcel" association="A14"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A14_b_l" value="0"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A14_b_u" value="*"/></ownedEnd></packagedElement>
+<packagedElement xmi:type="uml:Association" xmi:id="A15" name="gửi" memberEnd="A15_a A15_b"><ownedEnd xmi:type="uml:Property" xmi:id="A15_a" type="C_AppUser" association="A15"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A15_a_l" value="1"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A15_a_u" value="1"/></ownedEnd><ownedEnd xmi:type="uml:Property" xmi:id="A15_b" type="C_ResidentServiceRequest" association="A15"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A15_b_l" value="0"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A15_b_u" value="*"/></ownedEnd></packagedElement>
+<packagedElement xmi:type="uml:Association" xmi:id="A16" name="xử lý" memberEnd="A16_a A16_b"><ownedEnd xmi:type="uml:Property" xmi:id="A16_a" type="C_AppUser" association="A16"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A16_a_l" value="0"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A16_a_u" value="1"/></ownedEnd><ownedEnd xmi:type="uml:Property" xmi:id="A16_b" type="C_ResidentServiceRequest" association="A16"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A16_b_l" value="0"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A16_b_u" value="*"/></ownedEnd></packagedElement>
+<packagedElement xmi:type="uml:Association" xmi:id="A17" name="đính kèm" memberEnd="A17_a A17_b"><ownedEnd xmi:type="uml:Property" xmi:id="A17_a" type="C_ResidentServiceRequest" association="A17"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A17_a_l" value="1"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A17_a_u" value="1"/></ownedEnd><ownedEnd xmi:type="uml:Property" xmi:id="A17_b" type="C_ServiceRequestAttachment" association="A17" aggregation="composite"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A17_b_l" value="0"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A17_b_u" value="*"/></ownedEnd></packagedElement>
+<packagedElement xmi:type="uml:Association" xmi:id="A18" name="ghi lịch sử" memberEnd="A18_a A18_b"><ownedEnd xmi:type="uml:Property" xmi:id="A18_a" type="C_ResidentServiceRequest" association="A18"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A18_a_l" value="1"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A18_a_u" value="1"/></ownedEnd><ownedEnd xmi:type="uml:Property" xmi:id="A18_b" type="C_ServiceRequestHistory" association="A18" aggregation="composite"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A18_b_l" value="1"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A18_b_u" value="*"/></ownedEnd></packagedElement>
+<packagedElement xmi:type="uml:Association" xmi:id="A19" name="được đặt" memberEnd="A19_a A19_b"><ownedEnd xmi:type="uml:Property" xmi:id="A19_a" type="C_Facility" association="A19"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A19_a_l" value="1"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A19_a_u" value="1"/></ownedEnd><ownedEnd xmi:type="uml:Property" xmi:id="A19_b" type="C_FacilityBooking" association="A19"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A19_b_l" value="0"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A19_b_u" value="*"/></ownedEnd></packagedElement>
+<packagedElement xmi:type="uml:Association" xmi:id="A20" name="đặt" memberEnd="A20_a A20_b"><ownedEnd xmi:type="uml:Property" xmi:id="A20_a" type="C_AppUser" association="A20"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A20_a_l" value="1"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A20_a_u" value="1"/></ownedEnd><ownedEnd xmi:type="uml:Property" xmi:id="A20_b" type="C_FacilityBooking" association="A20"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A20_b_l" value="0"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A20_b_u" value="*"/></ownedEnd></packagedElement>
+<packagedElement xmi:type="uml:Association" xmi:id="A21" name="nhận" memberEnd="A21_a A21_b"><ownedEnd xmi:type="uml:Property" xmi:id="A21_a" type="C_AppUser" association="A21"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A21_a_l" value="0"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A21_a_u" value="1"/></ownedEnd><ownedEnd xmi:type="uml:Property" xmi:id="A21_b" type="C_ResidentNotification" association="A21"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A21_b_l" value="0"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A21_b_u" value="*"/></ownedEnd></packagedElement>
+<packagedElement xmi:type="uml:Association" xmi:id="A22" name="đã đọc" memberEnd="A22_a A22_b"><ownedEnd xmi:type="uml:Property" xmi:id="A22_a" type="C_AppUser" association="A22"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A22_a_l" value="0"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A22_a_u" value="*"/></ownedEnd><ownedEnd xmi:type="uml:Property" xmi:id="A22_b" type="C_ResidentNotification" association="A22"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A22_b_l" value="0"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A22_b_u" value="*"/></ownedEnd></packagedElement>
+<packagedElement xmi:type="uml:Association" xmi:id="A23" name="lên lịch" memberEnd="A23_a A23_b"><ownedEnd xmi:type="uml:Property" xmi:id="A23_a" type="C_AppUser" association="A23"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A23_a_l" value="1"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A23_a_u" value="1"/></ownedEnd><ownedEnd xmi:type="uml:Property" xmi:id="A23_b" type="C_MaintenanceSchedule" association="A23"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A23_b_l" value="0"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A23_b_u" value="*"/></ownedEnd></packagedElement>
+<packagedElement xmi:type="uml:Association" xmi:id="A24" name="báo khẩn cấp" memberEnd="A24_a A24_b"><ownedEnd xmi:type="uml:Property" xmi:id="A24_a" type="C_AppUser" association="A24"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A24_a_l" value="1"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A24_a_u" value="1"/></ownedEnd><ownedEnd xmi:type="uml:Property" xmi:id="A24_b" type="C_Emergency" association="A24"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A24_b_l" value="0"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A24_b_u" value="*"/></ownedEnd></packagedElement>
+<packagedElement xmi:type="uml:Association" xmi:id="A25" name="được lập" memberEnd="A25_a A25_b"><ownedEnd xmi:type="uml:Property" xmi:id="A25_a" type="C_Apartment" association="A25"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A25_a_l" value="1"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A25_a_u" value="1"/></ownedEnd><ownedEnd xmi:type="uml:Property" xmi:id="A25_b" type="C_Invoice" association="A25"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A25_b_l" value="0"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A25_b_u" value="*"/></ownedEnd></packagedElement>
+<packagedElement xmi:type="uml:Association" xmi:id="A26" name="gồm" memberEnd="A26_a A26_b"><ownedEnd xmi:type="uml:Property" xmi:id="A26_a" type="C_Invoice" association="A26"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A26_a_l" value="1"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A26_a_u" value="1"/></ownedEnd><ownedEnd xmi:type="uml:Property" xmi:id="A26_b" type="C_InvoiceItem" association="A26" aggregation="composite"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A26_b_l" value="1"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A26_b_u" value="*"/></ownedEnd></packagedElement>
+<packagedElement xmi:type="uml:Association" xmi:id="A27" name="tính theo" memberEnd="A27_a A27_b"><ownedEnd xmi:type="uml:Property" xmi:id="A27_a" type="C_FeeType" association="A27"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A27_a_l" value="1"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A27_a_u" value="1"/></ownedEnd><ownedEnd xmi:type="uml:Property" xmi:id="A27_b" type="C_InvoiceItem" association="A27"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A27_b_l" value="0"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A27_b_u" value="*"/></ownedEnd></packagedElement>
+<packagedElement xmi:type="uml:Association" xmi:id="A28" name="được thanh toán" memberEnd="A28_a A28_b"><ownedEnd xmi:type="uml:Property" xmi:id="A28_a" type="C_Invoice" association="A28"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A28_a_l" value="1"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A28_a_u" value="1"/></ownedEnd><ownedEnd xmi:type="uml:Property" xmi:id="A28_b" type="C_Payment" association="A28"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A28_b_l" value="0"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A28_b_u" value="*"/></ownedEnd></packagedElement>
+<packagedElement xmi:type="uml:Association" xmi:id="A29" name="điều khiển" memberEnd="A29_a A29_b"><ownedEnd xmi:type="uml:Property" xmi:id="A29_a" type="C_Gate" association="A29"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A29_a_l" value="0"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A29_a_u" value="1"/></ownedEnd><ownedEnd xmi:type="uml:Property" xmi:id="A29_b" type="C_DoorDevice" association="A29"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A29_b_l" value="0"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A29_b_u" value="1"/></ownedEnd></packagedElement>
+<packagedElement xmi:type="uml:Association" xmi:id="A30" name="gắn" memberEnd="A30_a A30_b"><ownedEnd xmi:type="uml:Property" xmi:id="A30_a" type="C_Gate" association="A30"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A30_a_l" value="1"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A30_a_u" value="1"/></ownedEnd><ownedEnd xmi:type="uml:Property" xmi:id="A30_b" type="C_GateCamera" association="A30" aggregation="composite"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A30_b_l" value="0"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A30_b_u" value="*"/></ownedEnd></packagedElement>
+<packagedElement xmi:type="uml:Association" xmi:id="A31" name="ghi nhận" memberEnd="A31_a A31_b"><ownedEnd xmi:type="uml:Property" xmi:id="A31_a" type="C_Gate" association="A31"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A31_a_l" value="1"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A31_a_u" value="1"/></ownedEnd><ownedEnd xmi:type="uml:Property" xmi:id="A31_b" type="C_AccessEvent" association="A31"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A31_b_l" value="0"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A31_b_u" value="*"/></ownedEnd></packagedElement>
+<packagedElement xmi:type="uml:Association" xmi:id="A32" name="vận hành" memberEnd="A32_a A32_b"><ownedEnd xmi:type="uml:Property" xmi:id="A32_a" type="C_AppUser" association="A32"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A32_a_l" value="0"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A32_a_u" value="1"/></ownedEnd><ownedEnd xmi:type="uml:Property" xmi:id="A32_b" type="C_AccessEvent" association="A32"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A32_b_l" value="0"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A32_b_u" value="*"/></ownedEnd></packagedElement>
+<packagedElement xmi:type="uml:Association" xmi:id="A33" name="sinh ra" memberEnd="A33_a A33_b"><ownedEnd xmi:type="uml:Property" xmi:id="A33_a" type="C_AccessEvent" association="A33"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A33_a_l" value="0"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A33_a_u" value="1"/></ownedEnd><ownedEnd xmi:type="uml:Property" xmi:id="A33_b" type="C_SecurityAlert" association="A33"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A33_b_l" value="0"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A33_b_u" value="*"/></ownedEnd></packagedElement>
+<packagedElement xmi:type="uml:Association" xmi:id="A34" name="được chuyển từ" memberEnd="A34_a A34_b"><ownedEnd xmi:type="uml:Property" xmi:id="A34_a" type="C_SecurityIncident" association="A34"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A34_a_l" value="0"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A34_a_u" value="1"/></ownedEnd><ownedEnd xmi:type="uml:Property" xmi:id="A34_b" type="C_SecurityAlert" association="A34"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A34_b_l" value="0"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A34_b_u" value="*"/></ownedEnd></packagedElement>
+<packagedElement xmi:type="uml:Association" xmi:id="A35" name="xử lý" memberEnd="A35_a A35_b"><ownedEnd xmi:type="uml:Property" xmi:id="A35_a" type="C_AppUser" association="A35"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A35_a_l" value="0"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A35_a_u" value="1"/></ownedEnd><ownedEnd xmi:type="uml:Property" xmi:id="A35_b" type="C_SecurityAlert" association="A35"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A35_b_l" value="0"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A35_b_u" value="*"/></ownedEnd></packagedElement>
+<packagedElement xmi:type="uml:Association" xmi:id="A36" name="lập" memberEnd="A36_a A36_b"><ownedEnd xmi:type="uml:Property" xmi:id="A36_a" type="C_AppUser" association="A36"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A36_a_l" value="1"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A36_a_u" value="1"/></ownedEnd><ownedEnd xmi:type="uml:Property" xmi:id="A36_b" type="C_SecurityIncident" association="A36"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A36_b_l" value="0"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A36_b_u" value="*"/></ownedEnd></packagedElement>
+<packagedElement xmi:type="uml:Association" xmi:id="A37" name="gồm" memberEnd="A37_a A37_b"><ownedEnd xmi:type="uml:Property" xmi:id="A37_a" type="C_KhuVuc" association="A37"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A37_a_l" value="1"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A37_a_u" value="1"/></ownedEnd><ownedEnd xmi:type="uml:Property" xmi:id="A37_b" type="C_DiemKiemTra" association="A37" aggregation="composite"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A37_b_l" value="1"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A37_b_u" value="*"/></ownedEnd></packagedElement>
+<packagedElement xmi:type="uml:Association" xmi:id="A38" name="được tuần tra" memberEnd="A38_a A38_b"><ownedEnd xmi:type="uml:Property" xmi:id="A38_a" type="C_KhuVuc" association="A38"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A38_a_l" value="1"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A38_a_u" value="1"/></ownedEnd><ownedEnd xmi:type="uml:Property" xmi:id="A38_b" type="C_PhanCong" association="A38"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A38_b_l" value="0"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A38_b_u" value="*"/></ownedEnd></packagedElement>
+<packagedElement xmi:type="uml:Association" xmi:id="A39" name="thuộc ca" memberEnd="A39_a A39_b"><ownedEnd xmi:type="uml:Property" xmi:id="A39_a" type="C_CaTruc" association="A39"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A39_a_l" value="1"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A39_a_u" value="1"/></ownedEnd><ownedEnd xmi:type="uml:Property" xmi:id="A39_b" type="C_PhanCong" association="A39"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A39_b_l" value="0"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A39_b_u" value="*"/></ownedEnd></packagedElement>
+<packagedElement xmi:type="uml:Association" xmi:id="A40" name="được phân công" memberEnd="A40_a A40_b"><ownedEnd xmi:type="uml:Property" xmi:id="A40_a" type="C_AppUser" association="A40"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A40_a_l" value="1"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A40_a_u" value="1"/></ownedEnd><ownedEnd xmi:type="uml:Property" xmi:id="A40_b" type="C_PhanCong" association="A40"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A40_b_l" value="0"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A40_b_u" value="*"/></ownedEnd></packagedElement>
+<packagedElement xmi:type="uml:Association" xmi:id="A41" name="ghi nhận" memberEnd="A41_a A41_b"><ownedEnd xmi:type="uml:Property" xmi:id="A41_a" type="C_PhanCong" association="A41"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A41_a_l" value="1"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A41_a_u" value="1"/></ownedEnd><ownedEnd xmi:type="uml:Property" xmi:id="A41_b" type="C_KetQuaKiemTra" association="A41"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A41_b_l" value="0"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A41_b_u" value="*"/></ownedEnd></packagedElement>
+<packagedElement xmi:type="uml:Association" xmi:id="A42" name="được kiểm tra" memberEnd="A42_a A42_b"><ownedEnd xmi:type="uml:Property" xmi:id="A42_a" type="C_DiemKiemTra" association="A42"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A42_a_l" value="1"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A42_a_u" value="1"/></ownedEnd><ownedEnd xmi:type="uml:Property" xmi:id="A42_b" type="C_KetQuaKiemTra" association="A42"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A42_b_l" value="0"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A42_b_u" value="*"/></ownedEnd></packagedElement>
+<packagedElement xmi:type="uml:Association" xmi:id="A43" name="giao" memberEnd="A43_a A43_b"><ownedEnd xmi:type="uml:Property" xmi:id="A43_a" type="C_PhanCong" association="A43"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A43_a_l" value="1"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A43_a_u" value="1"/></ownedEnd><ownedEnd xmi:type="uml:Property" xmi:id="A43_b" type="C_BanGiao" association="A43"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A43_b_l" value="0"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A43_b_u" value="*"/></ownedEnd></packagedElement>
+<packagedElement xmi:type="uml:Association" xmi:id="A44" name="nhận" memberEnd="A44_a A44_b"><ownedEnd xmi:type="uml:Property" xmi:id="A44_a" type="C_PhanCong" association="A44"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A44_a_l" value="0"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A44_a_u" value="1"/></ownedEnd><ownedEnd xmi:type="uml:Property" xmi:id="A44_b" type="C_BanGiao" association="A44"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A44_b_l" value="0"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A44_b_u" value="*"/></ownedEnd></packagedElement>
+<packagedElement xmi:type="uml:Association" xmi:id="A45" name="trò chuyện" memberEnd="A45_a A45_b"><ownedEnd xmi:type="uml:Property" xmi:id="A45_a" type="C_AppUser" association="A45"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A45_a_l" value="1"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A45_a_u" value="1"/></ownedEnd><ownedEnd xmi:type="uml:Property" xmi:id="A45_b" type="C_Conversation" association="A45"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A45_b_l" value="0"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A45_b_u" value="*"/></ownedEnd></packagedElement>
+<packagedElement xmi:type="uml:Association" xmi:id="A46" name="gồm" memberEnd="A46_a A46_b"><ownedEnd xmi:type="uml:Property" xmi:id="A46_a" type="C_Conversation" association="A46"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A46_a_l" value="1"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A46_a_u" value="1"/></ownedEnd><ownedEnd xmi:type="uml:Property" xmi:id="A46_b" type="C_Message" association="A46" aggregation="composite"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A46_b_l" value="1"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A46_b_u" value="*"/></ownedEnd></packagedElement>
+<packagedElement xmi:type="uml:Association" xmi:id="A47" name="chia thành" memberEnd="A47_a A47_b"><ownedEnd xmi:type="uml:Property" xmi:id="A47_a" type="C_KnowledgeVersion" association="A47"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A47_a_l" value="1"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A47_a_u" value="1"/></ownedEnd><ownedEnd xmi:type="uml:Property" xmi:id="A47_b" type="C_KnowledgeChunk" association="A47" aggregation="composite"><lowerValue xmi:type="uml:LiteralInteger" xmi:id="A47_b_l" value="0"/><upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="A47_b_u" value="*"/></ownedEnd></packagedElement>
+<packagedElement xmi:type="uml:Dependency" xmi:id="D48" name="tra cứu" client="C_Conversation" supplier="C_KnowledgeVersion"/>
+<packagedElement xmi:type="uml:Dependency" xmi:id="D49" name="bị giới hạn bởi" client="C_Conversation" supplier="C_QuotaDefault"/>
+<packagedElement xmi:type="uml:Usage" xmi:id="U0" client="C_AppUser" supplier="E_Role"/>
+<packagedElement xmi:type="uml:Usage" xmi:id="U1" client="C_Apartment" supplier="E_ApartmentStatus"/>
+<packagedElement xmi:type="uml:Usage" xmi:id="U2" client="C_Resident" supplier="E_ResidentStatus"/>
+<packagedElement xmi:type="uml:Usage" xmi:id="U3" client="C_Household" supplier="E_HouseholdStatus"/>
+<packagedElement xmi:type="uml:Usage" xmi:id="U4" client="C_Lease" supplier="E_LeaseStatus"/>
+<packagedElement xmi:type="uml:Usage" xmi:id="U5" client="C_ResidentChangeRequest" supplier="E_ApprovalStatus"/>
+<packagedElement xmi:type="uml:Usage" xmi:id="U6" client="C_ResidentVehicle" supplier="E_ApprovalStatus"/>
+<packagedElement xmi:type="uml:Usage" xmi:id="U7" client="C_Visitor" supplier="E_VisitorStatus"/>
+<packagedElement xmi:type="uml:Usage" xmi:id="U8" client="C_Parcel" supplier="E_ParcelStatus"/>
+<packagedElement xmi:type="uml:Usage" xmi:id="U9" client="C_ResidentServiceRequest" supplier="E_RequestStatus"/>
+<packagedElement xmi:type="uml:Usage" xmi:id="U10" client="C_ServiceRequestHistory" supplier="E_RequestStatus"/>
+<packagedElement xmi:type="uml:Usage" xmi:id="U11" client="C_FacilityBooking" supplier="E_BookingStatus"/>
+<packagedElement xmi:type="uml:Usage" xmi:id="U12" client="C_Emergency" supplier="E_EmergencyType"/>
+<packagedElement xmi:type="uml:Usage" xmi:id="U13" client="C_Emergency" supplier="E_EmergencyStatus"/>
+<packagedElement xmi:type="uml:Usage" xmi:id="U14" client="C_Invoice" supplier="E_InvoiceStatus"/>
+<packagedElement xmi:type="uml:Usage" xmi:id="U15" client="C_Payment" supplier="E_PaymentStatus"/>
+<packagedElement xmi:type="uml:Usage" xmi:id="U16" client="C_AccessEvent" supplier="E_AccessDecision"/>
+<packagedElement xmi:type="uml:Usage" xmi:id="U17" client="C_SecurityAlert" supplier="E_AlertStatus"/>
+<packagedElement xmi:type="uml:Usage" xmi:id="U18" client="C_KetQuaKiemTra" supplier="E_KetQuaTrangThai"/>
+<packagedElement xmi:type="uml:Package" xmi:id="PTYPES" name="Kiểu dữ liệu"><packagedElement xmi:type="uml:DataType" xmi:id="T0" name="String"/><packagedElement xmi:type="uml:DataType" xmi:id="T1" name="boolean"/><packagedElement xmi:type="uml:DataType" xmi:id="T2" name="int"/><packagedElement xmi:type="uml:DataType" xmi:id="T3" name="Instant"/><packagedElement xmi:type="uml:DataType" xmi:id="T4" name="Integer"/><packagedElement xmi:type="uml:DataType" xmi:id="T5" name="List&lt;String&gt;"/><packagedElement xmi:type="uml:DataType" xmi:id="T6" name="short"/><packagedElement xmi:type="uml:DataType" xmi:id="T7" name="BigDecimal"/><packagedElement xmi:type="uml:DataType" xmi:id="T8" name="long"/><packagedElement xmi:type="uml:DataType" xmi:id="T9" name="File"/><packagedElement xmi:type="uml:DataType" xmi:id="T10" name="LocalDate"/><packagedElement xmi:type="uml:DataType" xmi:id="T11" name="List&lt;File&gt;"/><packagedElement xmi:type="uml:DataType" xmi:id="T12" name="Map&lt;String,String&gt;"/><packagedElement xmi:type="uml:DataType" xmi:id="T13" name="Short"/><packagedElement xmi:type="uml:DataType" xmi:id="T14" name="LocalTime"/><packagedElement xmi:type="uml:DataType" xmi:id="T15" name="Long"/><packagedElement xmi:type="uml:DataType" xmi:id="T16" name="Boolean"/><packagedElement xmi:type="uml:DataType" xmi:id="T17" name="Float"/><packagedElement xmi:type="uml:DataType" xmi:id="T18" name="List&lt;KnowledgeChunk&gt;"/><packagedElement xmi:type="uml:DataType" xmi:id="T19" name="float[768]"/></packagedElement>
+</uml:Model>
+</xmi:XMI>

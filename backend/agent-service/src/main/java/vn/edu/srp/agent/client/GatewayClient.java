@@ -1,6 +1,7 @@
 package vn.edu.srp.agent.client;
 
 import java.net.URI;
+import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 
@@ -10,7 +11,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
@@ -29,8 +30,9 @@ public class GatewayClient {
     private final ObjectMapper json;
 
     public GatewayClient(RestClient.Builder builder, AgentProperties props, ObjectMapper json) {
-        var factory = new SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(Duration.ofSeconds(2));
+        // JDK HttpClient, KHONG dung SimpleClientHttpRequestFactory: HttpURLConnection khong ho tro PATCH
+        // ("Invalid HTTP method: PATCH") → moi the PATCH (huy khach, sua hoa don, phan cong...) loi khi xac nhan.
+        var factory = new JdkClientHttpRequestFactory(HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build());
         factory.setReadTimeout(Duration.ofSeconds(10));
         this.rest = builder.baseUrl(props.gatewayUrl()).requestFactory(factory).build();
         this.json = json;
@@ -57,17 +59,27 @@ public class GatewayClient {
     }
 
     public JsonNode send(RequestUser u, HttpMethod method, String path, Object body) {
-        return exec(u, method, rest.method(method).uri(path), body);
+        return exec(u, method, rest.method(method).uri(path), body, null);
+    }
+
+    /**
+     * Ban co Idempotency-Key: ActionService dung id the lam khoa, bam Xac nhan hai lan (hoac retry)
+     * khong ghi hai lan o dich vu co kiem khoa (vd billing ghi nhan thanh toan). Dich vu khac bo qua header.
+     */
+    public JsonNode send(RequestUser u, HttpMethod method, String path, Object body, String idempotencyKey) {
+        return exec(u, method, rest.method(method).uri(path), body, idempotencyKey);
     }
 
     public JsonNode send(RequestUser u, HttpMethod method, URI uri, Object body) {
-        return exec(u, method, rest.method(method).uri(uri), body);
+        return exec(u, method, rest.method(method).uri(uri), body, null);
     }
 
-    private JsonNode exec(RequestUser u, HttpMethod method, RestClient.RequestBodySpec base, Object body) {
+    private JsonNode exec(RequestUser u, HttpMethod method, RestClient.RequestBodySpec base, Object body,
+                          String idempotencyKey) {
         try {
             var spec = base.header("Authorization", u.bearer())
                     .accept(MediaType.APPLICATION_JSON);
+            if (idempotencyKey != null) spec = spec.header("Idempotency-Key", idempotencyKey);
             if (body != null) spec = spec.contentType(MediaType.APPLICATION_JSON).body(body);
             String raw = spec.retrieve().body(String.class);
             return raw == null || raw.isBlank() ? json.createObjectNode() : json.readTree(raw);

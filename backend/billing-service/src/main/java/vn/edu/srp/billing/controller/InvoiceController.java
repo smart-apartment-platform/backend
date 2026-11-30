@@ -20,9 +20,12 @@ public class InvoiceController {
     @GetMapping
     PageResponse<InvoiceResponse> list(@RequestHeader("X-Roles") String roles,
                                 @RequestParam(required = false) String status,
+                                @RequestParam(required = false) String apartmentCode,
+                                @RequestParam(required = false) String period,
                                 @RequestParam(required = false) Integer page,
                                 @RequestParam(required = false) Integer size) {
-        return service.list(roles, status == null ? null : java.util.Arrays.asList(status.split(",")), page, size);
+        return service.list(roles, status == null ? null : java.util.Arrays.asList(status.split(",")),
+                apartmentCode, period, page, size);
     }
 
     @GetMapping("/summary")

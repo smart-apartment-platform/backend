@@ -5,7 +5,7 @@ import { seedCore } from './core.mjs';
 const admin = await login('admin', process.env.SEED_ADMIN_PASSWORD ?? 'admin123');
 const ctx = await seedCore(admin);
 const modules = (process.env.SEED_ONLY ?? '').split(',').filter(Boolean);
-for (const name of ['cu-tru', 'cong-dong', 'thu-phi', 'an-ninh', 'tri-thuc']) {
+for (const name of ['cu-tru', 'cong-dong', 'thu-phi', 'an-ninh', 'tri-thuc', 'khan-cap']) {
   if (modules.length && !modules.includes(name)) continue;
   try {
     const mod = await import(`./${name}.mjs`);

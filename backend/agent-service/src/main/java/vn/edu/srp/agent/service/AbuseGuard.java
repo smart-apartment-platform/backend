@@ -4,6 +4,8 @@ import java.time.Duration;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -130,7 +132,9 @@ public class AbuseGuard {
             JsonNode n = json.readTree(jsonPart);
             boolean in = n.path("trongPhamVi").asBoolean(true);
             String cat = n.path("loai").isNull() || n.path("loai").isMissingNode() ? null : n.path("loai").asText();
-            return new Classification(in, in ? null : cat, tokens);
+            List<String> nhom = new ArrayList<>();
+            n.path("nhom").forEach(x -> { if (x.isTextual()) nhom.add(x.asText()); });
+            return new Classification(in, in ? null : cat, tokens, List.copyOf(nhom));
         } catch (Exception e) {
             log.warn("Phan loai chu de loi, cho qua: {}", e.toString());
             return new Classification(true, null, tokens);

@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.concurrent.ExecutorService;
@@ -28,7 +29,6 @@ import org.springframework.ai.chat.metadata.DefaultUsage;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.Prompt;
-import org.springframework.ai.model.tool.ToolCallingChatOptions;
 import org.springframework.ai.model.tool.ToolCallingManager;
 import org.springframework.ai.model.tool.ToolExecutionResult;
 import org.springframework.ai.openai.OpenAiChatOptions;
@@ -37,6 +37,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import vn.edu.srp.agent.dto.ActionCard;
 import vn.edu.srp.agent.config.AgentProperties;
+import vn.edu.srp.agent.config.LlmFallback;
 import vn.edu.srp.agent.config.QuotaProperties;
 import vn.edu.srp.agent.config.QuotaProperties.Quota;
 import vn.edu.srp.agent.entity.ConversationDoc;
@@ -49,6 +50,7 @@ import vn.edu.srp.agent.dto.Classification;
 import vn.edu.srp.agent.dto.Citation;
 import vn.edu.srp.agent.dto.ToolCallLog;
 import vn.edu.srp.agent.tools.ToolCatalog;
+import vn.edu.srp.agent.tools.ToolGroups;
 import vn.edu.srp.agent.tools.ToolSupport;
 import vn.edu.srp.agent.tools.TurnContext;
 import vn.edu.srp.agent.dto.RequestUser;
@@ -84,11 +86,12 @@ public class ChatService {
     private final GatewayClient gateway;
     private final PresetQuestionService presetQuestions;
     private final String model;
+    private final LlmFallback fallback;
 
     public ChatService(ChatModel chatModel, ToolCallingManager toolCalling, AgentProperties props, AiAccessChecker access,
                        AbuseGuard guard, ToolCatalog catalog, ConversationStore conversations, QuotaProperties quotas,
                        KnowledgeService knowledge, GatewayClient gateway, PresetQuestionService presetQuestions,
-                       @Value("${spring.ai.openai.chat.options.model:}") String model) {
+                       @Value("${spring.ai.openai.chat.options.model:}") String model, LlmFallback fallback) {
         this.chatModel = chatModel;
         this.toolCalling = toolCalling;
         this.props = props;
@@ -101,6 +104,7 @@ public class ChatService {
         this.gateway = gateway;
         this.presetQuestions = presetQuestions;
         this.model = model;
+        this.fallback = fallback;
     }
 
     /**
@@ -121,7 +125,8 @@ public class ChatService {
     }
 
     /** Ket qua vong goi LLM: phan hoi cuoi va token cong don. */
-    private record LoopResult(ChatResponse last, Usage usage) {}
+    /** {@code model} = model tra loi lan cuoi (co the la model du phong). */
+    private record LoopResult(ChatResponse last, Usage usage, String model) {}
 
     /** Ket qua kiem tra truoc luot (xac thuc, khoa AI, do dai, han muc, hoi thoai): loi o day la HTTP loi thuong. */
     public record Prepared(long t0, long deadline, MeInfo me, RequestUser user, Quota quota, ConversationDoc conv,
@@ -177,7 +182,7 @@ public class ChatService {
         if (!cls.inScope()) {
             String id = conversations.appendExchange(conv.id(), message, AbuseGuard.TU_CHOI, List.of(), List.of(),
                     cls.category() == null ? "NGOAI_LE" : cls.category(), null, (int) cls.tokens(), 0, 0);
-            return done(l, new ChatReply(conv.id(), id, AbuseGuard.TU_CHOI, List.of(), List.of(), List.of(), true, guard.usage(u.userId(), quota)));
+            return done(l, new ChatReply(conv.id(), id, AbuseGuard.TU_CHOI, List.of(), List.of(), List.of(), true, guard.usage(u.userId(), quota), null));
         }
         TurnContext turn = new TurnContext(u, conv.id(), props.maxToolCalls());
         List<Message> msgs = new ArrayList<>();
@@ -186,14 +191,17 @@ public class ChatService {
         msgs.add(new UserMessage(message));
         String reply;
         Integer tin = null, tout = null;
+        String modelDung = model;
         Future<LoopResult> call = null;
         Usage usage = new Usage();   // tao ngoai de van dem duoc token da thay khi luot het gio/loi
         try {
             // submit (khong phai CompletableFuture) de cancel(true) ngat duoc luong ao khi het gio.
-            call = LLM_POOL.submit(() -> loop(msgs, turn, usage, streaming ? l : null));
+            Set<ToolGroups.Nhom> nhom = ToolGroups.parse(cls.nhom());
+            call = LLM_POOL.submit(() -> loop(msgs, turn, usage, streaming ? l : null, nhom));
             LoopResult r = call.get(Math.max(0, deadline - System.currentTimeMillis()), TimeUnit.MILLISECONDS);
             ChatResponse resp = r.last();
             reply = resp == null || resp.getResult() == null || resp.hasToolCalls() ? null : resp.getResult().getOutput().getText();
+            if (r.model() != null) modelDung = r.model();
             tin = r.usage().in;
             tout = r.usage().out;
         } catch (Exception e) {
@@ -215,10 +223,10 @@ public class ChatService {
             ban = false;
         }
         if (ban) reply = BAN;
-        String id = conversations.appendExchange(conv.id(), message, reply, logs, cards, null, model, tin, tout,
+        String id = conversations.appendExchange(conv.id(), message, reply, logs, cards, null, modelDung, tin, tout,
                 System.currentTimeMillis() - t0, ban);
         List<String> used = logs.stream().map(ToolCallLog::name).distinct().toList();
-        ChatReply out = new ChatReply(conv.id(), ban ? null : id, reply, cards, List.copyOf(turn.citations()), used, false, guard.usage(u.userId(), quota));
+        ChatReply out = new ChatReply(conv.id(), ban ? null : id, reply, cards, List.copyOf(turn.citations()), used, false, guard.usage(u.userId(), quota), ban ? null : modelDung);
         if (ban) l.onError(503, BAN);
         else l.onDone(out);
         return out;
@@ -239,7 +247,7 @@ public class ChatService {
                 String id = conversations.appendExchange(conversationId, message, reply, List.of(), List.of(),
                         "VUOT_QUYEN", "LOCAL_GUARD", null, null, 0, false);
                 return new ChatReply(conversationId, id, reply, List.of(), List.of(), List.of(), true,
-                        guard.usage(user.userId(), quota));
+                        guard.usage(user.userId(), quota), null);
             }
             return localRevenueFallback(conversationId, message, user, quota);
         }
@@ -252,7 +260,7 @@ public class ChatService {
             String id = conversations.appendExchange(conversationId, message, answer.reply(), List.of(), List.of(),
                     "VUOT_QUYEN", "LOCAL_GUARD", null, null, 0, false);
             return new ChatReply(conversationId, id, answer.reply(), List.of(), List.of(), List.of(), true,
-                    guard.usage(user.userId(), quota));
+                    guard.usage(user.userId(), quota), null);
         }
 
         List<ToolCallLog> calls = List.of();
@@ -265,7 +273,7 @@ public class ChatService {
         String id = conversations.appendExchange(conversationId, message, answer.reply(), calls, List.of(), null,
                 modelName, null, null, elapsed, false);
         return new ChatReply(conversationId, id, answer.reply(), List.of(), List.of(), used, false,
-                guard.usage(user.userId(), quota));
+                guard.usage(user.userId(), quota), null);
     }
 
     /**
@@ -278,7 +286,7 @@ public class ChatService {
                 String id = conversations.appendExchange(conversationId, message, reply, List.of(), List.of(),
                         "VUOT_QUYEN", "LOCAL_GUARD", null, null, 0, false);
                 return new ChatReply(conversationId, id, reply, List.of(), List.of(), List.of(), true,
-                        guard.usage(user.userId(), quota));
+                        guard.usage(user.userId(), quota), null);
             }
             return localRevenueFallback(conversationId, message, user, quota);
         }
@@ -294,7 +302,7 @@ public class ChatService {
             conversations.appendExchange(conversationId, message, CHUA_CAU_HINH, List.of(), List.of(),
                     null, null, null, null, 0, true);
             return new ChatReply(conversationId, null, CHUA_CAU_HINH, List.of(), List.of(), List.of(), false,
-                    guard.usage(user.userId(), quota));
+                    guard.usage(user.userId(), quota), null);
         }
         String reply = "Theo kho tri thức nội bộ:\n\n" + hits.stream()
                 .map(h -> "**" + h.headingPath() + "**\n" + h.content())
@@ -305,7 +313,7 @@ public class ChatService {
         String id = conversations.appendExchange(conversationId, message, reply, List.of(), List.of(), null,
                 "LOCAL_KNOWLEDGE", null, null, 0, false);
         return new ChatReply(conversationId, id, reply, List.of(), citations, List.of(), false,
-                guard.usage(user.userId(), quota));
+                guard.usage(user.userId(), quota), null);
     }
 
     /**
@@ -350,7 +358,7 @@ public class ChatService {
         String id = conversations.appendExchange(conversationId, message, reply, List.of(call), List.of(), null,
                 "LOCAL_TOOL", null, null, elapsed, false);
         return new ChatReply(conversationId, id, reply, List.of(), List.of(), List.of("doanh_thu"), false,
-                guard.usage(user.userId(), quota));
+                guard.usage(user.userId(), quota), null);
     }
 
     private static boolean laTongHopDoanhThu(com.fasterxml.jackson.databind.JsonNode node) {
@@ -389,23 +397,20 @@ public class ChatService {
      * toi da maxToolCalls vong chay tool, them mot lan cuoi KHONG tool neu het vong ma LLM van xin tool,
      * nen moi luot goi LLM toi da maxToolCalls + 2 lan. Dung som khi luot da het gio; lan cuoi loi → BAN.
      */
-    private LoopResult loop(List<Message> msgs, TurnContext turn, Usage usage, TurnListener stream) {
-        var tools = catalog.callbacksFor(turn.user());
+    private LoopResult loop(List<Message> msgs, TurnContext turn, Usage usage, TurnListener stream, Set<ToolGroups.Nhom> nhom) {
+        var tools = catalog.callbacksFor(turn.user(), nhom);
+        log.info("Nhom tool {} -> nap {} tool", nhom, tools.size());
         // Stream: OpenAiChatOptions de bat stream_options.include_usage (van dem token).
-        ToolCallingChatOptions opts = stream == null
-                ? ToolCallingChatOptions.builder()
-                        .toolCallbacks(tools)
-                        .toolContext(Map.of(ToolSupport.CONTEXT_KEY, turn))
-                        .internalToolExecutionEnabled(false)
-                        .build()
-                : OpenAiChatOptions.builder()
-                        .toolCallbacks(tools)
-                        .toolContext(Map.of(ToolSupport.CONTEXT_KEY, turn))
-                        .internalToolExecutionEnabled(false)
-                        .streamUsage(true)
-                        .build();
+        // Luon OpenAiChatOptions de doi duoc model khi qua tai (LlmFallback); stream thi bat include_usage.
+        OpenAiChatOptions opts = OpenAiChatOptions.builder()
+                .toolCallbacks(tools)
+                .toolContext(Map.of(ToolSupport.CONTEXT_KEY, turn))
+                .internalToolExecutionEnabled(false)
+                .streamUsage(stream != null)
+                .build();
+        String[] dangDung = {null};
         Prompt prompt = new Prompt(msgs, opts);
-        ChatResponse resp = ask(prompt, stream);
+        ChatResponse resp = ask(prompt, stream, turn, dangDung);
         usage.add(resp);
         for (int vong = 0; resp != null && resp.hasToolCalls(); vong++) {
             if (turn.isCancelled() || vong >= props.maxToolCalls()) {
@@ -416,7 +421,7 @@ public class ChatService {
             ToolExecutionResult r = toolCalling.executeToolCalls(prompt, resp);
             if (turn.isCancelled()) break;
             prompt = new Prompt(r.conversationHistory(), opts);
-            resp = ask(prompt, stream);
+            resp = ask(prompt, stream, turn, dangDung);
             usage.add(resp);
         }
         if (resp != null && resp.hasToolCalls() && !turn.isCancelled()) {
@@ -428,14 +433,41 @@ public class ChatService {
             OpenAiChatOptions khongTool = OpenAiChatOptions.builder().toolCallbacks(tools)
                     .toolContext(Map.of(ToolSupport.CONTEXT_KEY, turn)).internalToolExecutionEnabled(false)
                     .toolChoice("none").streamUsage(stream != null).build();
-            resp = ask(new Prompt(cuoi, khongTool), stream);
+            resp = ask(new Prompt(cuoi, khongTool), stream, turn, dangDung);
             usage.add(resp);
         }
-        return new LoopResult(resp, usage);
+        return new LoopResult(resp, usage, dangDung[0]);
+    }
+
+    /**
+     * Goi LLM, qua tai thi doi model theo LlmFallback: bat dau tu model vua chay duoc trong luot. Stream da day
+     * chu cho nguoi dung thi KHONG doi (tranh lap doan dau), nem loi nhu cu. Het gio luot thi dung.
+     */
+    private ChatResponse ask(Prompt prompt, TurnListener stream, TurnContext turn, String[] dangDung) {
+        RuntimeException loi = null;
+        for (String m : fallback.thuTu(dangDung[0])) {
+            if (turn.isCancelled() || Thread.currentThread().isInterrupted()) break;
+            boolean[] daDay = {false};
+            try {
+                OpenAiChatOptions o = (OpenAiChatOptions) prompt.getOptions().copy();
+                o.setModel(m);
+                ChatResponse r = askMot(new Prompt(prompt.getInstructions(), o), stream, daDay);
+                fallback.thanhCong(m);
+                if (!m.equals(dangDung[0]) && !m.equals(fallback.chinh())) log.warn("Luot dung model du phong {}", m);
+                dangDung[0] = m;
+                return r;
+            } catch (RuntimeException e) {
+                loi = e;
+                if (daDay[0] || !LlmFallback.nenDoiModel(e)) throw e;
+                fallback.loi(m);
+                log.warn("Model {} loi ({}), thu model khac", m, LlmFallback.tomTat(e));
+            }
+        }
+        throw loi != null ? loi : new IllegalStateException("Luot da het gio, khong goi LLM");
     }
 
     /** {@code stream == null}: call() nhu cu; nguoc lai stream, day tung doan chu va gop lai thanh mot phan hoi. */
-    private ChatResponse ask(Prompt prompt, TurnListener stream) {
+    private ChatResponse askMot(Prompt prompt, TurnListener stream, boolean[] daDay) {
         if (stream == null) return chatModel.call(prompt);
         StringBuilder text = new StringBuilder();
         List<AssistantMessage.ToolCall> calls = new ArrayList<>();
@@ -446,6 +478,7 @@ public class ChatService {
                 if (g.getOutput() == null) continue;
                 String t = g.getOutput().getText();
                 if (t != null && !t.isEmpty()) {
+                    daDay[0] = true;
                     text.append(t);
                     stream.onDelta(t);
                 }

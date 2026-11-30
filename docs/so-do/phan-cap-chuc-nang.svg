@@ -1,0 +1,309 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1320" height="2400" viewBox="0 0 1320 2400" font-family="Arial, Helvetica, sans-serif">
+<rect width="1320" height="2400" fill="#fff"/>
+<defs><marker id="a" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0,1 L9,5 L0,9 z" fill="#000"/></marker></defs>
+<line x1="910" y1="123.0" x2="950.0" y2="123.0" stroke="#000" stroke-width="1.6" fill="none"/>
+<line x1="950.0" y1="85.0" x2="950.0" y2="161.0" stroke="#000" stroke-width="1.6" fill="none"/>
+<line x1="950.0" y1="85.0" x2="989" y2="85.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="950.0" y1="123.0" x2="989" y2="123.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="950.0" y1="161.0" x2="989" y2="161.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="910" y1="251.0" x2="950.0" y2="251.0" stroke="#000" stroke-width="1.6" fill="none"/>
+<line x1="950.0" y1="213.0" x2="950.0" y2="289.0" stroke="#000" stroke-width="1.6" fill="none"/>
+<line x1="950.0" y1="213.0" x2="989" y2="213.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="950.0" y1="251.0" x2="989" y2="251.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="950.0" y1="289.0" x2="989" y2="289.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="910" y1="360.0" x2="950.0" y2="360.0" stroke="#000" stroke-width="1.6" fill="none"/>
+<line x1="950.0" y1="341.0" x2="950.0" y2="379.0" stroke="#000" stroke-width="1.6" fill="none"/>
+<line x1="950.0" y1="341.0" x2="989" y2="341.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="950.0" y1="379.0" x2="989" y2="379.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="910" y1="469.0" x2="950.0" y2="469.0" stroke="#000" stroke-width="1.6" fill="none"/>
+<line x1="950.0" y1="431.0" x2="950.0" y2="507.0" stroke="#000" stroke-width="1.6" fill="none"/>
+<line x1="950.0" y1="431.0" x2="989" y2="431.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="950.0" y1="469.0" x2="989" y2="469.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="950.0" y1="507.0" x2="989" y2="507.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="910" y1="597.0" x2="950.0" y2="597.0" stroke="#000" stroke-width="1.6" fill="none"/>
+<line x1="950.0" y1="559.0" x2="950.0" y2="635.0" stroke="#000" stroke-width="1.6" fill="none"/>
+<line x1="950.0" y1="559.0" x2="989" y2="559.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="950.0" y1="597.0" x2="989" y2="597.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="950.0" y1="635.0" x2="989" y2="635.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="910" y1="706.0" x2="950.0" y2="706.0" stroke="#000" stroke-width="1.6" fill="none"/>
+<line x1="950.0" y1="687.0" x2="950.0" y2="725.0" stroke="#000" stroke-width="1.6" fill="none"/>
+<line x1="950.0" y1="687.0" x2="989" y2="687.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="950.0" y1="725.0" x2="989" y2="725.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="710" y1="414.5" x2="735.0" y2="414.5" stroke="#000" stroke-width="1.6" fill="none"/>
+<line x1="735.0" y1="123.0" x2="735.0" y2="706.0" stroke="#000" stroke-width="1.6" fill="none"/>
+<line x1="735.0" y1="123.0" x2="759" y2="123.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="735.0" y1="251.0" x2="759" y2="251.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="735.0" y1="360.0" x2="759" y2="360.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="735.0" y1="469.0" x2="759" y2="469.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="735.0" y1="597.0" x2="759" y2="597.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="735.0" y1="706.0" x2="759" y2="706.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="530" y1="414.5" x2="559" y2="414.5" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="910" y1="858.0" x2="950.0" y2="858.0" stroke="#000" stroke-width="1.6" fill="none"/>
+<line x1="950.0" y1="801.0" x2="950.0" y2="915.0" stroke="#000" stroke-width="1.6" fill="none"/>
+<line x1="950.0" y1="801.0" x2="989" y2="801.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="950.0" y1="839.0" x2="989" y2="839.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="950.0" y1="877.0" x2="989" y2="877.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="950.0" y1="915.0" x2="989" y2="915.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="910" y1="1005.0" x2="950.0" y2="1005.0" stroke="#000" stroke-width="1.6" fill="none"/>
+<line x1="950.0" y1="967.0" x2="950.0" y2="1043.0" stroke="#000" stroke-width="1.6" fill="none"/>
+<line x1="950.0" y1="967.0" x2="989" y2="967.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="950.0" y1="1005.0" x2="989" y2="1005.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="950.0" y1="1043.0" x2="989" y2="1043.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="910" y1="1095.0" x2="989" y2="1095.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="910" y1="1166.0" x2="950.0" y2="1166.0" stroke="#000" stroke-width="1.6" fill="none"/>
+<line x1="950.0" y1="1147.0" x2="950.0" y2="1185.0" stroke="#000" stroke-width="1.6" fill="none"/>
+<line x1="950.0" y1="1147.0" x2="989" y2="1147.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="950.0" y1="1185.0" x2="989" y2="1185.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="710" y1="1012.0" x2="735.0" y2="1012.0" stroke="#000" stroke-width="1.6" fill="none"/>
+<line x1="735.0" y1="858.0" x2="735.0" y2="1166.0" stroke="#000" stroke-width="1.6" fill="none"/>
+<line x1="735.0" y1="858.0" x2="759" y2="858.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="735.0" y1="1005.0" x2="759" y2="1005.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="735.0" y1="1095.0" x2="759" y2="1095.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="735.0" y1="1166.0" x2="759" y2="1166.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="530" y1="1012.0" x2="559" y2="1012.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="910" y1="1261.0" x2="989" y2="1261.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="910" y1="1351.0" x2="950.0" y2="1351.0" stroke="#000" stroke-width="1.6" fill="none"/>
+<line x1="950.0" y1="1313.0" x2="950.0" y2="1389.0" stroke="#000" stroke-width="1.6" fill="none"/>
+<line x1="950.0" y1="1313.0" x2="989" y2="1313.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="950.0" y1="1351.0" x2="989" y2="1351.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="950.0" y1="1389.0" x2="989" y2="1389.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="910" y1="1479.0" x2="950.0" y2="1479.0" stroke="#000" stroke-width="1.6" fill="none"/>
+<line x1="950.0" y1="1441.0" x2="950.0" y2="1517.0" stroke="#000" stroke-width="1.6" fill="none"/>
+<line x1="950.0" y1="1441.0" x2="989" y2="1441.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="950.0" y1="1479.0" x2="989" y2="1479.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="950.0" y1="1517.0" x2="989" y2="1517.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="910" y1="1607.0" x2="950.0" y2="1607.0" stroke="#000" stroke-width="1.6" fill="none"/>
+<line x1="950.0" y1="1569.0" x2="950.0" y2="1645.0" stroke="#000" stroke-width="1.6" fill="none"/>
+<line x1="950.0" y1="1569.0" x2="989" y2="1569.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="950.0" y1="1607.0" x2="989" y2="1607.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="950.0" y1="1645.0" x2="989" y2="1645.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="910" y1="1754.0" x2="950.0" y2="1754.0" stroke="#000" stroke-width="1.6" fill="none"/>
+<line x1="950.0" y1="1697.0" x2="950.0" y2="1811.0" stroke="#000" stroke-width="1.6" fill="none"/>
+<line x1="950.0" y1="1697.0" x2="989" y2="1697.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="950.0" y1="1735.0" x2="989" y2="1735.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="950.0" y1="1773.0" x2="989" y2="1773.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="950.0" y1="1811.0" x2="989" y2="1811.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="910" y1="1901.0" x2="950.0" y2="1901.0" stroke="#000" stroke-width="1.6" fill="none"/>
+<line x1="950.0" y1="1863.0" x2="950.0" y2="1939.0" stroke="#000" stroke-width="1.6" fill="none"/>
+<line x1="950.0" y1="1863.0" x2="989" y2="1863.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="950.0" y1="1901.0" x2="989" y2="1901.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="950.0" y1="1939.0" x2="989" y2="1939.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="710" y1="1581.0" x2="735.0" y2="1581.0" stroke="#000" stroke-width="1.6" fill="none"/>
+<line x1="735.0" y1="1261.0" x2="735.0" y2="1901.0" stroke="#000" stroke-width="1.6" fill="none"/>
+<line x1="735.0" y1="1261.0" x2="759" y2="1261.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="735.0" y1="1351.0" x2="759" y2="1351.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="735.0" y1="1479.0" x2="759" y2="1479.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="735.0" y1="1607.0" x2="759" y2="1607.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="735.0" y1="1754.0" x2="759" y2="1754.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="735.0" y1="1901.0" x2="759" y2="1901.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="530" y1="1581.0" x2="559" y2="1581.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="910" y1="2053.0" x2="950.0" y2="2053.0" stroke="#000" stroke-width="1.6" fill="none"/>
+<line x1="950.0" y1="2015.0" x2="950.0" y2="2091.0" stroke="#000" stroke-width="1.6" fill="none"/>
+<line x1="950.0" y1="2015.0" x2="989" y2="2015.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="950.0" y1="2053.0" x2="989" y2="2053.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="950.0" y1="2091.0" x2="989" y2="2091.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="910" y1="2181.0" x2="950.0" y2="2181.0" stroke="#000" stroke-width="1.6" fill="none"/>
+<line x1="950.0" y1="2143.0" x2="950.0" y2="2219.0" stroke="#000" stroke-width="1.6" fill="none"/>
+<line x1="950.0" y1="2143.0" x2="989" y2="2143.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="950.0" y1="2181.0" x2="989" y2="2181.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="950.0" y1="2219.0" x2="989" y2="2219.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="910" y1="2290.0" x2="950.0" y2="2290.0" stroke="#000" stroke-width="1.6" fill="none"/>
+<line x1="950.0" y1="2271.0" x2="950.0" y2="2309.0" stroke="#000" stroke-width="1.6" fill="none"/>
+<line x1="950.0" y1="2271.0" x2="989" y2="2271.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="950.0" y1="2309.0" x2="989" y2="2309.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="710" y1="2171.5" x2="735.0" y2="2171.5" stroke="#000" stroke-width="1.6" fill="none"/>
+<line x1="735.0" y1="2053.0" x2="735.0" y2="2290.0" stroke="#000" stroke-width="1.6" fill="none"/>
+<line x1="735.0" y1="2053.0" x2="759" y2="2053.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="735.0" y1="2181.0" x2="759" y2="2181.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="735.0" y1="2290.0" x2="759" y2="2290.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="530" y1="2171.5" x2="559" y2="2171.5" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="150" y1="1293.0" x2="199" y2="1293.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="330" y1="1293.0" x2="360.0" y2="1293.0" stroke="#000" stroke-width="1.6" fill="none"/>
+<line x1="360.0" y1="414.5" x2="360.0" y2="2171.5" stroke="#000" stroke-width="1.6" fill="none"/>
+<line x1="360.0" y1="414.5" x2="389" y2="414.5" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="360.0" y1="1012.0" x2="389" y2="1012.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="360.0" y1="1581.0" x2="389" y2="1581.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="360.0" y1="2171.5" x2="389" y2="2171.5" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="265.0" y1="1271.0" x2="265.0" y2="1221.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<line x1="265.0" y1="1315.0" x2="265.0" y2="1365.0" stroke="#000" stroke-width="1.6" fill="none" marker-end="url(#a)"/>
+<rect x="990" y="70.0" width="300" height="30" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="1140.0" y="89.9" font-size="14" text-anchor="middle">Cập nhật hồ sơ, đổi mật khẩu</text>
+<rect x="990" y="108.0" width="300" height="30" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="1140.0" y="127.9" font-size="14" text-anchor="middle">Xác thực CCCD, đăng ký khuôn mặt</text>
+<rect x="990" y="146.0" width="300" height="30" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="1140.0" y="165.9" font-size="14" text-anchor="middle">Xem thông tin căn hộ đang ở</text>
+<rect x="760" y="98.0" width="150" height="50" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="835.0" y="119.1" font-size="16" text-anchor="middle">Hồ sơ</text>
+<text x="835.0" y="138.1" font-size="16" text-anchor="middle">và căn hộ</text>
+<rect x="990" y="198.0" width="300" height="30" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="1140.0" y="217.9" font-size="14" text-anchor="middle">Quản lý thành viên hộ gia đình</text>
+<rect x="990" y="236.0" width="300" height="30" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="1140.0" y="255.9" font-size="14" text-anchor="middle">Mời thành viên bằng mã mời</text>
+<rect x="990" y="274.0" width="300" height="30" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="1140.0" y="293.9" font-size="14" text-anchor="middle">Đăng ký phương tiện</text>
+<rect x="760" y="226.0" width="150" height="50" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="835.0" y="247.1" font-size="16" text-anchor="middle">Hộ gia đình</text>
+<text x="835.0" y="266.1" font-size="16" text-anchor="middle">và phương tiện</text>
+<rect x="990" y="326.0" width="300" height="30" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="1140.0" y="345.9" font-size="14" text-anchor="middle">Đăng ký, hủy đăng ký khách thăm</text>
+<rect x="990" y="364.0" width="300" height="30" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="1140.0" y="383.9" font-size="14" text-anchor="middle">Theo dõi và yêu cầu nhận bưu kiện</text>
+<rect x="760" y="335.0" width="150" height="50" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="835.0" y="356.1" font-size="16" text-anchor="middle">Khách</text>
+<text x="835.0" y="375.1" font-size="16" text-anchor="middle">và bưu kiện</text>
+<rect x="990" y="416.0" width="300" height="30" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="1140.0" y="435.9" font-size="14" text-anchor="middle">Đặt lịch sử dụng tiện ích</text>
+<rect x="990" y="454.0" width="300" height="30" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="1140.0" y="473.9" font-size="14" text-anchor="middle">Gửi phản ánh, đánh giá kết quả</text>
+<rect x="990" y="492.0" width="300" height="30" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="1140.0" y="511.9" font-size="14" text-anchor="middle">Xem thông báo, lịch bảo trì</text>
+<rect x="760" y="444.0" width="150" height="50" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="835.0" y="465.1" font-size="16" text-anchor="middle">Tiện ích</text>
+<text x="835.0" y="484.1" font-size="16" text-anchor="middle">và phản ánh</text>
+<rect x="990" y="544.0" width="300" height="30" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="1140.0" y="563.9" font-size="14" text-anchor="middle">Xem hóa đơn phí hằng tháng</text>
+<rect x="990" y="582.0" width="300" height="30" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="1140.0" y="601.9" font-size="14" text-anchor="middle">Thanh toán hóa đơn qua MoMo</text>
+<rect x="990" y="620.0" width="300" height="30" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="1140.0" y="639.9" font-size="14" text-anchor="middle">Tải hóa đơn PDF</text>
+<rect x="760" y="572.0" width="150" height="50" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="835.0" y="593.1" font-size="16" text-anchor="middle">Phí</text>
+<text x="835.0" y="612.1" font-size="16" text-anchor="middle">và thanh toán</text>
+<rect x="990" y="672.0" width="300" height="30" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="1140.0" y="691.9" font-size="14" text-anchor="middle">Gửi báo động khẩn cấp SOS</text>
+<rect x="990" y="710.0" width="300" height="30" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="1140.0" y="729.9" font-size="14" text-anchor="middle">Trò chuyện với trợ lý AI</text>
+<rect x="760" y="681.0" width="150" height="50" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="835.0" y="702.1" font-size="16" text-anchor="middle">An toàn</text>
+<text x="835.0" y="721.1" font-size="16" text-anchor="middle">và trợ lý</text>
+<rect x="560" y="394.5" width="150" height="40" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="635.0" y="420.1" font-size="16" text-anchor="middle">Trang cư dân</text>
+<rect x="390" y="387.5" width="140" height="54" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="460.0" y="410.4" font-size="17" text-anchor="middle">Cư dân</text>
+<text x="460.0" y="430.4" font-size="17" text-anchor="middle">(RESIDENT)</text>
+<rect x="990" y="786.0" width="300" height="30" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="1140.0" y="805.9" font-size="14" text-anchor="middle">Quét khuôn mặt cư dân tại cổng</text>
+<rect x="990" y="824.0" width="300" height="30" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="1140.0" y="843.9" font-size="14" text-anchor="middle">Quét QR, tiếp nhận khách vãng lai</text>
+<rect x="990" y="862.0" width="300" height="30" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="1140.0" y="881.9" font-size="14" text-anchor="middle">Tra cứu biển số và cư dân</text>
+<rect x="990" y="900.0" width="300" height="30" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="1140.0" y="919.9" font-size="14" text-anchor="middle">Mở cửa thủ công, xem lịch sử ra vào</text>
+<rect x="760" y="833.0" width="150" height="50" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="835.0" y="854.1" font-size="16" text-anchor="middle">Kiểm soát</text>
+<text x="835.0" y="873.1" font-size="16" text-anchor="middle">ra vào</text>
+<rect x="990" y="952.0" width="300" height="30" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="1140.0" y="971.9" font-size="14" text-anchor="middle">Xử lý cảnh báo an ninh</text>
+<rect x="990" y="990.0" width="300" height="30" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="1140.0" y="1009.9" font-size="14" text-anchor="middle">Chuyển cảnh báo thành sự cố</text>
+<rect x="990" y="1028.0" width="300" height="30" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="1140.0" y="1047.9" font-size="14" text-anchor="middle">Tiếp nhận, xử lý khẩn cấp SOS</text>
+<rect x="760" y="980.0" width="150" height="50" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="835.0" y="1001.1" font-size="16" text-anchor="middle">Cảnh báo</text>
+<text x="835.0" y="1020.1" font-size="16" text-anchor="middle">và sự cố</text>
+<rect x="990" y="1080.0" width="300" height="30" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="1140.0" y="1099.9" font-size="14" text-anchor="middle">Nhận bưu kiện và bàn giao cư dân</text>
+<rect x="760" y="1070.0" width="150" height="50" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="835.0" y="1100.6" font-size="16" text-anchor="middle">Bưu kiện</text>
+<rect x="990" y="1132.0" width="300" height="30" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="1140.0" y="1151.9" font-size="14" text-anchor="middle">Kiểm tra điểm tuần tra theo ca</text>
+<rect x="990" y="1170.0" width="300" height="30" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="1140.0" y="1189.9" font-size="14" text-anchor="middle">Bàn giao ca trực</text>
+<rect x="760" y="1141.0" width="150" height="50" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="835.0" y="1171.6" font-size="16" text-anchor="middle">Tuần tra</text>
+<rect x="560" y="992.0" width="150" height="40" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="635.0" y="1017.6" font-size="16" text-anchor="middle">Trang an ninh</text>
+<rect x="390" y="985.0" width="140" height="54" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="460.0" y="1008.0" font-size="17" text-anchor="middle">Bảo vệ</text>
+<text x="460.0" y="1028.0" font-size="17" text-anchor="middle">(SECURITY)</text>
+<rect x="990" y="1246.0" width="300" height="30" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="1140.0" y="1265.9" font-size="14" text-anchor="middle">Xem dashboard thống kê vận hành</text>
+<rect x="760" y="1236.0" width="150" height="50" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="835.0" y="1266.6" font-size="16" text-anchor="middle">Tổng quan</text>
+<rect x="990" y="1298.0" width="300" height="30" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="1140.0" y="1317.9" font-size="14" text-anchor="middle">Quản lý căn hộ, nhập/xuất Excel</text>
+<rect x="990" y="1336.0" width="300" height="30" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="1140.0" y="1355.9" font-size="14" text-anchor="middle">Quản lý cư dân và hộ gia đình</text>
+<rect x="990" y="1374.0" width="300" height="30" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="1140.0" y="1393.9" font-size="14" text-anchor="middle">Quản lý hợp đồng thuê</text>
+<rect x="760" y="1326.0" width="150" height="50" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="835.0" y="1356.6" font-size="16" text-anchor="middle">Cư trú</text>
+<rect x="990" y="1426.0" width="300" height="30" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="1140.0" y="1445.9" font-size="14" text-anchor="middle">Duyệt phương tiện, khách thăm</text>
+<rect x="990" y="1464.0" width="300" height="30" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="1140.0" y="1483.9" font-size="14" text-anchor="middle">Duyệt đặt tiện ích</text>
+<rect x="990" y="1502.0" width="300" height="30" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="1140.0" y="1521.9" font-size="14" text-anchor="middle">Duyệt yêu cầu đổi thông tin cư dân</text>
+<rect x="760" y="1454.0" width="150" height="50" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="835.0" y="1484.6" font-size="16" text-anchor="middle">Phê duyệt</text>
+<rect x="990" y="1554.0" width="300" height="30" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="1140.0" y="1573.9" font-size="14" text-anchor="middle">Phân công xử lý phản ánh</text>
+<rect x="990" y="1592.0" width="300" height="30" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="1140.0" y="1611.9" font-size="14" text-anchor="middle">Quản lý tiện ích chung cư</text>
+<rect x="990" y="1630.0" width="300" height="30" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="1140.0" y="1649.9" font-size="14" text-anchor="middle">Gửi thông báo, lên lịch bảo trì</text>
+<rect x="760" y="1582.0" width="150" height="50" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="835.0" y="1612.6" font-size="16" text-anchor="middle">Vận hành</text>
+<rect x="990" y="1682.0" width="300" height="30" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="1140.0" y="1701.9" font-size="14" text-anchor="middle">Cấu hình loại phí, đơn giá</text>
+<rect x="990" y="1720.0" width="300" height="30" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="1140.0" y="1739.9" font-size="14" text-anchor="middle">Sinh hóa đơn theo kỳ</text>
+<rect x="990" y="1758.0" width="300" height="30" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="1140.0" y="1777.9" font-size="14" text-anchor="middle">Ghi nhận thanh toán thủ công</text>
+<rect x="990" y="1796.0" width="300" height="30" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="1140.0" y="1815.9" font-size="14" text-anchor="middle">Xem báo cáo doanh thu</text>
+<rect x="760" y="1729.0" width="150" height="50" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="835.0" y="1750.1" font-size="16" text-anchor="middle">Phí</text>
+<text x="835.0" y="1769.1" font-size="16" text-anchor="middle">và hóa đơn</text>
+<rect x="990" y="1848.0" width="300" height="30" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="1140.0" y="1867.9" font-size="14" text-anchor="middle">Quản lý camera an ninh</text>
+<rect x="990" y="1886.0" width="300" height="30" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="1140.0" y="1905.9" font-size="14" text-anchor="middle">Thiết lập khu vực, ca trực, phân công</text>
+<rect x="990" y="1924.0" width="300" height="30" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="1140.0" y="1943.9" font-size="14" text-anchor="middle">Xem báo cáo tuần tra</text>
+<rect x="760" y="1876.0" width="150" height="50" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="835.0" y="1897.1" font-size="16" text-anchor="middle">An ninh</text>
+<text x="835.0" y="1916.1" font-size="16" text-anchor="middle">và tuần tra</text>
+<rect x="560" y="1561.0" width="150" height="40" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="635.0" y="1586.6" font-size="16" text-anchor="middle">Trang quản lý</text>
+<rect x="390" y="1554.0" width="140" height="54" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="460.0" y="1577.0" font-size="17" text-anchor="middle">Ban quản lý</text>
+<text x="460.0" y="1597.0" font-size="17" text-anchor="middle">(MANAGER)</text>
+<rect x="990" y="2000.0" width="300" height="30" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="1140.0" y="2019.9" font-size="14" text-anchor="middle">Tạo, cập nhật và khóa tài khoản</text>
+<rect x="990" y="2038.0" width="300" height="30" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="1140.0" y="2057.9" font-size="14" text-anchor="middle">Phân quyền chi tiết theo chức năng</text>
+<rect x="990" y="2076.0" width="300" height="30" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="1140.0" y="2095.9" font-size="14" text-anchor="middle">Cấu hình hạn mức dùng trợ lý AI</text>
+<rect x="760" y="2028.0" width="150" height="50" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="835.0" y="2049.1" font-size="16" text-anchor="middle">Tài khoản</text>
+<text x="835.0" y="2068.1" font-size="16" text-anchor="middle">và phân quyền</text>
+<rect x="990" y="2128.0" width="300" height="30" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="1140.0" y="2147.9" font-size="14" text-anchor="middle">Quản lý kho tri thức AI</text>
+<rect x="990" y="2166.0" width="300" height="30" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="1140.0" y="2185.9" font-size="14" text-anchor="middle">Xem lịch sử hội thoại</text>
+<rect x="990" y="2204.0" width="300" height="30" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="1140.0" y="2223.9" font-size="14" text-anchor="middle">Thống kê sử dụng trợ lý AI</text>
+<rect x="760" y="2156.0" width="150" height="50" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="835.0" y="2186.6" font-size="16" text-anchor="middle">Trợ lý AI</text>
+<rect x="990" y="2256.0" width="300" height="30" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="1140.0" y="2275.9" font-size="14" text-anchor="middle">Xem dashboard quản trị</text>
+<rect x="990" y="2294.0" width="300" height="30" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="1140.0" y="2313.9" font-size="14" text-anchor="middle">Xem nhật ký hệ thống</text>
+<rect x="760" y="2265.0" width="150" height="50" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="835.0" y="2286.1" font-size="16" text-anchor="middle">Giám sát</text>
+<text x="835.0" y="2305.1" font-size="16" text-anchor="middle">hệ thống</text>
+<rect x="560" y="2151.5" width="150" height="40" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="635.0" y="2177.1" font-size="16" text-anchor="middle">Trang quản trị</text>
+<rect x="390" y="2144.5" width="140" height="54" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="460.0" y="2167.4" font-size="17" text-anchor="middle">Quản trị viên</text>
+<text x="460.0" y="2187.4" font-size="17" text-anchor="middle">(ADMIN)</text>
+<rect x="200" y="1271.0" width="130" height="44" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="265.0" y="1299.0" font-size="17" text-anchor="middle">Đăng nhập</text>
+<rect x="30" y="1271.0" width="120" height="44" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="90.0" y="1299.0" font-size="17" text-anchor="middle">Trang chủ</text>
+<rect x="200" y="1176.0" width="130" height="44" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="265.0" y="1203.6" font-size="16" text-anchor="middle">Đăng ký</text>
+<rect x="200" y="1366.0" width="130" height="44" rx="8" fill="#fff" stroke="#000" stroke-width="1.6"/>
+<text x="265.0" y="1393.2" font-size="15" text-anchor="middle">Quên mật khẩu</text>
+</svg>
