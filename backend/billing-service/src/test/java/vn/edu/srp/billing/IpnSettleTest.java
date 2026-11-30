@@ -6,7 +6,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
 import vn.edu.srp.billing.dto.RecordPaymentRequest;
-import vn.edu.srp.billing.payment.PaymentGateway;
+import vn.edu.srp.billing.client.PaymentGateway;
 import vn.edu.srp.common.outbox.OutboxRecorder;
 
 import java.time.LocalDate;
@@ -27,6 +27,15 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import vn.edu.srp.billing.exception.ApiException;
+import vn.edu.srp.billing.event.BillingEvent;
+import vn.edu.srp.billing.entity.Invoice;
+import vn.edu.srp.billing.repository.InvoiceRepository;
+import vn.edu.srp.billing.service.MoMoCheckoutService;
+import vn.edu.srp.billing.entity.Payment;
+import vn.edu.srp.billing.service.PaymentIpnLogWriter;
+import vn.edu.srp.billing.repository.PaymentRepository;
+import vn.edu.srp.billing.service.PaymentService;
 
 /**
  * Task 7 — hai thu ma {@code @Transactional} mot minh KHONG lam duoc.
@@ -205,5 +214,19 @@ class IpnSettleTest {
         assertThat(inv.getStatus()).isEqualTo("PAID");
         verify(outbox, times(1)).record(any(BillingEvent.class));
         verify(ipnLogWriter, times(2)).write(eq("ORD-1"), anyString(), eq(true));
+    }
+
+    @Test
+    @DisplayName("resultCode chưa cuối cùng/không nhận diện được không đóng đơn hoặc hóa đơn")
+    void nonFinalResult_keepsPaymentPending() {
+        when(momo.verifyIpn(any()))
+                // 42 = MoMo chưa tìm thấy order; amount=0 cũng không được hiểu nhầm thành lỗi tiền.
+                .thenReturn(new PaymentGateway.MoMoResult(true, 42, null, 0, "{}"));
+
+        service.handleIpn(body());
+
+        assertThat(p.getStatus()).isEqualTo("PENDING");
+        assertThat(inv.getStatus()).isEqualTo("PROCESSING");
+        verify(invoices, never()).findByIdForUpdate(inv.getId());
     }
 }

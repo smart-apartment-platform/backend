@@ -11,6 +11,10 @@ import java.time.Instant;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import vn.edu.srp.access.entity.AccessEvent;
+import vn.edu.srp.access.repository.AccessEventRepository;
+import vn.edu.srp.access.service.FaceScanService;
+import vn.edu.srp.access.service.FaceScanServiceTest;
 
 /**
  * Chot truy van {@code ketQuaDaDinhDoat} cua luong quet mat.
@@ -25,7 +29,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-class FaceDedupePersistenceTest {
+public class FaceDedupePersistenceTest {
 
     @DynamicPropertySource
     static void datasourceProps(DynamicPropertyRegistry registry) {

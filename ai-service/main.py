@@ -3,6 +3,7 @@ import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException
+from starlette.concurrency import run_in_threadpool
 from ocr_service import OcrService
 
 import camera_worker
@@ -68,7 +69,7 @@ async def ocr_cccd(image: UploadFile = File(...), side: str = Form("front")):
         contents = await image.read()
         logger.info(f"Received image for OCR, size: {len(contents)} bytes")
         
-        extracted_data = ocr_service.extract_cccd_info(contents, side=side)
+        extracted_data = await run_in_threadpool(ocr_service.extract_cccd_info, contents, side=side)
         
         # Mặt sau thường không có số CCCD; chỉ cần đọc được ít nhất một trường.
         has_data = any(value is not None and str(value).strip() for value in extracted_data.values())
@@ -83,10 +84,10 @@ async def ocr_cccd(image: UploadFile = File(...), side: str = Form("front")):
         
         return response
     except Exception as e:
-        logger.error(f"Error processing image: {e}", exc_info=True)
+        logger.error("Error processing image: %s", type(e).__name__)
         return {
             "errorCode": 2,
-            "errorMessage": f"Lỗi hệ thống: {str(e)}",
+            "errorMessage": "Không xử lý được ảnh CCCD. Vui lòng chụp lại hoặc thử lại sau.",
             "data": []
         }
 

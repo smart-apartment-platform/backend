@@ -8,8 +8,9 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.model.ToolContext;
-import vn.edu.srp.agent.gateway.GatewayCallException;
-import vn.edu.srp.agent.web.RequestUser;
+import vn.edu.srp.agent.exception.GatewayCallException;
+import vn.edu.srp.agent.dto.RequestUser;
+import vn.edu.srp.agent.exception.AgentException;
 
 class ToolSupportTest {
 
@@ -42,7 +43,7 @@ class ToolSupportTest {
     @Test
     void loiNghiepVuTiengVietDuocBaoLaiChoLlm() {
         String out = ToolSupport.run(ctx(5), "tra_noi_quy", "{}", () -> {
-            throw new vn.edu.srp.agent.web.AgentException(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE, "Chưa cấu hình khóa API embedding.");
+            throw new vn.edu.srp.agent.exception.AgentException(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE, "Chưa cấu hình khóa API embedding.");
         });
         assertThat(out).contains("Chưa cấu hình khóa API embedding.");
     }

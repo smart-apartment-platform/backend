@@ -16,6 +16,7 @@ import logging
 import os
 import threading
 import uuid
+import math
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import JSONResponse
@@ -66,6 +67,32 @@ NGUONG_YAW_PHAI_MAX = float(os.getenv("FACE_YAW_PHAI_MAX", "0.40"))
 
 # Do sang vung mat duoi muc nay thi anh coi nhu qua toi de dang ky.
 NGUONG_DO_SANG = float(os.getenv("FACE_DO_SANG_MIN", "0.25"))
+# Registration checks input authenticity; gate recognition/decision rules remain separate.
+NGUONG_SONG_DANG_KY = float(os.getenv("FACE_ENROLL_LIVENESS_MIN", "0.60"))
+NGUONG_NET_DANG_KY = float(os.getenv("FACE_ENROLL_SHARPNESS_MIN", "35"))
+NGUONG_CUNG_NGUOI = float(os.getenv("FACE_ENROLL_SAME_PERSON_MIN", "0.35"))
+
+
+def _loi_anh_dang_ky(mat, image_bytes: bytes) -> str | None:
+    """Mobile opt-in policy. Legacy Web registration and identification stay unchanged."""
+    if mat.liveness < NGUONG_SONG_DANG_KY:
+        return "khong vuot qua kiem tra chong gia mao, hay chup truc tiep bang camera"
+    if mat.brightness < NGUONG_DO_SANG:
+        return "anh qua toi, can chup o cho du sang hon"
+    import cv2
+    import numpy as np
+    image = cv2.imdecode(np.frombuffer(image_bytes, np.uint8), cv2.IMREAD_GRAYSCALE)
+    if image is None:
+        return "khong doc duoc anh (file hong hoac rong)"
+    x, y, w, h = mat.bbox
+    crop = image[max(0, y):min(image.shape[0], y + h), max(0, x):min(image.shape[1], x + w)]
+    if crop.size == 0:
+        return "khuon mat nam ngoai khung anh, vui long chup lai"
+    # Normalize the face patch size so camera resolution does not change the blur score.
+    normalized = cv2.resize(crop, (160, 160), interpolation=cv2.INTER_AREA)
+    if cv2.Laplacian(normalized, cv2.CV_64F).var() < NGUONG_NET_DANG_KY:
+        return "anh khuon mat bi mo, giu may on dinh va chup lai ro net hon"
+    return None
 
 _engine: FaceService | None = None
 
@@ -167,6 +194,7 @@ def _phan_loai_goc(yaw: float | None) -> str | None:
 @router.post("/enroll")
 async def enroll(resident_id: uuid.UUID = Form(...),
                  images: list[UploadFile] = File(...),
+                 strict_registration: bool = Form(False),
                  engine: FaceService = Depends(get_engine)):
     """Cham TAT CA anh — khong dung o anh loi dau tien: moi anh hoac duoc nhan, hoac
     bi loai kem ly do, de giao dien hien duoc ly do tung anh (spec muc 7.1, 8.1).
@@ -200,6 +228,8 @@ async def enroll(resident_id: uuid.UUID = Form(...),
             elif mats[0].quality < NGUONG_CHAT_LUONG_DANG_KY:
                 ly_do = (f"chat luong {round(mats[0].quality, 4)} duoi nguong "
                          f"{NGUONG_CHAT_LUONG_DANG_KY}, chup gan va du sang hon")
+            elif strict_registration:
+                ly_do = _loi_anh_dang_ky(mats[0], du_lieu)
 
         if ly_do:
             rejected.append({"index": thu_tu, "reason": ly_do})
@@ -217,6 +247,15 @@ async def enroll(resident_id: uuid.UUID = Form(...),
                        f"{SO_ANH_TOI_THIEU}. Dang ky cu (neu co) duoc giu nguyen"),
             "enrolled": 0,
             "rejected": rejected,
+        })
+
+    if strict_registration and any(
+        math.fsum(a * b for a, b in zip(vectors[i][0], vectors[j][0])) < NGUONG_CUNG_NGUOI
+        for i in range(len(vectors)) for j in range(i + 1, len(vectors))
+    ):
+        return JSONResponse(status_code=422, content={
+            "detail": "Cac anh khong cung mot nguoi. Vui long chup lai; dang ky cu duoc giu nguyen.",
+            "enrolled": 0, "rejected": rejected,
         })
 
     so_luong = await run_in_threadpool(kho.save, str(resident_id), vectors)
@@ -240,6 +279,7 @@ async def identify(image: UploadFile = File(...),
 
 @router.post("/check")
 async def check(image: UploadFile = File(...),
+                strict_registration: bool = Form(False),
                 engine: FaceService = Depends(get_engine)):
     """Cham MOT anh cho man hinh dang ky khuon mat: du sang chua, du ro chua, dang quay ve dau.
 
@@ -285,6 +325,8 @@ async def check(image: UploadFile = File(...),
                      f"{NGUONG_CHAT_LUONG_DANG_KY}, chup gan va du sang hon")
         elif do_sang < NGUONG_DO_SANG:
             ly_do = "anh qua toi, can chup o cho du sang hon"
+        elif strict_registration:
+            ly_do = _loi_anh_dang_ky(mats[0], du_lieu)
 
     return {"ok": ly_do is None, "reason": ly_do, "faces": so_mat,
             "yaw": yaw, "angle": goc, "brightness": do_sang, "quality": chat_luong}

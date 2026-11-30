@@ -109,15 +109,11 @@ Repo frontend build image `web` = `nginx:1.29-alpine` + `dist/` tại `/usr/shar
 Trong prod, service `nginx` đổi `image` sang `ghcr.io/smart-apartment-platform/web:${WEB_TAG}` và
 `volumes: !override` chỉ còn mount `infra/nginx/nginx.conf`. Cấu hình nginx vẫn thuộc repo backend.
 
-### 4.5. Sửa `infra/nginx/nginx.conf`
+### 4.5. `infra/nginx/nginx.conf`: không cần sửa
 
-Frontend (`phatGo2rtc.ts`) gọi `/go2rtc/api/ws` (WebSocket, MSE) và `/go2rtc/api/stream.mp4`; nginx hiện chỉ
-cho qua `frame.jpeg`, nên video trực tiếp không chạy sau nginx. Thêm đúng hai `location =`:
-
-- `/go2rtc/api/ws`: header `Upgrade`/`Connection`, giữ nguyên `Host` (go2rtc từ chối khi Origin khác Host).
-- `/go2rtc/api/stream.mp4`: chỉ GET, `proxy_buffering off`, `proxy_read_timeout 3600s`.
-
-Phần còn lại của API go2rtc vẫn đóng. Thay đổi này áp cho cả dev chạy full Docker, đúng với ý đồ sẵn có.
+Lúc viết thiết kế, nhánh đang làm việc chưa có `location = /go2rtc/api/ws`. `origin/main` đã có sẵn (video qua
+WebSocket + MSE), và frontend đã bỏ hẳn `stream.mp4` vì mỗi khung video giữ một trong 6 kết nối HTTP/1.1 của
+trình duyệt. Vì vậy không thêm location nào; Task 2 của kế hoạch được bỏ qua.
 
 ### 4.6. `kid` của khóa JWT
 
@@ -246,7 +242,6 @@ Phương án dự phòng, theo thứ tự sự cố dễ gặp:
 | backend | `deploy/versions.env` | mới |
 | backend | `tools/deploy/deploy.sh`, `tools/deploy/restore.sh` | mới |
 | backend | `.github/workflows/release.yml`, `.github/workflows/deploy.yml` | mới |
-| backend | `infra/nginx/nginx.conf` | sửa: thêm 2 location go2rtc |
 | backend | `backend/identity-service/.../JwtConfig.java` (+ test) | sửa: `kid` ổn định |
 | backend | `docs/van-hanh-demo.md` | mới: cài lần đầu + runbook |
 | backend | `.gitignore` | sửa: `.env.prod`, `backups/`, `.deploy-state` |
@@ -254,7 +249,8 @@ Phương án dự phòng, theo thứ tự sự cố dễ gặp:
 
 ## 12. Còn mở
 
-1. **Máy chủ là máy nào.** Quyết định kiến trúc image (mục 5), cách tự khởi động, và việc gắn 1883 vào IP LAN
-   (trên Docker Desktop cần thử lại). Thiết kế chạy được trên cả macOS lẫn Linux cho tới khi chốt.
-2. **Repo backend public hay private.** Điều kiện để dùng self-hosted runner an toàn (mục 6).
+1. ~~Máy chủ là máy nào.~~ **Chốt 2026-11-25: MacBook Apple Silicon đang dev.** Hệ quả: chỉ build `linux/arm64`;
+   bản demo là project compose `srp-demo` với volume riêng để không dùng chung DB dev; stack dev và bản demo
+   không chạy cùng lúc (trùng tên container và cổng). Gắn 1883 vào IP LAN trên Docker Desktop đã thử, chạy được.
+2. ~~Repo backend public hay private.~~ **Private** (API GitHub trả 404 khi không đăng nhập), dùng self-hosted runner được.
 3. Job `ai` trong `ci.yml` vẫn `if: false` dù `ai-service/` đã có. Ngoài phạm vi; nên bật lại ở một thay đổi riêng.

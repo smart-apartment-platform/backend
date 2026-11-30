@@ -15,6 +15,12 @@ target/
 # --- Bien moi truong (Muc 6.6.7: credential AWS khong bao gio commit) --------
 .env
 .env.local
+.env.prod
+
+# --- Trang thai deploy tren may chu (tools/deploy) ---------------------------
+/backups/
+/.deploy-state
+/.deploy-lock/
 
 # --- Cong cu Claude Code (chua worktree cua du an khac, khong thuoc repo nay) -
 .claude/

@@ -5,6 +5,12 @@ name: CI
 
 on: [push, pull_request]
 
+# dorny/paths-filter doc danh sach file thay doi cua PR qua API -> can pull-requests: read.
+# Thieu quyen nay thi job `changes` hong o su kien pull_request ("Resource not accessible by integration").
+permissions:
+  contents: read
+  pull-requests: read
+
 jobs:
 
   # --- Phat hien phan nao cua monorepo bi thay doi ----------------------------
@@ -50,8 +56,9 @@ jobs:
     if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
     services:
+      # pgvector: agent-service luu embedding kieu public.vector (V1__agent_knowledge.sql).
       postgres:
-        image: postgres:17
+        image: pgvector/pgvector:pg17
         env:
           POSTGRES_USER: srp
           POSTGRES_PASSWORD: srp
@@ -63,11 +70,25 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 10
+      # Test tich hop cua agent-service luu hoi thoai o Mongo va han muc o Redis.
+      mongo:
+        image: mongo:8
+        ports:
+          - 27017:27017
+      redis:
+        image: redis:8-alpine
+        ports:
+          - 6379:6379
     env:
       # InvoicePersistenceTest doc cac bien nay (mac dinh la DB dev 55432 khi chay o may local).
       TEST_DB_URL: jdbc:postgresql://localhost:5432/srp
       TEST_DB_USER: srp
       TEST_DB_PASSWORD: srp
+      # agent-service dang nhap DB bang DB_USER/DB_PASSWORD cua application.yml (mac dinh agent_user).
+      DB_USER: srp
+      DB_PASSWORD: srp
+      MONGO_PORT: 27017
+      REDIS_PORT: 6379
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -75,6 +96,8 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
+      - name: Bat extension vector cho DB test
+        run: PGPASSWORD=srp psql -h localhost -U srp -d srp -c 'CREATE EXTENSION IF NOT EXISTS vector'
       - run: mvn -B -f backend/pom.xml verify
 
   # --- ai-service (Python) ----------------------------------------------------

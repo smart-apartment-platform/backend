@@ -40,5 +40,5 @@ for topic in $TOPICS; do
     echo "[kafka-init] OK: $topic"
 done
 
-echo "[kafka-init] Da tao xong 8 topic:"
+echo "[kafka-init] Da tao xong 10 topic:"
 "$KAFKA_TOPICS" --bootstrap-server "$BOOTSTRAP" --list

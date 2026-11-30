@@ -2,6 +2,7 @@ import io
 import threading
 import time
 import uuid
+from dataclasses import replace
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -100,6 +101,65 @@ def test_enroll_tu_choi_anh_khong_thay_mat(client):
 
     assert r.status_code == 422
     assert r.json()["rejected"] == [{"index": 0, "reason": "khong thay mat nguoi trong anh"}]
+
+
+def test_enroll_spoofed_images_cannot_replace_existing_vectors(client):
+    resident = str(uuid.uuid4())
+    kho.save(resident, [(vector(1), 0.9)] * 3)
+    client.dat_engine([mat(0, liveness=0.1)])
+    response = client.post("/api/v1/ai/face/enroll", data={"resident_id": resident, "strict_registration": "true"},
+                           files=[("images", anh_gia()) for _ in range(3)])
+    assert response.status_code == 422
+    assert response.json()["enrolled"] == 0
+    assert all("chong gia mao" in item["reason"] for item in response.json()["rejected"])
+    assert kho.count(resident)[0] == 3
+
+
+def test_check_spoofed_face_is_rejected_even_when_bright_and_well_detected(client):
+    client.dat_engine([replace(mat_co_kps(0.5), liveness=0.1)])
+    result = client.post("/api/v1/ai/face/check", data={"strict_registration": "true"}, files={"image": anh_gia()}).json()
+    assert result["ok"] is False
+    assert "chong gia mao" in result["reason"]
+
+
+def test_legacy_web_contract_does_not_enable_mobile_registration_policy(client):
+    client.dat_engine([replace(mat_co_kps(0.5), liveness=0.1)])
+    assert client.post("/api/v1/ai/face/check", files={"image": anh_gia()}).json()["ok"] is True
+    response = client.post("/api/v1/ai/face/enroll", data={"resident_id": str(uuid.uuid4())},
+                           files=[("images", anh_gia()) for _ in range(3)])
+    assert response.status_code == 200
+    assert response.json()["enrolled"] == 3
+
+
+def test_mobile_policy_rejects_dark_and_blurred_input(client):
+    client.dat_engine([replace(mat_co_kps(0.5), brightness=0.1)])
+    result = client.post("/api/v1/ai/face/check", data={"strict_registration": "true"}, files={"image": anh_gia()}).json()
+    assert result["ok"] is False
+    assert "qua toi" in result["reason"]
+    client.dat_engine([mat_co_kps(0.5)])
+    _, image = cv2.imencode('.png', np.full((240, 320, 3), 128, dtype=np.uint8))
+    result = client.post("/api/v1/ai/face/check", data={"strict_registration": "true"},
+                         files={"image": ('blur.png', image.tobytes(), 'image/png')}).json()
+    assert result["ok"] is False
+    assert "bi mo" in result["reason"]
+
+
+def test_mobile_policy_does_not_mix_multiple_peoples_vectors(client):
+    import face_routes
+    class MixedEngine:
+        index = 0
+        def detect(self, _bytes):
+            result = replace(mat_co_kps(0.5), embedding=vector(self.index % 2))
+            self.index += 1
+            return [result]
+    client._app.dependency_overrides[face_routes.get_engine] = lambda: MixedEngine()
+    _, image = cv2.imencode('.png', np.random.default_rng(42).integers(0, 256, (240, 320, 3), dtype=np.uint8))
+    resident = str(uuid.uuid4())
+    response = client.post('/api/v1/ai/face/enroll', data={'resident_id': resident, 'strict_registration': 'true'},
+                           files=[('images', ('image.png', image.tobytes(), 'image/png')) for _ in range(3)])
+    assert response.status_code == 422
+    assert 'khong cung mot nguoi' in response.json()['detail']
+    assert kho.count(resident)[0] == 0
 
 
 def test_enroll_tu_choi_anh_co_nhieu_mat(client):

@@ -17,6 +17,9 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import vn.edu.srp.access.entity.AccessEvent;
+import vn.edu.srp.access.repository.AccessEventRepository;
+import vn.edu.srp.access.service.AccessRetentionService;
 
 /**
  * Chot tac vu xoa nhat ky ra vao qua han (AccessRetentionService + xoaCuHon).

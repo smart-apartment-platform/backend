@@ -19,6 +19,11 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import vn.edu.srp.identity.dto.UpdateUserRequest;
 import vn.edu.srp.identity.dto.UserResponse;
+import vn.edu.srp.identity.exception.ApiException;
+import vn.edu.srp.identity.entity.AppUser;
+import vn.edu.srp.identity.repository.AppUserRepository;
+import vn.edu.srp.identity.repository.UserPermissionRepository;
+import vn.edu.srp.identity.service.UserService;
 
 @ExtendWith(MockitoExtension.class)
 class AiAgentEnabledTest {

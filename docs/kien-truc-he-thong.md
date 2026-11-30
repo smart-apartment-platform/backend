@@ -470,7 +470,7 @@ Nhật ký là mối quan tâm cục bộ của từng dịch vụ: không dịc
 | `request_rate_limiter.{route.user:id}` · `{route.ip:addr}` | String | ngắn | Giới hạn tần suất tại gateway |
 | `ws:broadcast` | Pub/Sub | — | Phát tán tới các instance WebSocket |
 
-> Khóa rate-limit do `RedisRateLimiter` của Spring Cloud Gateway tự quản (thuật toán token bucket chạy bằng script Lua), nên tên khóa theo quy ước của thư viện chứ không phải do nhóm đặt. Khóa gồm **id định tuyến + chủ thể**: đã đăng nhập thì chủ thể là `user:{userId}`, chưa đăng nhập thì là `ip:{địa chỉ}` — nhánh IP chính là thứ chặn dò mật khẩu ở `/auth/login` khi chưa có token.
+> Khóa rate-limit do `RedisRateLimiter` của Spring Cloud Gateway tự quản (thuật toán token bucket chạy bằng script Lua), nên tên khóa theo quy ước của thư viện chứ không phải do nhóm đặt. Khóa gồm **id định tuyến + chủ thể**: đã đăng nhập thì chủ thể là `user:{userId}`, chưa đăng nhập thì là `ip:{địa chỉ}`. Với `/auth/login`, giới hạn này trả `429` tạm thời khi request quá dồn; sai mật khẩu trả `401` và không khóa riêng tài khoản.
 
 Ba khóa `occupancy:*` phục vụ đồng thời **AI Agent** (câu hỏi "đang có mặt bao nhiêu") và **Dashboard** (tỷ lệ sử dụng bãi xe) — một cơ chế, hai yêu cầu của mô tả đề tài.
 

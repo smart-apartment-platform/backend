@@ -19,9 +19,10 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import vn.edu.srp.billing.dto.PayResponse;
+import vn.edu.srp.billing.dto.PaymentResponse;
 import vn.edu.srp.billing.dto.RecordPaymentRequest;
 import vn.edu.srp.billing.dto.UpdateInvoiceRequest;
-import vn.edu.srp.billing.payment.PaymentGateway;
+import vn.edu.srp.billing.client.PaymentGateway;
 import vn.edu.srp.common.outbox.OutboxRecorder;
 
 import java.time.LocalDate;
@@ -44,6 +45,18 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.when;
+import vn.edu.srp.billing.exception.ApiException;
+import vn.edu.srp.billing.entity.BankTransferChannel;
+import vn.edu.srp.billing.entity.Invoice;
+import vn.edu.srp.billing.entity.InvoiceItem;
+import vn.edu.srp.billing.repository.InvoiceRepository;
+import vn.edu.srp.billing.service.InvoiceService;
+import vn.edu.srp.billing.service.MoMoCheckoutService;
+import vn.edu.srp.billing.entity.Payment;
+import vn.edu.srp.billing.service.PaymentIpnLogWriter;
+import vn.edu.srp.billing.repository.PaymentRepository;
+import vn.edu.srp.billing.service.PaymentService;
+import vn.edu.srp.billing.service.ResidentService;
 
 /**
  * Kiem chung ranh gioi TRANSACTION cua luong tao don MoMo tren Postgres THAT.
@@ -64,7 +77,7 @@ import static org.mockito.Mockito.when;
 @Import({PaymentService.class, MoMoCheckoutService.class, InvoiceService.class,
         ResidentService.class, PaymentIpnLogWriter.class, MoMoCheckoutPersistenceTest.Beans.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
-class MoMoCheckoutPersistenceTest {
+public class MoMoCheckoutPersistenceTest {
 
     @DynamicPropertySource
     static void datasourceProps(DynamicPropertyRegistry registry) {
@@ -80,6 +93,9 @@ class MoMoCheckoutPersistenceTest {
         registry.add("spring.flyway.create-schemas", () -> "true");
         registry.add("spring.jpa.hibernate.ddl-auto", () -> "validate");
         registry.add("spring.jpa.properties.hibernate.default_schema", () -> "billing");
+        // SQL tho trong test khong ghi schema. May dev chay bang user rieng cua dich vu (search_path do
+        // init.sql dat); CI chay bang user `srp` khong co search_path do -> dat cho tung ket noi.
+        registry.add("spring.datasource.hikari.connection-init-sql", () -> "SET search_path TO billing");
     }
 
     /** @DataJpaTest khong keo Jackson auto-config vao; PaymentService can mot ObjectMapper. */
@@ -97,6 +113,7 @@ class MoMoCheckoutPersistenceTest {
     @Autowired PaymentService paymentService;
     @Autowired InvoiceService invoiceService;
     @Autowired InvoiceRepository invoices;
+    @Autowired PaymentRepository payments;
     @Autowired JdbcTemplate jdbc;
 
     private final List<UUID> createdInvoiceIds = new ArrayList<>();
@@ -135,6 +152,79 @@ class MoMoCheckoutPersistenceTest {
 
     private String invoiceStatus(UUID invoiceId) {
         return jdbc.queryForObject("SELECT status FROM billing.invoice WHERE id = ?", String.class, invoiceId);
+    }
+
+    @Test
+    @DisplayName("chuyển khoản cư dân được lưu PENDING và hiện trong hàng chờ quản lý; chưa ghi doanh thu")
+    void bankTransferRequestPersistsPendingWithoutSettlingInvoice() {
+        Invoice invoice = unpaidInvoice();
+
+        PaymentResponse created = paymentService.requestBankTransfer(invoice.getId());
+        var queue = paymentService.pendingBankTransfers();
+
+        assertThat(created.method()).isEqualTo("BANK_TRANSFER");
+        assertThat(created.status()).isEqualTo("PENDING");
+        assertThat(created.amount()).isEqualTo(500_000);
+        assertThat(invoiceStatus(invoice.getId())).isEqualTo("UNPAID");
+        assertThat(jdbc.queryForObject("SELECT method FROM billing.payment WHERE id = ?", String.class,
+                created.id())).isEqualTo("BANK_TRANSFER");
+        assertThat(queue).extracting("paymentId").contains(created.id());
+        org.mockito.Mockito.verifyNoInteractions(outbox);
+    }
+
+    @Test
+    @DisplayName("quản lý chỉ ghi nhận doanh thu sau khi duyệt; từ chối thì giữ hóa đơn chưa thu")
+    void managerReviewControlsBankTransferSettlement() {
+        Invoice approvedInvoice = unpaidInvoice();
+        PaymentResponse approvedRequest = paymentService.requestBankTransfer(approvedInvoice.getId());
+        PaymentResponse approved = paymentService.reviewBankTransfer(approvedRequest.id(), true);
+
+        assertThat(approved.status()).isEqualTo("SUCCEEDED");
+        assertThat(invoiceStatus(approvedInvoice.getId())).isEqualTo("PAID");
+        org.mockito.Mockito.verify(outbox).record(any());
+
+        Invoice rejectedInvoice = unpaidInvoice();
+        PaymentResponse rejectedRequest = paymentService.requestBankTransfer(rejectedInvoice.getId());
+        PaymentResponse rejected = paymentService.reviewBankTransfer(rejectedRequest.id(), false);
+
+        assertThat(rejected.status()).isEqualTo("FAILED");
+        assertThat(invoiceStatus(rejectedInvoice.getId())).isEqualTo("UNPAID");
+    }
+
+    @Test
+    @DisplayName("gửi yêu cầu chuyển khoản lặp không tạo payment trùng; từ chối cho phép báo lại")
+    void repeatedBankTransferRequestDoesNotCreateDuplicate() {
+        Invoice invoice = unpaidInvoice();
+        PaymentResponse first = paymentService.requestBankTransfer(invoice.getId());
+        PaymentResponse repeated = paymentService.requestBankTransfer(invoice.getId());
+
+        assertThat(repeated.id()).isEqualTo(first.id());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM billing.payment WHERE invoice_id = ?",
+                Long.class, invoice.getId())).isEqualTo(1L);
+
+        paymentService.reviewBankTransfer(first.id(), false);
+        PaymentResponse retry = paymentService.requestBankTransfer(invoice.getId());
+        assertThat(retry.id()).isNotEqualTo(first.id());
+        assertThat(retry.status()).isEqualTo("PENDING");
+    }
+
+    @Test
+    void walletReportRemainsPendingAndCannotBeRelabeledBeforeManagerReview() {
+        Invoice invoice = unpaidInvoice();
+        PaymentResponse transfer = paymentService.requestBankTransfer(invoice.getId(), BankTransferChannel.MOMO_WALLET);
+
+        assertThat(transfer.status()).isEqualTo("PENDING");
+        assertThat(invoiceStatus(invoice.getId())).isEqualTo("UNPAID");
+        assertThat(paymentService.pendingBankTransfers()).anySatisfy(request -> {
+            assertThat(request.paymentId()).isEqualTo(transfer.id());
+            assertThat(request.transferChannel()).isEqualTo(BankTransferChannel.MOMO_WALLET);
+        });
+        assertThatThrownBy(() -> paymentService.requestBankTransfer(invoice.getId(), BankTransferChannel.BANK))
+                .isInstanceOf(ApiException.class).hasMessageContaining("phương thức khác");
+        assertThat(paymentService.requestBankTransfer(invoice.getId(), BankTransferChannel.MOMO_WALLET).id())
+                .isEqualTo(transfer.id());
+        assertThat(paymentService.reviewBankTransfer(transfer.id(), true).status()).isEqualTo("SUCCEEDED");
+        assertThat(invoiceStatus(invoice.getId())).isEqualTo("PAID");
     }
 
     // ------------------------------------------------------- Huy hoa don (Critical vong 2)
@@ -251,10 +341,9 @@ class MoMoCheckoutPersistenceTest {
         jdbc.update("INSERT INTO billing.payment (id, invoice_id, amount, method, status, our_order_id, "
                         + "created_at) VALUES (?, ?, ?, 'MOMO', 'PENDING', ?, now())",
                 UUID.randomUUID(), inv.getId(), 500_000L, oldOrderId);
-        // 1000 = "cho nguoi dung", trang thai BINH THUONG cua don khach chua bam tra: settle giu
-        // PENDING, nen don cu van con chan cho luc reserveOrder chay.
+        // 1005 = URL/QR đã hết hạn, resultCode cuối cùng theo danh sách MoMo nên có thể mở đơn mới.
         when(momo.queryStatus(oldOrderId))
-                .thenReturn(new PaymentGateway.MoMoResult(true, 1000, null, 500_000, "{}"));
+                .thenReturn(new PaymentGateway.MoMoResult(true, 1005, null, 500_000, "{}"));
         when(momo.createPayment(anyString(), anyLong(), anyString()))
                 .thenReturn(new PaymentGateway.CreateResult("https://momo.vn/pay/moi", "{}"));
 
@@ -339,9 +428,10 @@ class MoMoCheckoutPersistenceTest {
             }
             return new PaymentGateway.CreateResult("https://momo.vn/pay/" + a.getArgument(0), "{}");
         });
-        // MoMo chua kip biet orderId nay -> tra "khong tim thay don" (1005), khong phai DANG_XU_LY.
+        // MoMo chưa kịp nhận orderId -> 42 (không tìm thấy) là mã CHƯA cuối cùng theo tài liệu.
+        // Không được đánh FAILED và tạo đơn khác trong khi request /create đầu còn chạy.
         when(momo.queryStatus(anyString()))
-                .thenReturn(new PaymentGateway.MoMoResult(true, 1005, null, 500_000, "{}"));
+                .thenReturn(new PaymentGateway.MoMoResult(true, 42, null, 500_000, "{}"));
 
         ExecutorService pool = Executors.newSingleThreadExecutor();
         Future<Object> thread1 = pool.submit(() -> {
@@ -445,12 +535,11 @@ class MoMoCheckoutPersistenceTest {
      *
      * <p>Luong A commit hang PENDING roi di goi {@code /create}. Luong B doc dung hang do — pay_url
      * con NULL nen {@code stillValid()} false — roi vao {@code /query}. Trong luc B cho MoMo tra loi, A
-     * ghi xong payUrl, COMMIT, va DA TRA payUrl_A cho trinh duyet. B quay lai voi ket luan lay tu
-     * TRUOC vong /query do, danh FAILED hang cua A va mo don thu hai.
+     * ghi xong payUrl va da tra cho trinh duyet. Ket qua 1000 cua B chua phai that bai cuoi cung;
+     * B phai giu don PENDING va tu choi mo them don.
      *
-     * <p>Ket cuc: HAI don MoMo cung song cho MOT hoa don, ca hai deu dang nam trong tay cu dan.
-     * Tra ca hai la tru tien hai lan; IPN cua don A roi vao nhanh "payment khong con PENDING" va
-     * chi de lai mot dong log.error.
+     * <p>Neu B danh FAILED don A theo anh chup cu roi mo don thu hai, hai link co the cung thu
+     * tien. Test nay dam bao chi co mot don PENDING va khong co lan /create thu hai.
      *
      * <p>{@code verify(momo, times(1)).createPayment(...)} la assert quan trong nhat o day: chinh
      * viec khong test nao khang dinh no la ly do loi nay lot qua ca vong review truoc.
@@ -473,8 +562,8 @@ class MoMoCheckoutPersistenceTest {
             }
             return new PaymentGateway.CreateResult("https://momo.vn/pay/" + a.getArgument(0), "{}");
         });
-        // B hoi trang thai don cu o nhip 0b. Ket lai o day cho toi khi A da COMMIT payUrl: day
-        // chinh la vong goi mang lam ket luan cua B thanh cu. 1000 = "cho nguoi dung", don van song.
+        // B hoi trang thai don cu o nhip 0b. Ket lai o day cho toi khi A da commit payUrl.
+        // 1000 = "cho nguoi dung", khong phai resultCode that bai cuoi cung.
         when(momo.queryStatus(anyString())).thenAnswer(a -> {
             bEnteredQuery.countDown();
             assertThat(aReturnedPayUrl.await(30, TimeUnit.SECONDS)).isTrue();
@@ -513,13 +602,8 @@ class MoMoCheckoutPersistenceTest {
                             + "cua tra tien ma IPN ve khong chot duoc")
                     .containsEntry("pay_url", payUrlA);
 
-            if (resultB instanceof PayResponse resB) {
-                assertThat(resB.payUrl())
-                        .as("B chi duoc nhan LAI dung don con song cua A, khong phai don thu hai")
-                        .isEqualTo(payUrlA);
-            } else {
-                assertThat(resultB).isInstanceOfAny(ApiException.class, DataIntegrityViolationException.class);
-            }
+            assertThat(resultB).isInstanceOf(ApiException.class);
+            assertThat(((ApiException) resultB).getStatus()).isEqualTo(HttpStatus.CONFLICT);
             assertThat(invoiceStatus(inv.getId())).isEqualTo("PROCESSING");
         } finally {
             aReturnedPayUrl.countDown();

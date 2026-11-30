@@ -6,7 +6,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
-import vn.edu.srp.agent.web.RequestUser;
+import vn.edu.srp.agent.dto.RequestUser;
 
 class ToolCatalogTest {
 

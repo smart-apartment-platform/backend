@@ -32,7 +32,8 @@ Tài liệu kiến trúc [mục 2.2](../../kien-truc-he-thong.md) liệt kê **"
 
 ### Ngoài phạm vi lần này (ghi rõ, có chủ đích)
 - **RESIDENT tự xem/tự trả hóa đơn của mình.** Cần liên kết tài khoản↔căn hộ (identity-service chưa có) và lọc theo phạm vi bản ghi. Lần này ADMIN/MANAGER thao tác; luồng MoMo vẫn demo được đầy đủ.
-- **Consumer `access` chặn gửi xe khi nợ quá hạn.** `billing.events` được publish sẵn làm seam; `access-service` đang rỗng nên chưa đấu consumer.
+- **Consumer `access` chặn gửi xe khi nợ quá hạn** đã được triển khai bổ sung sau bản thiết kế: access giữ
+  `billing_overdue_read`, chặn xe chiều IN theo căn hộ và mở lại khi nhận PAID/CANCELLED; chiều OUT luôn được phép.
 - **`fee_schedules`** (mẫu phí định kỳ). Schema kiến trúc có liệt kê nhưng chưa cần — item hóa đơn để tự do như mock.
 - **Thanh toán một phần (partial).** v1 chỉ hỗ trợ trả đủ; Σ payment SUCCEEDED ≥ total thì hóa đơn PAID.
 - **VNPay và nhà cung cấp khác.** Trừu tượng hóa qua interface để cắm sau, nhưng chỉ hiện thực MoMo.
@@ -157,7 +158,9 @@ Hiện thực `MoMoGateway`. "…" nhà cung cấp khác cắm sau, không sửa
 `POST /payments/momo/ipn` → `MoMoGateway.verifyIpn` → cùng `settle(...)`. Cái nào tới trước chốt, cái sau no-op. Trả `204` (MoMo cần 2xx, không thì retry). Demo không cần tunnel vẫn xong nhờ 6.4.
 
 ### 6.5. Sự kiện
-- Mọi đổi trạng thái tài chính → outbox cùng transaction → `OutboxPublisher (@Scheduled 1s)` → Kafka `billing.events` (invoice-issued/payment-received/overdue). Consumer `access` là seam, chưa đấu.
+- Mọi đổi trạng thái tài chính → outbox cùng transaction → `OutboxPublisher (@Scheduled 1s)` → Kafka
+  `billing.events` (invoice-issued/payment-received/overdue/invoice.cancelled). residence dùng event để
+  thông báo hóa đơn; access dùng event để cập nhật `billing_overdue_read` và quyết định xe tại cổng.
 - `residence` tạo/sửa căn hộ → `apartment.events` → Kafka → **billing `@KafkaListener`** (consumer đầu tiên hệ thống) cập nhật `apartment_read`.
 
 ## 7. Frontend

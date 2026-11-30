@@ -14,6 +14,12 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import vn.edu.srp.residence.entity.ResidentServiceRequest;
+import vn.edu.srp.residence.repository.ResidentServiceRequestRepository;
+import vn.edu.srp.residence.entity.ServiceRequestAttachment;
+import vn.edu.srp.residence.repository.ServiceRequestAttachmentRepository;
+import vn.edu.srp.residence.entity.ServiceRequestHistory;
+import vn.edu.srp.residence.repository.ServiceRequestHistoryRepository;
 
 /** V30__phan_anh_chi_tiet.sql tren Postgres THAT (ddl-auto=validate). Moi test tu rollback. */
 @DataJpaTest
@@ -34,6 +40,9 @@ class ServiceRequestPersistenceTest {
         registry.add("spring.flyway.create-schemas", () -> "true");
         registry.add("spring.jpa.hibernate.ddl-auto", () -> "validate");
         registry.add("spring.jpa.properties.hibernate.default_schema", () -> "residence");
+        // SQL tho trong test khong ghi schema. May dev chay bang residence_user (search_path = residence
+        // do init.sql dat); CI chay bang user `srp` khong co search_path do -> dat cho tung ket noi.
+        registry.add("spring.datasource.hikari.connection-init-sql", () -> "SET search_path TO residence");
         registry.add("spring.datasource.hikari.maximum-pool-size", () -> "5");
         registry.add("spring.datasource.hikari.minimum-idle", () -> "1");
     }

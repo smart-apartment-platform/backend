@@ -7,6 +7,7 @@ import org.springframework.context.annotation.ComponentScan;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.boot.autoconfigure.domain.EntityScan;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
+import vn.edu.srp.identity.service.AccountMailer;
 
 /**
  * identity-service (mục 4.1): đăng nhập, người dùng, vai trò, RBAC, phát hành JWT.

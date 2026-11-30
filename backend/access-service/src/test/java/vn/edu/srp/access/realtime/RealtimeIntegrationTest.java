@@ -13,8 +13,8 @@ import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.client.standard.StandardWebSocketClient;
 import org.springframework.web.socket.handler.TextWebSocketHandler;
-import vn.edu.srp.access.AccessEvent;
-import vn.edu.srp.access.AlertService;
+import vn.edu.srp.access.entity.AccessEvent;
+import vn.edu.srp.access.service.AlertService;
 
 import java.net.InetSocketAddress;
 import java.net.Socket;
@@ -24,6 +24,7 @@ import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
+import vn.edu.srp.access.entity.Gate;
 
 /**
  * Duong di that: tuEvent -> commit -> Redis ws:broadcast -> RealtimeHub -> client WebSocket.

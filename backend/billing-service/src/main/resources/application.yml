@@ -47,7 +47,9 @@ spring:
       key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
       value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
       auto-offset-reset: earliest
-    # TODO tuần 6-9: consume access.events phục vụ phí gửi xe (mục 5.3)
+    # resident.events/apartment.events duoc consume de dung apartment_read/resident_read.
+    # access.events chua duoc dung de tu dong tinh phi gui xe; hoa don hien phat hanh tu
+    # danh muc phi va thao tac quan ly, khong tu y tinh them tu luot ra vao.
 
 srp:
   billing:
@@ -63,8 +65,18 @@ srp:
     partner-code: ${MOMO_PARTNER_CODE:}
     access-key: ${MOMO_ACCESS_KEY:}
     secret-key: ${MOMO_SECRET_KEY:}
-    redirect-url: ${MOMO_REDIRECT_URL:http://localhost:5173/billing/return}
-    ipn-url: ${MOMO_IPN_URL:http://localhost:8080/api/v1/billing/payments/momo/ipn}
+    # Để trống nếu chưa cấu hình: localhost/URL tương đối không thể nhận redirect/IPN từ MoMo.
+    redirect-url: ${MOMO_REDIRECT_URL:}
+    ipn-url: ${MOMO_IPN_URL:}
+  bank-transfer:
+    bank-id: ${BANK_TRANSFER_BANK_ID:}
+    bank-name: ${BANK_TRANSFER_BANK_NAME:}
+    account-number: ${BANK_TRANSFER_ACCOUNT_NUMBER:}
+    account-name: ${BANK_TRANSFER_ACCOUNT_NAME:}
+    demo: ${BANK_TRANSFER_DEMO_MODE:false}
+    momo-phone: ${BANK_TRANSFER_MOMO_PHONE:}
+    momo-account-name: ${BANK_TRANSFER_MOMO_ACCOUNT_NAME:}
+    momo-qr-payload: ${BANK_TRANSFER_MOMO_QR_PAYLOAD:}
 
 management:
   endpoints:

@@ -17,9 +17,10 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.server.ServerWebExchange;
 
 import reactor.core.publisher.Mono;
-import vn.edu.srp.gateway.ProblemResponse;
+import vn.edu.srp.gateway.dto.ProblemResponse;
 import vn.edu.srp.gateway.config.PermissionCatalog;
 import vn.edu.srp.gateway.config.VaiTro;
+import vn.edu.srp.gateway.config.SecurityConfig;
 
 /**
  * Chuyen claims xuong dich vu phia sau va chan token da bi thu hoi (muc 9.1).

@@ -76,7 +76,7 @@ srp:
     memory-turns: 20
     pending-ttl-minutes: 10
     knowledge-top-k: 5
-    knowledge-min-score: 0.55
+    knowledge-min-score: 0.65
     classifier-model: ${AGENT_CLASSIFIER_MODEL:gemini-2.5-flash-lite}
     # Model du phong khi model chinh/phan loai qua tai (429/5xx/timeout). Moi model co han muc rieng tren
     # ban free; model trung voi model chinh tu bo qua. Rong = khong doi model.

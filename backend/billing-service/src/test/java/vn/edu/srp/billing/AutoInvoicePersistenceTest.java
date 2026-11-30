@@ -26,6 +26,16 @@ import java.util.concurrent.*;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import vn.edu.srp.billing.entity.ApartmentRead;
+import vn.edu.srp.billing.repository.ApartmentReadRepository;
+import vn.edu.srp.billing.exception.ApiException;
+import vn.edu.srp.billing.service.AutoInvoiceService;
+import vn.edu.srp.billing.service.DueSoonJob;
+import vn.edu.srp.billing.entity.Invoice;
+import vn.edu.srp.billing.entity.InvoiceItem;
+import vn.edu.srp.billing.repository.InvoiceRepository;
+import vn.edu.srp.billing.service.InvoiceService;
+import vn.edu.srp.billing.service.ResidentService;
 
 /** Tu tao hoa don hang thang (#4) tren Postgres that: idempotent, UNIQUE(period) chan chay doi. */
 @DataJpaTest
@@ -48,6 +58,9 @@ class AutoInvoicePersistenceTest {
         registry.add("spring.flyway.create-schemas", () -> "true");
         registry.add("spring.jpa.hibernate.ddl-auto", () -> "validate");
         registry.add("spring.jpa.properties.hibernate.default_schema", () -> "billing");
+        // SQL tho trong test khong ghi schema. May dev chay bang user rieng cua dich vu (search_path do
+        // init.sql dat); CI chay bang user `srp` khong co search_path do -> dat cho tung ket noi.
+        registry.add("spring.datasource.hikari.connection-init-sql", () -> "SET search_path TO billing");
     }
 
     @MockitoBean OutboxRecorder outbox;

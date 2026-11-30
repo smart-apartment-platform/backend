@@ -9,6 +9,7 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 import vn.edu.srp.common.event.Topics;
+import vn.edu.srp.access.config.RealtimeRedisConfig;
 
 /**
  * SOS cua cu dan (residence-service, topic emergency.events) len WebSocket cua bao ve/QL, cung

@@ -10,7 +10,7 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import vn.edu.srp.agent.tools.ToolGroups.Nhom;
-import vn.edu.srp.agent.web.RequestUser;
+import vn.edu.srp.agent.dto.RequestUser;
 
 class ToolGroupsTest {
 

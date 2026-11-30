@@ -10,15 +10,7 @@ import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.tool.annotation.Tool;
-import vn.edu.srp.agent.action.BaoVeTools;
-import vn.edu.srp.agent.action.CuDanTools;
-import vn.edu.srp.agent.action.HoaDonTools;
-import vn.edu.srp.agent.action.QuanLyHoSoTools;
-import vn.edu.srp.agent.action.QuanLyTools;
-import vn.edu.srp.agent.action.QuanTriTools;
-import vn.edu.srp.agent.action.WriteTools;
-import vn.edu.srp.agent.knowledge.KnowledgeTools;
-import vn.edu.srp.agent.web.RequestUser;
+import vn.edu.srp.agent.dto.RequestUser;
 
 /**
  * Ten tool khai bao o HAI noi (luat quyen trong ToolCatalog.RULES va @Tool(name) trong tung lop).
