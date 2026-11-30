@@ -384,6 +384,21 @@ public class ResidentPortalService {
         return requestDetails.toAdminDtos(requests.findAllByOrderByCreatedAtDesc());
     }
 
+    /** Yeu cau duoc phan cong cho chinh nhan vien nay (bao ve khong co quyen REQUEST_MANAGE van thay viec cua minh). */
+    @Transactional(readOnly = true)
+    public List<ResidentPortalDto.AdminServiceRequest> assignedRequests(UUID staffId) {
+        return requestDetails.toAdminDtos(requests.findAllByAssigneeIdOrderByCreatedAtDesc(staffId));
+    }
+
+    /** Nguoi phu trach cap nhat trang thai yeu cau cua minh; yeu cau giao cho nguoi khac coi nhu khong ton tai. */
+    @Transactional
+    public ResidentPortalDto.AdminServiceRequest updateAssignedRequestStatus(UUID id, ResidentPortalDto.UpdateServiceRequestStatus req,
+                                                                             UUID staffId, String actorRoles) {
+        requests.findById(id).filter(r -> staffId.equals(r.getAssigneeId()))
+                .orElseThrow(() -> notFound("khong tim thay yeu cau duoc giao"));
+        return updateRequestStatus(id, req, staffId, actorRoles);
+    }
+
     @Transactional
     public ResidentPortalDto.AdminServiceRequest updateRequestStatus(UUID id, ResidentPortalDto.UpdateServiceRequestStatus req,
                                                                          UUID actorUserId, String actorRoles) {

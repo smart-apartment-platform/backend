@@ -78,12 +78,18 @@ public class ServiceRequestDetailService {
         history.save(new ServiceRequestHistory(requestId, status, ghiChu, actorUserId, actorRole));
     }
 
-    /** ADMIN neu header co ADMIN, nguoc lai MANAGER. */
+    /** ADMIN neu header co ADMIN, MANAGER neu co MANAGER, con lai (bao ve duoc giao viec) la SECURITY. */
     static String vaiTroQuanLy(String xRoles) {
+        boolean manager = false, security = false;
         if (xRoles != null) {
-            for (String r : xRoles.split(",")) if ("ADMIN".equalsIgnoreCase(r.trim())) return "ADMIN";
+            for (String r : xRoles.split(",")) {
+                String v = r.trim().toUpperCase(java.util.Locale.ROOT);
+                if (v.equals("ADMIN")) return "ADMIN";
+                manager |= v.equals("MANAGER");
+                security |= v.equals("SECURITY");
+            }
         }
-        return "MANAGER";
+        return !manager && security ? "SECURITY" : "MANAGER";
     }
 
     @Transactional

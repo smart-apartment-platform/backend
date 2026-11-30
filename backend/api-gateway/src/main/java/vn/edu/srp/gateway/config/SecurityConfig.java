@@ -228,6 +228,11 @@ public class SecurityConfig {
                                 .hasAnyRole("ADMIN", "MANAGER", "SECURITY", "RESIDENT")
                         // Không để client giả mạo lời gọi nội bộ giữa residence và access.
                         .pathMatchers("/api/v1/residence/resident/internal/**").denyAll()
+                        // Viec duoc giao: nhan vien (ke ca bao ve chua co REQUEST_MANAGE) chi thay/xu ly
+                        // yeu cau co assigneeId = minh — residence loc theo X-User-Id.
+                        .pathMatchers("/api/v1/residence/resident/staff/requests",
+                                      "/api/v1/residence/resident/staff/requests/**")
+                                .hasAnyRole("ADMIN", "MANAGER", "SECURITY")
                         // Quyen chi tiet cho bao ve: xu ly yeu cau / gui thong bao. Phai dat TRUOC
                         // luat /resident/admin/** ngay duoi.
                         .pathMatchers("/api/v1/residence/resident/admin/requests",

@@ -793,6 +793,19 @@ class GatewayErrorTest {
     }
 
     @Test
+    @DisplayName("bao ve khong perm van xem/xu ly duoc yeu cau giao cho minh qua /resident/staff/requests")
+    void baoVeXemViecDuocGiao() {
+        quaPhanQuyen(client.get().uri("/api/v1/residence/resident/staff/requests")
+                .header("Authorization", "Bearer hop-le-baove"), "GET staff requests");
+        quaPhanQuyen(client.patch().uri("/api/v1/residence/resident/staff/requests/00000000-0000-0000-0000-000000000001")
+                .header("Authorization", "Bearer hop-le-baove")
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON).bodyValue("{}"), "PATCH staff request");
+        client.get().uri("/api/v1/residence/resident/staff/requests")
+                .header("Authorization", "Bearer hop-le-cudan")
+                .exchange().expectStatus().isForbidden();
+    }
+
+    @Test
     @DisplayName("perm: quan ly co DOOR_CONTROL mo cua tu xa va xem cong; khong co thi 403; khong sua cong")
     void permDoorControl() {
         quaPhanQuyen(client.post().uri("/api/v1/access/security/doors/x/open")

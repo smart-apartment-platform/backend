@@ -181,6 +181,20 @@ public class ResidentPortalController {
         return service.updateRequestStatus(id, req, userId, roles);
     }
 
+    /** Viec duoc giao cho nhan vien dang dang nhap (bao ve / ban quan ly). Gateway: ADMIN, MANAGER, SECURITY. */
+    @GetMapping("/staff/requests")
+    List<ResidentPortalDto.AdminServiceRequest> assignedRequests(@RequestHeader("X-User-Id") UUID userId) {
+        return service.assignedRequests(userId);
+    }
+
+    @PatchMapping("/staff/requests/{id}")
+    ResidentPortalDto.AdminServiceRequest updateAssignedRequest(@RequestHeader("X-User-Id") UUID userId,
+                                                                @RequestHeader(value = "X-Roles", required = false) String roles,
+                                                                @PathVariable UUID id,
+                                                                @Valid @RequestBody ResidentPortalDto.UpdateServiceRequestStatus req) {
+        return service.updateAssignedRequestStatus(id, req, userId, roles);
+    }
+
     @PatchMapping("/admin/requests/{id}/assignment")
     ResidentPortalDto.AdminServiceRequest assignRequest(@RequestHeader("X-User-Id") UUID userId,
                                                          @RequestHeader(value = "X-Roles", required = false) String roles,

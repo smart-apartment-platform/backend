@@ -137,6 +137,37 @@ class ServiceRequestAssignmentTest {
     }
 
     @Test
+    void baoVeDuocGiaoXemVaHoanTatYeuCauCuaMinh() {
+        UUID guard = UUID.randomUUID();
+        ResidentServiceRequest r = request("PROCESSING");
+        r.assign(guard, "Le Van Thanh", "HIGH", null);
+        when(requests.findAllByAssigneeIdOrderByCreatedAtDesc(guard)).thenReturn(List.of(r));
+        when(requests.findById(r.getId())).thenReturn(Optional.of(r));
+
+        assertThat(service.assignedRequests(guard)).extracting(ResidentPortalDto.AdminServiceRequest::id)
+                .containsExactly(r.getId());
+        ResidentPortalDto.AdminServiceRequest dto = service.updateAssignedRequestStatus(r.getId(),
+                new ResidentPortalDto.UpdateServiceRequestStatus("DONE", "Da thay voi"), guard, "SECURITY");
+
+        assertThat(dto.status()).isEqualTo("DONE");
+        ArgumentCaptor<ServiceRequestHistory> h = ArgumentCaptor.forClass(ServiceRequestHistory.class);
+        verify(requestHistory).save(h.capture());
+        assertThat(h.getValue().getActorRole()).isEqualTo("SECURITY");
+    }
+
+    @Test
+    void khongSuaDuocYeuCauGiaoChoNguoiKhac() {
+        ResidentServiceRequest r = request("PROCESSING");
+        r.assign(UUID.randomUUID(), "Nguoi khac", "NORMAL", null);
+        when(requests.findById(r.getId())).thenReturn(Optional.of(r));
+
+        assertThatThrownBy(() -> service.updateAssignedRequestStatus(r.getId(),
+                new ResidentPortalDto.UpdateServiceRequestStatus("DONE", null), UUID.randomUUID(), "SECURITY"))
+                .isInstanceOfSatisfying(ApiException.class, e -> assertThat(e.getStatus().value()).isEqualTo(404));
+        assertThat(r.getStatus()).isEqualTo("PROCESSING");
+    }
+
+    @Test
     void overdueChiKhiQuaHanVaChuaKetThuc() {
         Instant past = Instant.now().minus(Duration.ofHours(1));
         Instant future = Instant.now().plus(Duration.ofHours(1));

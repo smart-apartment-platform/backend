@@ -13,6 +13,7 @@ import vn.edu.srp.residence.entity.ResidentServiceRequest;
 public interface ResidentServiceRequestRepository extends JpaRepository<ResidentServiceRequest, UUID> {
     List<ResidentServiceRequest> findAllByUserIdOrderByCreatedAtDesc(UUID userId);
     List<ResidentServiceRequest> findAllByOrderByCreatedAtDesc();
+    List<ResidentServiceRequest> findAllByAssigneeIdOrderByCreatedAtDesc(UUID assigneeId);
     long countByUserIdAndStatusIn(UUID userId, List<String> statuses);
     long countByStatusIn(List<String> statuses);
 
