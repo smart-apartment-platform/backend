@@ -52,7 +52,8 @@ class AuthServicePermsTest {
     @BeforeEach
     void setUp() {
         JwtProperties props = new JwtProperties("srp-identity", Duration.ofMinutes(15), Duration.ofDays(7), "", "");
-        authService = new AuthService(users, passwordEncoder, jwtEncoder, jwtDecoder, redis, props, outbox, grants);
+        authService = new AuthService(users, passwordEncoder, jwtEncoder, jwtDecoder, redis, props, outbox, grants,
+                false, java.time.Clock.systemUTC());
         baoVe = new AppUser("baove01", "$2a$hash", "Bao Ve", null, Set.of("SECURITY"));
         when(users.findByUsername("baove01")).thenReturn(Optional.of(baoVe));
         when(users.findById(baoVe.getId())).thenReturn(Optional.of(baoVe));

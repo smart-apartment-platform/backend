@@ -25,7 +25,7 @@ class FaceScanControllerTest {
     @BeforeEach
     void dung() {
         mvc = MockMvcBuilders.standaloneSetup(new FaceScanController(service, cameras))
-                .setControllerAdvice(new AccessExceptionHandler()).build();
+                .setControllerAdvice(new ApiExceptionHandler(), new AccessExceptionHandler()).build();
     }
 
     @Test

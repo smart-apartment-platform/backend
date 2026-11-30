@@ -14,7 +14,7 @@ import java.util.function.Supplier;
 /**
  * Chay mot thao tac dung mot lan cho moi Idempotency-Key.
  *
- * <p>CLAIM-FIRST: chen ban ghi khoa TRUOC khi chay viec (repo.chiemKhoa, INSERT ... ON CONFLICT
+ * <p>CLAIM-FIRST: chen ban ghi khoa TRUOC khi chay viec (repo.acquireLock, INSERT ... ON CONFLICT
  * DO NOTHING). findById-roi-save la check-then-act — hai request cung khoa deu thay rong roi
  * cung chay, dung cai bay ma spec nay di sua o settle().
  *
@@ -23,12 +23,12 @@ import java.util.function.Supplier;
  * con thu lai duoc, khong ket vinh vien o 409 — nhung viec DA CHAY XONG ma buoc ghi ket qua hong
  * thi khoa PHAI o lai (xem khoi try thu hai trong {@link #run}).
  *
- * <p>repo.chiemKhoa/ghiKetQua/nhaKhoa mang @Transactional(REQUIRES_NEW) NGAY TREN PHUONG THUC
+ * <p>repo.acquireLock/recordResult/releaseLock mang @Transactional(REQUIRES_NEW) NGAY TREN PHUONG THUC
  * repository (xem {@link IdempotencyKeyRepository}) thay vi qua mot bean rieng: goi repo.xxx(...)
  * o day la goi qua MOT BEAN KHAC (repository la proxy rieng cua no), khong phai self-invocation
  * trong cung class, nen giao dich REQUIRES_NEW van chan duoc va COMMIT that truoc khi viec nghiep
  * vu chay — dung cai bay ma Spring proxy khong chan duoc loi goi noi bo cung class (xem
- * QuaHanJob/QuaHanInvoiceProcessor va PaymentIpnLogWriter).
+ * OverdueJob/OverdueInvoiceProcessor va PaymentIpnLogWriter).
  */
 @Service
 public class IdempotencyService {
@@ -40,11 +40,6 @@ public class IdempotencyService {
 
     IdempotencyService(IdempotencyKeyRepository repo, ObjectMapper json) {
         this.repo = repo; this.json = json;
-    }
-
-    /** Endpoint tra 200 va nguoi goi tu xu ly kieu ket qua. */
-    public Object run(String key, String endpoint, String body, Supplier<Object> action) {
-        return run(key, endpoint, body, HttpStatus.OK, Object.class, action::get);
     }
 
     /**
@@ -73,7 +68,7 @@ public class IdempotencyService {
             // Throwable chu KHONG phai Exception: mot Error (OutOfMemory, StackOverflow, loi nap
             // lop) bay qua day ma khong nha khoa se de lai hang khoa DA COMMIT voi response_body
             // NULL — va moi lan thu lai sau do deu roi vao nhanh "yeu cau truoc dang duoc xu ly"
-            // cua ketQuaCu, tuc la khoa do KET VINH VIEN o 409.
+            // cua previousResult, tuc la khoa do KET VINH VIEN o 409.
             repo.releaseLock(key);
             if (e instanceof RuntimeException re) throw re;
             if (e instanceof Error err) throw err;
@@ -82,7 +77,7 @@ public class IdempotencyService {
 
         // TU DAY TRO XUONG TUYET DOI KHONG NHA KHOA. viec.get() da tra ve, ma viec la mot bean
         // KHAC co @Transactional (recordManual, startMoMo) — no da COMMIT that, tien da duoc ghi.
-        // nhaKhoa() xoa dung hang vua chiem (`where response_body is null`), nen lan thu lai cung
+        // releaseLock() xoa dung hang vua chiem (`where response_body is null`), nen lan thu lai cung
         // Idempotency-Key se chiem duoc khoa MOI va chay viec LAN HAI: hai khoan thu tren cung
         // mot hoa don, tu mot loi DB thoang qua. De khoa o lai thi lan thu lai nhan 409 — kho
         // chiu, nhung khong mat tien va doi soat duoc.

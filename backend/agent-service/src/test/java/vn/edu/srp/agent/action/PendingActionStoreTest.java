@@ -37,7 +37,7 @@ class PendingActionStoreTest {
         // Hoi thoai ngau nhien moi lan chay: Redis db 7 giu lai du lieu cua lan truoc.
         return new PendingAction(UUID.randomUUID().toString(), UUID.randomUUID(), conv + "-" + RUN, "soan_dang_ky_khach",
                 "POST", "/api/v1/residence/visitors", new ObjectMapper().createObjectNode(), "Đăng ký khách",
-                List.of("Minh"), Instant.now());
+                List.of("Minh"), Instant.now(), null);
     }
 
     @Test

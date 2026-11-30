@@ -26,11 +26,6 @@ public class ApiExceptionHandler {
 
     private static final String TYPE_BASE = "https://smart-apartment-platform/errors/";
 
-    @ExceptionHandler(ApiException.class)
-    ProblemDetail handle(ApiException e) {
-        return problem(e.getStatus(), e.getMessage());
-    }
-
     /** Tra ve TOAN BO loi cua moi truong de nguoi dung sua mot lan, khong phai submit nhieu lan. */
     @ExceptionHandler(MethodArgumentNotValidException.class)
     ProblemDetail handle(MethodArgumentNotValidException e) {

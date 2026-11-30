@@ -58,12 +58,12 @@ class VisitorServiceTest {
     private static CreateVisitorRequest createRequest(String apartmentCode) {
         return new CreateVisitorRequest("Nguyen Van Khach", "0909999999", "51F-12345",
                 apartmentCode, Instant.parse("2026-09-11T08:00:00Z"),
-                Instant.parse("2026-09-11T18:00:00Z"), null);
+                Instant.parse("2026-09-11T18:00:00Z"), null, false, null);
     }
 
     private static CreateVisitorRequest createRequestWithValidRange(Instant from, Instant to) {
         return new CreateVisitorRequest("Nguyen Van Khach", "0909999999", "51F-12345",
-                null, from, to, null);
+                null, from, to, null, false, null);
     }
 
     private static Visitor visitorInvitedBy(UUID inviterId) {

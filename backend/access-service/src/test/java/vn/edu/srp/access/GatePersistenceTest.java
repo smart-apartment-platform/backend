@@ -162,7 +162,7 @@ class GatePersistenceTest {
         List<String> cot = jdbc.queryForList("SELECT column_name FROM information_schema.columns "
                 + "WHERE table_schema = 'access' AND table_name = 'security_camera'", String.class);
         assertThat(cot).containsExactlyInAnyOrder("id", "name", "location", "status", "ip_address",
-                "resolution", "brand", "created_at", "updated_at");
+                "resolution", "brand", "created_at", "updated_at", "rtsp_url");
         Integer index = jdbc.queryForObject("SELECT count(*) FROM pg_indexes WHERE schemaname = 'access' "
                 + "AND indexname = 'idx_security_camera_loi_di'", Integer.class);
         assertThat(index).isZero();

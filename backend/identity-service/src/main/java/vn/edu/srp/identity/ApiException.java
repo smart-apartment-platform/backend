@@ -2,7 +2,7 @@ package vn.edu.srp.identity;
 
 import org.springframework.http.HttpStatus;
 
-/** Loi nghiep vu kem ma HTTP; ApiExceptionHandler doi thanh JSON {"error": "..."}. */
+/** Loi nghiep vu kem ma HTTP; ApiExceptionHandler doi thanh RFC 7807 ProblemDetail (application/problem+json). */
 public class ApiException extends RuntimeException {
 
     private final HttpStatus status;

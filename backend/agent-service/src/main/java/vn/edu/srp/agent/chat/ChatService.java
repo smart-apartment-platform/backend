@@ -146,7 +146,7 @@ public class ChatService {
         String message = p.message();
         l.onStart(conv.id());
         if (!props.llmConfigured()) {
-            String id = conversations.appendExchange(conv.id(), message, CHUA_CAU_HINH, List.of(), List.of(), null, null, null, null, 0, true);
+            conversations.appendExchange(conv.id(), message, CHUA_CAU_HINH, List.of(), List.of(), null, null, null, null, 0, true);
             return done(l, new ChatReply(conv.id(), null, CHUA_CAU_HINH, List.of(), List.of(), List.of(), false, guard.usage(u.userId(), quota)));
         }
         List<Message> history = conversations.history(conv.id(), props.memoryTurns());

@@ -127,7 +127,7 @@ class PatrolPersistenceTest {
         PhanCong nhan = phanCongMau(kv);
         BanGiao bg = banGiao.saveAndFlush(new BanGiao(giao.getId(), kv.getId(), nhan.getNgay(), nhan.getCaTrucId(),
                 "binh cot 3 can thay", "{\"tongDiem\":1}"));
-        assertThat(banGiao.findByPhanCongGiaoId(giao.getId())).isPresent();
+        assertThat(banGiao.existsByPhanCongGiaoId(giao.getId())).isTrue();
         assertThat(banGiao.findByPhanCongNhanIdIsNullAndKhuVucIdIn(List.of(kv.getId()))).hasSize(1);
 
         bg.nhan(nhan.getId(), "Bao Ve B");

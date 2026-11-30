@@ -20,13 +20,12 @@ import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import vn.edu.srp.agent.action.ActionCard;
-import vn.edu.srp.agent.action.ActionResultSink;
 import vn.edu.srp.agent.tools.ToolCallLog;
 import vn.edu.srp.agent.web.AgentException;
 import vn.edu.srp.agent.web.RequestUser;
 
 @Component
-public class ConversationStore implements ActionResultSink {
+public class ConversationStore {
 
     private final MongoTemplate mongo;
 
@@ -104,9 +103,6 @@ public class ConversationStore implements ActionResultSink {
         return assistant.id();
     }
 
-    @Override
-    public void append(String conversationId, UUID userId, String text) { appendActionResult(conversationId, userId, text); }
-
     public void appendActionResult(String conversationId, UUID userId, String text) {
         mongo.insert(new MessageDoc(null, conversationId, Instant.now(), "ASSISTANT", text, null, null, null, null, null, null, null,
                 MessageDoc.ACTION));
@@ -159,10 +155,6 @@ public class ConversationStore implements ActionResultSink {
         mongo.updateFirst(Query.query(Criteria.where("_id").is(messageId)),
                 new Update().set("feedback", rating).set("feedbackComment", note)
                         .set("feedbackAt", rating == null ? null : Instant.now()), MessageDoc.class);
-    }
-
-    public Map<String, Object> adminList(UUID userId, String role, Boolean refused, Instant from, Instant to, int page, int size) {
-        return adminList(userId, role, refused, from, to, page, size, null);
     }
 
     /** {@code feedback} = "DOWN" → chi hoi thoai co it nhat mot cau bi 👎. */

@@ -47,8 +47,10 @@ class AuthServiceRegisterTest {
     @BeforeEach
     void setUp() {
         JwtProperties props = new JwtProperties("srp-identity", Duration.ofMinutes(15), Duration.ofDays(7), "", "");
-        authService = new AuthService(users, passwordEncoder, jwtEncoder, jwtDecoder, redis, props, outbox, grants, false);
-        moTuDo = new AuthService(users, passwordEncoder, jwtEncoder, jwtDecoder, redis, props, outbox, grants, true);
+        authService = new AuthService(users, passwordEncoder, jwtEncoder, jwtDecoder, redis, props, outbox, grants, false,
+                java.time.Clock.systemUTC());
+        moTuDo = new AuthService(users, passwordEncoder, jwtEncoder, jwtDecoder, redis, props, outbox, grants, true,
+                java.time.Clock.systemUTC());
         when(passwordEncoder.encode(any())).thenReturn("$2a$hash");
         when(users.save(any(AppUser.class))).thenAnswer(i -> i.getArgument(0));
     }

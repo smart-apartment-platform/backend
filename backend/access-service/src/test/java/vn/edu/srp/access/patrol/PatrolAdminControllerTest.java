@@ -8,6 +8,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import vn.edu.srp.access.AccessApiException;
 import vn.edu.srp.access.AccessExceptionHandler;
+import vn.edu.srp.access.ApiExceptionHandler;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -33,7 +34,7 @@ class PatrolAdminControllerTest {
     @BeforeEach
     void dung() {
         mvc = MockMvcBuilders.standaloneSetup(new PatrolAdminController(service))
-                .setControllerAdvice(new AccessExceptionHandler()).build();
+                .setControllerAdvice(new ApiExceptionHandler(), new AccessExceptionHandler()).build();
     }
 
     @Test

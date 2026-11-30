@@ -36,7 +36,7 @@ class InternalCameraControllerTest {
     @BeforeEach
     void dung() {
         mvc = MockMvcBuilders.standaloneSetup(new InternalCameraController(cameras, gates))
-                .setControllerAdvice(new AccessExceptionHandler()).build();
+                .setControllerAdvice(new ApiExceptionHandler(), new AccessExceptionHandler()).build();
     }
 
     private GateCamera rtsp(String url) {

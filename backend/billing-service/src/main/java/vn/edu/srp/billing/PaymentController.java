@@ -26,7 +26,7 @@ public class PaymentController {
      * lang bien mat, dung cai bay ma Task 6 da tach MoMoCheckoutService de tranh. Controller la
      * mot bean KHAC nen loi goi service.recordManual(...) o day van qua proxy.
      *
-     * <p>chanGhi() chay TRUOC khi chiem khoa: mot RESIDENT khong duoc phep tieu mot Idempotency-Key
+     * <p>requireAdminAccess() chay TRUOC khi chiem khoa: mot RESIDENT khong duoc phep tieu mot Idempotency-Key
      * chi de nhan 403.
      *
      * <p>THAY DOI HANH VI API: endpoint nay tra <b>201 CREATED</b>, truoc Task 10 no tra 200.

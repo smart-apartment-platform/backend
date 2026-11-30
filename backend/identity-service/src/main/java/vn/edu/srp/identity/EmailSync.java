@@ -25,14 +25,12 @@ final class EmailSync {
         return x == null ? y == null : x.equalsIgnoreCase(y);
     }
 
-    /** @return true neu email doi that va da ghi su kien. */
-    static boolean apply(AppUser user, String newEmail, OutboxRecorder outbox) {
+    static void apply(AppUser user, String newEmail, OutboxRecorder outbox) {
         String email = normalize(newEmail);
         boolean changed = !same(user.getEmail(), email);
         user.setEmail(email);
         if (changed) {
             outbox.record(new UserEmailChangedEvent(user.getId().toString(), email));
         }
-        return changed;
     }
 }

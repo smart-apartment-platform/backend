@@ -8,11 +8,9 @@ import org.springframework.data.repository.query.Param;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 
 interface BanGiaoRepository extends JpaRepository<BanGiao, UUID> {
-    Optional<BanGiao> findByPhanCongGiaoId(UUID phanCongGiaoId);
     boolean existsByPhanCongGiaoId(UUID phanCongGiaoId);
     boolean existsByPhanCongGiaoIdOrPhanCongNhanId(UUID giao, UUID nhan);
     List<BanGiao> findByPhanCongGiaoIdIn(Collection<UUID> phanCongGiaoIds);

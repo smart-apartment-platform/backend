@@ -50,6 +50,11 @@ class ScanServiceTest {
     @Autowired VisitorReadRepository visitorReads;
     @Autowired AccessEventRepository accessEvents;
 
+    /** Tra vet theo ma: loc tren findAll() thay vi them truy van chi test dung vao repository. */
+    private java.util.List<AccessEvent> eventsOf(String identifier) {
+        return accessEvents.findAll().stream().filter(e -> identifier.equals(e.getIdentifier())).toList();
+    }
+
     private static final String CODE = "A7K2M9QX3RTV";
     private static final UUID GUARD_ID = UUID.randomUUID();
 
@@ -61,14 +66,14 @@ class ScanServiceTest {
     @Test
     @DisplayName("buoc 0: chuoi rong sau khi chuan hoa -> thieu ma, van ghi access_event")
     void step0_blankCode_refusedWithThieuMa() {
-        int before = accessEvents.findByIdentifier("").size();
+        int before = eventsOf("").size();
         ScanResult r = scanService.scan("   ", "IN", "CONG_CHINH", GUARD_ID);
 
         assertThat(r.allowed()).isFalse();
         assertThat(r.reason()).isEqualTo("thieu ma");
-        assertThat(accessEvents.findByIdentifier("")).hasSize(before + 1);
+        assertThat(eventsOf("")).hasSize(before + 1);
 
-        AccessEvent newest = accessEvents.findByIdentifier("").stream()
+        AccessEvent newest = eventsOf("").stream()
                 .max((e1, e2) -> e1.getOccurredAt().compareTo(e2.getOccurredAt()))
                 .orElseThrow();
         assertThat(newest.getDecision()).isEqualTo("DENIED");
@@ -82,7 +87,7 @@ class ScanServiceTest {
 
         assertThat(r.allowed()).isFalse();
         assertThat(r.reason()).isEqualTo("khong tim thay ma");
-        assertThat(accessEvents.findByIdentifier(CODE)).hasSize(1);
+        assertThat(eventsOf(CODE)).hasSize(1);
     }
 
     @Test
@@ -96,7 +101,7 @@ class ScanServiceTest {
 
         assertThat(r.allowed()).isFalse();
         assertThat(r.reason()).isEqualTo("luot tham da bi huy");
-        assertThat(accessEvents.findByIdentifier(CODE)).hasSize(1);
+        assertThat(eventsOf(CODE)).hasSize(1);
     }
 
     @Test
@@ -110,7 +115,7 @@ class ScanServiceTest {
 
         assertThat(r.allowed()).isFalse();
         assertThat(r.reason()).isEqualTo("chua toi gio hen");
-        assertThat(accessEvents.findByIdentifier(CODE)).hasSize(1);
+        assertThat(eventsOf(CODE)).hasSize(1);
     }
 
     @Test
@@ -124,7 +129,7 @@ class ScanServiceTest {
 
         assertThat(r.allowed()).isFalse();
         assertThat(r.reason()).isEqualTo("ma da het han");
-        assertThat(accessEvents.findByIdentifier(CODE)).hasSize(1);
+        assertThat(eventsOf(CODE)).hasSize(1);
     }
 
     @Test
@@ -138,7 +143,7 @@ class ScanServiceTest {
 
         assertThat(r.allowed()).isFalse();
         assertThat(r.reason()).isEqualTo("ma da duoc su dung");
-        assertThat(accessEvents.findByIdentifier(CODE)).hasSize(2);
+        assertThat(eventsOf(CODE)).hasSize(2);
     }
 
     @Test
@@ -151,8 +156,8 @@ class ScanServiceTest {
 
         assertThat(r.allowed()).isTrue();
         assertThat(r.reason()).isNull();
-        assertThat(accessEvents.findByIdentifier(CODE)).hasSize(1);
-        AccessEvent saved = accessEvents.findByIdentifier(CODE).get(0);
+        assertThat(eventsOf(CODE)).hasSize(1);
+        AccessEvent saved = eventsOf(CODE).get(0);
         assertThat(saved.getDecision()).isEqualTo("ALLOWED");
         assertThat(saved.getDirection()).isEqualTo("IN");
         assertThat(saved.getGate()).isEqualTo("CONG_CHINH");
@@ -215,7 +220,7 @@ class ScanServiceTest {
 
         assertThat(r.allowed()).isFalse();
         assertThat(r.reason()).isEqualTo("chua duoc duyet");
-        assertThat(accessEvents.findByIdentifier(CODE)).hasSize(1);
+        assertThat(eventsOf(CODE)).hasSize(1);
     }
 
     @Test
@@ -274,7 +279,7 @@ class ScanServiceTest {
 
         assertThat(r.allowed()).isFalse();
         assertThat(r.reason()).isEqualTo("chua co luot vao");
-        assertThat(accessEvents.findByIdentifier(CODE)).hasSize(1);
+        assertThat(eventsOf(CODE)).hasSize(1);
     }
 
     @Test

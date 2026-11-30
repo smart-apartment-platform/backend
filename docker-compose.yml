@@ -88,7 +88,6 @@ services:
       MONGO_URI: mongodb://mongo:27017/srp_logs
       REDIS_HOST: redis
       REDIS_PORT: 6379
-      FPT_AI_API_KEY: ${FPT_AI_API_KEY}
       AI_SERVICE_URL: http://ai-service:8000/ocr/cccd
       AI_FACE_URL: http://ai-service:8000/api/v1/ai/face
     depends_on:
@@ -118,7 +117,6 @@ services:
       DB_USER: access_user
       DB_PASSWORD: access_dev          # DEV ONLY
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
-      MONGO_URI: mongodb://mongo:27017/srp_logs
       REDIS_HOST: redis
       REDIS_PORT: 6379
       RESIDENCE_SERVICE_URI: http://residence-service:8082
@@ -131,8 +129,6 @@ services:
       PATROL_ENFORCE_SHIFT: ${PATROL_ENFORCE_SHIFT:-true}
     depends_on:
       postgres:
-        condition: service_healthy
-      mongo:
         condition: service_healthy
       redis:
         condition: service_healthy
@@ -152,13 +148,10 @@ services:
       DB_USER: billing_user
       DB_PASSWORD: billing_dev         # DEV ONLY
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
-      MONGO_URI: mongodb://mongo:27017/srp_logs
       REDIS_HOST: redis
       REDIS_PORT: 6379
     depends_on:
       postgres:
-        condition: service_healthy
-      mongo:
         condition: service_healthy
       redis:
         condition: service_healthy

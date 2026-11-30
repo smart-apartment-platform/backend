@@ -41,15 +41,15 @@ public class OverdueJob {
         int markedCount = 0;
         for (Invoice inv : overdueInvoices) {
             try {
-                // markOneOverdue doc lai CO KHOA roi moi quyet dinh (xem QuaHanInvoiceProcessor);
+                // markOneOverdue doc lai CO KHOA roi moi quyet dinh (xem OverdueInvoiceProcessor);
                 // false nghia la hoa don da bi mot IPN/lan thu tien khac chot truoc luc job toi
-                // luot no — do la BO QUA, khong phai THAT BAI, nen khong duoc dem vao thanhCong.
+                // luot no — do la BO QUA, khong phai THAT BAI, nen khong duoc dem vao markedCount.
                 if (invoiceProcessor.markOneOverdue(inv)) markedCount++;
             } catch (Exception e) {
                 // Job chay theo lich, khong ai bat ngoai kia: mot hoa don loi (vi du outbox
                 // khong serialize duoc) phai duoc nuot va ghi log o day, khong duoc nem tiep de
                 // khong lam ca job dung han gio sau vinh vien. Giao dich rieng cua hoa don nay
-                // (xem QuaHanInvoiceProcessor) da rollback dung mot minh no, khong dung tiep.
+                // (xem OverdueInvoiceProcessor) da rollback dung mot minh no, khong dung tiep.
                 log.error("Danh dau qua han that bai cho hoa don id={}", inv.getId(), e);
             }
         }

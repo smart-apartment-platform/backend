@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import vn.edu.srp.access.AccessExceptionHandler;
+import vn.edu.srp.access.ApiExceptionHandler;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -30,7 +31,7 @@ class PatrolReportControllerTest {
     @BeforeEach
     void dung() {
         mvc = MockMvcBuilders.standaloneSetup(new PatrolReportController(service, exporter))
-                .setControllerAdvice(new AccessExceptionHandler()).build();
+                .setControllerAdvice(new ApiExceptionHandler(), new AccessExceptionHandler()).build();
         when(service.baoCao(any(), any(), any(), any(), any()))
                 .thenReturn(new TuanTraDto.BaoCao(NGAY, NGAY, List.of(), List.of()));
     }

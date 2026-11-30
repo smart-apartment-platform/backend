@@ -43,7 +43,6 @@ interface ResidentNotificationRepository extends JpaRepository<ResidentNotificat
 }
 
 interface NotificationReadRepository extends JpaRepository<NotificationRead, NotificationRead.Key> {
-    List<NotificationRead> findAllByUserId(UUID userId);
 }
 
 interface FacilityRepository extends JpaRepository<Facility, UUID> {

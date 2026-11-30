@@ -87,11 +87,6 @@ srp:
   web:
     base-url: ${WEB_BASE_URL:http://localhost:5173}
 
-# Bien nay giu tuong thich voi moi truong cu; AI Service tu luu tru khong can API key.
-fpt:
-  ai:
-    api-key: ${FPT_AI_API_KEY:}
-
 
 
 # Moi dong log mang theo ma request do gateway sinh (RequestIdLogFilter dat vao MDC).

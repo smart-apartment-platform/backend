@@ -13,7 +13,6 @@ public interface InvoiceRepository extends JpaRepository<Invoice, UUID> {
     /** Bao cao thu phi (P0-5): ky "YYYY-MM" so sanh theo chuoi dung thu tu thoi gian. */
     java.util.List<Invoice> findByPeriodBetweenOrderByPeriodAscCodeAsc(String from, String to);
     boolean existsByApartmentCodeAndPeriod(String apartmentCode, String period);
-    Optional<Invoice> findByCode(String code);
     java.util.List<Invoice> findByStatusAndDueDateBefore(String status, java.time.LocalDate date);
 
     /** DueSoonJob: hoa don UNPAID co han trong [from, to] va chua nhac sap han. */

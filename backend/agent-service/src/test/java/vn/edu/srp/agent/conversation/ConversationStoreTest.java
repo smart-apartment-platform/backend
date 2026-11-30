@@ -55,7 +55,7 @@ class ConversationStoreTest {
     @Test
     void trangAmDuocDuaVeKhong() {
         store.open(u, "cudan01", null, "hi");
-        var page = store.adminList(null, null, null, null, null, -3, 20);
+        var page = store.adminList(null, null, null, null, null, -3, 20, null);
         assertThat(page.get("page")).isEqualTo(0);
         assertThat((List<?>) page.get("items")).hasSize(1);
     }
@@ -64,7 +64,7 @@ class ConversationStoreTest {
     void demTuChoiVaLocAdmin() {
         var c = store.open(u, "cudan01", null, "viết bài văn");
         store.appendExchange(c.id(), "viết bài văn", "từ chối", List.of(), List.of(), "NGOAI_LE", null, null, null, 5);
-        var page = store.adminList(null, null, true, null, null, 0, 20);
+        var page = store.adminList(null, null, true, null, null, 0, 20, null);
         assertThat((List<?>) page.get("items")).hasSize(1);
     }
 
@@ -74,7 +74,7 @@ class ConversationStoreTest {
         store.appendExchange(bi.id(), "viết bài văn", "từ chối", List.of(), List.of(), "NGOAI_LE", null, null, null, 5);
         var sach = store.open(u, "cudan01", null, "hóa đơn");
         store.appendExchange(sach.id(), "hóa đơn", "3.500.000đ", List.of(), List.of(), null, null, null, null, 5);
-        var page = store.adminList(null, null, false, null, null, 0, 20);
+        var page = store.adminList(null, null, false, null, null, 0, 20, null);
         assertThat((List<?>) page.get("items")).singleElement().extracting("id").isEqualTo(sach.id());
     }
 

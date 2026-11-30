@@ -39,7 +39,7 @@ public class OcrService {
     private final HttpClient httpClient;
 
     public OcrService(
-            @Value("${ai.service.url:http://localhost:8000/api/v1/ai/ocr/cccd}") String aiServiceUrl,
+            @Value("${ai.service.url:http://localhost:8000/ocr/cccd}") String aiServiceUrl,
             ObjectMapper objectMapper) {
         this.aiServiceUrl = aiServiceUrl;
         this.objectMapper = objectMapper;

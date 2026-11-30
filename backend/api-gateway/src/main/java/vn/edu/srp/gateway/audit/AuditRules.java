@@ -220,7 +220,6 @@ public final class AuditRules {
         m(GET, "/agent/admin/conversations", "Xem danh sách hội thoại trợ lý AI");
         m(GET, "/agent/admin/conversations/{id}", "Xem hội thoại trợ lý AI");
         m(GET, "/agent/admin/usage", "Xem mức dùng trợ lý AI");
-        m(GET, "/agent/admin/usage/**", "Xem mức dùng trợ lý AI");
         m(GET, "/agent/admin/stats", "Xem thống kê trợ lý AI");
         m(PUT, "/agent/admin/quota-defaults", "Đặt hạn mức mặc định trợ lý AI");
         m(GET, "/agent/admin/quota-defaults", "Xem hạn mức mặc định trợ lý AI");
