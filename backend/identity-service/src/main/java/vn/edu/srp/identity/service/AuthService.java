@@ -166,16 +166,21 @@ public class AuthService {
         }
     }
 
-    /** Muc 9.1: refresh token xoay vong — token cu bi xoa ngay, chi dung duoc mot lan. */
+    /**
+     * Muc 9.1: refresh token xoay vong — token cu bi xoa ngay, chi dung duoc mot lan. Lay va xoa
+     * trong MOT lenh (GETDEL): tach get roi delete thi hai request dong thoi deu doc duoc token.
+     * Tai khoan da bi khoa khong duoc cap token moi.
+     */
     public TokenResponse refresh(RefreshRequest req) {
-        String key = REFRESH_KEY_PREFIX + req.refreshToken();
-        String userId = redis.opsForValue().get(key);
+        String userId = redis.opsForValue().getAndDelete(REFRESH_KEY_PREFIX + req.refreshToken());
         if (userId == null) {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "refresh token khong hop le hoac da het han");
         }
-        redis.delete(key);
         AppUser user = users.findById(UUID.fromString(userId))
                 .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "nguoi dung khong con ton tai"));
+        if (!user.isEnabled()) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "tai khoan da bi khoa");
+        }
         return issueTokenPair(user);
     }
 

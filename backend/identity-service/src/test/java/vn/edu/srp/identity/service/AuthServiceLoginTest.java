@@ -17,6 +17,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
 import vn.edu.srp.identity.dto.LoginRequest;
+import vn.edu.srp.identity.dto.RefreshRequest;
 
 import java.time.Duration;
 import java.util.Iterator;
@@ -133,5 +134,28 @@ class AuthServiceLoginTest {
 
         verify(redis).delete(List.of("refresh:aaa", "refresh:ccc"));
         verify(cursor).close();
+    }
+
+    @Test
+    @DisplayName("refresh lay va xoa token trong MOT lenh (GETDEL) de hai request dong thoi khong dung chung duoc")
+    void refreshDungGetAndDelete() {
+        when(values.getAndDelete("refresh:abc")).thenReturn(user.getId().toString());
+        when(users.findById(user.getId())).thenReturn(Optional.of(user));
+
+        assertThat(authService.refresh(new RefreshRequest("abc")).accessToken()).isEqualTo("token");
+        verify(values, never()).get("refresh:abc");
+    }
+
+    @Test
+    @DisplayName("tai khoan da bi khoa thi refresh bi tu choi 401, khong cap token moi")
+    void refreshTaiKhoanBiKhoa() {
+        user.setEnabled(false);
+        when(values.getAndDelete("refresh:abc")).thenReturn(user.getId().toString());
+        when(users.findById(user.getId())).thenReturn(Optional.of(user));
+
+        assertThatThrownBy(() -> authService.refresh(new RefreshRequest("abc")))
+                .isInstanceOfSatisfying(ApiException.class,
+                        e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.UNAUTHORIZED));
+        verify(jwtEncoder, never()).encode(any());
     }
 }

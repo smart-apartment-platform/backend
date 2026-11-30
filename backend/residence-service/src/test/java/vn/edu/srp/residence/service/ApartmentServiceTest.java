@@ -74,6 +74,59 @@ class ApartmentServiceTest {
     }
 
     @Nested
+    @DisplayName("Pham vi theo vai tro")
+    class PhamVi {
+
+        private final UUID userCuDan = UUID.randomUUID();
+
+        @Test
+        @DisplayName("cu dan chi nhan ve CAN CUA MINH, khong thay ten nguoi o va phi cua can khac")
+        void cuDanChiThayCanMinh() {
+            Resident minh = resident("Nguyen Thi Hoa", "A1-101", "ACTIVE");
+            minh.setUserId(userCuDan);
+            when(residents.findByUserId(userCuDan)).thenReturn(Optional.of(minh));
+            when(apartments.findByCode("A1-101")).thenReturn(Optional.of(a1101));
+            when(residents.findAllByApartmentCodeAndStatus("A1-101", "ACTIVE")).thenReturn(List.of(minh));
+
+            var result = apartmentService.list("RESIDENT", userCuDan, null, null);
+
+            assertThat(result.items()).extracting("code").containsExactly("A1-101");
+            assertThat(result.items().get(0).residentNames()).containsExactly("Nguyen Thi Hoa");
+            assertThat(result.total()).isEqualTo(1);
+            verify(apartments, never()).findAllBy(any());
+            verify(residents, never()).findAllByStatus(any());
+        }
+
+        @Test
+        @DisplayName("cu dan chua gan ho so / ho so da chuyen di -> danh sach rong")
+        void cuDanKhongCoHoSo() {
+            when(residents.findByUserId(userCuDan)).thenReturn(Optional.empty());
+
+            var result = apartmentService.list("RESIDENT", userCuDan, null, null);
+
+            assertThat(result.items()).isEmpty();
+            assertThat(result.total()).isZero();
+        }
+
+        @Test
+        @DisplayName("vai tro khac (bao ve) -> 403")
+        void baoVeBiChan() {
+            assertThatThrownBy(() -> apartmentService.list("SECURITY", UUID.randomUUID(), null, null))
+                    .isInstanceOfSatisfying(ApiException.class,
+                            e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.FORBIDDEN));
+        }
+
+        @Test
+        @DisplayName("quan ly kiem them vai tro cu dan van thay toan bo")
+        void quanLyThayHet() {
+            when(apartments.findAllBy(any())).thenReturn(page(a1101));
+            when(residents.findAllByStatus("ACTIVE")).thenReturn(List.of());
+
+            assertThat(apartmentService.list("RESIDENT,MANAGER", UUID.randomUUID(), null, null).items()).hasSize(1);
+        }
+    }
+
+    @Nested
     @DisplayName("Danh sach nguoi o suy ra tu bang cu dan")
     class Occupants {
 
@@ -85,7 +138,7 @@ class ApartmentServiceTest {
                     resident("Nguyen Thi Hoa", "A1-101", "ACTIVE"),
                     resident("Tran Van Binh", "A1-202", "ACTIVE")));
 
-            var result = apartmentService.list(null, null).items();
+            var result = apartmentService.list("MANAGER", null, null, null).items();
 
             assertThat(result).hasSize(1);
             assertThat(result.get(0).residentNames()).containsExactly("Nguyen Thi Hoa");
@@ -97,7 +150,7 @@ class ApartmentServiceTest {
             when(apartments.findAllBy(any())).thenReturn(page(a1101));
             when(residents.findAllByStatus("ACTIVE")).thenReturn(List.of());
 
-            apartmentService.list(null, null);
+            apartmentService.list("MANAGER", null, null, null);
 
             // Loc o TRUY VAN chu khong loc trong bo nho: keo ca nguoi da chuyen di ve roi
             // moi bo di la lang phi, va de sot neu ai do quen dieu kien loc.
@@ -111,7 +164,7 @@ class ApartmentServiceTest {
             when(apartments.findAllBy(any())).thenReturn(page(a1101));
             when(residents.findAllByStatus("ACTIVE")).thenReturn(List.of());
 
-            assertThat(apartmentService.list(null, null).items().get(0).residentNames()).isEmpty();
+            assertThat(apartmentService.list("MANAGER", null, null, null).items().get(0).residentNames()).isEmpty();
         }
 
         @Test
@@ -125,7 +178,7 @@ class ApartmentServiceTest {
                             (short) 3, (short) 2, "VACANT", 4_800_000L, null)));
             when(residents.findAllByStatus("ACTIVE")).thenReturn(List.of());
 
-            apartmentService.list(null, null);
+            apartmentService.list("MANAGER", null, null, null);
 
             // Ba can ho nhung chi mot lan hoi bang cu dan.
             verify(residents).findAllByStatus("ACTIVE");

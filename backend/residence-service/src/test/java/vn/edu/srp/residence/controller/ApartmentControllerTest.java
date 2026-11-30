@@ -93,9 +93,9 @@ class ApartmentControllerTest {
     @Test
     @DisplayName("liet ke -> dinh dang phan trang")
     void list() throws Exception {
-        when(apartmentService.list(any(), any())).thenReturn(new PageResponse<>(List.of(), 0, 20, 0, 0));
+        when(apartmentService.list(any(), any(), any(), any())).thenReturn(new PageResponse<>(List.of(), 0, 20, 0, 0));
 
-        mockMvc.perform(get("/apartments"))
+        mockMvc.perform(get("/apartments").header("X-Roles", "MANAGER"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items").isArray())
                 .andExpect(jsonPath("$.size").value(20));
@@ -104,12 +104,14 @@ class ApartmentControllerTest {
     @Test
     @DisplayName("page va size chuyen dung xuong service")
     void passesParamsThrough() throws Exception {
-        when(apartmentService.list(any(), any())).thenReturn(new PageResponse<>(List.of(), 1, 50, 0, 0));
+        UUID nguoiGoi = UUID.randomUUID();
+        when(apartmentService.list(any(), any(), any(), any())).thenReturn(new PageResponse<>(List.of(), 1, 50, 0, 0));
 
-        mockMvc.perform(get("/apartments").param("page", "1").param("size", "50"))
+        mockMvc.perform(get("/apartments").param("page", "1").param("size", "50")
+                        .header("X-Roles", "RESIDENT").header("X-User-Id", nguoiGoi.toString()))
                 .andExpect(status().isOk());
 
-        verify(apartmentService).list(1, 50);
+        verify(apartmentService).list("RESIDENT", nguoiGoi, 1, 50);
     }
 
     @Test
