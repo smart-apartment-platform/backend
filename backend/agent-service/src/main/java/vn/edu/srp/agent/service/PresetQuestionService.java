@@ -27,6 +27,8 @@ public class PresetQuestionService {
 
     private static final ZoneId VN = ZoneId.of("Asia/Ho_Chi_Minh");
     private static final DateTimeFormatter DATE_TIME = DateTimeFormatter.ofPattern("dd/MM HH:mm").withZone(VN);
+    /** Tach cau hoi theo dau hoi / xuong dong: nhieu hon mot y thi khong tra loi preset. */
+    private static final Pattern NGAT_Y = Pattern.compile("[?\\n]+");
     private static final Pattern PLATE = Pattern.compile("(?i)(?<![A-Z0-9])\\d{2}[A-Z]{1,2}[- .]?\\d{4,6}(?!\\d)");
     private static final Map<String, String> TOOL_BY_INTENT = Map.ofEntries(
             Map.entry("RESIDENT_DEBT", "hoa_don_cua_toi"),
@@ -50,6 +52,9 @@ public class PresetQuestionService {
 
     /** Returns null when the question is not one of the mobile quick prompts. */
     public Answer answer(String question, RequestUser user, Set<String> allowedTools) {
+        // Cau hoi nhieu y (vd "con no bao nhieu? yeu cau xu ly toi dau?"): preset chi tra loi mot y va bo sot
+        // phan con lai → nhuong cho LLM goi du tool cho tung y.
+        if (nhieuY(question)) return null;
         String normalized = normalize(question);
         String intent = intent(normalized);
         if (intent == null) return null;
@@ -247,6 +252,11 @@ public class PresetQuestionService {
                         + " · " + DATE_TIME.format(instant(e.path("at").asText())) + " · "
                         + e.path("action").asText("Xóa cư dân"))
                 .reduce((a, b) -> a + "\n" + b).orElse("");
+    }
+
+    static boolean nhieuY(String question) {
+        if (question == null) return false;
+        return NGAT_Y.splitAsStream(question).filter(y -> !y.isBlank()).count() > 1;
     }
 
     private static String intent(String q) {

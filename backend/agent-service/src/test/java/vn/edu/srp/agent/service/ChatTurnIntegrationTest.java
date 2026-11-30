@@ -57,6 +57,8 @@ class ChatTurnIntegrationTest {
                     return ChatFlowIntegrationTest.json("{\"userId\":\"" + USER_ID + "\",\"username\":\"cudan03\",\"fullName\":\"Cư Dân Ba\",\"roles\":[\"RESIDENT\"],\"aiAgentEnabled\":true}");
                 if (r.getPath().startsWith("/api/v1/billing/invoices/toi"))
                     return ChatFlowIntegrationTest.json("{\"totalDue\":0}");
+                if (r.getPath().startsWith("/api/v1/residence/resident/requests"))
+                    return ChatFlowIntegrationTest.json("[{\"title\":\"Sửa vòi nước\",\"status\":\"IN_PROGRESS\"}]");
                 if ("POST".equals(r.getMethod()) && r.getPath().equals("/api/v1/residence/visitors")) {
                     visitorPosts.incrementAndGet();
                     return ChatFlowIntegrationTest.json("{\"id\":\"v" + visitorPosts.get() + "\"}").setResponseCode(201);
@@ -85,6 +87,10 @@ class ChatTurnIntegrationTest {
                         if ("none".equals(OM.readTree(body).path("tool_choice").asText()))
                             return ChatFlowIntegrationTest.json(ChatFlowIntegrationTest.chat("Theo dữ liệu đã có, bạn không còn nợ."));
                         return toolCalls(call("hoa_don_cua_toi", "{}"));
+                    }
+                    if (lastUser.contains("Yêu cầu dịch vụ gần nhất")) {
+                        if (sauTool) return ChatFlowIntegrationTest.json(ChatFlowIntegrationTest.chat("Bạn không còn nợ. Yêu cầu Sửa vòi nước đang xử lý."));
+                        return toolCalls(call("hoa_don_cua_toi", "{}") + "," + call("yeu_cau_cua_toi", "{}"));
                     }
                     if (lastUser.contains("2 khách")) {
                         if (sauTool) return ChatFlowIntegrationTest.json(ChatFlowIntegrationTest.chat("Đã soạn 2 thẻ, bạn bấm Xác nhận nhé."));
@@ -160,6 +166,18 @@ class ChatTurnIntegrationTest {
         assertThat(r.path("reply").asText()).isEqualTo("Theo dữ liệu đã có, bạn không còn nợ.");
         assertThat(r.path("toolsUsed").toString()).contains("hoa_don_cua_toi");
 
+    }
+
+    @Test
+    void cauHoiHaiYThiQuaLlmVaChayDuHaiTool() throws Exception {
+        int truoc = mainBodies.size();
+        JsonNode r = hoi(null, "Tháng này tôi còn nợ bao nhiêu? Yêu cầu dịch vụ gần nhất của tôi xử lý tới đâu?");
+        // Khong bi preset "con no thang nay" chan: 1 lan xin 2 tool + 1 lan tra loi sau tool.
+        assertThat(mainBodies.size() - truoc).isEqualTo(2);
+        String sauTool = mainBodies.get(mainBodies.size() - 1);
+        assertThat(sauTool).contains("Sửa vòi nước").contains("totalDue");
+        assertThat(r.path("toolsUsed").toString()).contains("hoa_don_cua_toi").contains("yeu_cau_cua_toi");
+        assertThat(r.path("reply").asText()).contains("không còn nợ").contains("Sửa vòi nước");
     }
 
     @Test

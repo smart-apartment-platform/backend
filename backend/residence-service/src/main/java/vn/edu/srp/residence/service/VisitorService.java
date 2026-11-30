@@ -206,6 +206,11 @@ public class VisitorService {
 
         String method = approvalMethodFor(v, parseRoles(role), userId, guardNote);
         String newStatus = "DUYET".equals(decision) ? Visitor.HIEU_LUC : Visitor.TU_CHOI;
+        // Duyet luot da qua gio ket thuc la vo nghia (ma QR khong con dung duoc). Tu choi van cho
+        // de don hang doi.
+        if (Visitor.HIEU_LUC.equals(newStatus) && Instant.now().isAfter(v.getValidTo())) {
+            throw new ApiException(HttpStatus.CONFLICT, "luot khach da het han, khong the duyet");
+        }
         String note = "BAO_VE_GOI_DIEN".equals(method) ? appendNote(v.getNote(), guardNote) : v.getNote();
 
         int updated = visitors.decideIfPending(id, newStatus, method, userId, Instant.now(),
@@ -331,8 +336,15 @@ public class VisitorService {
             throw new ApiException(HttpStatus.FORBIDDEN, "khong du quyen xem toan bo luot khach");
         }
 
+        Instant lowerBound = from == null ? UNBOUNDED_FROM : from;
+        // "Cho duyet" chi gom luot con duyet duoc: luot da qua gio ket thuc (validTo < now) la
+        // het han, khong dua vao hang doi duyet — findByFilter loc v.validTo >= :from.
+        if (Visitor.CHO_DUYET.equals(status)) {
+            Instant now = Instant.now();
+            if (lowerBound.isBefore(now)) lowerBound = now;
+        }
         Page<Visitor> visitorPage = visitors.findByFilter(apartmentCode, status, createdBy,
-                from == null ? UNBOUNDED_FROM : from, to == null ? UNBOUNDED_TO : to,
+                lowerBound, to == null ? UNBOUNDED_TO : to,
                 Paging.read(page, size, Sort.by(Sort.Direction.DESC, "createdAt")));
         return PageResponse.from(visitorPage, VisitorService::toResponse);
     }

@@ -24,6 +24,7 @@ public final class SystemPrompt {
                 6. Thiếu thông tin bắt buộc thì hỏi lại ngắn gọn. Thời gian truyền cho tool dùng ISO-8601 có múi giờ +07:00.
                 7. Trả lời theo nội quy thì ghi nguồn dạng (Nội quy › Mục). Nội quy không đề cập thì nói rõ.
                 8. Tiếng Việt, ngắn gọn; số tiền dạng 1.850.000đ; ngày dạng dd/MM/yyyy.
+                9. Câu hỏi nhiều ý thì gọi đủ tool cho từng ý (có thể gọi nhiều tool cùng lúc) và trả lời lần lượt từng ý; không bỏ sót ý nào.
                 """.formatted(me.fullName().isBlank() ? me.username() : me.fullName(), vaiTro,
                 now.format(DateTimeFormatter.ofPattern("HH:mm")), now.toLocalDate());
     }

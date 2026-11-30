@@ -142,9 +142,13 @@ public class TemporaryResidenceService {
 
         List<Household> registered = households.findByResidentIdAndStatus(resident.getId(), "APPROVED");
         Household household = registered.isEmpty() ? null : registered.get(0);
+        // Co trong so ho APPROVED chua phai da ghi nhan tam tru: chu ho tu them thanh vien qua
+        // cong cu dan cung tao dong household_member. register() chi ghi nhan ho so du dieu kien,
+        // nen "da dang ky" = co trong so ho VA ho so da xac thuc CCCD, du thong tin cu tru.
+        boolean daDangKy = household != null && missing.isEmpty();
         return new TemporaryResidenceReadinessResponse(
                 resident.getId(), resident.getUserId(), resident.getFullName(), resident.getBlock(), resident.getApartmentCode(),
-                resident.getVerificationStatus(), missing.isEmpty(), household != null,
+                resident.getVerificationStatus(), missing.isEmpty(), daDangKy,
                 List.copyOf(missing), household == null ? null : household.getId());
     }
 

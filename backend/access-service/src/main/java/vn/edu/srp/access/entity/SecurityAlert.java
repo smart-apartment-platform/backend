@@ -6,6 +6,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
 import java.time.Instant;
+import java.util.Map;
 import java.util.UUID;
 import vn.edu.srp.access.repository.SecurityAlertRepository;
 
@@ -23,6 +24,30 @@ public class SecurityAlert {
     public static final String MOI = "MOI";
     public static final String DA_XU_LY = "DA_XU_LY";
     public static final String DA_CHUYEN_SU_CO = "DA_CHUYEN_SU_CO";
+
+    /**
+     * Ly do tu choi (note cua access_event) la MA khong dau: ScanService/FaceDecision tra ve nguyen van,
+     * giao dien quet ma/quet mat va AlertClassifier so khop theo chu do — KHONG doi o nguon. mo_ta cua
+     * canh bao chi de hien cho bao ve nen dich sang tieng Viet co dau tai day. Ly do co so di kem
+     * ("nghi ngo anh gia (liveness 0.2500)") dich theo tien to, giu phan sau. Ly do la (bao ve tu go,
+     * xac minh cu dan/xe da co dau) giu nguyen.
+     */
+    private static final Map<String, String> LY_DO_HIEN_THI = Map.ofEntries(
+            Map.entry("thieu ma", "Thiếu mã"),
+            Map.entry("khong tim thay ma", "Không tìm thấy mã"),
+            Map.entry("luot tham da bi huy", "Lượt thăm đã bị hủy"),
+            Map.entry("chua duoc duyet", "Chưa được duyệt"),
+            Map.entry("luot tham da bi tu choi", "Lượt thăm đã bị từ chối"),
+            Map.entry("chua toi gio hen", "Chưa tới giờ hẹn"),
+            Map.entry("ma da het han", "Mã đã hết hạn"),
+            Map.entry("ma da duoc su dung", "Mã đã được dùng để vào"),
+            Map.entry("chua co luot vao", "Khách chưa có lượt vào"),
+            Map.entry("da ghi ra roi", "Khách đã được ghi ra"),
+            Map.entry("khong nhan ra khuon mat nay", "Không nhận ra khuôn mặt này"));
+    private static final Map<String, String> TIEN_TO_HIEN_THI = Map.of(
+            "nghi ngo anh gia", "Nghi ngờ ảnh giả",
+            "diem giong nhau qua thap", "Điểm giống nhau quá thấp",
+            "diem giong nhau chua du chac", "Điểm giống nhau chưa đủ chắc");
 
     @Id private UUID id;
     @Column(nullable = false) private String loai;
@@ -55,7 +80,7 @@ public class SecurityAlert {
         this.cong = e.getGate();
         // mo_ta NOT NULL; event tu choi gan nhu luon co ly do, nhung khong de mot dong thieu
         // ly do lam vo ca luong canh bao.
-        this.moTa = e.getNote() == null || e.getNote().isBlank() ? "Bi tu choi tai cong" : e.getNote();
+        this.moTa = moTaHienThi(e.getNote());
         this.accessEventId = e.getId();
         this.soLan = 1;
         this.lanDau = now;
@@ -74,6 +99,18 @@ public class SecurityAlert {
         this.lanDau = now;
         this.lanCuoi = now;
         this.trangThai = MOI;
+    }
+
+    /** Ly do tu choi → cau hien cho bao ve (xem LY_DO_HIEN_THI). */
+    public static String moTaHienThi(String lyDo) {
+        if (lyDo == null || lyDo.isBlank()) return "Bị từ chối tại cổng";
+        String ld = lyDo.trim();
+        String dich = LY_DO_HIEN_THI.get(ld);
+        if (dich != null) return dich;
+        for (Map.Entry<String, String> t : TIEN_TO_HIEN_THI.entrySet()) {
+            if (ld.startsWith(t.getKey() + " ")) return t.getValue() + ld.substring(t.getKey().length());
+        }
+        return lyDo;
     }
 
     /** Cua tu dong mat ket noi (V9) — dinh danh la deviceId, khong gan access_event, khong co cong. */

@@ -21,6 +21,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class PresetQuestionServiceTest {
@@ -45,5 +46,26 @@ class PresetQuestionServiceTest {
         assertThat(Duration.between(from, to)).isEqualTo(Duration.ofDays(1));
         assertThat(answer.status()).isEqualTo("OK");
         assertThat(answer.reply()).contains("chưa tìm thấy", "51A-12345");
+    }
+
+    @Test
+    void cauHoiNhieuYKhongTraLoiPresetDeLlmGoiDuTool() {
+        var gateway = mock(GatewayClient.class);
+        var user = new RequestUser(UUID.randomUUID(), Set.of("RESIDENT"), Set.of(), "Bearer test");
+
+        var answer = new PresetQuestionService(gateway).answer(
+                "Tháng này tôi còn nợ bao nhiêu? Yêu cầu dịch vụ gần nhất của tôi xử lý tới đâu?",
+                user, Set.of("hoa_don_cua_toi", "yeu_cau_cua_toi"));
+
+        assertThat(answer).isNull();
+        verifyNoInteractions(gateway);
+    }
+
+    @Test
+    void motCauHoiThiVanTraLoiPreset() {
+        assertThat(PresetQuestionService.nhieuY("Tháng này tôi còn nợ bao nhiêu?")).isFalse();
+        assertThat(PresetQuestionService.nhieuY("Tháng này tôi còn nợ bao nhiêu?  ")).isFalse();
+        assertThat(PresetQuestionService.nhieuY("Tra cứu biển số 51A-123.45")).isFalse();
+        assertThat(PresetQuestionService.nhieuY("Còn nợ bao nhiêu?\nYêu cầu tới đâu")).isTrue();
     }
 }
