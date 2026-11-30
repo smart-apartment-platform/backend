@@ -24,6 +24,16 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import vn.edu.srp.billing.entity.ApartmentRead;
+import vn.edu.srp.billing.repository.ApartmentReadRepository;
+import vn.edu.srp.billing.repository.FeeTypeRepository;
+import vn.edu.srp.billing.entity.Invoice;
+import vn.edu.srp.billing.entity.InvoiceItem;
+import vn.edu.srp.billing.repository.InvoiceRepository;
+import vn.edu.srp.billing.service.InvoiceService;
+import vn.edu.srp.billing.service.MeterReadingService;
+import vn.edu.srp.billing.service.MeterReadingServiceTest;
+import vn.edu.srp.billing.service.ResidentService;
 
 /** Nhap chi so dien nuoc tren Postgres that: thay dong cu (orphanRemoval), tong moi, mau doc ky truoc. */
 @DataJpaTest

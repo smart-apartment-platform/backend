@@ -36,6 +36,21 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
+import vn.edu.srp.residence.entity.Apartment;
+import vn.edu.srp.residence.service.ApartmentExcelService;
+import vn.edu.srp.residence.repository.ApartmentRepository;
+import vn.edu.srp.residence.service.ApartmentService;
+import vn.edu.srp.residence.exception.ApiException;
+import vn.edu.srp.residence.dto.ConfirmCccdRequest;
+import vn.edu.srp.residence.dto.ImportResult;
+import vn.edu.srp.residence.service.NotificationEmailService;
+import vn.edu.srp.residence.service.OcrService;
+import vn.edu.srp.residence.entity.Resident;
+import vn.edu.srp.residence.service.ResidentExcelService;
+import vn.edu.srp.residence.entity.ResidentNotification;
+import vn.edu.srp.residence.repository.ResidentNotificationRepository;
+import vn.edu.srp.residence.repository.ResidentRepository;
+import vn.edu.srp.residence.service.ResidentService;
 
 /** P1 tren Postgres THAT: V38, email sau commit (#2), nhap Excel tat-ca-hoac-khong (#5). */
 @DataJpaTest

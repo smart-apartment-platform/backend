@@ -13,6 +13,9 @@ import java.time.temporal.ChronoUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
+import vn.edu.srp.residence.entity.Resident;
+import vn.edu.srp.residence.controller.ResidentControllerTest;
+import vn.edu.srp.residence.repository.ResidentRepository;
 
 /**
  * Hai co dang ky khuon mat tren ho so cu dan (V22__face_enrollment.sql).

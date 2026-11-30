@@ -19,6 +19,24 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import vn.edu.srp.residence.repository.ApartmentRepository;
+import vn.edu.srp.residence.exception.ApiException;
+import vn.edu.srp.residence.repository.FacilityBookingRepository;
+import vn.edu.srp.residence.repository.FacilityRepository;
+import vn.edu.srp.residence.repository.HouseholdRepository;
+import vn.edu.srp.residence.repository.NotificationReadRepository;
+import vn.edu.srp.residence.repository.ResidentNotificationRepository;
+import vn.edu.srp.residence.dto.ResidentPortalDto;
+import vn.edu.srp.residence.service.ResidentPortalService;
+import vn.edu.srp.residence.repository.ResidentRepository;
+import vn.edu.srp.residence.entity.ResidentServiceRequest;
+import vn.edu.srp.residence.repository.ResidentServiceRequestRepository;
+import vn.edu.srp.residence.repository.ResidentVehicleRepository;
+import vn.edu.srp.residence.repository.ServiceRequestAttachmentRepository;
+import vn.edu.srp.residence.service.ServiceRequestDetailService;
+import vn.edu.srp.residence.entity.ServiceRequestHistory;
+import vn.edu.srp.residence.repository.ServiceRequestHistoryRepository;
+import vn.edu.srp.residence.repository.VisitorRepository;
 
 /** P0-3: phan cong / uu tien / han xu ly yeu cau dich vu. */
 @ExtendWith(MockitoExtension.class)

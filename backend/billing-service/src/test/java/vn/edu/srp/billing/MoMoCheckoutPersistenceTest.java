@@ -22,7 +22,7 @@ import vn.edu.srp.billing.dto.PayResponse;
 import vn.edu.srp.billing.dto.PaymentResponse;
 import vn.edu.srp.billing.dto.RecordPaymentRequest;
 import vn.edu.srp.billing.dto.UpdateInvoiceRequest;
-import vn.edu.srp.billing.payment.PaymentGateway;
+import vn.edu.srp.billing.client.PaymentGateway;
 import vn.edu.srp.common.outbox.OutboxRecorder;
 
 import java.time.LocalDate;
@@ -45,6 +45,18 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.when;
+import vn.edu.srp.billing.exception.ApiException;
+import vn.edu.srp.billing.entity.BankTransferChannel;
+import vn.edu.srp.billing.entity.Invoice;
+import vn.edu.srp.billing.entity.InvoiceItem;
+import vn.edu.srp.billing.repository.InvoiceRepository;
+import vn.edu.srp.billing.service.InvoiceService;
+import vn.edu.srp.billing.service.MoMoCheckoutService;
+import vn.edu.srp.billing.entity.Payment;
+import vn.edu.srp.billing.service.PaymentIpnLogWriter;
+import vn.edu.srp.billing.repository.PaymentRepository;
+import vn.edu.srp.billing.service.PaymentService;
+import vn.edu.srp.billing.service.ResidentService;
 
 /**
  * Kiem chung ranh gioi TRANSACTION cua luong tao don MoMo tren Postgres THAT.
@@ -65,7 +77,7 @@ import static org.mockito.Mockito.when;
 @Import({PaymentService.class, MoMoCheckoutService.class, InvoiceService.class,
         ResidentService.class, PaymentIpnLogWriter.class, MoMoCheckoutPersistenceTest.Beans.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
-class MoMoCheckoutPersistenceTest {
+public class MoMoCheckoutPersistenceTest {
 
     @DynamicPropertySource
     static void datasourceProps(DynamicPropertyRegistry registry) {

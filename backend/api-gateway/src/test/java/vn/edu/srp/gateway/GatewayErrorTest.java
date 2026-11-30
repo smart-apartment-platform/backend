@@ -19,6 +19,11 @@ import reactor.core.publisher.Mono;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import vn.edu.srp.gateway.client.HoiTrongCa;
+import vn.edu.srp.gateway.filter.JwtClaimsRelayFilter;
+import vn.edu.srp.gateway.dto.ProblemResponse;
+import vn.edu.srp.gateway.config.SecurityConfig;
+import vn.edu.srp.gateway.filter.ShiftGuardFilter;
 
 /**
  * Kiem thu PHAN HOI LOI cua gateway.
@@ -70,8 +75,8 @@ class GatewayErrorTest {
         /** Mac dinh coi moi bao ve dang trong ca; test Q5 tat {@link GatewayErrorTest#trongCa}. */
         @Bean
         @org.springframework.context.annotation.Primary
-        vn.edu.srp.gateway.filter.HoiTrongCa luonTrongCa() {
-            return id -> Mono.just(new vn.edu.srp.gateway.filter.HoiTrongCa.KetQua(trongCa, true));
+        vn.edu.srp.gateway.client.HoiTrongCa luonTrongCa() {
+            return id -> Mono.just(new vn.edu.srp.gateway.client.HoiTrongCa.KetQua(trongCa, true));
         }
 
         /**

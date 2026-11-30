@@ -16,8 +16,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.ai.chat.model.ToolContext;
-import vn.edu.srp.agent.gateway.GatewayClient;
-import vn.edu.srp.agent.web.RequestUser;
+import vn.edu.srp.agent.client.GatewayClient;
+import vn.edu.srp.agent.dto.RequestUser;
 
 class ReadToolsTest {
 

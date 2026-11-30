@@ -7,6 +7,7 @@ import java.time.YearMonth;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import vn.edu.srp.billing.service.AutoInvoiceService;
 
 class AutoInvoiceDueDateTest {
 

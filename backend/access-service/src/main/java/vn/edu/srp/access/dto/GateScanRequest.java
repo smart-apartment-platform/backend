@@ -3,6 +3,7 @@ package vn.edu.srp.access.dto;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import vn.edu.srp.access.service.ScanService;
 
 /**
  * Than POST /security/gate/scan. `code` KHONG @NotBlank: ma rong van phai di toi ScanService

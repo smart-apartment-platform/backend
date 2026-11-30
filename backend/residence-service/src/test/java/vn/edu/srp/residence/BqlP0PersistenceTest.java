@@ -20,6 +20,14 @@ import java.util.concurrent.ThreadLocalRandom;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import vn.edu.srp.residence.entity.Lease;
+import vn.edu.srp.residence.repository.LeaseRepository;
+import vn.edu.srp.residence.entity.Resident;
+import vn.edu.srp.residence.entity.ResidentChangeRequest;
+import vn.edu.srp.residence.repository.ResidentChangeRequestRepository;
+import vn.edu.srp.residence.repository.ResidentRepository;
+import vn.edu.srp.residence.entity.ResidentServiceRequest;
+import vn.edu.srp.residence.repository.ResidentServiceRequestRepository;
 
 /** V35 (phan cong yeu cau), V36 (hop dong thue), V37 (de nghi doi thong tin) tren Postgres THAT. */
 @DataJpaTest

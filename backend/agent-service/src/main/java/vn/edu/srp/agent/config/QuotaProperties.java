@@ -4,6 +4,7 @@ import java.util.Set;
 import java.util.function.Function;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import vn.edu.srp.agent.service.QuotaDefaultsService;
 
 /**
  * Han muc tro ly AI theo vai tro (srp.agent.quota.*). Nhan vien = co bat ky vai tro nao khac RESIDENT

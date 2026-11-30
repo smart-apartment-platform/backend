@@ -6,6 +6,7 @@ import jakarta.validation.constraints.PastOrPresent;
 import jakarta.validation.constraints.Size;
 
 import java.time.LocalDate;
+import vn.edu.srp.identity.service.AuthService;
 
 public record RegisterRequest(
         @NotBlank @Size(min = 3, max = 50) String username,

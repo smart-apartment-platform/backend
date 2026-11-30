@@ -27,8 +27,10 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.web.server.context.NoOpServerSecurityContextRepository;
 import org.springframework.web.server.WebExceptionHandler;
-import vn.edu.srp.gateway.ProblemResponse;
-import vn.edu.srp.gateway.audit.AuditWriter;
+import vn.edu.srp.gateway.dto.ProblemResponse;
+import vn.edu.srp.gateway.service.AuditWriter;
+import vn.edu.srp.gateway.controller.AuditController;
+import vn.edu.srp.gateway.filter.JwtClaimsRelayFilter;
 
 /**
  * Xac thuc JWT tai bien (muc 9.1): Gateway verify chu ky mot lan cho ca he Java lan Python,
