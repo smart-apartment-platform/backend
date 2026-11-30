@@ -5,7 +5,7 @@ const CA = [
   { user: 'tam.ly', type: 'MEDICAL', note: 'Bố tôi bị chóng mặt, tụt huyết áp, cần người hỗ trợ đưa xuống sảnh', dich: 'RESOLVED',
     ketQua: 'Bảo vệ hỗ trợ đưa xuống sảnh, gia đình đã gọi taxi đưa đi bệnh viện' },
   { user: 'yen.huynh', type: 'GAS_LEAK', note: 'Ngửi thấy mùi gas ở hành lang tầng 4', dich: 'RESOLVED',
-    ketQua: 'Kiểm tra phát hiện bình gas căn S2-404 hở van, đã khóa van và mở cửa thông gió' },
+    ketQua: 'Kiểm tra phát hiện bình gas căn A1-1104 hở van, đã khóa van và mở cửa thông gió' },
   { user: 'phuc.mai', type: 'OTHER', note: 'Bấm nhầm', dich: 'CANCELLED' },
 ];
 

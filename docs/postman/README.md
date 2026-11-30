@@ -5,15 +5,15 @@ Bộ request gọi API SRP qua gateway `http://localhost:8080/api/v1` (gateway c
 | Tệp | Nội dung |
 |---|---|
 | `SRP.postman_collection.json` | Collection (schema v2.1): 208 request, trong đó 59 ca lỗi |
-| `SRP-local.postman_environment.json` | Environment `SRP local` (dev, gateway `:8080`): tài khoản do `tools/seed` tạo, căn `S1-101` |
-| `SRP-demo.postman_environment.json` | Environment `SRP demo` (bộ docker `srp-demo` qua nginx `:80`): tài khoản `postman.*`, căn `S1-502` |
+| `SRP-local.postman_environment.json` | Environment `SRP local` (dev, gateway `:8080`): tài khoản do `tools/seed` tạo, căn `A1-101` |
+| `SRP-demo.postman_environment.json` | Environment `SRP demo` (bộ docker `srp-demo` qua nginx `:80`): tài khoản `postman.*`, căn `A1-502` |
 
 ## Chuẩn bị
 
 1. Dựng backend (gateway + 5 dịch vụ). AI Agent cần agent-service có khóa LLM.
 2. Tài khoản và căn hộ lấy từ environment (`managerUsername`, `securityUsername`, `residentUsername`, `apartmentCode`):
-   - **local**: chạy `node tools/seed/index.mjs`, dùng `huong.tran` (MANAGER), `hung.le` (SECURITY), `hai.nguyen` (RESIDENT, căn `S1-101`).
-   - **demo**: dùng `postman.quanly`, `postman.baove`, `postman.cudan` (căn `S1-502`), tạo một lần bằng admin qua `POST /identity/users`, cùng mật khẩu seed. Quản lý được cấp đủ quyền MANAGER.
+   - **local**: chạy `node tools/seed/index.mjs`, dùng `huong.tran` (MANAGER), `hung.le` (SECURITY), `hai.nguyen` (RESIDENT, căn `A1-101`).
+   - **demo**: dùng `postman.quanly`, `postman.baove`, `postman.cudan` (căn `A1-502`), tạo một lần bằng admin qua `POST /identity/users`, cùng mật khẩu seed. Quản lý được cấp đủ quyền MANAGER.
    - Mật khẩu `admin` lấy từ `backend/identity-service/src/main/resources/db/migration/V2__auth.sql`; mật khẩu tài khoản seed lấy từ `SEED_PASSWORD` trong `tools/seed/lib.mjs`. Đây là mật khẩu DEV, đổi trong environment nếu máy bạn khác.
 
 ## Dùng trong Postman

@@ -8,10 +8,10 @@ import { CAN_CO_NGUOI } from './core.mjs';
 
 // Căn nợ: căn -> các kỳ (offset tháng) chưa trả.
 const NO = {
-  'S2-301': [-1, 0], 'S1-303': [-2, -1, 0], 'S2-404': [-1, 0], 'S1-702': [-1, 0], 'S2-703': [0],
+  'A1-1001': [-1, 0], 'A1-303': [-2, -1, 0], 'A1-1104': [-1, 0], 'A1-702': [-1, 0], 'A1-1403': [0],
 };
 // Kỳ này: các căn có chỉ số chẵn trong danh sách đã trả (mô phỏng người trả sớm, người chờ hạn).
-const daTraKyNay = (can, i) => !NO[can]?.includes(0) && (i % 2 === 0 || ['S1-101', 'S1-202', 'S2-705'].includes(can));
+const daTraKyNay = (can, i) => !NO[can]?.includes(0) && (i % 2 === 0 || ['A1-101', 'A1-202', 'A1-1405'].includes(can));
 
 const ky = offsetThang => {
   const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() + offsetThang);

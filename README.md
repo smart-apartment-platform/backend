@@ -100,7 +100,7 @@ Tài khoản sau khi nạp dữ liệu mẫu:
 | Quản trị hệ thống (ADMIN) | `admin` | `admin123` |
 | Ban quản lý (MANAGER) | `huong.tran` | `Seed@2026` |
 | Bảo vệ (SECURITY) | `hung.le` | `Seed@2026` |
-| Cư dân (RESIDENT), căn S1-101 | `hai.nguyen` | `Seed@2026` |
+| Cư dân (RESIDENT), căn A1-101 | `hai.nguyen` | `Seed@2026` |
 
 Các mật khẩu trên chỉ dùng cho môi trường phát triển.
 
