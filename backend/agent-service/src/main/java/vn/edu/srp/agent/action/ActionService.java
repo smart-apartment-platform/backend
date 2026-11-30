@@ -45,7 +45,7 @@ public class ActionService {
 
     private ActionResult motLenh(RequestUser u, PendingAction a) {
         try {
-            JsonNode data = gw.send(u, HttpMethod.valueOf(a.method()), a.path(), a.body());
+            JsonNode data = gw.send(u, HttpMethod.valueOf(a.method()), a.path(), a.body(), a.id());
             return new ActionResult(true, "Đã thực hiện: " + a.tieuDe() + ".", data);
         } catch (GatewayCallException e) {
             return new ActionResult(false, "Chưa thực hiện được " + a.tieuDe().toLowerCase() + ": " + lyDo(e) + ".", null);
@@ -60,7 +60,7 @@ public class ActionService {
         for (int i = 0; i < lenh.size(); i++) {
             PendingAction.Goi g = lenh.get(i);
             try {
-                gw.send(u, HttpMethod.valueOf(g.method()), g.path(), g.body());
+                gw.send(u, HttpMethod.valueOf(g.method()), g.path(), g.body(), a.id() + "-" + i);
                 ok++;
             } catch (GatewayCallException e) {
                 loi.add(g.moTa() + ": " + lyDo(e));
@@ -90,6 +90,8 @@ public class ActionService {
     /** Ly do cho nguoi dung: chi dung detail ProblemDetail cua 4xx; khong lo body tho/loi noi bo. */
     private static String lyDo(GatewayCallException e) {
         if (e.status() == 401) return "phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại";
+        // ShiftGuardFilter: bao ve ngoai ca bi khoa ghi — the soan trong ca, het ca moi bam Xac nhan.
+        if (e.status() == 403 && e.detail() != null && e.detail().contains("ca truc")) return "bạn đang ngoài ca trực, chỉ xem được";
         if (e.status() == 403) return "bạn không có quyền thực hiện thao tác này";
         if (e.status() >= 500) return "hệ thống đang bận, thử lại sau";
         return e.detail() == null || e.detail().isBlank() ? "yêu cầu chưa hợp lệ" : e.detail();

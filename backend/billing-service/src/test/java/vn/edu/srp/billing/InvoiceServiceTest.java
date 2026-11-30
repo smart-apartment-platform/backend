@@ -73,7 +73,7 @@ class InvoiceServiceTest {
 
     @Test @DisplayName("list: RESIDENT khong duoc xem -> 403")
     void list_blocksResident() {
-        assertThatThrownBy(() -> service.list("RESIDENT", null, 0, 20))
+        assertThatThrownBy(() -> service.list("RESIDENT", null, null, null, 0, 20))
                 .isInstanceOf(ApiException.class)
                 .satisfies(e -> assertThat(((ApiException) e).getStatus()).isEqualTo(HttpStatus.FORBIDDEN));
     }

@@ -68,16 +68,27 @@ class InvoiceFilterTest {
     @Test @DisplayName("list loc status UNPAID,OVERDUE; khong truyen thi nhu cu")
     void locTrangThai() {
         dungDuLieu();
-        var loc = service().list("MANAGER", List.of("UNPAID", "overdue"), 0, 20);
+        var loc = service().list("MANAGER", List.of("UNPAID", "overdue"), null, null, 0, 20);
         assertThat(loc.items()).extracting("status").containsOnly("UNPAID", "OVERDUE").hasSize(2);
 
-        assertThat(service().list("MANAGER", null, 0, 20).items()).hasSize(4);
-        assertThat(service().list("MANAGER", List.of(), 0, 20).items()).hasSize(4);
+        assertThat(service().list("MANAGER", null, null, null, 0, 20).items()).hasSize(4);
+        assertThat(service().list("MANAGER", List.of(), null, null, 0, 20).items()).hasSize(4);
+    }
+
+    @Test @DisplayName("list loc theo can (khong phan biet hoa thuong) va ky, ket hop duoc voi status")
+    void locCanVaKy() {
+        dungDuLieu();
+        assertThat(service().list("MANAGER", null, "f-102", "2026-10", 0, 20).items())
+                .extracting("code").containsExactly("INV-F-2");
+        assertThat(service().list("MANAGER", null, null, "2026-10", 0, 20).total()).isEqualTo(3);
+        assertThat(service().list("MANAGER", List.of("OVERDUE"), null, "2026-10", 0, 20).items())
+                .extracting("code").containsExactly("INV-F-3");
+        assertThat(service().list("MANAGER", null, "F-101", "2026-10", 0, 20).items()).isEmpty();
     }
 
     @Test @DisplayName("status la -> 400")
     void trangThaiLa() {
-        assertThatThrownBy(() -> service().list("MANAGER", List.of("UNPAID", "BOGUS"), 0, 20))
+        assertThatThrownBy(() -> service().list("MANAGER", List.of("UNPAID", "BOGUS"), null, null, 0, 20))
                 .isInstanceOfSatisfying(ApiException.class,
                         e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST));
     }

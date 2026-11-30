@@ -40,8 +40,10 @@ public class InvoiceService {
         this.residentService = residentService;
     }
 
+    /** {@code apartmentCode}/{@code period} null hoac rong = khong loc theo truong do. */
     @Transactional(readOnly = true)
-    public PageResponse<InvoiceResponse> list(String roles, List<String> statuses, Integer page, Integer size) {
+    public PageResponse<InvoiceResponse> list(String roles, List<String> statuses, String apartmentCode, String period,
+                                              Integer page, Integer size) {
         if (parseRoles(roles).stream().noneMatch(INVOICE_VIEWER_ROLES::contains)) {
             throw new ApiException(HttpStatus.FORBIDDEN, "khong du quyen xem hoa don");
         }
@@ -51,7 +53,11 @@ public class InvoiceService {
         if (!wanted.stream().allMatch(INVOICE_STATUSES::contains)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "trang thai hoa don khong hop le");
         }
-        var invoicePage = wanted.isEmpty() ? invoices.findAllBy(pageable) : invoices.findByStatusIn(wanted, pageable);
+        String can = apartmentCode == null ? "" : apartmentCode.trim().toUpperCase(java.util.Locale.ROOT);
+        String ky = period == null ? "" : period.trim();
+        var invoicePage = !can.isEmpty() || !ky.isEmpty()
+                ? invoices.timTheoCanKy(wanted.isEmpty() ? INVOICE_STATUSES : wanted, can, ky, pageable)
+                : wanted.isEmpty() ? invoices.findAllBy(pageable) : invoices.findByStatusIn(wanted, pageable);
         return PageResponse.from(invoicePage, this::toResponse);
     }
 

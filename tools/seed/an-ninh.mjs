@@ -31,26 +31,26 @@ const KHU = [
 ];
 // Ba ca 8 tiếng nối nhau phủ 24h (ca đêm qua nửa đêm).
 const CA = [
-  { ten: 'Ca sáng (seed)', gioBatDau: '06:00:00', gioKetThuc: '14:00:00' },
-  { ten: 'Ca chiều (seed)', gioBatDau: '14:00:00', gioKetThuc: '22:00:00' },
-  { ten: 'Ca đêm (seed)', gioBatDau: '22:00:00', gioKetThuc: '06:00:00' },
+  { ten: 'Ca sáng', gioBatDau: '06:00:00', gioKetThuc: '14:00:00' },
+  { ten: 'Ca chiều', gioBatDau: '14:00:00', gioKetThuc: '22:00:00' },
+  { ten: 'Ca đêm', gioBatDau: '22:00:00', gioKetThuc: '06:00:00' },
 ];
 // Lịch xoay vòng theo ngày (chẵn/lẻ): mỗi bảo vệ trực sáng + chiều (06–22) mỗi ngày nên luôn
 // thao tác được trong giờ demo; đổi khu giữa ca để có bàn giao giữa hai người, ca đêm luân phiên.
 const LICH = [
   [ // ngày chẵn
-    { ca: 'Ca sáng (seed)', khu: 'Tòa S', user: 'seed.baove1' },
-    { ca: 'Ca sáng (seed)', khu: 'Hầm xe B1', user: 'seed.baove2' },
-    { ca: 'Ca chiều (seed)', khu: 'Tòa S', user: 'seed.baove2' },
-    { ca: 'Ca chiều (seed)', khu: 'Hầm xe B1', user: 'seed.baove1' },
-    { ca: 'Ca đêm (seed)', khu: 'Tòa S', user: 'seed.baove2' },
+    { ca: 'Ca sáng', khu: 'Tòa S', user: 'hung.le' },
+    { ca: 'Ca sáng', khu: 'Hầm xe B1', user: 'toan.pham' },
+    { ca: 'Ca chiều', khu: 'Tòa S', user: 'phuoc.nguyen' },
+    { ca: 'Ca chiều', khu: 'Hầm xe B1', user: 'nam.vo' },
+    { ca: 'Ca đêm', khu: 'Tòa S', user: 'toan.pham' },
   ],
   [ // ngày lẻ
-    { ca: 'Ca sáng (seed)', khu: 'Tòa S', user: 'seed.baove2' },
-    { ca: 'Ca sáng (seed)', khu: 'Hầm xe B1', user: 'seed.baove1' },
-    { ca: 'Ca chiều (seed)', khu: 'Tòa S', user: 'seed.baove1' },
-    { ca: 'Ca chiều (seed)', khu: 'Hầm xe B1', user: 'seed.baove2' },
-    { ca: 'Ca đêm (seed)', khu: 'Tòa S', user: 'seed.baove1' },
+    { ca: 'Ca sáng', khu: 'Tòa S', user: 'phuoc.nguyen' },
+    { ca: 'Ca sáng', khu: 'Hầm xe B1', user: 'nam.vo' },
+    { ca: 'Ca chiều', khu: 'Tòa S', user: 'hung.le' },
+    { ca: 'Ca chiều', khu: 'Hầm xe B1', user: 'toan.pham' },
+    { ca: 'Ca đêm', khu: 'Tòa S', user: 'nam.vo' },
   ],
 ];
 /** Lịch từ hôm qua (ca đêm đang chạy) tới hết 13 ngày tới. */
@@ -61,6 +61,10 @@ const SU_CO = [
     location: 'Tòa S2 - tầng 1', description: 'Cư dân để xe đạp chắn lối thoát hiểm, đã nhắc nhưng chưa dọn.', status: 'OPEN' },
   { title: 'Người lạ đi theo cư dân vào sảnh Tòa S1', incidentType: 'UNUSUAL_ACCESS', severity: 'HIGH',
     location: 'Sảnh Tòa S1', description: 'Một người không có thẻ đi theo cư dân vào sảnh, bảo vệ đã mời ra và ghi nhận.', status: 'RESOLVED' },
+  { title: 'Đèn chiếu sáng lối xuống hầm B1 bị hỏng', incidentType: 'OTHER', severity: 'LOW',
+    location: 'Lối xuống hầm B1', description: 'Hai bóng đèn LED ở dốc xuống hầm không sáng, xe vào buổi tối khó quan sát.', status: 'INVESTIGATING' },
+  { title: 'Va quẹt xe máy trong hầm xe', incidentType: 'PROPERTY_DAMAGE', severity: 'MEDIUM',
+    location: 'Hầm xe B1 - khu B', description: 'Hai xe máy va quẹt khi lùi ra, đã trích camera và mời hai bên làm việc với ban quản lý.', status: 'RESOLVED' },
 ];
 
 /** Ngày theo giờ Việt Nam (access-service tính ca theo Asia/Ho_Chi_Minh, không theo UTC). */

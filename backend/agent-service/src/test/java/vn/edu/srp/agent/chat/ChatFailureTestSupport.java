@@ -48,6 +48,7 @@ final class ChatFailureTestSupport {
         r.add("spring.ai.openai.api-key", () -> "test");
         r.add("spring.ai.retry.max-attempts", () -> "1");
         r.add("srp.agent.llm-api-key", () -> "test");
+        r.add("srp.agent.fallback-models", () -> "");   // test loi giu hanh vi mot model
         r.add("srp.agent.gateway-url", () -> gateway.url("/").toString().replaceAll("/$", ""));
         r.add("spring.datasource.url", () -> System.getenv().getOrDefault("TEST_DB_URL", "jdbc:postgresql://localhost:55432/srp_agent_test") + "?currentSchema=agent");
         r.add("spring.data.mongodb.uri", () -> "mongodb://localhost:" + System.getenv().getOrDefault("MONGO_PORT", "57017") + "/srp_agent_test");

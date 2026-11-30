@@ -45,6 +45,18 @@ class GatewayClientTest {
         assertThat(req.getPath()).isEqualTo("/api/v1/billing/invoices/toi?status=UNPAID");
     }
 
+    /** HttpURLConnection khong gui duoc PATCH — moi the huy khach/sua hoa don/phan cong tung loi khi xac nhan. */
+    @Test
+    void patchCoBodyVaIdempotencyKey() throws Exception {
+        server.enqueue(new MockResponse().setBody("{}").addHeader("Content-Type", "application/json"));
+        client.send(u, org.springframework.http.HttpMethod.PATCH, "/api/v1/billing/invoices/1",
+                java.util.Map.of("status", "CANCELLED"), "the-1");
+        var req = server.takeRequest();
+        assertThat(req.getMethod()).isEqualTo("PATCH");
+        assertThat(req.getHeader("Idempotency-Key")).isEqualTo("the-1");
+        assertThat(req.getBody().readUtf8()).contains("CANCELLED");
+    }
+
     @Test
     void loi403ThanhGatewayCallExceptionCoDetail() {
         server.enqueue(new MockResponse().setResponseCode(403)

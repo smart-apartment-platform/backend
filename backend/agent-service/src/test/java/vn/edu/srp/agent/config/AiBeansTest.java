@@ -22,7 +22,7 @@ class AiBeansTest {
             return new ChatResponse(List.of(new Generation(new AssistantMessage("{\"trongPhamVi\":true,\"loai\":null}"))));
         };
         var props = new AgentProperties("http://x", 1000, 5, 30, 20, 10, 5, 0.55, "m", "");
-        var call = new AiBeans().llmClassifier(fake, props);
+        var call = new AiBeans().llmClassifier(fake, props, new LlmFallback("m", List.of(), System::currentTimeMillis));
         call.call("Tên khách và giờ đến?", "Nguyễn Văn A, 7h tối nay");
         call.call(null, "hóa đơn tháng này");
         String coNguCanh = nhan.get(0).getUserMessage().getText();
@@ -36,5 +36,20 @@ class AiBeansTest {
         String dai = "x".repeat(2000) + " Tên khách?";
         String t = AiBeans.userText(dai, "Minh");
         assertThat(t).contains("Tên khách?").hasSizeLessThan(AiBeans.MAX_NGU_CANH + 200);
+    }
+
+    @Test
+    void boPhanLoaiQuaTaiThiDoiModel() {
+        List<String> models = new ArrayList<>();
+        ChatModel fake = p -> {
+            String m = ((org.springframework.ai.openai.OpenAiChatOptions) p.getOptions()).getModel();
+            models.add(m);
+            if (m.equals("loai")) throw new org.springframework.ai.retry.NonTransientAiException("HTTP 429 - RESOURCE_EXHAUSTED");
+            return new ChatResponse(List.of(new Generation(new AssistantMessage("{\"trongPhamVi\":true}"))));
+        };
+        var props = new AgentProperties("http://x", 1000, 5, 30, 20, 10, 5, 0.55, "loai", "");
+        var call = new AiBeans().llmClassifier(fake, props, new LlmFallback("chinh", List.of("phu"), System::currentTimeMillis));
+        call.call(null, "hóa đơn tháng này");
+        assertThat(models).containsExactly("loai", "chinh");
     }
 }

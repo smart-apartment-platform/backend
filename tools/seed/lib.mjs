@@ -45,8 +45,16 @@ export function client(token) {
 }
 
 export async function login(username, password = SEED_PASSWORD) {
-  const t = await goi('POST', '/identity/auth/login', { body: { username, password } });
-  return client(t.accessToken);
+  // Đăng nhập có hạn mức riêng chặt hơn: gặp 429 thì chờ lâu rồi thử lại.
+  for (let lan = 0; ; lan++) {
+    try {
+      const t = await goi('POST', '/identity/auth/login', { body: { username, password } });
+      return client(t.accessToken);
+    } catch (e) {
+      if (e.status !== 429 || lan >= 10) throw e;
+      await nghi(6000);
+    }
+  }
 }
 
 /** Kéo mọi trang của endpoint phân trang `{items,total,pages}`; endpoint trả mảng thì trả nguyên. */
