@@ -119,6 +119,7 @@ public final class AuditRules {
         m(POST, "/residence/resident/requests/{id}/rating", "Đánh giá yêu cầu");
         m(PATCH, "/residence/resident/admin/requests/{id}/assignment", "Phân công yêu cầu");
         m(PATCH, "/residence/resident/admin/requests/{id}", "Xử lý yêu cầu");
+        m(PATCH, "/residence/resident/staff/requests/{id}", "Xử lý yêu cầu được giao");
 
         // --- residence: thong bao, tien ich, lich bao tri, tro ly ---------------------------
         m(POST, "/residence/resident/admin/notifications", "Gửi thông báo");
