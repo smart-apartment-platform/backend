@@ -84,6 +84,10 @@ public class SecurityConfig {
                 .securityContextRepository(NoOpServerSecurityContextRepository.getInstance())
                 .authorizeExchange(ex -> ex
                         .pathMatchers(PUBLIC_PATHS).permitAll()
+                        // Tai lieu API (chi doc): Swagger UI cua gateway va OpenAPI JSON cua 5 dich
+                        // vu. Chi dung duong /v3/api-docs, khong ** — moi duong khac van theo luat
+                        // phan quyen ben duoi. Phai dung TRUOC luat /api/v1/<dich vu>/**.
+                        .pathMatchers(HttpMethod.GET, ApiDocsConfig.PUBLIC_DOCS_PATHS).permitAll()
 
                         // Actuator ngoai /health (env, configprops, beans...) lo cau hinh he
                         // thong nen chi ADMIN. Dong nay phai dung TRUOC cac luat

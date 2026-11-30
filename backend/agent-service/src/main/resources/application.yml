@@ -68,6 +68,12 @@ management:
       enabled: false
 
 srp:
+  # Tai lieu OpenAPI tai /v3/api-docs (common-web SrpOpenApiAutoConfiguration).
+  # Swagger UI gom chung o Gateway: /api/v1/docs.
+  openapi:
+    title: Agent Service API
+    description: "Trợ lý AI - hỏi đáp cho cư dân và ban quản lý, kho tri thức, lịch sử hội thoại."
+    server-url: /api/v1/agent
   agent:
     gateway-url: ${AGENT_GATEWAY_URL:http://localhost:8080}
     max-message-chars: 1000

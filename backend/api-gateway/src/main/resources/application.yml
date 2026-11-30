@@ -215,6 +215,34 @@ management:
       # Mongo chi giu nhat ky thao tac: Mongo chet KHONG duoc lam gateway bao DOWN.
       enabled: false
 
+# Swagger UI duy nhat tai /api/v1/docs (ApiDocsConfig chuyen huong vao trang UI).
+# Moi tai nguyen deu nam duoi /api/v1/docs/ de di qua nginx (chi proxy /api/ va /ws/):
+#  - UI root = thu muc cua swagger-ui.path -> /api/v1/docs/swagger-ui/index.html
+#  - swagger-config nam duoi api-docs.path  -> /api/v1/docs/api-docs/swagger-config
+# OpenAPI JSON cua tung dich vu di qua route binh thuong: /api/v1/<dich vu>/v3/api-docs.
+springdoc:
+  api-docs:
+    path: /api/v1/docs/api-docs
+  swagger-ui:
+    path: /api/v1/docs/swagger-ui.html
+    urls-primary-name: identity
+    urls:
+      - name: identity
+        display-name: Identity Service
+        url: /api/v1/identity/v3/api-docs
+      - name: residence
+        display-name: Residence Service
+        url: /api/v1/residence/v3/api-docs
+      - name: access
+        display-name: Access Service
+        url: /api/v1/access/v3/api-docs
+      - name: billing
+        display-name: Billing Service
+        url: /api/v1/billing/v3/api-docs
+      - name: agent
+        display-name: Agent Service
+        url: /api/v1/agent/v3/api-docs
+
 # Q5: gateway hoi access-service bao ve co dang trong ca khong (goi thang, khong qua route).
 patrol:
   access-uri: ${SERVICE_ACCESS_URI:http://localhost:8083}

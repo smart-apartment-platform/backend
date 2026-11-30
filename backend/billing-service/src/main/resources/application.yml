@@ -52,6 +52,12 @@ spring:
     # danh muc phi va thao tac quan ly, khong tu y tinh them tu luot ra vao.
 
 srp:
+  # Tai lieu OpenAPI tai /v3/api-docs (common-web SrpOpenApiAutoConfiguration).
+  # Swagger UI gom chung o Gateway: /api/v1/docs.
+  openapi:
+    title: Billing Service API
+    description: "Hóa đơn, phí dịch vụ và thanh toán (MoMo)."
+    server-url: /api/v1/billing
   billing:
     # Nhắc lại hóa đơn quá hạn mỗi 7 ngày (#3), giờ VN
     overdue-reminder-cron: ${OVERDUE_REMINDER_CRON:0 30 8 * * *}

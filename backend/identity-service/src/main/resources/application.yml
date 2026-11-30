@@ -79,6 +79,12 @@ management:
 
 # Mục 9.1: JWT ký RS256, access token 15 phút, refresh token 7 ngày (xoay vòng).
 srp:
+  # Tai lieu OpenAPI tai /v3/api-docs (common-web SrpOpenApiAutoConfiguration).
+  # Swagger UI gom chung o Gateway: /api/v1/docs.
+  openapi:
+    title: Identity Service API
+    description: "Đăng nhập, đăng ký, JWT/JWKS, quản lý tài khoản và phân quyền."
+    server-url: /api/v1/identity
   jwt:
     issuer: srp-identity
     access-token-ttl: 15m

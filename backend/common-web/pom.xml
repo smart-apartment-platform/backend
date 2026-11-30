@@ -25,5 +25,17 @@
             <groupId>org.springframework.data</groupId>
             <artifactId>spring-data-commons</artifactId>
         </dependency>
+        <!-- OpenAPI JSON tai /v3/api-docs cho moi dich vu MVC (khong kem UI: Swagger UI
+             gom chung o api-gateway /api/v1/docs). Cau hinh chung: openapi/SrpOpenApiAutoConfiguration. -->
+        <dependency>
+            <groupId>org.springdoc</groupId>
+            <artifactId>springdoc-openapi-starter-webmvc-api</artifactId>
+        </dependency>
+        <!-- Chi de test SrpOpenApiAutoConfiguration tren mot ung dung MVC that. -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-web</artifactId>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 </project>

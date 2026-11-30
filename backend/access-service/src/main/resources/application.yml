@@ -130,3 +130,11 @@ patrol:
   public-base-url: ${PUBLIC_BASE_URL:http://localhost:5173}
   # Q5: khoa thao tac ghi cua bao ve ngoai ca (gateway hoi). false khi dev/demo khong can phan cong.
   enforce-shift: ${PATROL_ENFORCE_SHIFT:true}
+
+srp:
+  # Tai lieu OpenAPI tai /v3/api-docs (common-web SrpOpenApiAutoConfiguration).
+  # Swagger UI gom chung o Gateway: /api/v1/docs.
+  openapi:
+    title: Access Service API
+    description: "Kiểm soát ra vào - cổng, cửa, camera, cảnh báo, ca trực và tuần tra bảo vệ."
+    server-url: /api/v1/access

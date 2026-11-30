@@ -232,24 +232,20 @@ class GatewayErrorTest {
     }
 
     @Test
-    @DisplayName("tai lieu Swagger cua identity khong cong khai, cu dan bi chan")
-    void identityApiDocsRequireAdmin() {
+    @DisplayName("OpenAPI JSON cua identity cong khai (Swagger UI /api/v1/docs), UI rieng cua identity van doi ADMIN")
+    void identityApiDocsPublicButOwnSwaggerUiRequiresAdmin() {
+        // Hop dong moi: /api/v1/<dich vu>/v3/api-docs (chi GET, dung duong nay) mo cho Swagger UI
+        // cua gateway. Backend identity khong chay trong suite -> 503, mien khong phai 401/403.
         client.get().uri("/api/v1/identity/v3/api-docs").exchange()
-                .expectStatus().isUnauthorized();
+                .expectStatus().value(status -> org.assertj.core.api.Assertions
+                        .assertThat(status).isNotEqualTo(401).isNotEqualTo(403));
+
         client.get().uri("/api/v1/identity/swagger-ui.html").exchange()
                 .expectStatus().isUnauthorized();
-
-        client.get().uri("/api/v1/identity/v3/api-docs")
+        client.get().uri("/api/v1/identity/swagger-ui.html")
                 .header("Authorization", "Bearer hop-le-cudan")
                 .exchange()
                 .expectStatus().isForbidden();
-
-        client.get().uri("/api/v1/identity/v3/api-docs")
-                .header("Authorization", "Bearer hop-le-admin")
-                .exchange()
-                // Backend identity khong chay trong suite gateway, nhung request phai qua RBAC.
-                .expectStatus().value(status -> org.assertj.core.api.Assertions
-                        .assertThat(status).isNotEqualTo(401).isNotEqualTo(403));
     }
 
     // Khi identity/JWKS mat ket noi, gateway phai tra 503 RFC 7807; regression duoc bao phu
