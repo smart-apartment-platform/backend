@@ -6,46 +6,46 @@ const ngayVN = iso => new Date(iso).toLocaleDateString('sv-SE', { timeZone: 'Asi
 
 // Chủ hộ là chính cư dân có tài khoản (liên kết residentId); thành viên khác do ban quản lý nhập.
 const HO = [
-  { apartment: 'S1-101', chuHo: 'hai.nguyen', tenChuHo: 'Nguyễn Văn Hải', dobChuHo: '1985-04-12', thanhVien: [
+  { apartment: 'A1-101', chuHo: 'hai.nguyen', tenChuHo: 'Nguyễn Văn Hải', dobChuHo: '1985-04-12', thanhVien: [
     { name: 'Trần Thị Mai', relation: 'SPOUSE', dob: '1987-09-20', phone: '0903418726', job: 'Giáo viên' },
     { name: 'Nguyễn Văn Bình', relation: 'PARENT', dob: '1956-02-03', job: 'Hưu trí' },
   ] },
-  { apartment: 'S1-202', chuHo: 'ngoc.hoang', tenChuHo: 'Hoàng Bảo Ngọc', dobChuHo: '1990-11-05', thanhVien: [
+  { apartment: 'A1-202', chuHo: 'ngoc.hoang', tenChuHo: 'Hoàng Bảo Ngọc', dobChuHo: '1990-11-05', thanhVien: [
     { name: 'Lý Gia Huy', relation: 'CHILD', dob: '2016-06-01', job: 'Học sinh' },
   ] },
-  { apartment: 'S2-301', chuHo: 'khanh.do', tenChuHo: 'Đỗ Minh Khánh', dobChuHo: '1982-01-25', thanhVien: [
+  { apartment: 'A1-1001', chuHo: 'khanh.do', tenChuHo: 'Đỗ Minh Khánh', dobChuHo: '1982-01-25', thanhVien: [
     { name: 'Phan Thị Ngọc Lan', relation: 'SPOUSE', dob: '1984-07-14', phone: '0904672318', job: 'Kế toán' },
     { name: 'Đỗ Minh Quân', relation: 'CHILD', dob: '2010-03-30', job: 'Học sinh' },
   ] },
-  { apartment: 'S1-305', chuHo: 'lananh.pham', tenChuHo: 'Phạm Thị Lan Anh', dobChuHo: '1988-08-19', thanhVien: [
+  { apartment: 'A1-305', chuHo: 'lananh.pham', tenChuHo: 'Phạm Thị Lan Anh', dobChuHo: '1988-08-19', thanhVien: [
     { name: 'Lê Hoàng Phúc', relation: 'SPOUSE', dob: '1986-12-02', phone: '0918253647', job: 'Kỹ sư xây dựng' },
     { name: 'Lê Phạm Bảo Châu', relation: 'CHILD', dob: '2018-05-21', job: 'Học sinh' },
   ] },
-  { apartment: 'S1-404', chuHo: 'long.vu', tenChuHo: 'Vũ Hoàng Long', dobChuHo: '1987-03-09', thanhVien: [
+  { apartment: 'A1-404', chuHo: 'long.vu', tenChuHo: 'Vũ Hoàng Long', dobChuHo: '1987-03-09', thanhVien: [
     { name: 'Nguyễn Thị Hà', relation: 'SPOUSE', dob: '1989-10-15', phone: '0936145870', job: 'Nhân viên ngân hàng' },
     { name: 'Vũ Minh Anh', relation: 'CHILD', dob: '2015-09-08', job: 'Học sinh' },
     { name: 'Vũ Minh Khang', relation: 'CHILD', dob: '2019-01-27', job: 'Mầm non' },
   ] },
-  { apartment: 'S1-502', chuHo: 'trang.bui', tenChuHo: 'Bùi Thị Thu Trang', dobChuHo: '1993-06-30', thanhVien: [] },
-  { apartment: 'S1-606', chuHo: 'viet.dang', tenChuHo: 'Đặng Quốc Việt', dobChuHo: '1980-11-11', thanhVien: [
+  { apartment: 'A1-502', chuHo: 'trang.bui', tenChuHo: 'Bùi Thị Thu Trang', dobChuHo: '1993-06-30', thanhVien: [] },
+  { apartment: 'A1-606', chuHo: 'viet.dang', tenChuHo: 'Đặng Quốc Việt', dobChuHo: '1980-11-11', thanhVien: [
     { name: 'Trịnh Thu Hằng', relation: 'SPOUSE', dob: '1982-04-04', phone: '0909781245', job: 'Dược sĩ' },
     { name: 'Đặng Quốc Bảo', relation: 'CHILD', dob: '2008-07-17', job: 'Học sinh' },
   ] },
-  { apartment: 'S1-703', chuHo: 'tam.ly', tenChuHo: 'Lý Thanh Tâm', dobChuHo: '1991-02-14', thanhVien: [
+  { apartment: 'A1-703', chuHo: 'tam.ly', tenChuHo: 'Lý Thanh Tâm', dobChuHo: '1991-02-14', thanhVien: [
     { name: 'Lý Văn Thành', relation: 'PARENT', dob: '1960-08-22', job: 'Hưu trí' },
   ] },
-  { apartment: 'S2-204', chuHo: 'duc.truong', tenChuHo: 'Trương Minh Đức', dobChuHo: '1986-05-03', thanhVien: [
+  { apartment: 'A1-904', chuHo: 'duc.truong', tenChuHo: 'Trương Minh Đức', dobChuHo: '1986-05-03', thanhVien: [
     { name: 'Võ Thị Thanh Thủy', relation: 'SPOUSE', dob: '1988-01-19', phone: '0977345612', job: 'Nhân viên văn phòng' },
   ] },
-  { apartment: 'S2-405', chuHo: 'yen.huynh', tenChuHo: 'Huỳnh Thị Kim Yến', dobChuHo: '1992-12-08', thanhVien: [
+  { apartment: 'A1-1105', chuHo: 'yen.huynh', tenChuHo: 'Huỳnh Thị Kim Yến', dobChuHo: '1992-12-08', thanhVien: [
     { name: 'Châu Minh Tuấn', relation: 'SPOUSE', dob: '1990-03-25', phone: '0938516274', job: 'Lập trình viên' },
     { name: 'Châu Kim Ngân', relation: 'CHILD', dob: '2021-10-10', job: 'Mầm non' },
   ] },
-  { apartment: 'S2-503', chuHo: 'phuc.mai', tenChuHo: 'Mai Xuân Phúc', dobChuHo: '1984-09-16', thanhVien: [
+  { apartment: 'A1-1203', chuHo: 'phuc.mai', tenChuHo: 'Mai Xuân Phúc', dobChuHo: '1984-09-16', thanhVien: [
     { name: 'Đinh Thị Thảo', relation: 'SPOUSE', dob: '1986-06-06', phone: '0912684035', job: 'Kinh doanh tự do' },
   ] },
-  { apartment: 'S2-602', chuHo: 'bao.lam', tenChuHo: 'Lâm Gia Bảo', dobChuHo: '1995-04-28', thanhVien: [] },
-  { apartment: 'S2-705', chuHo: 'nhung.cao', tenChuHo: 'Cao Thị Hồng Nhung', dobChuHo: '1989-07-07', thanhVien: [
+  { apartment: 'A1-1302', chuHo: 'bao.lam', tenChuHo: 'Lâm Gia Bảo', dobChuHo: '1995-04-28', thanhVien: [] },
+  { apartment: 'A1-1405', chuHo: 'nhung.cao', tenChuHo: 'Cao Thị Hồng Nhung', dobChuHo: '1989-07-07', thanhVien: [
     { name: 'Tạ Quang Vinh', relation: 'SPOUSE', dob: '1987-11-30', phone: '0989230457', job: 'Bác sĩ' },
     { name: 'Tạ Hồng Phúc', relation: 'CHILD', dob: '2014-02-12', job: 'Học sinh' },
   ] },
@@ -141,12 +141,12 @@ export async function seed(admin, ctx) {
     });
   }
 
-  // --- Hợp đồng thuê đang hiệu lực (căn S1-202 cho thuê) ----------------------------------------
-  await step('hợp đồng thuê S1-202', async () => {
-    const hds = await admin.get('/residence/leases?apartmentCode=S1-202');
-    await ensure('hợp đồng thuê S1-202', hds, l => l.status === 'ACTIVE',
+  // --- Hợp đồng thuê đang hiệu lực (căn A1-202 cho thuê) ----------------------------------------
+  await step('hợp đồng thuê A1-202', async () => {
+    const hds = await admin.get('/residence/leases?apartmentCode=A1-202');
+    await ensure('hợp đồng thuê A1-202', hds, l => l.status === 'ACTIVE',
       () => admin.post('/residence/leases', {
-        apartmentCode: 'S1-202', tenantResidentId: rid['ngoc.hoang'], tenantName: 'Hoàng Bảo Ngọc',
+        apartmentCode: 'A1-202', tenantResidentId: rid['ngoc.hoang'], tenantName: 'Hoàng Bảo Ngọc',
         tenantPhone: '0905123456', startDate: ngay(-60), endDate: ngay(305),
         monthlyRent: 12000000, deposit: 24000000, note: 'Thuê 12 tháng, thanh toán ngày 5 hằng tháng',
       }));

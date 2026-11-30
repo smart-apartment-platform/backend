@@ -2996,7 +2996,7 @@
                 "method": "GET",
                 "header": [],
                 "url": {
-                  "raw": "{{baseUrl}}/residence/parcels/recipients?query=S1",
+                  "raw": "{{baseUrl}}/residence/parcels/recipients?query=A1",
                   "host": [
                     "{{baseUrl}}"
                   ],
@@ -3008,7 +3008,7 @@
                   "query": [
                     {
                       "key": "query",
-                      "value": "S1"
+                      "value": "A1"
                     }
                   ]
                 },
@@ -3202,7 +3202,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"name\": \"Phòng gym Postman\",\n  \"description\": \"Phòng tập tầng 3\",\n  \"location\": \"Tầng 3 tòa S1\",\n  \"openTime\": \"06:00:00\",\n  \"closeTime\": \"22:00:00\",\n  \"bookingRequired\": true,\n  \"imageUrl\": \"https://example.com/gym.jpg\"\n}",
+                  "raw": "{\n  \"name\": \"Phòng gym Postman\",\n  \"description\": \"Phòng tập tầng 3\",\n  \"location\": \"Tầng 3 tòa A1\",\n  \"openTime\": \"06:00:00\",\n  \"closeTime\": \"22:00:00\",\n  \"bookingRequired\": true,\n  \"imageUrl\": \"https://example.com/gym.jpg\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -3257,7 +3257,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"name\": \"Phòng gym Postman\",\n  \"description\": \"Phòng tập tầng 3, có máy chạy bộ\",\n  \"location\": \"Tầng 3 tòa S1\",\n  \"openTime\": \"06:00:00\",\n  \"closeTime\": \"22:00:00\",\n  \"bookingRequired\": true,\n  \"imageUrl\": \"https://example.com/gym.jpg\"\n}",
+                  "raw": "{\n  \"name\": \"Phòng gym Postman\",\n  \"description\": \"Phòng tập tầng 3, có máy chạy bộ\",\n  \"location\": \"Tầng 3 tòa A1\",\n  \"openTime\": \"06:00:00\",\n  \"closeTime\": \"22:00:00\",\n  \"bookingRequired\": true,\n  \"imageUrl\": \"https://example.com/gym.jpg\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -4187,7 +4187,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"code\": \"{{apartmentCode}}\",\n  \"block\": \"S1\",\n  \"floor\": 1,\n  \"areaSqm\": 70,\n  \"bedrooms\": 2,\n  \"bathrooms\": 1,\n  \"status\": \"OCCUPIED\",\n  \"monthlyFee\": 800000\n}",
+                  "raw": "{\n  \"code\": \"{{apartmentCode}}\",\n  \"block\": \"A1\",\n  \"floor\": 1,\n  \"areaSqm\": 70,\n  \"bedrooms\": 2,\n  \"bathrooms\": 1,\n  \"status\": \"OCCUPIED\",\n  \"monthlyFee\": 800000\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -4657,7 +4657,7 @@
                 "method": "GET",
                 "header": [],
                 "url": {
-                  "raw": "{{baseUrl}}/access/security/residents?query=S1",
+                  "raw": "{{baseUrl}}/access/security/residents?query=A1",
                   "host": [
                     "{{baseUrl}}"
                   ],
@@ -4669,7 +4669,7 @@
                   "query": [
                     {
                       "key": "query",
-                      "value": "S1"
+                      "value": "A1"
                     }
                   ]
                 }
@@ -5162,7 +5162,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"name\": \"Camera sảnh S1 {{runSuffix}}\",\n  \"location\": \"Sảnh tầng trệt tòa S1\",\n  \"status\": \"ONLINE\",\n  \"ipAddress\": \"192.168.1.50\",\n  \"resolution\": \"1080P\",\n  \"brand\": \"Hikvision\"\n}",
+                  "raw": "{\n  \"name\": \"Camera sảnh A1 {{runSuffix}}\",\n  \"location\": \"Sảnh tầng trệt tòa A1\",\n  \"status\": \"ONLINE\",\n  \"ipAddress\": \"192.168.1.50\",\n  \"resolution\": \"1080P\",\n  \"brand\": \"Hikvision\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -5206,7 +5206,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"name\": \"Camera sảnh S1 {{runSuffix}}\",\n  \"location\": \"Sảnh tầng trệt tòa S1\",\n  \"status\": \"MAINTENANCE\",\n  \"ipAddress\": \"192.168.1.50\",\n  \"resolution\": \"1080P\",\n  \"brand\": \"Hikvision\"\n}",
+                  "raw": "{\n  \"name\": \"Camera sảnh A1 {{runSuffix}}\",\n  \"location\": \"Sảnh tầng trệt tòa A1\",\n  \"status\": \"MAINTENANCE\",\n  \"ipAddress\": \"192.168.1.50\",\n  \"resolution\": \"1080P\",\n  \"brand\": \"Hikvision\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"

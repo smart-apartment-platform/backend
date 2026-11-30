@@ -5,11 +5,11 @@ import { ensure, log, login, luc, ngay, step } from './lib.mjs';
 const R = '/residence/resident';
 
 const TIEN_ICH = [
-  { name: 'Phòng gym', description: 'Phòng tập thể hình với máy chạy bộ, tạ và xe đạp tập.', location: 'Tầng 2 tòa S1',
+  { name: 'Phòng gym', description: 'Phòng tập thể hình với máy chạy bộ, tạ và xe đạp tập.', location: 'Tầng 2 tòa A1',
     openTime: '06:00', closeTime: '22:00', bookingRequired: true, imageUrl: 'https://images.unsplash.com/photo-1534438327276-14e5300c3a48' },
   { name: 'Hồ bơi', description: 'Hồ bơi ngoài trời có cứu hộ trực, khu vực riêng cho trẻ em.', location: 'Tầng 5 khối đế',
     openTime: '06:00', closeTime: '21:00', bookingRequired: true, imageUrl: 'https://images.unsplash.com/photo-1576013551627-0cc20b96c2a7' },
-  { name: 'Phòng sinh hoạt chung', description: 'Phòng 40 chỗ cho họp tổ dân phố, sinh nhật, lớp năng khiếu.', location: 'Tầng 1 tòa S2',
+  { name: 'Phòng sinh hoạt chung', description: 'Phòng 40 chỗ cho họp tổ dân phố, sinh nhật, lớp năng khiếu.', location: 'Tầng 1 tòa A1',
     openTime: '08:00', closeTime: '22:00', bookingRequired: true, imageUrl: 'https://images.unsplash.com/photo-1517457373958-b7bdd4587205' },
 ];
 
@@ -28,26 +28,26 @@ const DAT_CHO = [
 const PHAN_ANH = [
   { user: 'khanh.do', title: 'Rò nước nhà tắm', category: 'NUOC', detail: 'Ống nước dưới lavabo nhà tắm rò rỉ, nước đọng ra sàn.',
     dich: 'DONE', ghiChu: 'Đã thay gioăng, hết rò', rating: 5, comment: 'Thợ đến nhanh, xử lý gọn' },
-  { user: 'hai.nguyen', title: 'Bóng đèn hành lang tầng 1 bị cháy', category: 'DIEN', detail: 'Đèn trước cửa căn S1-101 tắt hẳn từ tối qua, hành lang rất tối.',
+  { user: 'hai.nguyen', title: 'Bóng đèn hành lang tầng 1 bị cháy', category: 'DIEN', detail: 'Đèn trước cửa căn A1-101 tắt hẳn từ tối qua, hành lang rất tối.',
     dich: 'NEW' },
   { user: 'ngoc.hoang', title: 'Điều hòa phòng ngủ chảy nước', category: 'THIET_BI', detail: 'Dàn lạnh nhỏ nước xuống giường, nghi tắc ống thoát nước ngưng.',
     dich: 'PROCESSING', ghiChu: 'Đã hẹn thợ điện lạnh chiều mai', phanCong: { priority: 'HIGH', hanNgay: 2 } },
-  { user: 'hai.nguyen', title: 'Thang máy số 2 kêu to khi lên xuống', category: 'THANG_MAY', detail: 'Thang số 2 tòa S1 rung và có tiếng rít khi qua tầng 3–4.',
+  { user: 'hai.nguyen', title: 'Thang máy số 2 kêu to khi lên xuống', category: 'THANG_MAY', detail: 'Thang số 2 tòa A1 rung và có tiếng rít khi qua tầng 3–4.',
     dich: 'DONE', ghiChu: 'Đơn vị bảo trì đã tra dầu ray và cân chỉnh cabin', rating: 4, comment: 'Đã êm hơn, mong kiểm tra định kỳ' },
-  { user: 'viet.dang', title: 'Nước máy có màu vàng đục', category: 'NUOC', detail: 'Sáng nay vòi nước bếp căn S1-606 ra nước vàng, để một lúc mới trong.',
-    dich: 'PROCESSING', ghiChu: 'Kỹ thuật đang xúc rửa bồn nước mái tòa S1', phanCong: { priority: 'NORMAL', hanNgay: 1 } },
+  { user: 'viet.dang', title: 'Nước máy có màu vàng đục', category: 'NUOC', detail: 'Sáng nay vòi nước bếp căn A1-606 ra nước vàng, để một lúc mới trong.',
+    dich: 'PROCESSING', ghiChu: 'Kỹ thuật đang xúc rửa bồn nước mái tòa A1', phanCong: { priority: 'NORMAL', hanNgay: 1 } },
   { user: 'yen.huynh', title: 'Xe máy để sai chỗ ở hầm B1', category: 'KHAC', detail: 'Có xe máy đậu chắn lối đi bộ cạnh thang máy hầm B1 nhiều ngày.',
     dich: 'NEW' },
-  { user: 'nhung.cao', title: 'Cửa từ sảnh S2 đóng chậm', category: 'THIET_BI', detail: 'Cửa từ sảnh tòa S2 đóng rất chậm, đôi khi không tự khóa lại.',
+  { user: 'nhung.cao', title: 'Cửa từ sảnh phụ đóng chậm', category: 'THIET_BI', detail: 'Cửa từ sảnh phụ tòa A1 đóng rất chậm, đôi khi không tự khóa lại.',
     dich: 'DONE', ghiChu: 'Đã thay bản lề thủy lực cửa sảnh', rating: 5, comment: 'Xử lý trong ngày, cảm ơn ban quản lý' },
-  { user: 'phuc.mai', title: 'Hành lang tầng 5 tòa S2 chưa được lau', category: 'VE_SINH', detail: 'Hai ngày nay hành lang tầng 5 không thấy nhân viên vệ sinh lau dọn.',
+  { user: 'phuc.mai', title: 'Hành lang tầng 5 tòa A1 chưa được lau', category: 'VE_SINH', detail: 'Hai ngày nay hành lang tầng 5 không thấy nhân viên vệ sinh lau dọn.',
     dich: 'DONE', ghiChu: 'Đã nhắc đơn vị vệ sinh bổ sung lịch lau tầng 5', rating: 3, comment: 'Đã sạch hơn nhưng nên duy trì đều' },
   { user: 'khanh.do', title: 'Tiếng ồn khoan đục sau 22h', category: 'TIENG_ON', detail: 'Căn tầng trên khoan tường sau 22h nhiều ngày liền.',
     dich: 'CANCELLED' },
 ];
 
 const THONG_BAO_THEM = [
-  { title: 'Lịch họp cư dân quý IV', content: 'Ban quản lý tổ chức họp cư dân lúc 19h30 thứ Bảy tuần sau tại phòng sinh hoạt chung tòa S2. Nội dung: báo cáo thu chi quý III và kế hoạch bảo trì cuối năm.' },
+  { title: 'Lịch họp cư dân quý IV', content: 'Ban quản lý tổ chức họp cư dân lúc 19h30 thứ Bảy tuần sau tại phòng sinh hoạt chung tòa A1. Nội dung: báo cáo thu chi quý III và kế hoạch bảo trì cuối năm.' },
   { title: 'Kiểm tra hệ thống phòng cháy chữa cháy', content: 'Đơn vị PCCC kiểm tra chuông báo cháy và vòi chữa cháy từ 9h–11h thứ Năm. Chuông có thể kêu thử trong vài phút, cư dân không cần di chuyển.' },
 ];
 
@@ -58,8 +58,8 @@ const THONG_BAO = [
 ];
 
 const LICH = [
-  { loai: 'BAO_TRI', tieuDe: 'Bảo trì thang máy số 2 tòa S1', noiDung: 'Thang máy số 2 tạm dừng để bảo dưỡng định kỳ, vui lòng dùng thang số 1.',
-    offset: 5, tu: 8, den: 12, phamVi: 'TOA', toa: 'S1' },
+  { loai: 'BAO_TRI', tieuDe: 'Bảo trì thang máy số 2 tòa A1', noiDung: 'Thang máy số 2 tạm dừng để bảo dưỡng định kỳ, vui lòng dùng thang số 1.',
+    offset: 5, tu: 8, den: 12, phamVi: 'TOA', toa: 'A1' },
   { loai: 'CAT_DIEN', tieuDe: 'Cắt điện bảo dưỡng trạm biến áp', noiDung: 'Điện lực cắt điện toàn khu để bảo dưỡng trạm biến áp, thang máy và bơm nước ngừng hoạt động.',
     offset: 8, tu: 13, den: 16, phamVi: 'TOAN_TOA' },
 ];

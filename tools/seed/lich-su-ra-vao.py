@@ -55,9 +55,9 @@ for d in range(6, -1, -1):
 
 # --- Nguoi la va anh gia: luot tu choi + canh bao ---
 LA = [(6, 22.3, "khong nhan ra khuon mat nay", "DA_XU_LY", "Người giao hàng đi nhầm cổng, đã hướng dẫn sang quầy lễ tân"),
-      (5, 10.1, "khong nhan ra khuon mat nay", "DA_XU_LY", "Khách của căn S1-404 chưa đăng ký trước, đã gọi chủ nhà xác nhận"),
+      (5, 10.1, "khong nhan ra khuon mat nay", "DA_XU_LY", "Khách của căn A1-404 chưa đăng ký trước, đã gọi chủ nhà xác nhận"),
       (4, 23.6, "nghi ngo anh gia (liveness 0.3120)", "DA_XU_LY", "Đối tượng dùng ảnh in trên điện thoại, đã trích camera và báo công an phường"),
-      (3, 15.4, "khong nhan ra khuon mat nay", "DA_XU_LY", "Thợ sửa ống nước, đã liên hệ căn S2-301 xác nhận cho vào"),
+      (3, 15.4, "khong nhan ra khuon mat nay", "DA_XU_LY", "Thợ sửa ống nước, đã liên hệ căn A1-1001 xác nhận cho vào"),
       (2, 19.8, "khong nhan ra khuon mat nay", "DA_XU_LY", "Người tìm thuê căn hộ, đã mời lên văn phòng ban quản lý"),
       (1, 8.7, "khong nhan ra khuon mat nay", "DA_XU_LY", "Nhân viên vệ sinh mới, chưa có trong danh sách"),
       (0, max(0.5, now.hour - 1.2 + now.minute / 60), "khong nhan ra khuon mat nay", "MOI", None),

@@ -1,8 +1,8 @@
-// Lõi seed: tài khoản theo vai trò + căn hộ tòa S1/S2. Các module khác dựa vào ctx trả về.
+// Lõi seed: tài khoản theo vai trò + căn hộ tòa A1. Các module khác dựa vào ctx trả về.
 // Dữ liệu mô phỏng một chung cư đang vận hành thật: tên người, căn hộ, email không mang dấu "seed".
 import { all, ensure, log, login, ngay, step, SEED_PASSWORD } from './lib.mjs';
 
-// Mỗi tòa 7 tầng x 6 căn. Diện tích/số phòng theo vị trí căn trên mặt bằng tầng.
+// Tòa A1: 14 tầng x 6 căn. Diện tích/số phòng theo vị trí căn trên mặt bằng tầng.
 const MAT_BANG = {
   1: { areaSqm: 72, bedrooms: 2, bathrooms: 2 },
   2: { areaSqm: 55, bedrooms: 1, bathrooms: 1 },
@@ -12,9 +12,9 @@ const MAT_BANG = {
   6: { areaSqm: 48, bedrooms: 1, bathrooms: 1 },
 };
 // Căn đã có người ở nhưng chủ hộ chưa dùng ứng dụng (vẫn được lập hóa đơn).
-const CO_NGUOI_O_THEM = ['S1-103', 'S1-104', 'S1-201', 'S1-204', 'S1-301', 'S1-303', 'S1-402', 'S1-405', 'S1-501',
-  'S1-504', 'S1-601', 'S1-605', 'S1-702', 'S2-101', 'S2-103', 'S2-201', 'S2-205', 'S2-304', 'S2-402', 'S2-404',
-  'S2-501', 'S2-505', 'S2-604', 'S2-701', 'S2-703'];
+const CO_NGUOI_O_THEM = ['A1-103', 'A1-104', 'A1-201', 'A1-204', 'A1-301', 'A1-303', 'A1-402', 'A1-405', 'A1-501',
+  'A1-504', 'A1-601', 'A1-605', 'A1-702', 'A1-801', 'A1-803', 'A1-901', 'A1-905', 'A1-1004', 'A1-1102', 'A1-1104',
+  'A1-1201', 'A1-1205', 'A1-1304', 'A1-1401', 'A1-1403'];
 
 const CHU_HO_KHAC = [
   ['Nguyễn Thị Hồng', 'FEMALE'], ['Trần Văn Lực', 'MALE'], ['Lê Thị Bích Ngọc', 'FEMALE'], ['Phạm Văn Tài', 'MALE'],
@@ -33,25 +33,25 @@ export const TAI_KHOAN = [
   { username: 'toan.pham', fullName: 'Phạm Quốc Toàn', roles: ['SECURITY'], email: 'toan.pham@bql-sunrise.vn' },
   { username: 'phuoc.nguyen', fullName: 'Nguyễn Hữu Phước', roles: ['SECURITY'], email: 'phuoc.nguyen@bql-sunrise.vn' },
   { username: 'nam.vo', fullName: 'Võ Thành Nam', roles: ['SECURITY'], email: 'nam.vo@bql-sunrise.vn' },
-  { username: 'hai.nguyen', fullName: 'Nguyễn Văn Hải', roles: ['RESIDENT'], apartmentCode: 'S1-101', block: 'S1', idCard: '079085012345', gender: 'MALE', email: 'nguyenvanhai85@gmail.com' },
-  { username: 'ngoc.hoang', fullName: 'Hoàng Bảo Ngọc', roles: ['RESIDENT'], apartmentCode: 'S1-202', block: 'S1', idCard: '079190004521', gender: 'FEMALE', email: 'baongoc.hoang@gmail.com' },
-  { username: 'khanh.do', fullName: 'Đỗ Minh Khánh', roles: ['RESIDENT'], apartmentCode: 'S2-301', block: 'S2', idCard: '036082007788', gender: 'MALE', email: 'dominhkhanh82@gmail.com' },
-  { username: 'lananh.pham', fullName: 'Phạm Thị Lan Anh', roles: ['RESIDENT'], apartmentCode: 'S1-305', block: 'S1', idCard: '079188003367', gender: 'FEMALE', email: 'lananh.pham88@gmail.com' },
-  { username: 'long.vu', fullName: 'Vũ Hoàng Long', roles: ['RESIDENT'], apartmentCode: 'S1-404', block: 'S1', idCard: '001087009912', gender: 'MALE', email: 'vuhoanglong.hn@gmail.com' },
-  { username: 'trang.bui', fullName: 'Bùi Thị Thu Trang', roles: ['RESIDENT'], apartmentCode: 'S1-502', block: 'S1', idCard: '079193006654', gender: 'FEMALE', email: 'thutrang.bui93@gmail.com' },
-  { username: 'viet.dang', fullName: 'Đặng Quốc Việt', roles: ['RESIDENT'], apartmentCode: 'S1-606', block: 'S1', idCard: '052080001290', gender: 'MALE', email: 'dangquocviet80@gmail.com' },
-  { username: 'tam.ly', fullName: 'Lý Thanh Tâm', roles: ['RESIDENT'], apartmentCode: 'S1-703', block: 'S1', idCard: '079091008843', gender: 'FEMALE', email: 'lythanhtam91@gmail.com' },
-  { username: 'duc.truong', fullName: 'Trương Minh Đức', roles: ['RESIDENT'], apartmentCode: 'S2-204', block: 'S2', idCard: '079086005576', gender: 'MALE', email: 'truongminhduc86@gmail.com' },
-  { username: 'yen.huynh', fullName: 'Huỳnh Thị Kim Yến', roles: ['RESIDENT'], apartmentCode: 'S2-405', block: 'S2', idCard: '083192002218', gender: 'FEMALE', email: 'kimyen.huynh@gmail.com' },
-  { username: 'phuc.mai', fullName: 'Mai Xuân Phúc', roles: ['RESIDENT'], apartmentCode: 'S2-503', block: 'S2', idCard: '040084006631', gender: 'MALE', email: 'maixuanphuc84@gmail.com' },
-  { username: 'bao.lam', fullName: 'Lâm Gia Bảo', roles: ['RESIDENT'], apartmentCode: 'S2-602', block: 'S2', idCard: '079095004417', gender: 'MALE', email: 'lamgiabao95@gmail.com' },
-  { username: 'nhung.cao', fullName: 'Cao Thị Hồng Nhung', roles: ['RESIDENT'], apartmentCode: 'S2-705', block: 'S2', idCard: '038189007724', gender: 'FEMALE', email: 'hongnhung.cao@gmail.com' },
+  { username: 'hai.nguyen', fullName: 'Nguyễn Văn Hải', roles: ['RESIDENT'], apartmentCode: 'A1-101', block: 'A1', idCard: '079085012345', gender: 'MALE', email: 'nguyenvanhai85@gmail.com' },
+  { username: 'ngoc.hoang', fullName: 'Hoàng Bảo Ngọc', roles: ['RESIDENT'], apartmentCode: 'A1-202', block: 'A1', idCard: '079190004521', gender: 'FEMALE', email: 'baongoc.hoang@gmail.com' },
+  { username: 'khanh.do', fullName: 'Đỗ Minh Khánh', roles: ['RESIDENT'], apartmentCode: 'A1-1001', block: 'A1', idCard: '036082007788', gender: 'MALE', email: 'dominhkhanh82@gmail.com' },
+  { username: 'lananh.pham', fullName: 'Phạm Thị Lan Anh', roles: ['RESIDENT'], apartmentCode: 'A1-305', block: 'A1', idCard: '079188003367', gender: 'FEMALE', email: 'lananh.pham88@gmail.com' },
+  { username: 'long.vu', fullName: 'Vũ Hoàng Long', roles: ['RESIDENT'], apartmentCode: 'A1-404', block: 'A1', idCard: '001087009912', gender: 'MALE', email: 'vuhoanglong.hn@gmail.com' },
+  { username: 'trang.bui', fullName: 'Bùi Thị Thu Trang', roles: ['RESIDENT'], apartmentCode: 'A1-502', block: 'A1', idCard: '079193006654', gender: 'FEMALE', email: 'thutrang.bui93@gmail.com' },
+  { username: 'viet.dang', fullName: 'Đặng Quốc Việt', roles: ['RESIDENT'], apartmentCode: 'A1-606', block: 'A1', idCard: '052080001290', gender: 'MALE', email: 'dangquocviet80@gmail.com' },
+  { username: 'tam.ly', fullName: 'Lý Thanh Tâm', roles: ['RESIDENT'], apartmentCode: 'A1-703', block: 'A1', idCard: '079091008843', gender: 'FEMALE', email: 'lythanhtam91@gmail.com' },
+  { username: 'duc.truong', fullName: 'Trương Minh Đức', roles: ['RESIDENT'], apartmentCode: 'A1-904', block: 'A1', idCard: '079086005576', gender: 'MALE', email: 'truongminhduc86@gmail.com' },
+  { username: 'yen.huynh', fullName: 'Huỳnh Thị Kim Yến', roles: ['RESIDENT'], apartmentCode: 'A1-1105', block: 'A1', idCard: '083192002218', gender: 'FEMALE', email: 'kimyen.huynh@gmail.com' },
+  { username: 'phuc.mai', fullName: 'Mai Xuân Phúc', roles: ['RESIDENT'], apartmentCode: 'A1-1203', block: 'A1', idCard: '040084006631', gender: 'MALE', email: 'maixuanphuc84@gmail.com' },
+  { username: 'bao.lam', fullName: 'Lâm Gia Bảo', roles: ['RESIDENT'], apartmentCode: 'A1-1302', block: 'A1', idCard: '079095004417', gender: 'MALE', email: 'lamgiabao95@gmail.com' },
+  { username: 'nhung.cao', fullName: 'Cao Thị Hồng Nhung', roles: ['RESIDENT'], apartmentCode: 'A1-1405', block: 'A1', idCard: '038189007724', gender: 'FEMALE', email: 'hongnhung.cao@gmail.com' },
 ];
 
 export const CU_DAN = TAI_KHOAN.filter(t => t.apartmentCode);
 const coNguoiO = new Set([...CU_DAN.map(t => t.apartmentCode), ...CO_NGUOI_O_THEM]);
 
-export const CAN_HO = ['S1', 'S2'].flatMap(block => [1, 2, 3, 4, 5, 6, 7].flatMap(floor => [1, 2, 3, 4, 5, 6].map(unit => {
+export const CAN_HO = ['A1'].flatMap(block => [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14].flatMap(floor => [1, 2, 3, 4, 5, 6].map(unit => {
   const code = `${block}-${floor}${String(unit).padStart(2, '0')}`;
   const mb = MAT_BANG[unit];
   return { code, block, floor, ...mb, status: coNguoiO.has(code) ? 'OCCUPIED' : 'VACANT',

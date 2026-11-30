@@ -123,7 +123,7 @@ public class BaoVeTools {
     private static final java.util.regex.Pattern MAU_MA_CAN = java.util.regex.Pattern.compile("[A-Za-z]+\\d*-\\d+");
 
     /**
-     * API tim nguoi nhan chi khop MOT chuoi (ten, SDT hoac ma can); LLM hay gop "Nguyen Van An S1-101" → rong.
+     * API tim nguoi nhan chi khop MOT chuoi (ten, SDT hoac ma can); LLM hay gop "Nguyen Van An A1-101" → rong.
      * Rong ma co ma can thi tim theo ma can roi loc theo phan ten con lai.
      */
     private List<JsonNode> timNguoiNhan(RequestUser u, String q) {
@@ -420,7 +420,7 @@ public class BaoVeTools {
 
     @Tool(name = "soan_khach_vang_lai", description = "Soạn đăng ký khách vãng lai tại cổng (bảo vệ tạo, kèm mã căn được thăm). Chỉ tạo thẻ chờ xác nhận.")
     public String soanKhachVangLai(@ToolParam(description = "Họ tên khách") String hoTen,
-                                   @ToolParam(description = "Mã căn được thăm, vd S1-101") String maCan,
+                                   @ToolParam(description = "Mã căn được thăm, vd A1-101") String maCan,
                                    @ToolParam(description = "Bắt đầu, ISO-8601 có múi giờ") String tu,
                                    @ToolParam(description = "Kết thúc, ISO-8601 có múi giờ") String den,
                                    @ToolParam(description = "SĐT khách", required = false) String sdt,

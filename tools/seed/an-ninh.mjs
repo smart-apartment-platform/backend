@@ -1,4 +1,4 @@
-// Seed mảng an ninh: cổng + camera, khu tuần tra Tòa S + Hầm xe B1, 3 ca trực + lịch 2 tuần cho bảo vệ, sự cố.
+// Seed mảng an ninh: cổng + camera, khu tuần tra Tòa A1 + Hầm xe B1, 3 ca trực + lịch 2 tuần cho bảo vệ, sự cố.
 // Idempotent: mọi thứ tìm theo tên (hoặc ngày + ca + bảo vệ) trước khi tạo.
 import { all, ensure, log, ngay, step } from './lib.mjs';
 
@@ -12,14 +12,14 @@ const CONG = [
 ];
 
 const CAMERA = [
-  { name: 'Camera sảnh Tòa S1', location: 'Sảnh tầng 1 Tòa S1', status: 'ONLINE', ipAddress: '192.168.10.21', resolution: '1080P', brand: 'Hikvision' },
+  { name: 'Camera sảnh chính tòa A1', location: 'Sảnh chính tầng 1 tòa A1', status: 'ONLINE', ipAddress: '192.168.10.21', resolution: '1080P', brand: 'Hikvision' },
   { name: 'Camera hầm xe B1', location: 'Lối xuống hầm B1', status: 'ONLINE', ipAddress: '192.168.10.22', resolution: '2K', brand: 'Dahua' },
 ];
 
 const KHU = [
-  { ten: 'Tòa S', moTa: 'Tuần tra hai tòa S1, S2 và khuôn viên quanh tòa', diem: [
-    { ten: 'Sảnh Tòa S1', huongDan: 'Kiểm tra cửa kính, đèn sảnh, khách lạ', thuTu: 1 },
-    { ten: 'Sảnh Tòa S2', huongDan: 'Kiểm tra cửa kính, đèn sảnh, khách lạ', thuTu: 2 },
+  { ten: 'Tòa A1', moTa: 'Tuần tra tòa A1 và khuôn viên quanh tòa', diem: [
+    { ten: 'Sảnh chính tòa A1', huongDan: 'Kiểm tra cửa kính, đèn sảnh, khách lạ', thuTu: 1 },
+    { ten: 'Sảnh phụ tòa A1', huongDan: 'Kiểm tra cửa kính, đèn sảnh, khách lạ', thuTu: 2 },
     { ten: 'Phòng kỹ thuật điện', huongDan: 'Cửa khóa, không mùi khét, tủ điện đóng', thuTu: 3 },
     { ten: 'Lối thoát hiểm tầng 1', huongDan: 'Cửa thoát hiểm không bị chặn, đèn exit sáng', thuTu: 4 },
   ] },
@@ -39,28 +39,28 @@ const CA = [
 // thao tác được trong giờ demo; đổi khu giữa ca để có bàn giao giữa hai người, ca đêm luân phiên.
 const LICH = [
   [ // ngày chẵn
-    { ca: 'Ca sáng', khu: 'Tòa S', user: 'hung.le' },
+    { ca: 'Ca sáng', khu: 'Tòa A1', user: 'hung.le' },
     { ca: 'Ca sáng', khu: 'Hầm xe B1', user: 'toan.pham' },
-    { ca: 'Ca chiều', khu: 'Tòa S', user: 'phuoc.nguyen' },
+    { ca: 'Ca chiều', khu: 'Tòa A1', user: 'phuoc.nguyen' },
     { ca: 'Ca chiều', khu: 'Hầm xe B1', user: 'nam.vo' },
-    { ca: 'Ca đêm', khu: 'Tòa S', user: 'toan.pham' },
+    { ca: 'Ca đêm', khu: 'Tòa A1', user: 'toan.pham' },
   ],
   [ // ngày lẻ
-    { ca: 'Ca sáng', khu: 'Tòa S', user: 'phuoc.nguyen' },
+    { ca: 'Ca sáng', khu: 'Tòa A1', user: 'phuoc.nguyen' },
     { ca: 'Ca sáng', khu: 'Hầm xe B1', user: 'nam.vo' },
-    { ca: 'Ca chiều', khu: 'Tòa S', user: 'hung.le' },
+    { ca: 'Ca chiều', khu: 'Tòa A1', user: 'hung.le' },
     { ca: 'Ca chiều', khu: 'Hầm xe B1', user: 'toan.pham' },
-    { ca: 'Ca đêm', khu: 'Tòa S', user: 'nam.vo' },
+    { ca: 'Ca đêm', khu: 'Tòa A1', user: 'nam.vo' },
   ],
 ];
 /** Lịch từ hôm qua (ca đêm đang chạy) tới hết 13 ngày tới. */
 const TU_NGAY = -1, DEN_NGAY = 13;
 
 const SU_CO = [
-  { title: 'Cửa thoát hiểm tầng 1 Tòa S2 bị chặn bởi xe đạp', incidentType: 'FIRE_SAFETY', severity: 'MEDIUM',
-    location: 'Tòa S2 - tầng 1', description: 'Cư dân để xe đạp chắn lối thoát hiểm, đã nhắc nhưng chưa dọn.', status: 'OPEN' },
-  { title: 'Người lạ đi theo cư dân vào sảnh Tòa S1', incidentType: 'UNUSUAL_ACCESS', severity: 'HIGH',
-    location: 'Sảnh Tòa S1', description: 'Một người không có thẻ đi theo cư dân vào sảnh, bảo vệ đã mời ra và ghi nhận.', status: 'RESOLVED' },
+  { title: 'Cửa thoát hiểm tầng 1 (cầu thang B) bị chặn bởi xe đạp', incidentType: 'FIRE_SAFETY', severity: 'MEDIUM',
+    location: 'Tòa A1 - tầng 1', description: 'Cư dân để xe đạp chắn lối thoát hiểm, đã nhắc nhưng chưa dọn.', status: 'OPEN' },
+  { title: 'Người lạ đi theo cư dân vào sảnh chính tòa A1', incidentType: 'UNUSUAL_ACCESS', severity: 'HIGH',
+    location: 'Sảnh chính tòa A1', description: 'Một người không có thẻ đi theo cư dân vào sảnh, bảo vệ đã mời ra và ghi nhận.', status: 'RESOLVED' },
   { title: 'Đèn chiếu sáng lối xuống hầm B1 bị hỏng', incidentType: 'OTHER', severity: 'LOW',
     location: 'Lối xuống hầm B1', description: 'Hai bóng đèn LED ở dốc xuống hầm không sáng, xe vào buổi tối khó quan sát.', status: 'INVESTIGATING' },
   { title: 'Va quẹt xe máy trong hầm xe', incidentType: 'PROPERTY_DAMAGE', severity: 'MEDIUM',

@@ -277,8 +277,8 @@ public class QuanLyTools {
                                  @ToolParam(description = "Bắt đầu, ISO-8601 có múi giờ") String batDau,
                                  @ToolParam(description = "Kết thúc, ISO-8601 có múi giờ") String ketThuc,
                                  @ToolParam(description = "TOAN_TOA, TOA hoặc CAN_HO") String phamVi,
-                                 @ToolParam(description = "Tên tòa khi phạm vi TOA, vd S1", required = false) String toa,
-                                 @ToolParam(description = "Mã căn khi phạm vi CAN_HO, vd S1-101", required = false) String maCan,
+                                 @ToolParam(description = "Tên tòa khi phạm vi TOA, vd A1", required = false) String toa,
+                                 @ToolParam(description = "Mã căn khi phạm vi CAN_HO, vd A1-101", required = false) String maCan,
                                  ToolContext ctx) {
         return run(ctx, "soan_lich_bao_tri", loai + "|" + tieuDe + "|" + phamVi, () -> {
             String l = loai == null ? "" : loai.trim().toUpperCase(Locale.ROOT);
