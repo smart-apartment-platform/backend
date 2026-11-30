@@ -65,4 +65,18 @@ class ToolSupportTest {
         assertThat(out).contains("hết thời gian");
         assertThat(ToolSupport.turn(c).logs()).isEmpty();
     }
+
+    @Test
+    void thoiDiemUtcTrongKetQuaToolDoiSangGioVietNam() {
+        // Backend tra Instant dang ISO UTC; LLM doc thang "18:10 30/11" trong khi thuc te la 01:10 01/12 gio VN.
+        String out = ToolSupport.run(ctx(5), "yeu_cau_cua_toi", "{}", () -> java.util.List.of(Map.of(
+                "createdAt", "2026-11-30T18:10:26.123456Z",
+                "updatedAt", "2026-11-30T12:00:00+05:00",
+                "dob", "2019-10-06",
+                "title", "Ghi chu 2026-11-30T18:10:26Z giu nguyen")));
+        assertThat(out).contains("\"createdAt\":\"2026-12-01 01:10 (giờ VN)\"")
+                .contains("\"updatedAt\":\"2026-11-30 14:00 (giờ VN)\"")
+                .contains("\"dob\":\"2019-10-06\"")
+                .contains("Ghi chu 2026-11-30T18:10:26Z giu nguyen");
+    }
 }
