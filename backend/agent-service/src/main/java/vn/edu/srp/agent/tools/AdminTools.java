@@ -19,7 +19,7 @@ public class AdminTools {
 
     public AdminTools(GatewayClient gw) { this.gw = gw; }
 
-    @Tool(name = "thong_ke_tai_khoan", description = "Danh sách tài khoản (tối đa 200): vai trò, đang hoạt động, đang bị tạm khóa đăng nhập, quyền bổ sung, có được dùng trợ lý AI.")
+    @Tool(name = "thong_ke_tai_khoan", description = "Danh sách tài khoản (tối đa 200): vai trò, enabled (false = tài khoản bị khóa, không đăng nhập được), quyền bổ sung, có được dùng trợ lý AI.")
     public String thongKeTaiKhoan(ToolContext ctx) {
         return run(ctx, "thong_ke_tai_khoan", "{}", () -> gw.get(turn(ctx).user(), "/api/v1/identity/users?size=200"));
     }

@@ -224,18 +224,22 @@ public class PresetQuestionService {
     }
 
     private String lockedUsers(RequestUser user) {
+        // "Bi khoa" = enabled=false (nut Khoa o Quan ly tai khoan). Identity khong khoa tam theo so lan
+        // dang nhap sai, va /identity/users cung khong tra lockedUntil.
         JsonNode response = gateway.get(user, "/api/v1/identity/users?size=200");
-        Instant now = Instant.now();
-        List<JsonNode> locked = items(response).stream().filter(u -> {
-            String until = u.path("lockedUntil").asText("");
-            return !until.isBlank() && instant(until).isAfter(now);
-        }).toList();
-        if (locked.isEmpty()) return "Hiện không có tài khoản nào đang trong thời gian khóa đăng nhập.";
-        return "Có " + locked.size() + " tài khoản đang bị khóa đăng nhập:\n" + locked.stream().limit(8)
+        List<JsonNode> locked = items(response).stream()
+                .filter(u -> u.has("enabled") && !u.path("enabled").asBoolean()).toList();
+        if (locked.isEmpty()) return "Hiện không có tài khoản nào bị khóa.";
+        return "Có " + locked.size() + " tài khoản đang bị khóa:\n" + locked.stream().limit(8)
                 .map(u -> "- " + u.path("username").asText("(không tên)") + " · "
-                        + u.path("fullName").asText("chưa rõ") + " · đến "
-                        + DATE_TIME.format(instant(u.path("lockedUntil").asText())))
+                        + u.path("fullName").asText("chưa rõ") + " · " + vaiTro(u))
                 .reduce((a, b) -> a + "\n" + b).orElse("");
+    }
+
+    private static String vaiTro(JsonNode u) {
+        List<String> ds = new ArrayList<>();
+        u.path("roles").forEach(r -> ds.add(r.asText()));
+        return ds.isEmpty() ? "chưa có vai trò" : String.join(", ", ds);
     }
 
     private String previousDayDeletions(RequestUser user) {
@@ -244,7 +248,7 @@ public class PresetQuestionService {
         var from = yesterday.atStartOfDay(VN).toOffsetDateTime().toString();
         var to = today.atStartOfDay(VN).toOffsetDateTime().minusNanos(1).toString();
         JsonNode response = gateway.get(user, GatewayClient.uri("/api/v1/audit", "from", from, "to", to,
-                "action", "Xóa cư dân", "page", "0", "size", "50"));
+                "action", "Xóa cư dân", "status", "success", "page", "0", "size", "50"));
         List<JsonNode> entries = items(response);
         if (entries.isEmpty()) return "Hôm qua không tìm thấy bản ghi audit nào có hành động ‘Xóa cư dân’.";
         return "Hôm qua có " + response.path("total").asLong(entries.size()) + " bản ghi xóa cư dân:\n"
@@ -274,7 +278,8 @@ public class PresetQuestionService {
         if (q.contains("can nao") && (q.contains("no phi") || q.contains("chua thanh toan"))) return "MANAGER_UNPAID";
         if (q.contains("yeu cau") && q.contains("qua han")) return "MANAGER_REQUESTS";
         if (q.contains("hop dong") && (q.contains("sap het han") || q.contains("het han"))) return "MANAGER_LEASES";
-        if (q.contains("tai khoan") && q.contains("khoa")) return "ADMIN_LOCKED";
+        // Chi bat cau HOI "tai khoan nao bi khoa"; lenh "khoa/mo khoa tai khoan X" phai toi LLM de soan the.
+        if (q.contains("tai khoan") && q.contains("bi khoa") && !q.contains("mo khoa")) return "ADMIN_LOCKED";
         if (q.contains("hom qua") && q.contains("xoa cu dan")) return "ADMIN_AUDIT";
         return null;
     }

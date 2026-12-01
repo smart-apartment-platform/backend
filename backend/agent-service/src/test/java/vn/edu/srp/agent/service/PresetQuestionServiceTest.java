@@ -1,5 +1,6 @@
 package vn.edu.srp.agent.service;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -59,6 +60,47 @@ class PresetQuestionServiceTest {
 
         assertThat(answer).isNull();
         verifyNoInteractions(gateway);
+    }
+
+    @Test
+    void taiKhoanBiKhoaLaTaiKhoanEnabledFalse() throws Exception {
+        var gateway = mock(GatewayClient.class);
+        var user = new RequestUser(UUID.randomUUID(), Set.of("ADMIN"), Set.of(), "Bearer test");
+        when(gateway.get(eq(user), eq("/api/v1/identity/users?size=200"))).thenReturn(new ObjectMapper().readTree("""
+                {"items":[
+                  {"username":"long.dinh","fullName":"Đinh Hoàng Long","roles":["SECURITY"],"enabled":true},
+                  {"username":"demo.baove","fullName":"Bảo Vệ Demo","roles":["SECURITY"],"enabled":false}
+                ],"total":2}"""));
+
+        var answer = new PresetQuestionService(gateway)
+                .answer("Tài khoản nào đang bị khóa?", user, Set.of("thong_ke_tai_khoan"));
+
+        assertThat(answer.status()).isEqualTo("OK");
+        assertThat(answer.reply()).contains("1 tài khoản", "demo.baove", "Bảo Vệ Demo").doesNotContain("long.dinh");
+    }
+
+    @Test
+    void lenhKhoaMoKhoaTaiKhoanKhongBiPresetChanDeLlmSoanThe() {
+        var gateway = mock(GatewayClient.class);
+        var user = new RequestUser(UUID.randomUUID(), Set.of("ADMIN"), Set.of(), "Bearer test");
+        var svc = new PresetQuestionService(gateway);
+
+        assertThat(svc.answer("Mở khóa tài khoản demo.baove", user, Set.of("thong_ke_tai_khoan"))).isNull();
+        assertThat(svc.answer("Khóa tài khoản demo.baove", user, Set.of("thong_ke_tai_khoan"))).isNull();
+        verifyNoInteractions(gateway);
+    }
+
+    @Test
+    void xoaCuDanHomQuaChiDemLanThanhCong() {
+        var gateway = mock(GatewayClient.class);
+        var user = new RequestUser(UUID.randomUUID(), Set.of("ADMIN"), Set.of(), "Bearer test");
+        when(gateway.get(eq(user), any(URI.class))).thenReturn(JsonNodeFactory.instance.objectNode());
+
+        new PresetQuestionService(gateway).answer("Hôm qua ai xóa cư dân?", user, Set.of("tra_nhat_ky"));
+
+        var uri = ArgumentCaptor.forClass(URI.class);
+        verify(gateway).get(eq(user), uri.capture());
+        assertThat(uri.getValue().getQuery()).contains("status=success");
     }
 
     @Test
