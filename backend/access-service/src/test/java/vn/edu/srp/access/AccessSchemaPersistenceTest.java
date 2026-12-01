@@ -154,8 +154,8 @@ class AccessSchemaPersistenceTest {
 
     @Test
     void face_scan_di_qua_cong_nhieu_lan_deu_ghi_duoc() {
-        // Hai partial unique index "mot ma mot lan" chi ap cho GATE_SCAN. Cu dan
-        // di qua cong nhieu lan moi ngay nen FACE_SCAN phai nam ngoai.
+        // Cu dan di qua cong nhieu lan moi ngay: FACE_SCAN khong co rang buoc
+        // "mot lan" nao.
         String ma = "a1b2c3d4-0000-0000-0000-000000000002";
         accessEvents.saveAndFlush(AccessEvent.faceScan(ma, KHACH, CAN_HO, "IN",
                 "ALLOWED", null, 0.91f, "CONG_CHINH", null));

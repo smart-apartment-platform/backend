@@ -1,13 +1,14 @@
 package vn.edu.srp.access.service;
 
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import vn.edu.srp.access.dto.InsideVisitor;
 import vn.edu.srp.access.dto.ScanResult;
 
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.UUID;
 import vn.edu.srp.access.entity.AccessEvent;
 import vn.edu.srp.access.repository.AccessEventRepository;
@@ -16,15 +17,17 @@ import vn.edu.srp.access.repository.VisitorReadRepository;
 
 /**
  * Logic quet cong (spec 2026-10-02 muc 4.4): chuan hoa ma, kiem dung THU TU bang 4.3, bao ly do cu the
- * DAU TIEN gap. Moi lan tu choi (tru truong hop thua cuoc trong race, xem duoi) deu ghi lai
- * mot access_event — ma bi thu nhieu lan la tin hieu an ninh, khong duoc vut.
- * Chieu OUT KHONG kiem huy/duyet/han: khach da o trong toa thi luon phai ra duoc.
+ * DAU TIEN gap. Moi lan tu choi deu ghi lai mot access_event — ma bi thu nhieu lan la tin hieu an
+ * ninh, khong duoc vut.
  *
- * <p>Buoc kiem "da dung chua" (thu tu 5) o day CHI de tra thong diep tieng Viet tu te. Chot
- * that la partial unique index o V5__khach_vao_mot_lan.sql: kiem-roi-ghi la mot cua so
- * doc-roi-ghi, hai bao ve quet cung ma cung luc van co the cung lot qua kiem tra nay truoc
- * khi ai kip ghi. Luc do INSERT thua se bi Postgres chan bang DataIntegrityViolationException,
- * bat lai ben duoi va doi thanh cung mot ket qua tu choi thay vi loi 500.
+ * <p>Ma khach VAO/RA LUAN PHIEN bao nhieu lan cung duoc trong thoi han cu dan dang ky: dang o
+ * ngoai thi chi quet VAO duoc, dang trong toa thi chi quet RA duoc. Het han, bi huy hay bi tu
+ * choi thi khong vao nua; nhung khach DANG trong toa van luon ghi RA duoc, neu khong danh sach
+ * "dang trong toa" ket vinh vien.
+ *
+ * <p>Trang thai "trong/ngoai" doc tu lan quet duoc phep gan nhat. Doc-roi-ghi nay chay SAU khi
+ * khoa hang visitor_read cua ma ({@link VisitorReadRepository#findByIdForUpdate}), nen hai bao
+ * ve quet cung ma cung luc phai xep hang: luong sau thay lan ghi cua luong truoc va bi tu choi.
  */
 @Service
 public class ScanService {
@@ -48,6 +51,7 @@ public class ScanService {
                 .toList();
     }
 
+    @Transactional
     public ScanResult scan(String rawCode, String direction, String gate, UUID guardId) {
         String code = normalize(rawCode);
 
@@ -55,32 +59,24 @@ public class ScanService {
             return refuseAndRecord(code, null, direction, gate, guardId, "thieu ma");
         }
 
-        VisitorRead visitor = visitors.findById(code).orElse(null);
+        VisitorRead visitor = visitors.findByIdForUpdate(code).orElse(null);
         if (visitor == null) {
             return refuseAndRecord(code, null, direction, gate, guardId, "khong tim thay ma");
         }
 
-        String refusal = "OUT".equals(direction) ? checkOut(code) : checkIn(code, visitor);
+        Optional<String> lanTruoc = events.chieuDuocPhepGanNhat(code);
+        String refusal = "OUT".equals(direction) ? checkOut(lanTruoc) : checkIn(visitor, lanTruoc);
         if (refusal != null) {
             return refuseAndRecord(code, visitor, direction, gate, guardId, refusal);
         }
 
-        try {
-            events.saveAndFlush(AccessEvent.allow(code, visitor.getFullName(), visitor.getApartmentCode(),
-                    direction, gate, guardId));
-            return ScanResult.allow(visitor.getFullName(), visitor.getApartmentCode());
-        } catch (DataIntegrityViolationException e) {
-            // Luong kia vua thang cuoc giua hai lan kiem cua ta. Khong phai loi he thong —
-            // day dung la dieu index sinh ra de chan. KHONG ghi them access_event tu choi o
-            // day: INSERT vua that bai lam transaction hien tai (neu co) bi Postgres coi la
-            // aborted, ghi tiep trong cung transaction chi nem tiep loi khac. Ban ghi ALLOWED
-            // cua luong thang van la dau vet duy nhat can co cho lan quet nay.
-            return ScanResult.refuse(alreadyDoneReason(direction), visitor.getFullName(), visitor.getApartmentCode());
-        }
+        events.saveAndFlush(AccessEvent.allow(code, visitor.getFullName(), visitor.getApartmentCode(),
+                direction, gate, guardId));
+        return ScanResult.allow(visitor.getFullName(), visitor.getApartmentCode());
     }
 
     /** Thu tu IN o spec 2026-10-02 muc 4.4 — ly do DAU TIEN gap la ly do tra ve. */
-    private String checkIn(String code, VisitorRead visitor) {
+    private String checkIn(VisitorRead visitor, Optional<String> lanTruoc) {
         switch (visitor.getStatus()) {
             case "DA_HUY" -> { return "luot tham da bi huy"; }
             case "CHO_DUYET" -> { return "chua duoc duyet"; }
@@ -90,30 +86,18 @@ public class ScanService {
         Instant now = Instant.now();
         if (now.isBefore(visitor.getValidFrom())) return "chua toi gio hen";
         if (now.isAfter(visitor.getValidTo())) return "ma da het han";
-        // Kiem phong thu; chot that la partial unique index access_khach_vao_mot_lan (V5).
-        if (alreadyAllowed(code, "IN")) return alreadyDoneReason("IN");
+        if (lanTruoc.filter("IN"::equals).isPresent()) return "khach dang o trong toa";
         return null;
     }
 
     /**
-     * Chieu OUT: chi can DA VAO va CHUA RA. Khong kiem huy, duyet hay han — khach o qua gio,
-     * hoac luot bi huy khi khach dang trong toa, van phai ra duoc; neu khong danh sach "dang
-     * trong toa" ket vinh vien.
+     * Chieu OUT: chi can DANG TRONG TOA (lan duoc phep gan nhat la IN). Khong kiem huy, duyet hay
+     * han — khach o qua gio, hoac luot bi huy khi khach dang trong toa, van phai ra duoc.
      */
-    private String checkOut(String code) {
-        if (!alreadyAllowed(code, "IN")) return "chua co luot vao";
-        // Kiem phong thu; chot that la partial unique index access_khach_ra_mot_lan (V5).
-        if (alreadyAllowed(code, "OUT")) return alreadyDoneReason("OUT");
+    private static String checkOut(Optional<String> lanTruoc) {
+        if (lanTruoc.isEmpty()) return "chua co luot vao";
+        if ("OUT".equals(lanTruoc.get())) return "da ghi ra roi";
         return null;
-    }
-
-    private boolean alreadyAllowed(String code, String direction) {
-        return events.existsByIdentifierAndDirectionAndDecisionAndAccessMethod(
-                code, direction, AccessEvent.DECISION_ALLOWED, AccessEvent.ACCESS_METHOD_GATE_SCAN);
-    }
-
-    private static String alreadyDoneReason(String direction) {
-        return "OUT".equals(direction) ? "da ghi ra roi" : "ma da duoc su dung";
     }
 
     private ScanResult refuseAndRecord(String code, VisitorRead visitor, String direction, String gate,

@@ -37,7 +37,7 @@ public class AccessSecurityService {
     /**
      * Phuong thuc do MAY ghi — client khong duoc gui len. Moi phuong thuc o day co
      * mot factory rieng trong AccessEvent dat kem cac cot rang buoc cua no:
-     * GATE_SCAN chiem mot o trong index "mot ma mot lan" cua ma khach, con FACE_SCAN
+     * GATE_SCAN quyet dinh khach dang trong hay ngoai toa (ScanService), con FACE_SCAN
      * mang match_score. Constructor 9 tham so cua AccessEvent la public nen neu
      * khong chan o day, client tu khai accessMethod="FACE_SCAN" la ghi duoc dong
      * FACE_SCAN voi match_score NULL — lam hong chinh du lieu FAR/FRR ma V6 sinh ra
