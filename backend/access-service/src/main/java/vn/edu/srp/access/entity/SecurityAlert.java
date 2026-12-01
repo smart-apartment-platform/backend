@@ -41,6 +41,7 @@ public class SecurityAlert {
             Map.entry("chua toi gio hen", "Chưa tới giờ hẹn"),
             Map.entry("ma da het han", "Mã đã hết hạn"),
             Map.entry("ma da duoc su dung", "Mã đã được dùng để vào"),
+            Map.entry("khach dang o trong toa", "Khách đang ở trong tòa, cần ghi ra trước"),
             Map.entry("chua co luot vao", "Khách chưa có lượt vào"),
             Map.entry("da ghi ra roi", "Khách đã được ghi ra"),
             Map.entry("khong nhan ra khuon mat nay", "Không nhận ra khuôn mặt này"));

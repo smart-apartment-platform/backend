@@ -18,17 +18,6 @@ import vn.edu.srp.access.service.ScanService;
 
 public interface AccessEventRepository extends JpaRepository<AccessEvent, UUID> {
 
-    /**
-     * Kiem phong thu o ScanService (spec 4.3, buoc 5) — chot that la partial unique index.
-     *
-     * <p>Phai loc ca accessMethod: bang nay dung chung voi luong verify cua
-     * AccessSecurityService, ma luong do cung ghi ALLOWED cho khach. Dieu kien o day phai
-     * khop DUNG voi menh de WHERE cua index o V5__khach_vao_mot_lan.sql, neu khong thi
-     * kiem mot dang va chan mot neo.
-     */
-    boolean existsByIdentifierAndDirectionAndDecisionAndAccessMethod(
-            String identifier, String direction, String decision, String accessMethod);
-
     /** Dem luot ra/vao theo chieu va quyet dinh, tu moc thoi gian (dau ngay) tro di. */
     long countByDirectionAndDecisionAndOccurredAtGreaterThanEqual(String direction, String decision, Instant from);
 
@@ -116,8 +105,18 @@ public interface AccessEventRepository extends JpaRepository<AccessEvent, UUID> 
                                       @Param("chieu") String direction, @Param("tu") Instant tu);
 
     /**
-     * Khach DANG TRONG TOA: co IN ALLOWED qua cong, chua co OUT ALLOWED. Chi dem GATE_SCAN —
-     * luong verify va FACE_SCAN co quy tac ghi rieng tren cung bang.
+     * Chieu cua lan quet ma khach DUOC PHEP gan nhat ("IN"/"OUT"), rong neu ma chua tung qua cong.
+     * ScanService goi SAU khi da khoa hang visitor_read nen ket qua khong bi luong khac chen ngang.
+     */
+    @Query("select e.direction from AccessEvent e "
+         + "where e.accessMethod = 'GATE_SCAN' and e.identifier = :ma and e.decision = 'ALLOWED' "
+         + "order by e.occurredAt desc limit 1")
+    Optional<String> chieuDuocPhepGanNhat(@Param("ma") String identifier);
+
+    /**
+     * Khach DANG TRONG TOA: lan quet ma DUOC PHEP gan nhat cua ma la IN. Ma khach vao/ra nhieu
+     * lan trong thoi han, nen chi lay lan vao gan nhat (khong co lan quet duoc phep nao sau no).
+     * Chi dem GATE_SCAN — luong verify va FACE_SCAN co quy tac ghi rieng tren cung bang.
      *
      * <p>Han che da biet: AccessRetentionService xoa access_event qua 30 ngay, nen mot luot
      * quen ghi ra lau hon the se roi khoi danh sach nay.
@@ -129,7 +128,7 @@ public interface AccessEventRepository extends JpaRepository<AccessEvent, UUID> 
             where e.accessMethod = 'GATE_SCAN' and e.direction = 'IN' and e.decision = 'ALLOWED'
               and not exists (select 1 from AccessEvent o
                               where o.identifier = e.identifier and o.accessMethod = 'GATE_SCAN'
-                                and o.direction = 'OUT' and o.decision = 'ALLOWED')
+                                and o.decision = 'ALLOWED' and o.occurredAt > e.occurredAt)
             order by e.occurredAt
             """)
     List<InsideRow> findInside();

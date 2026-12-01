@@ -29,15 +29,12 @@ import vn.edu.srp.access.entity.VisitorRead;
 import vn.edu.srp.access.repository.VisitorReadRepository;
 
 /**
- * Tai hien "hai bao ve cung quet mot ma VAO cung mot luc" va chung minh
- * V5__khach_vao_mot_lan.sql la thu duy nhat chan duoc dut khoat. Chay tren Postgres THAT vi
- * partial unique index la thu duoc kiem chung o day — cung khuon PaymentConcurrencyTest ben
- * billing-service.
+ * Tai hien "hai bao ve cung quet mot ma VAO cung mot luc" va chung minh khoa hang visitor_read
+ * trong ScanService chan duoc dut khoat. Chay tren Postgres THAT vi khoa SELECT ... FOR UPDATE la
+ * thu duoc kiem chung o day — cung khuon PaymentConcurrencyTest ben billing-service.
  *
- * <p>ScanService da co san kiem "da dung chua" o tang ung dung (buoc 5, spec 4.3), nhung do
- * la doc-roi-ghi: hai luong cung doc thay "chua dung" TRUOC KHI luong nao kip ghi xong van
- * lot qua duoc ca hai. Test nay PHAI do truoc khi co V3 — neu xanh ngay tu dau (vi du viet
- * migration truoc) thi khong chung minh duoc index lam gi ca.
+ * <p>Kiem "dang trong toa chua" la doc-roi-ghi: khong khoa thi hai luong cung doc thay "dang o
+ * ngoai" TRUOC KHI luong nao kip ghi xong va lot qua ca hai.
  *
  * <p>{@code Propagation.NOT_SUPPORTED} tat transaction boc quanh test cua @DataJpaTest de
  * VisitorRead ghi o luong chinh COMMIT that, hai luong worker (moi luong mot ket noi DB rieng)
@@ -129,8 +126,8 @@ class ScanConcurrencyTest {
                 .as("khong luong nao duoc phep nhan loi (vi du 500) - ca hai phai nhan ve mot ScanResult tu te")
                 .isEmpty();
         assertThat(allowedCount.get())
-                .as("dung MOT ma chi duoc vao MOT lan, du hai bao ve quet cung luc")
+                .as("hai bao ve quet VAO cung luc: chi MOT luot vao, luot kia thay khach da trong toa")
                 .isEqualTo(1);
-        assertThat(refusedReasons).containsExactly("ma da duoc su dung");
+        assertThat(refusedReasons).containsExactly("khach dang o trong toa");
     }
 }

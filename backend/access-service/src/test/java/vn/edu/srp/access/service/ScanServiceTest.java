@@ -137,8 +137,8 @@ class ScanServiceTest {
     }
 
     @Test
-    @DisplayName("buoc 5: da co IN/ALLOWED -> ma da duoc su dung, van ghi access_event")
-    void step5_alreadyUsed_refusedWithMaDaDuocSuDung() {
+    @DisplayName("buoc 5: dang trong toa (IN/ALLOWED chua RA) -> khach dang o trong toa, van ghi access_event")
+    void step5_dangTrongToa_refused() {
         Instant now = Instant.now();
         visitorReads.saveAndFlush(validVisitor(now));
         accessEvents.saveAndFlush(AccessEvent.allow(CODE, "Nguyen Van Khach", "A1-101", "IN", "CONG_PHU", GUARD_ID));
@@ -146,7 +146,7 @@ class ScanServiceTest {
         ScanResult r = scanService.scan(CODE, "IN", "CONG_CHINH", GUARD_ID);
 
         assertThat(r.allowed()).isFalse();
-        assertThat(r.reason()).isEqualTo("ma da duoc su dung");
+        assertThat(r.reason()).isEqualTo("khach dang o trong toa");
         assertThat(eventsOf(CODE)).hasSize(2);
     }
 
@@ -193,7 +193,7 @@ class ScanServiceTest {
     }
 
     @Test
-    @DisplayName("OUT dung index rieng: da IN/ALLOWED khong chan duoc luot OUT dau tien")
+    @DisplayName("OUT: dang trong toa -> ghi RA duoc")
     void raDirection_usesSeparateCheckFromVao() {
         Instant now = Instant.now();
         visitorReads.saveAndFlush(validVisitor(now));
@@ -316,5 +316,48 @@ class ScanServiceTest {
         scanService.scan("KHONGCOMA", "IN", "CONG_CHINH", GUARD_ID);
         org.mockito.Mockito.verify(alerts).tuEventAnToan(org.mockito.ArgumentMatchers.argThat(e ->
                 "DENIED".equals(e.getDecision()) && accessEvents.existsById(e.getId())));
+    }
+
+    @Test
+    @DisplayName("vao/ra nhieu lan trong thoi han: VAO -> RA -> VAO lai -> RA lai deu duoc")
+    void vaoRaNhieuLanTrongHan() throws InterruptedException {
+        Instant now = Instant.now();
+        saveVisitor("HIEU_LUC", now.minus(1, ChronoUnit.HOURS), now.plus(1, ChronoUnit.HOURS));
+
+        for (String chieu : new String[] {"IN", "OUT", "IN", "OUT"}) {
+            Thread.sleep(2);   // occurred_at tang dan de "lan gan nhat" khong bi hoa
+            assertThat(scanService.scan(CODE, chieu, "CONG_CHINH", GUARD_ID).allowed()).as(chieu).isTrue();
+        }
+        assertThat(eventsOf(CODE)).hasSize(4).allMatch(e -> "ALLOWED".equals(e.getDecision()));
+    }
+
+    @Test
+    @DisplayName("da ra roi nhung ma het han -> khong VAO lai duoc nua")
+    void daRaRoiHetHan_khongVaoLai() throws InterruptedException {
+        Instant now = Instant.now();
+        saveVisitor("HIEU_LUC", now.minus(3, ChronoUnit.HOURS), now.minus(1, ChronoUnit.HOURS));
+        enteredEarlier();
+        Thread.sleep(2);
+        accessEvents.saveAndFlush(AccessEvent.allow(CODE, "Nguyen Van Khach", "A1-101", "OUT", "CONG_CHINH", GUARD_ID));
+
+        ScanResult r = scanService.scan(CODE, "IN", "CONG_CHINH", GUARD_ID);
+
+        assertThat(r.reason()).isEqualTo("ma da het han");
+    }
+
+    @Test
+    @DisplayName("dang trong toa: chi tinh lan VAO gan nhat chua co RA sau no")
+    void dangTrongToa_chiLanVaoGanNhat() throws InterruptedException {
+        Instant now = Instant.now();
+        saveVisitor("HIEU_LUC", now.minus(1, ChronoUnit.HOURS), now.plus(1, ChronoUnit.HOURS));
+
+        scanService.scan(CODE, "IN", "CONG_CHINH", GUARD_ID);
+        Thread.sleep(2);
+        scanService.scan(CODE, "OUT", "CONG_CHINH", GUARD_ID);
+        assertThat(scanService.inside()).noneMatch(k -> CODE.equals(k.code()));
+
+        Thread.sleep(2);
+        scanService.scan(CODE, "IN", "CONG_CHINH", GUARD_ID);
+        assertThat(scanService.inside()).filteredOn(k -> CODE.equals(k.code())).hasSize(1);
     }
 }
