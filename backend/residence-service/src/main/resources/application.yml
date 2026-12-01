@@ -67,6 +67,10 @@ management:
       # chay truc tiep dich vu tu IDE (Cach 1 trong README).
       show-details: when-authorized
 
+# Ban quan ly tao tai khoan cho ho so cu dan: residence goi thang identity (xem IdentityClient).
+services:
+  identity-uri: ${IDENTITY_SERVICE_URI:http://localhost:8081}
+
 # Tich hop AI Service (PaddleOCR) OCR CCCD.
 # AI_SERVICE_URL la URL noi bo den endpoint OCR, khong hard-code trong Java.
 ai:
