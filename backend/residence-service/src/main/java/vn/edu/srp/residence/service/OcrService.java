@@ -24,6 +24,7 @@ import java.time.Duration;
 import java.time.format.ResolverStyle;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
+import java.util.Locale;
 import java.util.UUID;
 import vn.edu.srp.residence.exception.ApiException;
 
@@ -270,10 +271,11 @@ public class OcrService {
     /** Chuan hoa gioi tinh tu OCR ("Nam"/"Nu"/"Nữ") sang MALE/FEMALE. */
     private static String mapGender(String raw) {
         if (raw == null) return null;
-        return switch (raw.trim().toLowerCase()) {
-            case "nam", "male", "m" -> "MALE";
-            case "nữ", "nu", "female", "f" -> "FEMALE";
-            default -> raw; // Giu nguyen neu khong nhan ra
+        String normalized = raw.trim().toUpperCase(Locale.ROOT).replaceAll("\\s+", "");
+        return switch (normalized) {
+            case "NAM", "MALE", "M" -> "MALE";
+            case "NỮ", "NU", "FEMALE", "F" -> "FEMALE";
+            default -> raw.trim(); // Giu nguyen neu khong nhan ra
         };
     }
 }

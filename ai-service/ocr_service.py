@@ -46,6 +46,14 @@ class OcrService:
         if getattr(self, "fpt_api_key", ""):
             fpt_result = self._extract_fpt(image_bytes)
             if fpt_result is not None:
+                if (side or "front").strip().lower() == "front" and not fpt_result.get("sex"):
+                    # Provider may return a successful card result with sex
+                    # missing. Retry the image locally for this field only.
+                    try:
+                        with _local_ocr_lock:
+                            fpt_result["sex"] = self._extract_local(image_bytes, side=side).get("sex")
+                    except Exception:
+                        logger.warning("Local gender OCR fallback failed")
                 return fpt_result
             logger.warning("FPT.AI OCR failed; falling back to local PaddleOCR")
         # Paddle's shared predictor must not be executed concurrently by worker threads.
@@ -97,7 +105,7 @@ class OcrService:
                 if raw is None:
                     continue
                 text = str(raw).strip()
-                if text and text.upper() != "N/A":
+                if text and text.upper() not in ("N/A", "NULL", "NONE", "-", "—"):
                     return text
             return None
 
@@ -105,7 +113,7 @@ class OcrService:
             "id": value("id"),
             "name": value("name"),
             "dob": value("dob"),
-            "sex": value("sex"),
+            "sex": value("sex", "gender"),
             "nationality": value("nationality"),
             "hometown": value("home", "hometown"),
             "address": value("address"),
@@ -145,7 +153,67 @@ class OcrService:
         # quả vẫn bị dính chữ như "Dich VongCau Giay".
         raw_text = self.vietnamese_reader.refine_addresses(img, raw_text, raw_boxes)
 
-        return self._parse_text(raw_text, side=side, boxes=raw_boxes)
+        parsed = self._parse_text(raw_text, side=side, boxes=raw_boxes)
+        if side == "front" and parsed["sex"] is None:
+            parsed["sex"] = self._recover_gender(img, raw_text, raw_boxes)
+        return parsed
+
+    def _recover_gender(self, image, texts: list[str], boxes: list) -> Optional[str]:
+        """Đọc lại riêng hàng giới tính khi OCR toàn ảnh bỏ sót chữ nhỏ."""
+        import cv2
+
+        def bounds(box):
+            try:
+                points = np.asarray(box, dtype=np.float32)
+                if points.shape != (4, 2) or not np.isfinite(points).all():
+                    return None
+                return (float(points[:, 0].min()), float(points[:, 1].min()),
+                        float(points[:, 0].max()), float(points[:, 1].max()))
+            except (TypeError, ValueError):
+                return None
+
+        height, width = image.shape[:2]
+        if height < 20 or width < 20:
+            return None
+        anchors = [(normalize(text), bounds(box)) for text, box in zip(texts, boxes)]
+        gender = next((box for text, box in anchors if box and
+                       any(label in text for label in ("GIOI TINH", "SEX", "GENDER"))), None)
+        nationality = next((box for text, box in anchors if box and
+                            any(label in text for label in ("QUOC TICH", "NATIONALITY"))), None)
+        dob = next((box for text, box in anchors if box and
+                    any(label in text for label in ("NGAY SINH", "DATE OF BIRTH"))), None)
+        if gender:
+            x1, y1, x2, y2 = gender
+            row_height = max(y2 - y1, 8)
+            left = max(0, int(x1 - row_height))
+            top = max(0, int(y1 - row_height * .5))
+            right = min(width, int(max(x2 + row_height * 5, width * .65)))
+            bottom = min(height, int(y2 + row_height * .5))
+        elif dob and nationality:
+            # Trên CCCD, hàng giới tính nằm giữa ngày sinh và quê quán,
+            # cùng hàng với quốc tịch. Chỉ dùng các nhãn đã nhận được để
+            # xác định vùng; không suy giới tính từ số CCCD hay ảnh chân dung.
+            row_height = max(nationality[3] - nationality[1], 8)
+            left = max(0, int(dob[0] - row_height))
+            top = max(0, int(dob[3] - row_height * .3))
+            right = min(width, int(nationality[0]))
+            bottom = min(height, int(nationality[3] + row_height * .3))
+        else:
+            return None
+        if right - left < 10 or bottom - top < 5:
+            return None
+        crop = cv2.resize(image[top:bottom, left:right], None,
+                          fx=3, fy=3, interpolation=cv2.INTER_CUBIC)
+        try:
+            result = self.ocr.ocr(crop, cls=True)
+        except Exception:
+            logger.warning("Gender crop OCR failed; keeping gender unset")
+            return None
+        if not result or not result[0]:
+            return None
+        lines = [entry[1][0] for entry in result[0] if entry[1][1] >= .55]
+        recovered = self._parse_text(lines, side="front")["sex"]
+        return recovered
 
     def _parse_text(self, lines: list, side: str = "front", boxes: Optional[list] = None) -> Dict[str, Any]:
         # Giữ invariant ở tầng parser, không chỉ ở extract_cccd_info(): test/consumer
@@ -295,6 +363,35 @@ class OcrService:
                         return span, label
             return None
 
+        def parse_gender_value(text: str) -> Optional[str]:
+            """Đọc Nam/Nữ ở vùng có nhãn giới tính, kể cả OCR tách chữ.
+
+            Không tìm ``NAM`` trên toàn bộ mặt trước vì cụm ``Việt Nam`` là
+            quốc tịch và không được phép bị hiểu nhầm thành giới tính.
+            """
+            if not text:
+                return None
+            value_norm = normalize(text)
+            for label in gender_labels:
+                value_norm = value_norm.replace(label, ' ')
+            # Xóa quốc tịch trước khi nhận dạng để tránh bắt nhầm "Nam".
+            value_norm = re.sub(r'\bVIET\s*N\s*AM\b', ' ', value_norm)
+            # PaddleOCR đôi khi tách một từ thành nhiều token: "N am", "N ữ".
+            value_norm = re.sub(r'\bN\s*A\s*M\b', ' NAM ', value_norm)
+            value_norm = re.sub(r'\bN\s*U\b', ' NU ', value_norm)
+            value_norm = re.sub(r'\s+', ' ', value_norm).strip()
+            if re.search(r'(?<![A-Z])(?:NU|FEMALE)(?![A-Z])', value_norm):
+                return "NU"
+            if re.search(r'(?<![A-Z])(?:NAM|MALE)(?![A-Z])', value_norm):
+                return "NAM"
+            # M/F chỉ được chấp nhận khi giá trị còn lại là đúng một token;
+            # tránh bắt chữ cái rời trong các nhãn OCR lỗi.
+            if value_norm in ("F", "FEMALE"):
+                return "NU"
+            if value_norm in ("M", "MALE"):
+                return "NAM"
+            return None
+
         def is_metadata_at(index: int) -> bool:
             return find_label(index, metadata_labels) is not None
 
@@ -387,25 +484,19 @@ class OcrService:
                     label_line = " ".join(lines[i:i + label_span])
                     check_lines = [label_line, *lines[i + label_span:min(i + label_span + 2, len(lines))]]
                     for check_line in check_lines:
-                        norm_check = normalize(check_line)
                         if ':' in check_line:
-                            value_norm = normalize(check_line.split(':', 1)[1])
+                            value = check_line.split(':', 1)[1]
                         else:
-                            value_norm = norm_check
-                            for label in gender_labels:
-                                value_norm = value_norm.replace(label, ' ')
-                        value_norm = value_norm.replace("VIET NAM", " ")
-                        if re.search(r'(?<![A-Z])(?:NU|FEMALE|F)(?![A-Z])', value_norm):
-                            data["sex"] = "NU"
-                            break
-                        if re.search(r'(?<![A-Z])(?:NAM|MALE|M)(?![A-Z])', value_norm):
-                            data["sex"] = "NAM"
+                            value = check_line
+                        gender = parse_gender_value(value)
+                        if gender:
+                            data["sex"] = gender
                             break
 
                 # Also support a standalone OCR line containing only Nam/Nữ/M/F.
-                stripped_norm = normalize(line.strip())
-                if stripped_norm in ("NAM", "NU", "MALE", "FEMALE", "M", "F"):
-                    data["sex"] = "NU" if stripped_norm in ("NU", "FEMALE", "F") else "NAM"
+                standalone_gender = parse_gender_value(line.strip())
+                if standalone_gender and normalize(line.strip()) in ("NAM", "NU", "MALE", "FEMALE", "M", "F"):
+                    data["sex"] = standalone_gender
 
             # Nationality
             if "QUOC TICH" in norm or "NATIONALITY" in norm:

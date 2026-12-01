@@ -41,6 +41,19 @@ def test_parse_mat_truoc_doc_du_cac_truong_co_nhan():
     }
 
 
+def test_parse_gioi_tinh_khi_ocr_tach_chu_va_khong_bat_nham_quoc_tich():
+    data = parser([
+        "Giới tính / Sex",
+        "N am",
+        "Quốc tịch: Việt Nam",
+    ])
+
+    assert data["sex"] == "NAM"
+
+    only_nationality = parser(["Giới tính / Sex", "Quốc tịch: Việt Nam"])
+    assert only_nationality["sex"] is None
+
+
 def test_parse_mat_sau_khong_gan_ngay_cap_thanh_ngay_sinh():
     data = parser([
         "Số CCCD 012 345 678 901",
@@ -164,6 +177,36 @@ def test_extract_local_re_doc_lai_que_quan_va_dia_chi_tieng_viet():
     assert data["address"] == "105 Xuân Thủy, Dịch Vọng, Cầu Giấy, Hà Nội"
 
 
+def test_extract_local_doc_lai_vung_gioi_tinh_khi_ocr_toan_anh_bo_sot():
+    image = np.zeros((120, 240, 3), dtype=np.uint8)
+    ok, encoded = cv2.imencode(".jpg", image)
+    assert ok
+    box = [[30, 35], [95, 35], [95, 48], [30, 48]]
+
+    class FakeOcr:
+        calls = 0
+
+        def ocr(self, _image, cls=True):
+            self.calls += 1
+            lines = (["Giới tính / Sex", "Quốc tịch: Việt Nam"] if self.calls == 1
+                     else ["Giới tính / Sex: Nam"])
+            return [[[box, (line, .99)] for line in lines]]
+
+    class FakeVietnameseReader:
+        def refine_name(self, _image, lines, _boxes):
+            return lines
+
+        def refine_addresses(self, _image, lines, _boxes):
+            return lines
+
+    service = object.__new__(OcrService)
+    service.ocr = FakeOcr()
+    service.vietnamese_reader = FakeVietnameseReader()
+
+    assert service.extract_cccd_info(encoded.tobytes())["sex"] == "NAM"
+    assert service.ocr.calls == 2
+
+
 def test_extract_cccd_info_anh_hong_tra_value_error():
     service = object.__new__(OcrService)
     with pytest.raises(ValueError, match="Invalid image data"):
@@ -234,6 +277,17 @@ def test_fpt_ai_loi_http_chuyen_sang_paddleocr_local(monkeypatch):
 
     assert service.extract_cccd_info(b"image-bytes", side="BACK") == {
         "id": "local-id", "side": "BACK",
+    }
+
+
+def test_fpt_thieu_gioi_tinh_thu_lai_local_nhung_giu_cac_truong_fpt(monkeypatch):
+    service = object.__new__(OcrService)
+    service.fpt_api_key = "test-key"
+    service._extract_fpt = lambda _image: {"id": "012345678901", "name": "Tên từ FPT", "sex": None}
+    service._extract_local = lambda _image, side: {"id": "wrong-id", "sex": "NAM"}
+
+    assert service.extract_cccd_info(b"image-bytes") == {
+        "id": "012345678901", "name": "Tên từ FPT", "sex": "NAM",
     }
 
 
