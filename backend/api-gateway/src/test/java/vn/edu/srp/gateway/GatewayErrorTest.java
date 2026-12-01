@@ -89,6 +89,11 @@ class GatewayErrorTest {
             var redis = org.mockito.Mockito.mock(org.springframework.data.redis.core.ReactiveStringRedisTemplate.class);
             org.mockito.Mockito.when(redis.hasKey(org.mockito.ArgumentMatchers.anyString()))
                     .thenReturn(Mono.just(false));
+            @SuppressWarnings("unchecked")
+            org.springframework.data.redis.core.ReactiveValueOperations<String, String> values =
+                    org.mockito.Mockito.mock(org.springframework.data.redis.core.ReactiveValueOperations.class);
+            org.mockito.Mockito.when(values.get(org.mockito.ArgumentMatchers.anyString())).thenReturn(Mono.empty());
+            org.mockito.Mockito.when(redis.opsForValue()).thenReturn(values);
             return redis;
         }
 

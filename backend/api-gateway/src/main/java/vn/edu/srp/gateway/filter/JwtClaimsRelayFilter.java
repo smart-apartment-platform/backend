@@ -36,6 +36,8 @@ public class JwtClaimsRelayFilter implements GlobalFilter, Ordered {
     private static final String PERMS_HEADER = "X-Perms";
     /** Khoa thu hoi token khi dang xuat (muc 6.5). */
     private static final String BLACKLIST_PREFIX = "jwt:blacklist:";
+    /** Moc thu hoi moi token cua mot user (epoch giay), identity ghi khi khoa tai khoan. */
+    private static final String USER_REVOKED_PREFIX = "jwt:revoked-before:";
 
     private final ReactiveStringRedisTemplate redis;
 
@@ -70,12 +72,31 @@ public class JwtClaimsRelayFilter implements GlobalFilter, Ordered {
         headers.remove(PERMS_HEADER);
     }
 
-    /** Chu ky dung van chua du: token dang xuat roi thi jti nam trong blacklist Redis -> 401. */
+    /**
+     * Chu ky dung van chua du: token dang xuat roi thi jti nam trong blacklist Redis -> 401.
+     * Tai khoan bi khoa (hoac dat lai mat khau) thi identity ghi moc thu hoi theo user: moi token
+     * cap tu moc do tro ve truoc -> 401, khong de token cu dung tiep toi luc het han.
+     */
     private Mono<Void> forwardIfNotRevoked(Jwt jwt, ServerWebExchange exchange, GatewayFilterChain chain) {
         return redis.hasKey(BLACKLIST_PREFIX + jwt.getId())
                 .flatMap(revoked -> Boolean.TRUE.equals(revoked)
+                        ? Mono.just(true)
+                        : redis.opsForValue().get(USER_REVOKED_PREFIX + jwt.getSubject())
+                                .map(moc -> capTruocMoc(jwt, moc))
+                                .defaultIfEmpty(false))
+                .flatMap(revoked -> revoked
                         ? unauthorized(exchange)
                         : chain.filter(withClaimHeaders(jwt, exchange)));
+    }
+
+    /** Moc la epoch giay; iat cung do theo giay nen token cap trong cung giay voi moc cung bi chan. */
+    private static boolean capTruocMoc(Jwt jwt, String moc) {
+        if (jwt.getIssuedAt() == null) return true;
+        try {
+            return jwt.getIssuedAt().getEpochSecond() <= Long.parseLong(moc);
+        } catch (NumberFormatException e) {
+            return true;
+        }
     }
 
     private ServerWebExchange withClaimHeaders(Jwt jwt, ServerWebExchange exchange) {

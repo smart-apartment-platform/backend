@@ -137,6 +137,23 @@ class AuthServiceLoginTest {
     }
 
     @Test
+    @DisplayName("thu hoi phien con ghi moc jwt:revoked-before:<user> song bang TTL access token, ke ca khi khong co refresh token")
+    @SuppressWarnings("unchecked")
+    void revokeAllGhiMocThuHoiAccessToken() {
+        Cursor<String> cursor = mock(Cursor.class);
+        when(cursor.hasNext()).thenReturn(false);
+        when(redis.scan(any())).thenReturn(cursor);
+        long truoc = java.time.Instant.now().getEpochSecond();
+
+        authService.revokeAllRefreshTokens(user.getId());
+
+        org.mockito.ArgumentCaptor<String> moc = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(values).set(org.mockito.ArgumentMatchers.eq("jwt:revoked-before:" + user.getId()),
+                moc.capture(), org.mockito.ArgumentMatchers.eq(Duration.ofMinutes(15)));
+        assertThat(Long.parseLong(moc.getValue())).isBetween(truoc, truoc + 5);
+    }
+
+    @Test
     @DisplayName("refresh lay va xoa token trong MOT lenh (GETDEL) de hai request dong thoi khong dung chung duoc")
     void refreshDungGetAndDelete() {
         when(values.getAndDelete("refresh:abc")).thenReturn(user.getId().toString());

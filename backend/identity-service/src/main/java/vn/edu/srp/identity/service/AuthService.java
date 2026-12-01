@@ -48,6 +48,8 @@ public class AuthService {
     // Muc 6.5: dung dung ten khoa da chot, api-gateway doc cung tien to nay.
     private static final String REFRESH_KEY_PREFIX = "refresh:";
     private static final String BLACKLIST_KEY_PREFIX = "jwt:blacklist:";
+    /** Phai trung voi JwtClaimsRelayFilter.USER_REVOKED_PREFIX o gateway. */
+    private static final String USER_REVOKED_KEY_PREFIX = "jwt:revoked-before:";
 
     private final AppUserRepository users;
     private final PasswordEncoder passwordEncoder;
@@ -144,10 +146,14 @@ public class AuthService {
     /**
      * Thu hoi MOI refresh token cua mot user (dat lai mat khau). Refresh token chi la khoa
      * {@code refresh:<token>} -> userId nen phai quet; dung SCAN (khong chan Redis nhu KEYS).
-     * Access token dang song van dung duoc toi khi het han (toi da 15 phut).
+     * Access token dang song thi chan bang moc {@code jwt:revoked-before:<userId>} (epoch giay):
+     * gateway tu choi moi token cap tu moc do tro ve truoc. Moc chi can song bang TTL access
+     * token — qua TTL thi token cu nao cung da het han.
      */
     public void revokeAllRefreshTokens(UUID userId) {
         String target = userId.toString();
+        redis.opsForValue().set(USER_REVOKED_KEY_PREFIX + target,
+                String.valueOf(Instant.now().getEpochSecond()), jwtProps.accessTokenTtl());
         java.util.List<String> keys = new java.util.ArrayList<>();
         try (org.springframework.data.redis.core.Cursor<String> cursor = redis.scan(
                 org.springframework.data.redis.core.ScanOptions.scanOptions()
