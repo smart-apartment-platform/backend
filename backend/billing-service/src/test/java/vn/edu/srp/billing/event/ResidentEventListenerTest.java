@@ -76,6 +76,22 @@ class ResidentEventListenerTest {
     }
 
     @Test
+    @DisplayName("resident.email_changed (khong co apartmentCode) -> khong ghi de can ho thanh rong")
+    void emailChanged_doesNotWipeApartment() {
+        UUID userId = UUID.randomUUID();
+        ResidentRead existing = new ResidentRead(userId, UUID.randomUUID(), "A1-502", "Nguyen Van A", "ACTIVE");
+        when(repo.findById(userId)).thenReturn(Optional.of(existing));
+
+        listener.onMessage("""
+                {"eventType":"resident.email_changed","data":{"residentId":"%s","userId":"%s","email":"a@b.vn"}}
+                """.formatted(UUID.randomUUID(), userId));
+
+        assertThat(existing.getApartmentCode()).isEqualTo("A1-502");
+        assertThat(existing.getFullName()).isEqualTo("Nguyen Van A");
+        verify(repo, never()).save(any());
+    }
+
+    @Test
     @DisplayName("message rac -> nuot loi, khong nem ra chan consumer group")
     void garbageMessage_doesNotThrow() {
         assertThatCode(() -> listener.onMessage("{khong-phai-json"))
