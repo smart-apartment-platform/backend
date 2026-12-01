@@ -78,6 +78,16 @@ def test_parse_nhan_bi_tach_dong_va_dia_chi_dung_lai_o_nhan_ke_tiep():
     assert data["doe"] == "03/04/2030"
 
 
+def test_parse_que_quan_bo_nhan_tieng_anh_bi_ocr_sai():
+    data = parser([
+        "Quê quán / Place of ongin, Dịch Vọng, Cầu Giấy, Hà Nội",
+        "Nơi thường trú: 105 Xuân Thủy, Dịch Vọng, Cầu Giấy, Hà Nội",
+    ])
+
+    assert data["hometown"] == "Dịch Vọng, Cầu Giấy, Hà Nội"
+    assert data["address"] == "105 Xuân Thủy, Dịch Vọng, Cầu Giấy, Hà Nội"
+
+
 def test_parse_khong_co_du_lieu_co_y_nghia():
     data = parser(["ảnh bị mờ", "không đọc được"])
 
@@ -102,6 +112,9 @@ def test_extract_cccd_info_giai_ma_anh_va_doc_ket_qua_ocr():
         def refine_name(self, _image, lines, _boxes):
             return lines
 
+        def refine_addresses(self, _image, lines, _boxes):
+            return lines
+
     service = object.__new__(OcrService)
     service.ocr = FakeOcr()
     service.vietnamese_reader = FakeVietnameseReader()
@@ -110,6 +123,45 @@ def test_extract_cccd_info_giai_ma_anh_va_doc_ket_qua_ocr():
 
     assert data["id"] == "012345678901"
     assert data["name"] == "NGUYỄN VĂN A"
+
+
+def test_extract_local_re_doc_lai_que_quan_va_dia_chi_tieng_viet():
+    image = np.zeros((120, 240, 3), dtype=np.uint8)
+    ok, encoded = cv2.imencode(".jpg", image)
+    assert ok
+
+    box = [[0, 0], [200, 0], [200, 18], [0, 18]]
+
+    class FakeOcr:
+        def ocr(self, _image, cls=True):
+            assert cls is True
+            lines = [
+                "Số CCCD: 012345678901",
+                "Quê quán",
+                "Dich Vong. Cau GiayHa Ni",
+                "Nơi thường trú",
+                "105Xuan Thy, Dich VongCau Giay. Ha Noi",
+            ]
+            return [[[box, (line, 0.99)] for line in lines]]
+
+    class FakeVietnameseReader:
+        def refine_name(self, _image, lines, _boxes):
+            return lines
+
+        def refine_addresses(self, _image, lines, _boxes):
+            refined = list(lines)
+            refined[2] = "Dịch Vọng, Cầu Giấy, Hà Nội"
+            refined[4] = "105 Xuân Thủy, Dịch Vọng, Cầu Giấy, Hà Nội"
+            return refined
+
+    service = object.__new__(OcrService)
+    service.ocr = FakeOcr()
+    service.vietnamese_reader = FakeVietnameseReader()
+
+    data = service.extract_cccd_info(encoded.tobytes())
+
+    assert data["hometown"] == "Dịch Vọng, Cầu Giấy, Hà Nội"
+    assert data["address"] == "105 Xuân Thủy, Dịch Vọng, Cầu Giấy, Hà Nội"
 
 
 def test_extract_cccd_info_anh_hong_tra_value_error():

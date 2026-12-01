@@ -120,7 +120,10 @@ class VietnameseReader:
 
     def refine_addresses(self, image, texts: list[str], boxes: list) -> list[str]:
         """Re-read address lines when this optional reader is enabled."""
-        labels = ('QUEQUAN', 'QUEGUAN', 'PLACEOFORIGIN', 'NOITHUONGTRU', 'PLACEOFRESIDENCE', 'NOICUTRU')
+        labels = (
+            'QUEQUAN', 'QUEGUAN', 'PLACEOFORIGIN', 'PLACEOFONGIN',
+            'PLACEOFORIGN', 'NOITHUONGTRU', 'PLACEOFRESIDENCE', 'NOICUTRU',
+        )
         anchors = [index for index, text in enumerate(texts)
                    if any(label in comparison_text(text) for label in labels)]
         if not self.available or not anchors:

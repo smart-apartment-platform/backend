@@ -139,6 +139,11 @@ class OcrService:
         # PaddleOCR đôi khi nhận đúng chữ cái nhưng bỏ dấu ở họ tên viết hoa.
         # Đọc lại riêng dòng tên bằng bộ tiếng Việt nếu môi trường có Tesseract.
         raw_text = self.vietnamese_reader.refine_name(img, raw_text, raw_boxes)
+        # Địa chỉ trên CCCD thường nằm ở nhiều box nhỏ và có chữ in rất sát nhau.
+        # VietnameseReader đã có bước đọc lại bằng tesseract-ocr-vie để giữ dấu
+        # và khoảng trắng, nhưng trước đây pipeline chỉ gọi refine_name nên kết
+        # quả vẫn bị dính chữ như "Dich VongCau Giay".
+        raw_text = self.vietnamese_reader.refine_addresses(img, raw_text, raw_boxes)
 
         return self._parse_text(raw_text, side=side, boxes=raw_boxes)
 
@@ -427,7 +432,10 @@ class OcrService:
                     same_line = ''
                 same_line = strip_secondary_label(
                     same_line,
-                    ["place of origin", "hometown", "birthplace"],
+                    [
+                        "place of origin", "place of ongin", "place of orign",
+                        "hometown", "birthplace",
+                    ],
                 )
                 if same_line and not is_date_only(same_line):
                     origin_parts.append(same_line)
