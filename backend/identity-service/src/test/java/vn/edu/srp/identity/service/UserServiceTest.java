@@ -372,4 +372,50 @@ public class UserServiceTest {
             verify(authService, never()).revokeAllRefreshTokens(any());
         }
     }
+
+    @Nested
+    @DisplayName("Ban quan ly tao tai khoan cho ho so cu dan (qua residence)")
+    class TaoTaiKhoanCuDan {
+
+        vn.edu.srp.identity.dto.TaoTaiKhoanCuDanRequest req(String email) {
+            return new vn.edu.srp.identity.dto.TaoTaiKhoanCuDanRequest("khoa.nguyen", "MatKhau123", "Nguyen Minh Khoa", email);
+        }
+
+        @Test
+        @DisplayName("tao tai khoan RESIDENT, KHONG phat UserRegisteredEvent (residence tu gan ho so)")
+        void taoRoleResidentKhongPhatSuKien() {
+            when(passwordEncoder.encode("MatKhau123")).thenReturn("hash");
+            when(users.save(any(AppUser.class))).thenAnswer(i -> i.getArgument(0));
+
+            var kq = userService.taoTaiKhoanCuDan(req("khoa@srp.local"));
+
+            assertThat(kq.username()).isEqualTo("khoa.nguyen");
+            org.mockito.ArgumentCaptor<AppUser> u = org.mockito.ArgumentCaptor.forClass(AppUser.class);
+            verify(users).save(u.capture());
+            assertThat(u.getValue().getRoles()).containsExactly("RESIDENT");
+            assertThat(u.getValue().getEmail()).isEqualTo("khoa@srp.local");
+            verify(outbox, never()).record(any());
+        }
+
+        @Test
+        @DisplayName("username da co -> 409, khong luu")
+        void trungUsername() {
+            when(users.existsByUsername("khoa.nguyen")).thenReturn(true);
+
+            assertThatThrownBy(() -> userService.taoTaiKhoanCuDan(req(null)))
+                    .isInstanceOf(ApiException.class)
+                    .satisfies(e -> assertThat(((ApiException) e).getStatus()).isEqualTo(HttpStatus.CONFLICT));
+            verify(users, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("mat khau yeu -> 400 theo PasswordPolicy")
+        void matKhauYeu() {
+            var yeu = new vn.edu.srp.identity.dto.TaoTaiKhoanCuDanRequest("khoa.nguyen", "123", "Nguyen Minh Khoa", null);
+            assertThatThrownBy(() -> userService.taoTaiKhoanCuDan(yeu))
+                    .isInstanceOf(ApiException.class)
+                    .satisfies(e -> assertThat(((ApiException) e).getStatus()).isEqualTo(HttpStatus.BAD_REQUEST));
+            verify(users, never()).save(any());
+        }
+    }
 }

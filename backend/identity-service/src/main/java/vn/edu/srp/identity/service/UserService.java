@@ -116,6 +116,27 @@ public class UserService {
         return toResponse(user, storedCodes(user));
     }
 
+    /**
+     * Tai khoan RESIDENT cho mot ho so cu dan da co (ban quan ly tao). KHONG phat
+     * UserRegisteredEvent: residence tu gan userId vao ho so ngay sau khi nhan ket qua, phat
+     * them su kien thi listener se tao them mot ho so trung CCCD.
+     */
+    @Transactional
+    public vn.edu.srp.identity.dto.TaiKhoanCuDanResponse taoTaiKhoanCuDan(
+            vn.edu.srp.identity.dto.TaoTaiKhoanCuDanRequest req) {
+        PasswordPolicy.validate(req.username(), req.password());
+        if (users.existsByUsername(req.username())) {
+            throw new ApiException(HttpStatus.CONFLICT, "username da ton tai");
+        }
+        String email = req.email() == null || req.email().isBlank() ? null : req.email().trim();
+        if (email != null && users.existsByEmail(email)) {
+            throw new ApiException(HttpStatus.CONFLICT, "email da ton tai");
+        }
+        AppUser user = users.save(new AppUser(req.username(), passwordEncoder.encode(req.password()),
+                req.fullName(), email, Set.of("RESIDENT")));
+        return new vn.edu.srp.identity.dto.TaiKhoanCuDanResponse(user.getId(), user.getUsername());
+    }
+
     @Transactional
     public UserResponse update(UUID id, UpdateUserRequest req, UUID callerId) {
         AppUser user = users.findById(id)

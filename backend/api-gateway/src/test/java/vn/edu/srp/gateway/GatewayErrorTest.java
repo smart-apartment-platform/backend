@@ -573,6 +573,18 @@ class GatewayErrorTest {
                 .expectStatus().isForbidden();
     }
 
+    // --- /api/v1/identity/internal/**: residence goi thang identity-service:8081 ---------
+    @Test
+    @DisplayName("ke ca ADMIN cung khong tu tao tai khoan cu dan qua duong noi bo -> 403")
+    void identityInternalBlockedForAdmin() {
+        client.post().uri("/api/v1/identity/internal/users/resident")
+                .header("Authorization", "Bearer hop-le-admin")
+                .header("Content-Type", "application/json")
+                .bodyValue("{\"username\":\"x123\",\"password\":\"MatKhau123\",\"fullName\":\"X\"}")
+                .exchange()
+                .expectStatus().isForbidden();
+    }
+
     // --- /api/v1/access/internal/**: ai-service goi thang access-service:8083 -----------
     // Endpoint noi bo tra URL RTSP DAY DU (co mat khau camera) — bao ve cung khong duoc lay
     // qua gateway. Luat phai dat TRUOC /api/v1/access/** (cho SECURITY).

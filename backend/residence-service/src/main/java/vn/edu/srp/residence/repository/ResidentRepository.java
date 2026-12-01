@@ -25,6 +25,11 @@ public interface ResidentRepository extends JpaRepository<Resident, UUID> {
 
     Optional<Resident> findByIdCard(String idCard);
 
+    /** Khoa hang khi tao tai khoan: hai lan bam dong thoi khong tao ra hai tai khoan cho mot ho so. */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select r from Resident r where r.id = :id")
+    Optional<Resident> findByIdForUpdate(@Param("id") UUID id);
+
     /** Khoa phu khi nhap Excel cu dan khong co CCCD (P1 #5): ho ten + ma can. */
     List<Resident> findAllByFullNameIgnoreCaseAndApartmentCode(String fullName, String apartmentCode);
 

@@ -109,6 +109,9 @@ public class SecurityConfig {
                         // cung can danh sach nay.
                         .pathMatchers(HttpMethod.GET, "/api/v1/identity/staff")
                                 .hasAnyAuthority("ROLE_ADMIN", "ROLE_MANAGER", "PERM_REQUEST_MANAGE", "PERM_PATROL_CONFIG")
+                        // residence goi thang identity-service:8081 de tao tai khoan cu dan; ke ca ADMIN
+                        // cung khong duoc goi qua gateway (bo qua kiem tra ho so ben residence).
+                        .pathMatchers("/api/v1/identity/internal/**").denyAll()
                         .pathMatchers("/api/v1/identity/**").hasRole("ADMIN")
                         // Nhat ky thao tac (#6 goi P1): AuditController ngay trong gateway, chi ADMIN.
                         .pathMatchers("/api/v1/audit", "/api/v1/audit/**").hasRole("ADMIN")

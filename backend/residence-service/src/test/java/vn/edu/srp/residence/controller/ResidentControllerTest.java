@@ -63,6 +63,9 @@ public class ResidentControllerTest {
     @MockitoBean
     FaceEnrollService faceEnrollService;
 
+    @MockitoBean
+    vn.edu.srp.residence.service.ResidentAccountService residentAccountService;
+
     private static final String VALID_BODY = """
             {"fullName":"Nguyen Van A","block":"A1","apartmentCode":"A1-101",
              "phone":"0901111111","idCard":"001234567890","gender":"MALE",
@@ -321,5 +324,24 @@ public class ResidentControllerTest {
 
         mockMvc.perform(multipart("/residents/me/faces/check").file(anh))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @DisplayName("POST /residents/{id}/account -> 201; 409 tu service tra nguyen detail")
+    void taoTaiKhoan() throws Exception {
+        UUID id = UUID.randomUUID();
+        org.mockito.Mockito.when(residentAccountService.taoTaiKhoan(org.mockito.ArgumentMatchers.eq(id), org.mockito.ArgumentMatchers.any()))
+                .thenThrow(new ApiException(HttpStatus.CONFLICT, "username da ton tai"));
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/residents/" + id + "/account")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"khoa.nguyen\",\"password\":\"MatKhau123\"}"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isConflict())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.detail").value("username da ton tai"));
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/residents/" + id + "/account")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"password\":\"MatKhau123\"}"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isBadRequest())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.errors.username").exists());
     }
 }

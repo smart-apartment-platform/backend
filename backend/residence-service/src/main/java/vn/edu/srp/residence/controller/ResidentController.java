@@ -47,10 +47,13 @@ public class ResidentController {
 
     private final ResidentService residentService;
     private final FaceEnrollService faces;
+    private final vn.edu.srp.residence.service.ResidentAccountService taiKhoan;
 
-    ResidentController(ResidentService residentService, FaceEnrollService faces) {
+    ResidentController(ResidentService residentService, FaceEnrollService faces,
+                       vn.edu.srp.residence.service.ResidentAccountService taiKhoan) {
         this.residentService = residentService;
         this.faces = faces;
+        this.taiKhoan = taiKhoan;
     }
 
     /**
@@ -73,6 +76,17 @@ public class ResidentController {
     @PatchMapping("/{id}")
     ResidentResponse update(@PathVariable UUID id, @Valid @RequestBody UpdateResidentRequest req) {
         return residentService.update(id, req);
+    }
+
+    /**
+     * Ban quan ly tao tai khoan dang nhap cho ho so chua co tai khoan. Gateway: ghi vao
+     * /residence/** chi ADMIN, MANAGER.
+     */
+    @PostMapping("/{id}/account")
+    @ResponseStatus(HttpStatus.CREATED)
+    ResidentResponse taoTaiKhoan(@PathVariable UUID id,
+                                 @Valid @RequestBody vn.edu.srp.residence.dto.TaoTaiKhoanRequest req) {
+        return taiKhoan.taoTaiKhoan(id, req);
     }
 
     @DeleteMapping("/{id}")
