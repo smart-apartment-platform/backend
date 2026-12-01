@@ -167,6 +167,25 @@ public class FaceScanServiceTest {
     }
 
     @Test
+    @DisplayName("khung truoc PENDING, khung sau tu cho qua: dong luot cho va phat face.decided")
+    void khung_sau_cho_qua_thi_dong_luot_cho() {
+        aiTraVe(mat(MA_CU_DAN, 0.47, 0.99));
+        String pendingId = quet("CONG_CHINH", "IN");
+        assertThat(service.dangChoTuCamera()).isEmpty();   // kiosk: khong co cameraId
+        assertThat(dangCho()).containsKey(UUID.fromString(pendingId));
+
+        aiTraVe(mat(MA_CU_DAN, 0.91, 0.99));
+        var kq = service.nhanDang(ANH, "khung.jpg", "CONG_CHINH", "IN");
+
+        assertThat(kq.get(0).decision()).isEqualTo("ALLOWED");
+        assertThat(dangCho()).isEmpty();
+        verify(publisher).publishEvent(new vn.edu.srp.access.event.FaceDecided(pendingId, "ALLOWED"));
+        // Bao ve bam chot the cu sau do: luot da dong.
+        assertThatThrownBy(() -> service.xacNhan(UUID.fromString(pendingId), true, UUID.randomUUID()))
+                .isInstanceOf(AccessApiException.class);
+    }
+
+    @Test
     @DisplayName("cong vua co anh gia: khung qua nguong ngay sau chuyen PENDING kem 'nguy co anh gia', khong mo cua")
     void vua_co_anh_gia_thi_khung_sau_PENDING() {
         ReflectionTestUtils.setField(service, "canhGiacAnhGiaGiay", 30L);

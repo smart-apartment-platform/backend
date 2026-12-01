@@ -287,6 +287,9 @@ public class FaceScanService {
                 if (daGhi && "ALLOWED".equals(decision)) {
                     moCuaEsp32(gate, direction);
                 }
+                if ("ALLOWED".equals(decision)) {
+                    dongLuotChoDaChoQua(m.residentId(), gate, direction);
+                }
             }
 
             ra.add(new AccessDto.FaceResult(m.bbox(), m.residentId(),
@@ -604,6 +607,19 @@ public class FaceScanService {
                     similarity, liveness, Instant.now(), hoSo, cameraId, lyDo));
             return moi;
         });
+    }
+
+    /**
+     * Khung truoc rot vao vung giua (mo luot cho), khung sau du diem tu cho qua: cua da mo,
+     * the cho bao ve chot khong con nghia — dong luot cho va phat face.decided de moi man
+     * hinh go the. Khong ghi them dong nao: dong ALLOWED cua khung sau da la su kien that.
+     */
+    private void dongLuotChoDaChoQua(String residentId, String gate, String direction) {
+        if (residentId == null) return;
+        UUID id = chiMucDangCho.remove(khoaGop(residentId, gate, direction));
+        if (id != null && dangCho.remove(id) != null) {
+            publisher.publishEvent(new FaceDecided(id.toString(), "ALLOWED"));
+        }
     }
 
     /** Mot cong khac hay mot chieu khac la mot su kien ra vao KHAC, nen ca hai nam trong khoa. */
