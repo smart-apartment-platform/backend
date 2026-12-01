@@ -48,6 +48,26 @@ public class InvoicePersistenceTest {
     private jakarta.persistence.EntityManager entityManager;
 
     @Test
+    void sumDue_truPhanDaThuMotPhan() {
+        Invoice motPhan = new Invoice("INV-TEST-0101", "Z-DUE", "2026-08", "UNPAID",
+                LocalDate.of(2026, 8, 1), LocalDate.of(2026, 8, 15), 770000, null);
+        Invoice conNguyen = new Invoice("INV-TEST-0102", "Z-DUE", "2026-09", "OVERDUE",
+                LocalDate.of(2026, 9, 1), LocalDate.of(2026, 9, 15), 500000, null);
+        Invoice daTra = new Invoice("INV-TEST-0103", "Z-DUE", "2026-07", "PAID",
+                LocalDate.of(2026, 7, 1), LocalDate.of(2026, 7, 15), 300000, null);
+        invoiceRepository.saveAndFlush(motPhan);
+        invoiceRepository.saveAndFlush(conNguyen);
+        invoiceRepository.saveAndFlush(daTra);
+        entityManager.persist(new Payment(motPhan.getId(), 100000, "MANUAL", "SUCCEEDED", null));
+        entityManager.persist(new Payment(motPhan.getId(), 50000, "MOMO", "FAILED", null));
+        entityManager.persist(new Payment(daTra.getId(), 300000, "MANUAL", "SUCCEEDED", null));
+        entityManager.flush();
+
+        // 770k - 100k da thu + 500k; hoa don PAID va payment FAILED khong tinh.
+        assertThat(invoiceRepository.sumDue("Z-DUE")).isEqualTo(1_170_000L);
+    }
+
+    @Test
     void savesInvoiceWithItems_doesNotViolateNotNull() {
         Invoice inv = new Invoice(
                 "INV-TEST-0001", "A-0101", "2026-08", "UNPAID",
