@@ -31,7 +31,13 @@ class PatrolReportServiceTest {
     CaTrucRepository ca = mock(CaTrucRepository.class);
     DiemKiemTraRepository diem = mock(DiemKiemTraRepository.class);
     KetQuaKiemTraRepository ketQua = mock(KetQuaKiemTraRepository.class);
-    PatrolReportService service = new PatrolReportService(phanCong, khuVuc, ca, diem, ketQua);
+    /** Mac dinh "bay gio" la ngay hom sau: moi ca trong NGAY da qua. */
+    static vn.edu.srp.access.util.CaTrucClock dongHo(java.time.ZonedDateTime luc) {
+        return new vn.edu.srp.access.util.CaTrucClock(
+                java.time.Clock.fixed(luc.toInstant(), vn.edu.srp.access.util.CaTrucClock.VN), java.time.Duration.ofMinutes(15));
+    }
+    PatrolReportService service = new PatrolReportService(phanCong, khuVuc, ca, diem, ketQua,
+            dongHo(LocalDate.of(2026, 10, 21).atStartOfDay(vn.edu.srp.access.util.CaTrucClock.VN)));
 
     static final LocalDate NGAY = LocalDate.of(2026, 10, 20);
     KhuVuc ham = new KhuVuc("Tang ham B1", null);
@@ -91,6 +97,22 @@ class PatrolReportServiceTest {
         var bc = service.baoCao(NGAY, NGAY, null, null, baoVeA);
         assertThat(bc.tongHop()).extracting(TuanTraDto.TongHop::baoVe).containsExactly("Bao Ve A");
         assertThat(bc.chiTiet()).allMatch(d -> d.phanCongId().equals(pA.getId()));
+    }
+
+    @Test
+    void caChuaToiGioKhongTinhLaChuaKiemTra() {
+        CaTruc chieu = new CaTruc("Chieu", LocalTime.of(14, 0), LocalTime.of(22, 0));
+        PhanCong pChieu = new PhanCong(NGAY, chieu.getId(), ham.getId(), baoVeB, "Bao Ve B");
+        when(ca.findAll()).thenReturn(List.of(sang, chieu));
+        when(phanCong.findByNgayBetweenOrderByNgayAsc(NGAY, NGAY)).thenReturn(List.of(pA, pChieu));
+        // 10:00 NGAY: ca sang dang chay, ca chieu (14:00) chua toi.
+        var svc = new PatrolReportService(phanCong, khuVuc, ca, diem, ketQua,
+                dongHo(NGAY.atTime(10, 0).atZone(vn.edu.srp.access.util.CaTrucClock.VN)));
+
+        var bc = svc.baoCao(NGAY, NGAY, null, null, null);
+
+        assertThat(bc.tongHop()).extracting(TuanTraDto.TongHop::phanCongId).containsExactly(pA.getId());
+        assertThat(bc.chiTiet()).noneMatch(d -> d.phanCongId().equals(pChieu.getId()));
     }
 
     @Test

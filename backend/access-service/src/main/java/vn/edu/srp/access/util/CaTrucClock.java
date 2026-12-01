@@ -23,6 +23,11 @@ public final class CaTrucClock {
         this.du = du;
     }
 
+    /** Khoang du truoc/sau ca (ban giao). */
+    public Duration du() {
+        return du;
+    }
+
     public ZonedDateTime batDau(LocalDate ngay, LocalTime gioBatDau) {
         return ngay.atTime(gioBatDau).atZone(VN);
     }

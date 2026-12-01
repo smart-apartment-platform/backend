@@ -18,6 +18,7 @@ import vn.edu.srp.access.repository.DiemKiemTraRepository;
 import vn.edu.srp.access.entity.KetQuaKiemTra;
 import vn.edu.srp.access.repository.KetQuaKiemTraRepository;
 import vn.edu.srp.access.repository.KhuVucRepository;
+import vn.edu.srp.access.util.CaTrucClock;
 import vn.edu.srp.access.util.PatrolTen;
 import vn.edu.srp.access.entity.PhanCong;
 import vn.edu.srp.access.repository.PhanCongRepository;
@@ -36,14 +37,16 @@ public class PatrolReportService {
     private final CaTrucRepository ca;
     private final DiemKiemTraRepository diem;
     private final KetQuaKiemTraRepository ketQua;
+    private final CaTrucClock clock;
 
     PatrolReportService(PhanCongRepository phanCong, KhuVucRepository khuVuc, CaTrucRepository ca,
-                        DiemKiemTraRepository diem, KetQuaKiemTraRepository ketQua) {
+                        DiemKiemTraRepository diem, KetQuaKiemTraRepository ketQua, CaTrucClock clock) {
         this.phanCong = phanCong;
         this.khuVuc = khuVuc;
         this.ca = ca;
         this.diem = diem;
         this.ketQua = ketQua;
+        this.clock = clock;
     }
 
     @Transactional(readOnly = true)
@@ -56,6 +59,7 @@ public class PatrolReportService {
                 .filter(p -> caTrucId == null || p.getCaTrucId().equals(caTrucId))
                 .filter(p -> khuVucId == null || p.getKhuVucId().equals(khuVucId))
                 .filter(p -> chiBaoVe == null || p.getBaoVeId().equals(chiBaoVe))
+                .filter(p -> !chuaToiCa(p, caTheoId.get(p.getCaTrucId())))
                 .sorted(Comparator.comparing(PhanCong::getNgay)
                         .thenComparing(p -> caTheoId.get(p.getCaTrucId()).getGioBatDau())
                         .thenComparing(p -> tenKhuVuc.getOrDefault(p.getKhuVucId(), ""))
@@ -98,5 +102,13 @@ public class PatrolReportService {
                     tong, ok + vanDe, ok, vanDe, tong - ok - vanDe));
         }
         return new TuanTraDto.BaoCao(from, to, tongHop, chiTiet);
+    }
+
+    /**
+     * Ca chua toi gio thi bo khoi bao cao: dem la "chua kiem tra" se keo % hoan thanh xuong vi
+     * nhung viec chua ai lam duoc. Moc = gio bat dau tru khoang du (bao ve som nhat co the cham).
+     */
+    private boolean chuaToiCa(PhanCong p, CaTruc c) {
+        return clock.bayGio().isBefore(clock.batDau(p.getNgay(), c.getGioBatDau()).minus(clock.du()));
     }
 }
