@@ -224,10 +224,11 @@ class ChatLocalFallbackIntegrationTest {
                 .doesNotContain("nội quy");
         assertGatewayPaths("/api/v1/identity/auth/me", "/api/v1/billing/invoices/summary?period=");
 
-        String lockedUntil = java.time.Instant.now().plusSeconds(3600).toString();
+        // Dung hinh dang that cua /identity/users: tai khoan bi khoa la enabled=false (khong co lockedUntil).
         String locked = ask("ADMIN", "Tài khoản nào đang bị khóa?",
-                "{\"items\":[{\"username\":\"nhanvien01\",\"fullName\":\"Trần Bình\",\"lockedUntil\":\"" + lockedUntil + "\"}]}");
-        assertThat(locked).contains("nhanvien01", "Trần Bình", "đang bị khóa");
+                "{\"items\":[{\"username\":\"nhanvien01\",\"fullName\":\"Trần Bình\",\"roles\":[\"SECURITY\"],\"enabled\":false},"
+                        + "{\"username\":\"nhanvien02\",\"fullName\":\"Lê Hoa\",\"roles\":[\"MANAGER\"],\"enabled\":true}]}");
+        assertThat(locked).contains("nhanvien01", "Trần Bình", "đang bị khóa").doesNotContain("nhanvien02");
         assertGatewayPaths("/api/v1/identity/auth/me", "/api/v1/identity/users?size=200");
 
         String audit = ask("ADMIN", "Hôm qua ai xóa cư dân?",
