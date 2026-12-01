@@ -14,6 +14,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
+import org.springframework.data.redis.core.ReactiveValueOperations;
 import org.springframework.http.HttpHeaders;
 import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
 import org.springframework.mock.web.server.MockServerWebExchange;
@@ -31,17 +32,52 @@ class JwtClaimsRelayFilterTest {
     };
 
     private HttpHeaders chay(MockServerHttpRequest req, List<String> roles, List<String> perms) {
+        return chay(req, roles, perms, Instant.now(), null);
+    }
+
+    /** {@code thuHoiTu}: gia tri jwt:revoked-before:u1 trong Redis (epoch giay), null = chua thu hoi. */
+    @SuppressWarnings("unchecked")
+    private HttpHeaders chay(MockServerHttpRequest req, List<String> roles, List<String> perms,
+                             Instant iat, Long thuHoiTu) {
+        forwarded.set(null);
         ReactiveStringRedisTemplate redis = mock(ReactiveStringRedisTemplate.class);
         when(redis.hasKey(anyString())).thenReturn(Mono.just(false));
+        ReactiveValueOperations<String, String> values = mock(ReactiveValueOperations.class);
+        when(redis.opsForValue()).thenReturn(values);
+        when(values.get("jwt:revoked-before:u1"))
+                .thenReturn(thuHoiTu == null ? Mono.empty() : Mono.just(thuHoiTu.toString()));
         Map<String, Object> claims = perms == null
                 ? Map.of("sub", "u1", "roles", roles, "jti", "j1")
                 : Map.of("sub", "u1", "roles", roles, "perms", perms, "jti", "j1");
-        Jwt jwt = new Jwt("t", Instant.now(), Instant.now().plusSeconds(60), Map.of("alg", "none"), claims);
+        Jwt jwt = new Jwt("t", iat, iat.plusSeconds(900), Map.of("alg", "none"), claims);
         var ex = MockServerWebExchange.from(req).mutate()
                 .principal(Mono.just(new JwtAuthenticationToken(jwt)))
                 .build();
         new JwtClaimsRelayFilter(redis).filter(ex, chain).block();
+        lastStatus = ex.getResponse().getStatusCode();
         return forwarded.get();
+    }
+
+    private org.springframework.http.HttpStatusCode lastStatus;
+
+    @Test
+    @DisplayName("tai khoan bi khoa sau khi cap token -> 401, khong cho token cu dung tiep 15 phut")
+    void tokenCapTruocKhiKhoa_bi401() {
+        Instant iat = Instant.parse("2026-12-01T03:20:00Z");
+        var h = chay(MockServerHttpRequest.get("/api/v1/access/patrol/x").build(),
+                List.of("SECURITY"), null, iat, iat.getEpochSecond() + 60);
+        assertThat(h).isNull();
+        assertThat(lastStatus).isEqualTo(org.springframework.http.HttpStatus.UNAUTHORIZED);
+    }
+
+    @Test
+    @DisplayName("token cap SAU moc thu hoi (dang nhap lai sau khi mo khoa) -> van qua")
+    void tokenCapSauMocThuHoi_qua() {
+        Instant iat = Instant.parse("2026-12-01T03:20:00Z");
+        var h = chay(MockServerHttpRequest.get("/api/v1/access/patrol/x").build(),
+                List.of("SECURITY"), null, iat, iat.getEpochSecond() - 60);
+        assertThat(h).isNotNull();
+        assertThat(h.getFirst("X-User-Id")).isEqualTo("u1");
     }
 
     @Test

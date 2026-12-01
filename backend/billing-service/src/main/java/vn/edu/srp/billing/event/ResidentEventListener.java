@@ -50,6 +50,10 @@ public class ResidentEventListener {
                 return;
             }
 
+            // resident.email_changed (va cac su kien rieng le khac) khong mang can ho: coi la
+            // ban day du thi ghi de apartment_code thanh rong, cu dan mat het hoa don.
+            if (!d.hasNonNull("apartmentCode")) return;
+
             UUID residentId = UUID.fromString(d.path("residentId").asText());
             String apartmentCode = d.path("apartmentCode").asText();
             String fullName = d.path("fullName").asText(null);

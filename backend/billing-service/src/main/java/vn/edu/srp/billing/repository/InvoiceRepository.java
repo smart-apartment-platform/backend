@@ -88,11 +88,23 @@ public interface InvoiceRepository extends JpaRepository<Invoice, UUID> {
             "select coalesce(sum(i.totalAmount), 0) from Invoice i where i.status <> 'CANCELLED' and i.period = :ky")
     long sumGiaTriHoaDonChuaHuyTheoKy(@org.springframework.data.repository.query.Param("ky") String period);
 
-    /** Tong tien cac hoa don chua thu duoc cua mot can ho. */
+    /**
+     * Phan con no cua mot can ho: tong cac hoa don chua thu xong TRU cac khoan da thu mot phan
+     * (payment SUCCEEDED) tren chinh cac hoa don do — trung cach PaymentService tinh "con no".
+     */
+    default long sumDue(String apartmentCode) {
+        return sumTongHoaDonChuaThu(apartmentCode) - sumDaThuTrenHoaDonChuaThu(apartmentCode);
+    }
+
     @org.springframework.data.jpa.repository.Query(
             "select coalesce(sum(i.totalAmount), 0) from Invoice i where i.apartmentCode = :ma "
           + "and i.status in ('UNPAID','OVERDUE','PROCESSING')")
-    long sumDue(@org.springframework.data.repository.query.Param("ma") String apartmentCode);
+    long sumTongHoaDonChuaThu(@org.springframework.data.repository.query.Param("ma") String apartmentCode);
+
+    @org.springframework.data.jpa.repository.Query(
+            "select coalesce(sum(p.amount), 0) from Payment p where p.status = 'SUCCEEDED' and p.invoiceId in "
+          + "(select i.id from Invoice i where i.apartmentCode = :ma and i.status in ('UNPAID','OVERDUE','PROCESSING'))")
+    long sumDaThuTrenHoaDonChuaThu(@org.springframework.data.repository.query.Param("ma") String apartmentCode);
 
     /**
      * Doc co KHOA HANG, dung tren cac duong GHI TIEN (settle, recordManual). Chot hoa don la
